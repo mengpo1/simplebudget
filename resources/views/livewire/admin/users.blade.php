@@ -1,6 +1,10 @@
 <div>
     <h1>Utilisateurs et foyers</h1>
-    <p class="hint">L'administration gère les accès : par elle-même, elle n'ouvre ni les comptes ni les opérations des utilisateurs.</p>
+    <p class="hint">
+        L'administration gère les accès : par elle-même, elle n'ouvre ni les comptes ni les opérations des utilisateurs.
+        Mot de passe réinitialisé, double authentification retirée, foyer ou rôle modifié, compte désactivé ou réactivé :
+        chacune de ces actions est consignée sous votre nom et signalée à la personne concernée, qui seule la consulte.
+    </p>
 
     @if ($temporaryPassword)
         <p class="notice" role="status">
@@ -106,16 +110,4 @@
         </form>
     </section>
 
-    <section class="card">
-        <h2>Journal des actions sensibles</h2>
-        <p class="hint">
-            Les actions les plus récentes d'abord (100 au plus). Chaque personne concernée voit les siennes sur sa page « Sécurité »
-            et en est avertie sur sa page d'accueil. Ce journal ne peut être ni modifié ni effacé depuis l'application.
-        </p>
-        @if ($journal->isEmpty())
-            <p>Aucune action enregistrée.</p>
-        @else
-            <x-admin-actions :entries="$journal" with-subject />
-        @endif
-    </section>
 </div>

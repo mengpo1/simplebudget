@@ -4,6 +4,8 @@ namespace App\Models;
 
 use App\Enums\AdminActionType;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Auth;
@@ -12,8 +14,8 @@ use Illuminate\Support\Facades\Auth;
  * One line of the journal of sensitive administrative actions: who did what to whom, and when.
  *
  * The journal never holds a secret (password, two-factor secret or code) nor any amount. It is
- * append-only: the database refuses every update and deletion (see the migration), and the
- * application offers none. The person concerned reads their own lines; administrators read all.
+ * append-only: the database refuses every deletion and every change of a line (see the migration),
+ * and the application offers none. Only the person concerned reads a line.
  *
  * @property int $id
  * @property int|null $actor_id null when the action was run from the server command line
@@ -21,10 +23,14 @@ use Illuminate\Support\Facades\Auth;
  * @property AdminActionType $action
  * @property string|null $details
  * @property CarbonImmutable $created_at
+ * @property CarbonImmutable|null $first_shown_at when the person concerned was first shown the line
  */
 class AdminAction extends Model
 {
     public const UPDATED_AT = null;
+
+    /** A line stays announced on the home page of the person concerned for this many days after its first display. */
+    public const ALERT_DAYS = 30;
 
     /**
      * @return array<string, string>
@@ -34,6 +40,7 @@ class AdminAction extends Model
         return [
             'action' => AdminActionType::class,
             'created_at' => 'immutable_datetime',
+            'first_shown_at' => 'immutable_datetime',
         ];
     }
 
@@ -43,14 +50,6 @@ class AdminAction extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_id');
-    }
-
-    /**
-     * @return BelongsTo<User, $this>
-     */
-    public function subject(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'subject_id');
     }
 
     public function authorName(): string
@@ -85,5 +84,30 @@ class AdminAction extends Model
             $member,
             "{$newcomer->username} a rejoint le foyer « {$household->name} »",
         ));
+    }
+
+    /**
+     * The lines to announce to $user on their home page, which is showing them now.
+     *
+     * The delay runs from the first display, noted here, not from the action: an alert cannot
+     * expire before the person has had the chance to see it, and nothing dismisses it earlier.
+     *
+     * @return Collection<int, self>
+     */
+    public static function alertsFor(User $user): Collection
+    {
+        $now = CarbonImmutable::now();
+        $alerts = $user->adminActions()
+            ->where(fn (Builder $line) => $line
+                ->whereNull('first_shown_at')
+                ->orWhere('first_shown_at', '>', $now->subDays(self::ALERT_DAYS)))
+            ->get();
+
+        $shownForTheFirstTime = $alerts->whereNull('first_shown_at');
+        if ($shownForTheFirstTime->isNotEmpty()) {
+            self::query()->whereKey($shownForTheFirstTime->modelKeys())->whereNull('first_shown_at')->update(['first_shown_at' => $now]);
+        }
+
+        return $alerts;
     }
 }

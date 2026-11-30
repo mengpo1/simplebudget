@@ -22,16 +22,13 @@ use Livewire\Component;
  * Administration of users and households (DF-025). Nothing here reads or shows financial data, and
  * the role appears in no access rule. An administrator manages access, though: putting someone in a
  * household (its joint accounts) or resetting someone's password remain possible. Every such action
- * is therefore written to the journal (App\Models\AdminAction) that the person concerned can read;
- * see docs/SECURITY.md for what this does and does not protect against.
+ * is therefore written to the journal (App\Models\AdminAction), which only the person concerned
+ * reads; see docs/SECURITY.md for what this does and does not protect against.
  */
 #[Layout('components.layout')]
 #[Title('Utilisateurs')]
 class Users extends Component
 {
-    /** Number of journal lines shown on the page, most recent first. */
-    private const JOURNAL_LINES = 100;
-
     public string $name = '';
 
     public string $username = '';
@@ -160,7 +157,7 @@ class Users extends Component
     {
         $this->beginAction();
         $this->householdName = trim($this->householdName);
-        $this->validate(['householdName' => ['required', 'string', 'max:255', Rule::unique('households', 'name')]]);
+        $this->validate(['householdName' => ['required', 'string', 'max:255', Household::NAME_WITHOUT_JOURNAL_MARKS, Rule::unique('households', 'name')]]);
 
         Household::query()->create(['name' => $this->householdName]);
         $this->reset('householdName');
@@ -210,7 +207,6 @@ class Users extends Component
         return view('livewire.admin.users', [
             'users' => User::query()->with('household')->orderBy('username')->get(),
             'households' => Household::query()->withCount('members')->orderBy('name')->get(),
-            'journal' => AdminAction::query()->with(['actor', 'subject'])->latest('id')->limit(self::JOURNAL_LINES)->get(),
         ]);
     }
 

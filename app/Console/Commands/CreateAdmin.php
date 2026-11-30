@@ -37,7 +37,7 @@ class CreateAdmin extends Command
             'username' => ['required', 'string', 'max:60', 'regex:/^[a-z0-9._-]+$/', Rule::unique('users', 'username')],
             'name' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string', Password::default()],
-            'household' => ['nullable', 'string', 'max:255'],
+            'household' => ['nullable', 'string', 'max:255', Household::NAME_WITHOUT_JOURNAL_MARKS],
         ]);
         if ($validator->fails()) {
             foreach ($validator->errors()->all() as $message) {

@@ -46,8 +46,10 @@ class AdminJournalTest extends TestCase
      */
     private function journal(): array
     {
-        return AdminAction::query()->with(['actor', 'subject'])->orderBy('id')->get()
-            ->map(fn (AdminAction $line) => [$line->actor?->username, $line->subject->username, $line->action->value, $line->details])
+        $usernames = User::query()->pluck('username', 'id');
+
+        return AdminAction::query()->orderBy('id')->get()
+            ->map(fn (AdminAction $line) => [$usernames[$line->actor_id] ?? null, $usernames[$line->subject_id], $line->action->value, $line->details])
             ->all();
     }
 
@@ -114,9 +116,10 @@ class AdminJournalTest extends TestCase
         foreach ([$temporaryPassword, $this->alice->refresh()->password, 'SECRETSECRETSECR', 'recovery-code-one'] as $secret) {
             $this->assertStringNotContainsString($secret, $stored);
         }
-        // Nothing but who, whom, what and when; these two actions need no further detail.
+        // Nothing but who, whom, what and when, plus the date the person concerned was first shown
+        // the line; these two actions need no further detail.
         $this->assertSame(
-            ['id', 'actor_id', 'subject_id', 'action', 'details', 'created_at'],
+            ['id', 'actor_id', 'subject_id', 'action', 'details', 'created_at', 'first_shown_at'],
             array_keys((array) DB::table('admin_actions')->first()),
         );
         $this->assertSame(2, DB::table('admin_actions')->whereNull('details')->count());
@@ -135,7 +138,7 @@ class AdminJournalTest extends TestCase
             ->assertSee('Mot de passe réinitialisé, sessions fermées')
             ->assertSee('Camille Durand (admin)');
 
-        // Once that is done, the home page announces the action for 30 days; nothing dismisses it.
+        // Once that is done, the home page announces the action; nothing dismisses it.
         $this->alice->forceFill(['password_change_required' => false])->save();
         $this->get('/')
             ->assertOk()
@@ -143,44 +146,87 @@ class AdminJournalTest extends TestCase
             ->assertSee('Mot de passe réinitialisé, sessions fermées')
             ->assertSee('Camille Durand (admin)');
 
+        // It stays for 30 days after that first display, then goes away; the journal stays.
         $this->travelTo($today->copy()->addDays(29));
         $this->actingAs($this->alice)->get('/')->assertSee('Mot de passe réinitialisé, sessions fermées');
-
-        // Later the alert goes away; the journal stays.
         $this->travelTo($today->copy()->addDays(31));
-        $this->actingAs($this->alice)->get('/')->assertOk()->assertDontSee('Mot de passe réinitialisé');
+        $this->actingAs($this->alice)->get('/')->assertOk()->assertDontSee('sessions fermées');
         $this->get('/profil/securite')->assertSee('Mot de passe réinitialisé, sessions fermées');
     }
 
-    public function test_nobody_else_reads_these_lines_except_administrators(): void
+    public function test_an_alert_does_not_expire_before_the_person_has_seen_it(): void
+    {
+        $household = Household::factory()->create(['name' => 'Foyer Martin']);
+        $this->alice->forceFill(['household_id' => $household->id])->save();
+        $today = now();
+        $this->administration()->set('name', 'Inconnu')->set('username', 'puppet')->set('householdId', $household->id)->call('createUser');
+
+        // Alice does not sign in for 45 days. Reading her journal meanwhile would not start the delay:
+        // only the alert itself, on the home page, does.
+        $this->travelTo($today->copy()->addDays(45));
+        $this->actingAs($this->alice)->get('/profil/securite')->assertSee('puppet a rejoint le foyer « Foyer Martin »');
+        $this->assertNull(AdminAction::query()->where('subject_id', $this->alice->id)->sole()->first_shown_at);
+        $this->get('/')->assertSee('administration vous concernant')->assertSee('puppet a rejoint le foyer « Foyer Martin »');
+
+        // From that first display: still there 29 days later, gone after 31.
+        $this->travelTo($today->copy()->addDays(45 + 29));
+        $this->actingAs($this->alice)->get('/')->assertSee('puppet a rejoint le foyer « Foyer Martin »');
+        $this->travelTo($today->copy()->addDays(45 + 31));
+        $this->actingAs($this->alice)->get('/')->assertOk()->assertDontSee('puppet');
+
+        // The person just created has an alert of their own, still waiting for their first visit.
+        $puppet = User::query()->where('username', 'puppet')->sole();
+        $puppet->forceFill(['password_change_required' => false])->save();
+        session()->flush();   // another person, another device
+        $this->actingAs($puppet)->get('/')->assertOk()->assertSee('Compte utilisateur créé');
+    }
+
+    public function test_nobody_reads_the_lines_of_someone_else(): void
     {
         $bob = User::factory()->create(['username' => 'bob']);
+        $otherAdmin = User::factory()->admin()->create(['username' => 'second']);
         $this->administration()->call('resetPassword', $this->alice->id);
         $this->administration()->call('toggleAdmin', $this->alice->id);
         $this->alice->forceFill(['is_admin' => false, 'password_change_required' => false])->save();
 
+        // Alice reads her own lines.
+        $this->actingAs($this->alice)->get('/profil/securite')->assertSee('sessions fermées')->assertSee('Rôle administrateur accordé');
+
         // Bob is not concerned: neither alert nor journal line, and no access to the administration.
-        $this->actingAs($bob)->get('/')->assertOk()->assertDontSee('administration vous concernant')->assertDontSee('Mot de passe réinitialisé');
+        $this->actingAs($bob)->get('/')->assertOk()->assertDontSee('administration vous concernant')->assertDontSee('sessions fermées');
         $this->get('/profil/securite')
             ->assertOk()
             ->assertSee('Aucune action enregistrée')
-            ->assertDontSee('Mot de passe réinitialisé')
+            ->assertDontSee('sessions fermées')
             ->assertDontSee('Rôle administrateur accordé')
             ->assertDontSee('alice');
         $this->get('/administration/utilisateurs')->assertForbidden();
         $this->assertSame(0, $bob->adminActions()->count());
+        $this->assertSame(0, AdminAction::alertsFor($bob)->count());
 
-        // Alice reads her own lines without being an administrator.
-        $this->actingAs($this->alice)->get('/profil/securite')->assertSee('Rôle administrateur accordé');
+        // Nor are administrators, be they the author of the lines or not: no page lists them.
+        foreach ([$this->admin, $otherAdmin] as $administrator) {
+            $this->actingAs($administrator)->get('/administration/utilisateurs')
+                ->assertOk()
+                ->assertDontSee('sessions fermées')
+                ->assertDontSee('Rôle administrateur accordé');
+            $this->get('/')->assertDontSee('administration vous concernant');
+            $this->get('/profil/securite')->assertSee('Aucune action enregistrée')->assertDontSee('sessions fermées');
+        }
+    }
 
-        // Administrators read the whole journal, with the person concerned.
-        $this->actingAs($this->admin)->get('/administration/utilisateurs')
-            ->assertOk()
-            ->assertSee('Journal des actions sensibles')
-            ->assertSee('Mot de passe réinitialisé, sessions fermées')
-            ->assertSee('Rôle administrateur accordé');
-        // The administrator is the author of these lines, not their subject: no alert for them.
-        $this->get('/')->assertDontSee('administration vous concernant');
+    public function test_a_household_name_cannot_blur_a_line_of_the_journal(): void
+    {
+        // Names are quoted between « » and separated by → in the journal.
+        foreach (['aucun foyer » (annulé) → « Foyer Martin', 'Foyer « Martin', 'A → B'] as $name) {
+            $this->administration()->set('householdName', $name)->call('createHousehold')->assertHasErrors('householdName');
+            $this->artisan('app:create-admin', ['username' => 'root', 'name' => 'Sam', '--household' => $name])
+                ->expectsQuestion('Mot de passe (12 caractères au moins)', 'a long enough passphrase')
+                ->assertFailed();
+        }
+
+        $this->assertSame(0, Household::query()->count());
+        $this->assertSame(0, User::query()->where('username', 'root')->count());
     }
 
     public function test_an_administrator_cannot_set_their_own_household(): void
@@ -253,6 +299,16 @@ class AdminJournalTest extends TestCase
             'bulk deletion' => fn () => DB::table('admin_actions')->delete(),
             'bulk update' => fn () => DB::table('admin_actions')->update(['subject_id' => $this->admin->id]),
             'truncation' => fn () => DB::table('admin_actions')->truncate(),
+            // The one write allowed is the date of the first display: once, and alone.
+            'display date with another change' => fn () => DB::table('admin_actions')->update(['first_shown_at' => now(), 'details' => 'rewritten']),
+            'display date set twice' => function () {
+                DB::table('admin_actions')->update(['first_shown_at' => now()]);
+                DB::table('admin_actions')->update(['first_shown_at' => now()->subYear()]);
+            },
+            'display date erased' => function () {
+                DB::table('admin_actions')->update(['first_shown_at' => now()]);
+                DB::table('admin_actions')->update(['first_shown_at' => null]);
+            },
             // Removing the user would remove nothing either: the line holds them.
             'deletion of the person concerned' => fn () => DB::table('users')->where('id', $this->alice->id)->delete(),
         ];
@@ -265,8 +321,9 @@ class AdminJournalTest extends TestCase
             }
         }
 
-        // The database refuses it for any query, so no action of the application could do it either.
+        // The database refuses these queries, so no action of the application could run them either.
         $this->assertSame([['admin', 'alice', 'password_reset', null]], $this->journal());
+        $this->assertNull(DB::table('admin_actions')->value('first_shown_at'), 'Each refused attempt was undone entirely.');
     }
 
     public function test_resetting_a_password_ends_the_sessions_the_user_had_open(): void

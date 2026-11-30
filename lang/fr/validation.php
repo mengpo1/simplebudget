@@ -10,6 +10,7 @@ return [
     'max' => ['string' => 'Ce champ ne doit pas dépasser :max caractères.'],
     'min' => ['string' => 'Ce champ doit contenir au moins :min caractères.'],
     'regex' => 'Le format est invalide.',
+    'not_regex' => 'Le format est invalide.',
     'required' => 'Ce champ est obligatoire.',
     'string' => 'Ce champ doit être un texte.',
     'unique' => 'Cette valeur est déjà utilisée.',

@@ -21,14 +21,23 @@ return new class extends Migration
             $table->string('action');
             $table->text('details')->nullable();
             $table->timestamp('created_at');
+            // When the person concerned was first shown the line: the in-application alert runs from then.
+            $table->timestamp('first_shown_at')->nullable();
             $table->index(['subject_id', 'created_at']);
         });
 
-        // Append-only for every query of the application, whatever code issues it.
-        // (OR REPLACE: rebuilding the schema drops the tables, not the functions.)
+        // Append-only: every UPDATE, DELETE and TRUNCATE is refused, with one exception, noting once
+        // when a line was first shown. (OR REPLACE: rebuilding the schema drops tables, not functions.)
         DB::unprepared(<<<'SQL'
             CREATE OR REPLACE FUNCTION admin_actions_are_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
+                IF TG_OP = 'UPDATE' THEN
+                    IF OLD.first_shown_at IS NULL AND NEW.first_shown_at IS NOT NULL
+                        AND (NEW.id, NEW.actor_id, NEW.subject_id, NEW.action, NEW.details, NEW.created_at)
+                            IS NOT DISTINCT FROM (OLD.id, OLD.actor_id, OLD.subject_id, OLD.action, OLD.details, OLD.created_at) THEN
+                        RETURN NEW;
+                    END IF;
+                END IF;
                 RAISE EXCEPTION 'admin_actions is append-only';
             END;
             $$;
