@@ -40,4 +40,16 @@ class TestDatabaseGuardTest extends TestCase
 
         ApplicationTestCase::assertDedicatedTestDatabase($driver, $database, $configurationIsCached);
     }
+
+    public function test_the_check_comes_before_the_traits_that_wipe_the_database(): void
+    {
+        // RefreshDatabase runs inside parent::setUpTraits(): checking afterwards would be too late.
+        $source = (string) file_get_contents(dirname(__DIR__).'/TestCase.php');
+        $check = strpos($source, 'self::assertDedicatedTestDatabase(');
+        $traits = strpos($source, 'parent::setUpTraits()');
+
+        $this->assertIsInt($check);
+        $this->assertIsInt($traits);
+        $this->assertLessThan($traits, $check);
+    }
 }

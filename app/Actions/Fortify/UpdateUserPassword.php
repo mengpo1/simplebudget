@@ -21,8 +21,9 @@ class UpdateUserPassword implements UpdatesUserPasswords
     public function update(User $user, array $input): void
     {
         Validator::make($input, [
-            'current_password' => ['required', 'string', 'current_password:web'],
-            'password' => ['required', 'string', Password::default(), 'confirmed', 'different:current_password'],
+            // "bail": a value that is not a string never reaches the rules that expect one.
+            'current_password' => ['bail', 'required', 'string', 'current_password:web'],
+            'password' => ['bail', 'required', 'string', Password::default(), 'confirmed', 'different:current_password'],
         ])->validateWithBag('updatePassword');
 
         $user->forceFill([

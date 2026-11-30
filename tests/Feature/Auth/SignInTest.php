@@ -53,10 +53,28 @@ class SignInTest extends TestCase
         User::factory()->create(['username' => 'alice']);
 
         $this->post('/login', ['username' => ['alice'], 'password' => self::PASSWORD])->assertSessionHasErrors('username');
+        // The page the refusal redirects to must show up too, with the malformed value left out.
+        $this->get('/login')->assertOk()->assertSee('Identifiant');
         $this->post('/login', ['username' => 'alice', 'password' => [self::PASSWORD]])->assertSessionHasErrors('password');
+        $this->get('/login')->assertOk()->assertSee('value="alice"', false);
         $this->post('/login', [])->assertSessionHasErrors(['username', 'password']);
+        $this->get('/login')->assertOk();
 
         $this->assertGuest();
+    }
+
+    public function test_a_malformed_password_change_is_refused_without_an_error_page(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user);
+
+        $this->put('/user/password', ['current_password' => [self::PASSWORD], 'password' => 'a brand new passphrase', 'password_confirmation' => 'a brand new passphrase'])
+            ->assertSessionHasErrorsIn('updatePassword', 'current_password');
+        $this->put('/user/password', ['current_password' => self::PASSWORD, 'password' => ['a brand new passphrase'], 'password_confirmation' => ['a brand new passphrase']])
+            ->assertSessionHasErrorsIn('updatePassword', 'password');
+        $this->get('/profil/securite')->assertOk();
+
+        $this->assertTrue(Hash::check(self::PASSWORD, $user->refresh()->password));
     }
 
     public function test_changing_the_password_signs_out_every_other_session(): void

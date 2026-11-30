@@ -4,7 +4,7 @@
     <form method="POST" action="{{ route('login.store') }}" class="card">
         @csrf
         <label for="username">Identifiant</label>
-        <input id="username" name="username" type="text" value="{{ old('username') }}" autocomplete="username" required autofocus>
+        <input id="username" name="username" type="text" value="{{ is_string(old('username')) ? old('username') : '' }}" autocomplete="username" required autofocus>
 
         <label for="password">Mot de passe</label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
