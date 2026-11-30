@@ -2,7 +2,9 @@
 
 namespace App\Livewire\Admin;
 
+use App\Enums\AdminActionType;
 use App\Models\Account;
+use App\Models\AdminAction;
 use App\Models\Household;
 use App\Models\Scopes\VisibleToCurrentUser;
 use App\Models\User;
@@ -18,14 +20,18 @@ use Livewire\Component;
 
 /**
  * Administration of users and households (DF-025). Nothing here reads or shows financial data, and
- * the role appears in no access rule. An administrator manages access, though: joining a household
- * (its joint accounts) or resetting someone's password remain possible, as documented in
- * docs/SECURITY.md.
+ * the role appears in no access rule. An administrator manages access, though: putting someone in a
+ * household (its joint accounts) or resetting someone's password remain possible. Every such action
+ * is therefore written to the journal (App\Models\AdminAction) that the person concerned can read;
+ * see docs/SECURITY.md for what this does and does not protect against.
  */
 #[Layout('components.layout')]
 #[Title('Utilisateurs')]
 class Users extends Component
 {
+    /** Number of journal lines shown on the page, most recent first. */
+    private const JOURNAL_LINES = 100;
+
     public string $name = '';
 
     public string $username = '';
@@ -52,11 +58,20 @@ class Users extends Component
         ]);
 
         $password = Str::password(16);
+        $household = $this->householdId === null ? null : Household::query()->findOrFail($this->householdId);
         $user = new User(['name' => trim($this->name), 'username' => $this->username, 'password' => $password]);
         $user->is_admin = $this->isAdmin;
-        $user->household_id = $this->householdId;
+        $user->household_id = $household?->id;
         $user->password_change_required = true;
-        $user->save();
+
+        DB::transaction(function () use ($user, $household) {
+            $user->save();
+            $details = array_filter([$user->is_admin ? 'administrateur' : null, $household ? "foyer « {$household->name} »" : null]);
+            AdminAction::record(AdminActionType::UserCreated, $user, $details === [] ? null : implode(' ; ', $details));
+            if ($household !== null) {
+                AdminAction::recordNewHouseholdMember($household, $user);
+            }
+        });
 
         $this->reset('name', 'username', 'isAdmin', 'householdId');
         $this->showTemporaryPassword($user, $password);
@@ -68,19 +83,30 @@ class Users extends Component
         $user = User::query()->findOrFail($userId);
 
         $password = Str::password(16);
-        $user->forceFill(['password' => $password, 'password_change_required' => true])->save();
-        $this->endSessionsOf($user);
+        DB::transaction(function () use ($user, $password) {
+            $user->forceFill(['password' => $password, 'password_change_required' => true])->save();
+            $this->endSessionsOf($user);
+            AdminAction::record(AdminActionType::PasswordReset, $user);
+        });
         $this->showTemporaryPassword($user, $password);
     }
 
     public function resetTwoFactor(int $userId): void
     {
         $this->beginAction();
-        User::query()->findOrFail($userId)->forceFill([
-            'two_factor_secret' => null,
-            'two_factor_recovery_codes' => null,
-            'two_factor_confirmed_at' => null,
-        ])->save();
+        $user = User::query()->findOrFail($userId);
+        if ($user->two_factor_secret === null) {
+            return;
+        }
+
+        DB::transaction(function () use ($user) {
+            $user->forceFill([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
+            ])->save();
+            AdminAction::record(AdminActionType::TwoFactorRemoved, $user);
+        });
     }
 
     public function disable(int $userId): void
@@ -90,16 +116,30 @@ class Users extends Component
         if ($user->is(auth()->user())) {
             throw ValidationException::withMessages(['users' => 'Vous ne pouvez pas désactiver votre propre compte.']);
         }
+        if ($user->isDisabled()) {
+            return;
+        }
         $this->ensureAnotherActiveAdministratorRemains($user);
 
-        $user->forceFill(['disabled_at' => now()])->save();
-        $this->endSessionsOf($user);
+        DB::transaction(function () use ($user) {
+            $user->forceFill(['disabled_at' => now()])->save();
+            $this->endSessionsOf($user);
+            AdminAction::record(AdminActionType::UserDisabled, $user);
+        });
     }
 
     public function enable(int $userId): void
     {
         $this->beginAction();
-        User::query()->findOrFail($userId)->forceFill(['disabled_at' => null])->save();
+        $user = User::query()->findOrFail($userId);
+        if (! $user->isDisabled()) {
+            return;
+        }
+
+        DB::transaction(function () use ($user) {
+            $user->forceFill(['disabled_at' => null])->save();
+            AdminAction::record(AdminActionType::UserEnabled, $user);
+        });
     }
 
     public function toggleAdmin(int $userId): void
@@ -110,7 +150,10 @@ class Users extends Component
             $this->ensureAnotherActiveAdministratorRemains($user);
         }
 
-        $user->forceFill(['is_admin' => ! $user->is_admin])->save();
+        DB::transaction(function () use ($user) {
+            $user->forceFill(['is_admin' => ! $user->is_admin])->save();
+            AdminAction::record($user->is_admin ? AdminActionType::AdminGranted : AdminActionType::AdminRevoked, $user);
+        });
     }
 
     public function createHousehold(): void
@@ -125,8 +168,10 @@ class Users extends Component
 
     /**
      * Moves a user into a household, or out of any household when $householdId is empty.
-     * Refused while the user holds a joint account: what happens to it when a member leaves is a
-     * financial rule that is not defined yet (docs/FINANCE.md, later lot).
+     *
+     * Never one's own: joining a household opens its joint accounts, so another administrator has
+     * to do it. Refused too while the user holds a joint account: what happens to it when a member
+     * leaves is a financial rule that is not defined yet (docs/FINANCE.md, later lot).
      */
     public function assignHousehold(int $userId, int|string|null $householdId): void
     {
@@ -134,13 +179,28 @@ class Users extends Component
         $user = User::query()->findOrFail($userId);
         $household = $householdId === null || $householdId === '' ? null : Household::query()->findOrFail((int) $householdId);
 
+        if ($user->is(auth()->user())) {
+            throw ValidationException::withMessages(['users' => 'Vous ne pouvez pas modifier votre propre foyer : un autre administrateur doit le faire.']);
+        }
+        if ($household?->id === $user->household_id) {
+            return;
+        }
         $holdsJointAccount = Account::withoutGlobalScope(VisibleToCurrentUser::class)
             ->where('owner_id', $user->id)->whereNotNull('household_id')->exists();
-        if ($holdsJointAccount && $household?->id !== $user->household_id) {
+        if ($holdsJointAccount) {
             throw ValidationException::withMessages(['users' => "Le foyer de {$user->username} ne peut pas être modifié pour le moment."]);
         }
 
-        $user->forceFill(['household_id' => $household?->id])->save();
+        DB::transaction(function () use ($user, $household) {
+            $name = fn (?Household $any) => $any === null ? 'aucun foyer' : "« {$any->name} »";
+            $details = $name($user->household).' → '.$name($household);
+
+            $user->forceFill(['household_id' => $household?->id])->save();
+            AdminAction::record(AdminActionType::HouseholdChanged, $user, $details);
+            if ($household !== null) {
+                AdminAction::recordNewHouseholdMember($household, $user);
+            }
+        });
     }
 
     public function render(): View
@@ -150,6 +210,7 @@ class Users extends Component
         return view('livewire.admin.users', [
             'users' => User::query()->with('household')->orderBy('username')->get(),
             'households' => Household::query()->withCount('members')->orderBy('name')->get(),
+            'journal' => AdminAction::query()->with(['actor', 'subject'])->latest('id')->limit(self::JOURNAL_LINES)->get(),
         ]);
     }
 

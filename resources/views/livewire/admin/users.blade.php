@@ -29,12 +29,17 @@
                     <td>{{ $user->username }}</td>
                     <td>{{ $user->name }}</td>
                     <td>
-                        <select aria-label="Foyer de {{ $user->username }}" wire:change="assignHousehold({{ $user->id }}, $event.target.value)">
-                            <option value="" @selected($user->household_id === null)>Aucun</option>
-                            @foreach ($households as $household)
-                                <option value="{{ $household->id }}" @selected($user->household_id === $household->id)>{{ $household->name }}</option>
-                            @endforeach
-                        </select>
+                        @if ($user->is(auth()->user()))
+                            {{ $user->household?->name ?? 'Aucun' }}
+                            <span class="hint">(modifiable par un autre administrateur)</span>
+                        @else
+                            <select aria-label="Foyer de {{ $user->username }}" wire:change="assignHousehold({{ $user->id }}, $event.target.value)">
+                                <option value="" @selected($user->household_id === null)>Aucun</option>
+                                @foreach ($households as $household)
+                                    <option value="{{ $household->id }}" @selected($user->household_id === $household->id)>{{ $household->name }}</option>
+                                @endforeach
+                            </select>
+                        @endif
                     </td>
                     <td>{{ $user->is_admin ? 'Administrateur' : 'Utilisateur' }}</td>
                     <td>
@@ -99,5 +104,18 @@
             @error('householdName') <p class="error" role="alert">{{ $message }}</p> @enderror
             <button type="submit">Créer le foyer</button>
         </form>
+    </section>
+
+    <section class="card">
+        <h2>Journal des actions sensibles</h2>
+        <p class="hint">
+            Les actions les plus récentes d'abord (100 au plus). Chaque personne concernée voit les siennes sur sa page « Sécurité »
+            et en est avertie sur sa page d'accueil. Ce journal ne peut être ni modifié ni effacé depuis l'application.
+        </p>
+        @if ($journal->isEmpty())
+            <p>Aucune action enregistrée.</p>
+        @else
+            <x-admin-actions :entries="$journal" with-subject />
+        @endif
     </section>
 </div>

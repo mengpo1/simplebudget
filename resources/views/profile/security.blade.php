@@ -79,4 +79,18 @@
             </form>
         @endif
     </section>
+
+    <section class="card">
+        <h2>Actions de l'administration sur votre compte</h2>
+        <p class="hint">
+            Un administrateur peut réinitialiser un mot de passe, retirer la double authentification, modifier un foyer ou un rôle,
+            désactiver ou réactiver un compte. Chacune de ces actions est consignée ici, avec son auteur. Ce journal ne peut être
+            ni modifié ni effacé depuis l'application.
+        </p>
+        @if ($user->adminActions->isEmpty())
+            <p>Aucune action enregistrée.</p>
+        @else
+            <x-admin-actions :entries="$user->adminActions" />
+        @endif
+    </section>
 </x-layout>

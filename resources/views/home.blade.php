@@ -1,6 +1,22 @@
 @use('App\Finance\Money')
 
 <x-layout title="Comptes">
+    @if ($recentAdminActions->isNotEmpty())
+        <section class="notice" role="status">
+            <strong>Actions récentes de l'administration vous concernant</strong>
+            <ul>
+                @foreach ($recentAdminActions as $entry)
+                    <li>
+                        {{ $entry->created_at->format('d/m/Y H:i') }} — {{ $entry->action->label() }}@if ($entry->details) : {{ $entry->details }}@endif
+                        — par {{ $entry->authorName() }}
+                    </li>
+                @endforeach
+            </ul>
+            Si l'une de ces actions vous surprend, parlez-en à son auteur ou à un autre administrateur.
+            <a href="{{ route('profile.security') }}">Voir tout le journal</a>
+        </section>
+    @endif
+
     <h1>Mes comptes</h1>
 
     @if ($accounts->isEmpty())
