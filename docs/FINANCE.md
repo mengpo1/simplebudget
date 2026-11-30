@@ -3,7 +3,7 @@
 Registre unique des règles financières. Chaque invariant doit être associé à un test indépendant dont l'attendu
 est calculé sans le code testé. Colonne « Test » : identifiant du test une fois écrit, sinon lot prévu.
 
-## 1. Représentation des montants (AD-003, proposée)
+## 1. Représentation des montants (AD-002)
 
 - Devise unique : euro. Montants stockés et additionnés en **centimes entiers** ; aucun flottant.
 - Calculs faisant intervenir un taux ou une proportion (intérêts, parts) : décimal exact (`brick/math`), puis
@@ -44,13 +44,19 @@ est calculé sans le code testé. Colonne « Test » : identifiant du test une f
 
 Ces trois indicateurs sont toujours affichés séparément (DF-021).
 
-## 4. Règles à formaliser (proposées, à valider par le porteur au lot indiqué)
+## 4. Règles à formaliser (propositions)
 
-Tant qu'une règle n'est pas validée, elle n'est pas implémentée comme définitive.
+Le LOT-01 formalise simplement, sans moteur comptable parallèle, les règles sur : soldes initiaux, transactions
+signées, virements internes, virements partiellement rapprochés, remboursements, crédits, répartitions communes,
+ajustements de rapprochement, confidentialité entre comptes privés et joints. Les lignes ci-dessous sont des
+propositions de départ ; tant qu'une règle n'est pas validée, elle n'est pas implémentée comme définitive.
 
 | Sujet | Proposition | Lot |
 |---|---|---|
-| Virements internes | Exclus des revenus, des dépenses et du solde des flux ; sans effet sur le patrimoine. | LOT-02 |
+| Solde initial | Donnée du compte (montant et date), pas une transaction ; solde calculé = solde initial + somme des lignes postérieures. | LOT-01 |
+| Virements internes | Deux transactions liées (AD-003), exclues des revenus, des dépenses et du solde des flux ; sans effet sur le patrimoine. | LOT-01 |
+| Virement partiellement rapproché | Une seule des deux lignes est connue (autre compte non suivi ou pas encore importé) : la ligne reste typée virement, signalée « contrepartie manquante », jamais comptée en dépense ou en revenu. | LOT-01 |
+| Ajustement de rapprochement | Transaction typée « ajustement », motivée et tracée, créée seulement à la demande de l'utilisateur pour aligner le solde calculé sur le solde constaté. | LOT-01 |
 | Mouvements d'épargne | Virements internes : ni dépense ni perte patrimoniale ; ils réduisent les liquidités disponibles si le compte d'épargne n'est pas retenu comme disponible. | LOT-04 |
 | Mensualité de crédit | Sortie de liquidités pour son montant total ; seuls intérêts et assurance sont des coûts ; le capital diminue la dette. Traitement dans le reste à vivre et le solde des flux à trancher. | LOT-04 / LOT-06 |
 | Remboursement de santé | Jamais un revenu ordinaire ; réduit le coût médical net ; reste daté de son encaissement. | LOT-06 |

@@ -16,7 +16,7 @@ Tu vérifies de façon indépendante ce qui a été produit. Tu ne modifies aucu
    - entrées : fichiers importés (taille, encodage, XML externe), exports CSV (injection de formules), validation ;
    - secrets et données réelles dans le code, les fixtures, les journaux ;
    - tests supprimés, désactivés ou vidés de leurs assertions ;
-   - dépendances ajoutées (nécessité, licence compatible avec celle du projet (AD-005), maintenance) et provenance du code copié ;
+   - dépendances ajoutées (nécessité, licence compatible AGPL-3.0-or-later, maintenance) et provenance du code copié ;
    - écarts par rapport aux exigences et aux 36 décisions (`docs/DECISIONS.md`).
 
 ## Avis rendu

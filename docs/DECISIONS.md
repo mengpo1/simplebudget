@@ -62,14 +62,18 @@ Devise initiale proposée : l'euro.
 
 ## 3. Décisions d'architecture et de projet
 
-Statuts : `proposée` (attend le porteur), `validée`, `rejetée`. Une ligne par décision structurante ; le
-raisonnement détaillé est dans le document cité.
+Validées par le porteur le 2026-11-30. Une ligne par décision structurante ; le raisonnement est dans le
+document cité. Toute nouvelle décision structurante entre ici avec le statut `proposée` jusqu'à sa validation.
 
 | ID | Décision | Statut | Référence |
 |---|---|---|---|
-| AD-001 | Stratégie C : nouvelle application Laravel réutilisant sélectivement le code upstream (ni fork de Firefly III, ni surcouche à son API). | proposée | ARCHITECTURE.md §1 |
-| AD-002 | Registre « une ligne bancaire = une transaction signée » ; virement interne = deux lignes liées. Pas de partie double à la Firefly III. | proposée | ARCHITECTURE.md §3 |
-| AD-003 | Montants stockés en centimes entiers (`bigint`) ; calculs de taux en décimal exact (`brick/math`). | proposée | FINANCE.md §1 |
-| AD-004 | Interface Blade + Livewire, sans frontend séparé ni API REST publique. | proposée | ARCHITECTURE.md §2 |
-| AD-005 | Licence AGPL-3.0-or-later, en remplacement de la licence MIT du commit initial (fichier `LICENSE` inchangé tant que la décision n'est pas validée). | proposée | UPSTREAM.md §1 |
-| AD-006 | Synchronisation bancaire : Enable Banking comme fournisseur cible à étudier en BANK-01 ; GoCardless seulement si le porteur dispose déjà d'un compte. | proposée | UPSTREAM.md §4 |
+| AD-001 | Stratégie C : nouvelle application Laravel réutilisant sélectivement le code upstream (ni fork de Firefly III, ni surcouche à son API). | validée | ARCHITECTURE.md §1 |
+| AD-002 | Registre financier fondé sur des transactions signées en centimes entiers : une ligne bancaire = une transaction. La partie double de Firefly III est abandonnée ; aucun moteur comptable parallèle. | validée | ARCHITECTURE.md §3, FINANCE.md §1 |
+| AD-003 | Virements internes représentés par deux transactions liées. | validée | ARCHITECTURE.md §3 |
+| AD-004 | Interface Blade + Livewire, sans frontend indépendant ni API REST exhaustive. | validée | ARCHITECTURE.md §2 |
+| AD-005 | Licence AGPL-3.0-or-later, en remplacement de la licence MIT du commit initial. | validée, appliquée | UPSTREAM.md §1 |
+| AD-006 | Synchronisation bancaire : étude prioritaire d'Enable Banking, avec Actual Budget comme référence technique. Reste hors du chemin critique ; la priorité est l'import de fichiers. | validée | UPSTREAM.md §4 |
+
+Droits vérifiés pour AD-005 : avant ce changement, le dépôt ne contenait que le fichier `LICENSE` (MIT) du commit
+initial du porteur ; tout le reste a été écrit pour lui pendant le LOT-00 et aucun code tiers n'a été repris.
+Le porteur, seul titulaire des droits, peut donc changer la licence.

@@ -33,53 +33,53 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
 |---|---|---|
 | Pas de push ni de commit direct sur `main` | garde-fou + `pre-commit` + `pre-push` | `test_guard`, `test_git_hooks` |
 | Pas de force-push | garde-fou + `pre-push` (historique distant non inclus) | `test_guard`, `test_git_hooks` |
-| Pas de fusion par un agent (`gh pr merge`, API REST et GraphQL) | garde-fou (seul filet local : la protection de branche GitHub reste à activer) | `test_guard` |
-| Push, création de PR et modification des contrôles (`harness/`, `.claude/settings*.json`, `.github/workflows/`) soumis à confirmation humaine | règles `ask` de `.claude/settings.json` | vérifié à la main au LOT-00 (refus en mode non interactif) ; pas d'autotest |
-| Pas de contournement des hooks (`--no-verify` et abréviations, `core.hooksPath`, `.git/config`, `.git/hooks`) | garde-fou | `test_guard` |
+| Pas de fusion par un agent (`gh pr merge` avec ou sans options, API REST et GraphQL, y compris dans une substitution de commande) | garde-fou (seul filet local : la protection de branche GitHub reste à activer) | `test_guard` |
+| Push, création de PR et modification des contrôles (`harness/`, `.claude/settings*.json`, `.github/workflows/`) soumis à confirmation humaine | règles `ask` de `.claude/settings.json` | vérifié à la main au LOT-00 (refus en mode non interactif) ; pas d'autotest. En mode de permission `auto` (sessions cloud), aucune invite n'est apparue : la décision y revient au classifieur de Claude Code |
+| Pas de contournement des hooks (`--no-verify` et abréviations, `core.hooksPath`, `git config --edit`) ni d'écriture ou de suppression par le shell dans `harness/`, `.git/` et `.claude/settings*.json` | garde-fou | `test_guard` |
 | Détection des secrets et des IBAN réels | `scan_secrets.py` (`pre-commit` et `make check`) | `test_scan_secrets`, `test_git_hooks` |
 | Données bancaires réelles et `.env` hors de portée | `real-data/` et `.env` ignorés par Git ; lecture, écriture, recherche et commandes shell les visant refusées par le garde-fou | `test_guard`, `test_scan_secrets` |
 | Pas d'accès bancaire réel | garde-fou : hôtes d'API des agrégateurs refusés sans `SIMPLEBUDGET_ALLOW_REAL_BANK=1` posé par le porteur au lancement | `test_guard` |
 | Bases de production | garde-fou : `dropdb`, `DROP DATABASE`, `pg_restore --clean` limités aux bases `*_test` ; `artisan migrate`/`db:` forcés ou visant la production refusés. Aucun agent ne reçoit d'identifiants de production | `test_guard` |
 | Modifications hors périmètre | garde-fou : écriture hors du projet refusée (dépôts upstream, configuration globale de Claude Code, `.git/`) ; `make upstream` désactive le push | `test_guard` |
-| Tests désactivés ou affaiblis | `check_tests.py` (fichier supprimé, marqueur de désactivation, cas ou assertions en moins) ; dérogation par fichier, visible dans le commit : `Tests-Weakened: <chemin> <raison>` | `test_check_tests` |
-| Contrôles du harnais | les autotests échouent si une protection est affaiblie (11 mutations vérifiées au LOT-00) ; affaiblir les autotests est signalé par `check_tests.py` | `test_exit_codes`, ensemble des autotests |
+| Tests désactivés ou affaiblis | `check_tests.py` (fichier supprimé, marqueur de désactivation, cas ou assertions en moins, test commenté ou neutralisé par un `return`) ; dérogation par fichier, visible dans le commit : `Tests-Weakened: <chemin> <raison>` | `test_check_tests` |
+| Contrôles du harnais | les autotests échouent si une protection est affaiblie (mutations rejouées à chaque modification du harnais) ; affaiblir les autotests est signalé par `check_tests.py` | `test_exit_codes`, ensemble des autotests |
 | Agents de revue en lecture seule | liste `tools` restreinte dans leur définition | `check_harness.py` |
 
 ## 3. Limites connues
 
 - Le garde-fou analyse le texte des commandes : c'est un filet contre les erreurs, pas une frontière de
-  sécurité. Une commande obscurcie (script intermédiaire, alias, variable, motif très large comme `cat */*`)
-  peut lui échapper, de même qu'un `sed -i` sur un fichier du harnais. Le plus sûr reste de conserver les
-  relevés réels hors du dépôt ; `real-data/` n'est qu'une commodité.
+  sécurité. Une commande obscurcie (script intermédiaire ou interpréteur, alias, variable, motif très large
+  comme `cat */*`, programme précédé d'options comme `sudo -u root rm`) peut lui échapper. Les substitutions de
+  commande sont analysées sans interpréter les guillemets : un message citant une commande interdite entre
+  accents graves peut être refusé à tort (le passer par heredoc). Le plus sûr reste de conserver les relevés
+  réels hors du dépôt ; `real-data/` n'est qu'une commodité.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.
 - Les hooks Git sont locaux : ils exigent `make bootstrap` et peuvent être désactivés par quiconque contrôle le
-  poste. La protection réelle de `main` passe par les règles de branche GitHub, **non configurées** : aucune
-  modification distante n'est autorisée pendant le LOT-00 (à activer avec l'accord du porteur : PR obligatoire,
-  force-push et suppression interdits, contrôle `ci` requis).
+  poste. La protection réelle de `main` passe par les règles de branche GitHub, **non configurées** (à activer
+  par le porteur : PR obligatoire, force-push et suppression interdits, contrôle `ci` requis).
 - La détection de secrets repose sur des motifs et ne lit que l'arbre courant, pas l'historique Git : un
   secret sans forme reconnaissable passe. Un outil dédié (gitleaks) pourra s'y ajouter en CI.
-- `check_tests.py` ne voit pas un test réécrit avec autant de cas et d'assertions mais moins exigeants : la
-  revue indépendante reste nécessaire.
+- `check_tests.py` ne voit pas un test réécrit avec autant de cas et d'assertions mais moins exigeants, ni un
+  test désactivé par une condition (`if (false)`) : la revue indépendante reste nécessaire.
 - Les agents de revue conservent l'outil Bash pour exécuter les tests ; leur lecture seule porte sur les outils
   d'édition.
 - L'absence d'accès bancaire dans les tests applicatifs sera garantie au LOT-01 par
   `Http::preventStrayRequests()` ; au LOT-00, seul le garde-fou du harnais existe.
-- La CI GitHub n'a jamais été exécutée (rien n'est poussé) ; la présence de `shellcheck` sur le runner n'est
-  pas confirmée (sans lui, le lint shell se limite à la syntaxe et l'indique).
+- Sans `shellcheck`, le lint shell se limite à la syntaxe et l'indique ; les scripts passent `shellcheck` 0.11
+  (vérifié hors CI le 2026-11-30).
 
-## 4. Constats ouverts de la revue indépendante du LOT-00
+## 4. Constats de la revue indépendante du LOT-00
 
-Deux revues ont été menées par `qa-security-reviewer`. La première (« non prêt ») a été corrigée ; la seconde
-conclut « prêt » sous réserve des points ci-dessous. Ils touchent des fichiers protégés (`harness/`,
-`.claude/settings.json`) : leur correction attend l'accord du porteur.
+Trois passes de `qa-security-reviewer` (jamais l'auteur du code). La première (« non prêt ») et les constats
+importants de la deuxième (N1 à N3, sur autorisation du porteur) ont été corrigés avec leurs tests de régression.
 
-| ID | Constat | Gravité | Correctif prévu |
+| ID | Constat | Gravité | Traitement |
 |---|---|---|---|
-| N1 | Fusion ou push non vus par le garde-fou sous trois formes : option entre `pr` et `merge` (`gh pr -R o/r merge 1`), commande entre accents graves hors guillemets, `$(…)` contenant une parenthèse | important | Chercher `pr` puis `merge` sans exiger qu'ils se suivent ; analyser le contenu des substitutions de commande où qu'elles soient |
-| N2 | Un test mis en commentaire, ou neutralisé par un `return` en tête, n'est pas signalé par `check_tests.py` | important | Ignorer les lignes commentées dans le décompte ; signaler un `return` ajouté en début de test |
-| N3 | Hooks désactivables en une commande : `git config --get core.hooksPath; git config core.hooksPath …` (l'exception de lecture vaut pour toute la commande), écriture de `.claude/settings.local.json` par redirection shell, suppression d'un fichier de `harness/hooks/` | important | Évaluer l'exception commande par commande ; refuser toute commande shell qui écrit ou supprime dans `harness/` ou `.claude/settings*.json` |
-| N4 | Faux positifs du garde-fou : `cp .env.example .env`, `git check-ignore .env`, `ls .git/hooks`, suppression d'une branche distante hors `main`, message de commit citant `real-data`, mot « production » dans un nom de test | mineur | Distinguer lecture et écriture ; ne plus examiner le texte des messages. D'ici là, ces commandes sont à lancer par le porteur |
-| N5 | IBAN non détecté s'il est précédé d'un mot de forme « AB12 », collé à un mot, groupé par points ou tabulations, ou d'un pays hors table ; mot de passe de moins de 16 caractères non détecté | mineur | Élargir les séparateurs et tester chaque position de départ |
-| N6 | Autres contournements : alias Git ou `gh`, refspec à caractère générique, `git merge --no-verify`, approbation de PR, appel direct de l'API de fusion par `curl` | mineur | Relèvent de la limite « commande obscurcie » ; à traiter par la protection de branche GitHub |
-| N7 | `check_tests.py --base <réf inexistante>` répond « NON EXÉCUTÉ » avec le code 0 ; une dérogation couvre aussi les affaiblissements ultérieurs du même fichier | mineur | Code d'erreur quand la base est fournie explicitement et introuvable |
-| N8 | Le `Makefile` n'est pas soumis à confirmation : retirer un contrôle de la cible `ci` passerait inaperçu localement | mineur | Ajouter le `Makefile` aux règles `ask` |
+| N1 | Fusion ou push non vus sous trois formes : option entre `pr` et `merge`, commande entre accents graves, `$(…)` contenant une parenthèse | important | **Corrigé** : la sous-commande de `gh pr` est cherchée après ses options ; le contenu des substitutions de commande est analysé où qu'il se trouve ; un corps de heredoc n'est ignoré que s'il n'alimente pas un shell |
+| N2 | Test mis en commentaire ou neutralisé par un `return` non signalé | important | **Corrigé** : les lignes commentées ne comptent plus ; un commentaire de bloc ou un `return` nu ajouté dans un test est signalé |
+| N3 | Hooks ou garde-fou désactivables par le shell | important | **Corrigé** : règle `core.hooksPath` évaluée commande par commande ; `git config --edit` et `--remove-section` refusés ; écriture ou suppression par le shell (redirection, `rm`, `mv`, `cp`, `tee`, `ln`, `dd`, `sed -i`) refusée dans `harness/`, `.git/` et `.claude/settings*.json` |
+| N4 | Faux positifs du garde-fou | mineur | Réduits par N1 et N3 (lecture de `.git/`, texte de PR ou de commit passé par heredoc). Acceptés pour le reste : un agent ne touche jamais `.env` (sa création sera faite par `make bootstrap` au LOT-01) ; supprimer une branche distante revient au porteur ; une commande dont le texte cite `real-data` est refusée même si elle n'y accède pas |
+| N5 | Formes d'IBAN non détectées (précédé d'un mot de type « AB12 », séparé par des points ou tabulations, pays hors table) | mineur | Accepté ; à réévaluer au LOT-03 avec les formats réels d'export |
+| N6 | Autres contournements : alias Git ou `gh`, refspec à caractère générique, approbation de PR, appel direct de l'API par `curl` | mineur | Accepté (limite « commande obscurcie ») ; la parade est la protection de branche GitHub, à activer par le porteur |
+| N7 | `check_tests.py --base <réf inexistante>` répond « NON EXÉCUTÉ » avec le code 0 | mineur | Ouvert : correctif d'une ligne, hors du périmètre autorisé (N1 à N3). Sans effet en CI, qui utilise la base par défaut |
+| N8 | Le `Makefile` n'est pas soumis à confirmation | mineur | Ouvert : demande de modifier `.claude/settings.json`, hors du périmètre autorisé. Atténuation : la CI lance `make ci` et toute PR touchant le `Makefile` est visible en revue |

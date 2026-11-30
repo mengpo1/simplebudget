@@ -1,6 +1,6 @@
 # SimpleBudget — instructions permanentes
 
-Application libre et auto-hébergée d'analyse des finances personnelles réelles (licence : décision AD-005).
+Application libre (AGPL-3.0-or-later) et auto-hébergée d'analyse des finances personnelles réelles.
 Laravel, PostgreSQL, Blade/Livewire. Repère de chargement du harnais : SB-7Q2.
 
 ## Langue

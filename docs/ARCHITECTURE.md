@@ -1,6 +1,6 @@
 # Architecture
 
-État : **proposition du LOT-00, en attente de validation du porteur** (AD-001 à AD-005 dans `DECISIONS.md`).
+État : **validée par le porteur le 2026-11-30** (AD-001 à AD-006 dans `DECISIONS.md`).
 Les constats upstream cités sont détaillés dans `UPSTREAM.md`.
 
 ## 1. Stratégie de réutilisation (AD-001)
@@ -20,20 +20,23 @@ Ce à quoi la stratégie C renonce : l'interface, les rapports, l'API REST et le
 
 ## 2. Pile technique (AD-004)
 
-| Élément | Choix proposé | Justification |
-|---|---|---|
-| Langage, cadre | PHP ≥ 8.3, Laravel 13 (dernière version stable) | DT-036 ; Laravel 13 accepte PHP 8.3, disponible sur le poste de développement actuel |
-| Base | PostgreSQL 16+ | DT-035 |
-| Interface | Blade + Livewire 4 ; JavaScript limité aux graphiques | Pas de frontend séparé ni d'API REST à maintenir ; Firefly III n'offre pas de composants réutilisables tels quels |
-| Graphiques | Apache ECharts | Proposition du porteur ; à confirmer au LOT-04 |
-| Authentification | Laravel Fortify (identifiant, mot de passe, TOTP, codes de secours), inscription désactivée | Natif ; à confirmer au LOT-01 face au code 2FA de Firefly III |
-| Calcul exact | Entiers en centimes ; `brick/math` (déjà dépendance de Laravel, sans extension PHP) pour les taux | AD-003 ; l'extension bcmath n'est pas requise |
-| Fichiers CSV | `league/csv` | Bibliothèque utilisée par Firefly III et Data Importer |
-| Files d'attente, cache, sessions | Pilote base de données | Redis non requis |
-| Tests | PHPUnit sur PostgreSQL ; Playwright pour les parcours critiques | REQ-33 |
-| Qualité | Pint, PHPStan/Larastan | Ajoutés au LOT-01 |
+Compatibilité vérifiée le 2026-11-30 par une installation jetable : squelette Laravel, migrations et tests
+PHPUnit sur PostgreSQL (colonne `bigint` relue comme entier PHP, composant Livewire, calcul décimal exact).
 
-## 3. Modèle financier (AD-002) — esquisse à détailler au LOT-01
+| Élément | Choix | Justification |
+|---|---|---|
+| Langage, cadre | PHP ≥ 8.3 (8.3.6 vérifié), Laravel 13 (13.44.1 vérifié) | DT-036 ; Laravel 13 exige PHP ^8.3 |
+| Base | PostgreSQL 16+ (16.15 vérifié) | DT-035 |
+| Interface | Blade + Livewire 4 (4.4.10 vérifié) ; JavaScript limité aux graphiques | Pas de frontend séparé ni d'API REST à maintenir ; Firefly III n'offre pas de composants réutilisables tels quels |
+| Graphiques | Apache ECharts | Proposition du porteur ; à confirmer au LOT-04 |
+| Authentification | Laravel Fortify 1.44 (identifiant, mot de passe, TOTP, codes de secours), inscription désactivée | Natif ; s'installe avec Laravel 13 ; à confirmer au LOT-01 face au code 2FA de Firefly III |
+| Calcul exact | Entiers en centimes ; `brick/math` 1.0 (déjà dépendance de Laravel, sans extension PHP) pour les taux | AD-002 ; bcmath non requis. L'API 1.0 nomme les arrondis `RoundingMode::HalfUp` (et non plus `HALF_UP`) |
+| Fichiers CSV | `league/csv` 9.30 | Bibliothèque utilisée par Firefly III et Data Importer |
+| Files d'attente, cache, sessions | Pilote base de données | Redis non requis |
+| Tests | PHPUnit 12 sur PostgreSQL ; Playwright pour les parcours critiques | REQ-33 |
+| Qualité | Pint 1.32, Larastan 3.15 / PHPStan 2.3 | Ajoutés au LOT-01. PHPStan n'est distribué que par une archive GitHub que le proxy de l'environnement cloud actuel refuse : il s'installera en CI et sur un poste ordinaire, pas dans cet environnement sans ouverture réseau |
+
+## 3. Modèle financier (AD-002, AD-003) — à formaliser au LOT-01
 
 - Une transaction = une ligne d'un compte bancaire, avec un montant signé en centimes, une catégorie au plus,
   ses dates, son libellé bancaire original conservé et ses corrections utilisateur séparées.

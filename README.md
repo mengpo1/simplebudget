@@ -4,8 +4,8 @@ Application libre et auto-hébergée pour observer, comprendre et analyser ses f
 revenus, dépenses ligne par ligne, charges fixes, abonnements, santé, crédits, patrimoine, foyer.
 Laravel et PostgreSQL ; utilisable avec de simples imports de fichiers bancaires.
 
-**État : LOT-00 terminé (harnais de développement et analyse des projets de référence). L'application n'existe
-pas encore** — voir [docs/ROADMAP.md](docs/ROADMAP.md).
+**État : LOT-00 terminé (harnais de développement, analyse des projets de référence, architecture validée).
+L'application n'existe pas encore** — voir [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Démarrer
 
@@ -33,6 +33,6 @@ Le développement est assisté par Claude Code : instructions dans [CLAUDE.md](C
 
 ## Licence
 
-Le dépôt porte actuellement la licence [MIT](LICENSE) de son commit initial. Le passage à
-AGPL-3.0-or-later est proposé (décision AD-005 de [docs/DECISIONS.md](docs/DECISIONS.md)) ; il est nécessaire
-avant toute reprise de code de Firefly III. Composants tiers : [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Copyright © 2026 mengpo1. Logiciel libre distribué selon les termes de la licence publique générale GNU Affero,
+version 3 ou toute version ultérieure ([AGPL-3.0-or-later](LICENSE)), sans aucune garantie.
+Composants tiers : [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

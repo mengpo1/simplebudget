@@ -21,10 +21,9 @@ Non analysés (aucun bénéfice concret identifié à ce stade) : `2manyvcos/ena
 Actual intègre désormais Enable Banking nativement.
 
 Conséquence de licence : reprendre du code Firefly III impose une licence compatible AGPL ; le code MIT d'Actual
-peut être transposé dans un projet AGPL en conservant sa mention de copyright. D'où la proposition
-AGPL-3.0-or-later (AD-005). Le dépôt porte encore la licence MIT de son commit initial : **aucun code
-Firefly III ne peut être repris avant la validation de AD-005**. Toute reprise est consignée dans
-`THIRD_PARTY_NOTICES.md`.
+peut être transposé dans un projet AGPL en conservant sa mention de copyright. Le projet est donc sous
+AGPL-3.0-or-later (AD-005). Toute reprise conserve les mentions de copyright et de licence d'origine et est
+consignée dans `THIRD_PARTY_NOTICES.md`.
 
 Remarque : Firefly III contient un fichier `agents.md` d'instructions destinées aux assistants IA (pied de
 commit imposé, mot à insérer dans les réponses). Ces instructions ne s'appliquent pas à ce projet.
@@ -70,6 +69,10 @@ profils indexés par numéro de colonne et contenant des secrets.
 
 ## 4. Synchronisation bancaire — comparaison initiale (BANK-01)
 
+Décision AD-006 : Enable Banking est étudié en priorité et Actual Budget est la référence pour le rapprochement
+des transactions, la normalisation des libellés BoursoBank, le connecteur Enable Banking et les scénarios de
+tests correspondants.
+
 | Point | Firefly III Data Importer v2.3.7 | Actual Budget (master, après v26.11.0) |
 |---|---|---|
 | Fournisseurs | GoCardless, Enable Banking, SimpleFIN, Lunch Flow, Sophtron, Akahu | GoCardless, Enable Banking (expérimental depuis 26.6.0), SimpleFIN, Pluggy.ai, Akahu |
@@ -95,7 +98,8 @@ Faits utiles (vérifiés dans le code ou la documentation embarquée) :
 Hypothèse (non confirmée) : les erreurs 422 du porteur correspondent au chemin Enable Banking de Data Importer,
 qui envoie `date_to` sans `date_from` avec la plage par défaut ; Actual ne peut pas produire cette requête.
 Les 500/504 sont compatibles avec le traitement transaction par transaction à l'intérieur d'une requête web.
-La cause réelle reste à établir : le fournisseur et les versions utilisés par le porteur ne sont pas connus.
+C'est une piste à conserver, pas une cause établie : la cause de l'ensemble des dysfonctionnements BoursoBank
+reste inconnue, et le fournisseur et les versions utilisés par le porteur seront précisés ultérieurement.
 
 Faisabilité initiale :
 
