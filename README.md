@@ -26,8 +26,13 @@ Construit et lance l'application et PostgreSQL : http://localhost:8080. Dans un 
 administrateur (il n'y a pas d'inscription publique) :
 
 ```bash
-docker compose exec app php artisan app:create-admin admin "Votre nom"
+docker compose exec app php artisan app:create-admin admin "Votre nom" --household="Nom du foyer"
 ```
+
+L'option `--household` rattache cet administrateur à son foyer (créé au besoin) : depuis l'application, un
+administrateur ne peut pas modifier son propre foyer. Les actions sensibles de l'administration (mot de passe
+réinitialisé, double authentification retirée, foyer ou rôle modifié, compte désactivé) sont consignées dans un
+journal que la personne concernée consulte sur sa page « Sécurité ».
 
 Le conteneur tourne toujours en mode production et n'écoute que sur la machine (`APP_BIND` dans `.env`) :
 placez un reverse proxy HTTPS devant lui avant de l'ouvrir au réseau.

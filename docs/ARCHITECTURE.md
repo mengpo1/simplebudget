@@ -40,8 +40,10 @@ PHPUnit sur PostgreSQL (colonne `bigint` relue comme entier PHP, composant Livew
 
 - Une transaction = une ligne d'un compte bancaire, avec un montant signé en centimes, une catégorie au plus,
   ses dates, son libellé bancaire original conservé et ses corrections utilisateur séparées.
-- Un virement interne = deux lignes (une par compte) liées entre elles ; elles sont exclues des revenus et des
-  dépenses. C'est le reflet exact des relevés, ce qui rend les imports et le rapprochement des soldes directs.
+- Un virement interne = deux lignes (une par compte) liées entre elles. Une fois confirmé, elles ne sont ni un
+  revenu ni une dépense : internes au périmètre qui les contient toutes les deux, entrée ou sortie de fonds
+  pour un périmètre qui n'en contient qu'une (AD-008). C'est le reflet exact des relevés, ce qui rend les
+  imports et le rapprochement des soldes directs.
 - La partie double de Firefly III a été étudiée : elle impose un compte de contrepartie pour chaque opération
   (tiers et catégories de flux modélisés comme des comptes) et sert surtout la multidevise et les ventilations,
   toutes deux exclues. Elle n'est donc pas la solution la plus simple ici ; aucun second moteur comptable n'est
@@ -71,9 +73,10 @@ planificateur tant qu'aucune tâche ne l'exige. Sauvegarde, restauration et mise
 | Module | Rôle | Code | Tests |
 |---|---|---|---|
 | Registre | Comptes, transactions signées, virements, soldes | `app/Models/{Account,Transaction,Transfer}.php`, migration `create_finance_tables` | `tests/Feature/Finance` |
-| Montants et flux | Conversion texte ↔ centimes, revenus et dépenses d'une période | `app/Finance/{Money,Flows}.php` | `tests/Unit/Finance`, `tests/Feature/Finance` |
+| Montants et flux | Conversion texte ↔ centimes ; revenus, dépenses, entrées et sorties de fonds d'un périmètre sur une période | `app/Finance/{Money,Flows}.php` | `tests/Unit/Finance`, `tests/Feature/Finance`, `tests/Feature/Privacy/TransferPrivacyTest.php` |
 | Accès | Filtrage unique par titulaire et foyer, autorisations | `app/Models/Scopes/VisibleToCurrentUser.php`, `app/Policies/AccountPolicy.php` | `tests/Feature/Privacy` |
 | Authentification | Connexion, double authentification, mot de passe (Fortify), compte désactivé ou mot de passe provisoire | `app/Providers/FortifyServiceProvider.php`, `app/Http/Middleware/EnsureAccountIsUsable.php`, `config/fortify.php` | `tests/Feature/Auth` |
 | Administration | Utilisateurs et foyers (Livewire), premier administrateur | `app/Livewire/Admin/Users.php`, `app/Console/Commands/CreateAdmin.php` | `tests/Feature/Admin`, `tests/Feature/Console` |
-| Interface | Gabarit, accueil (comptes visibles et soldes), sécurité du compte ; une feuille de style, aucun JavaScript à construire | `resources/views`, `public/css/app.css` | `tests/Feature/Privacy/HomePageTest.php` |
+| Journal d'administration | Actions sensibles en ajout seul (AD-007), lues par la personne concernée et par les administrateurs | `app/Models/AdminAction.php`, `app/Enums/AdminActionType.php`, migration `create_admin_actions_table`, `resources/views/components/admin-actions.blade.php` | `tests/Feature/Admin/AdminJournalTest.php` |
+| Interface | Gabarit, accueil (comptes visibles, soldes, alerte d'administration), sécurité du compte et journal ; une feuille de style, aucun JavaScript à construire | `resources/views`, `public/css/app.css` | `tests/Feature/Privacy/HomePageTest.php` |
 | Données de démonstration | Jeu synthétique pour le développement local | `database/seeders/DemoSeeder.php` | — |

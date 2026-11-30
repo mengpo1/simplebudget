@@ -8,7 +8,7 @@ d'agrégateur), comptes utilisateurs, sauvegardes, intégrité des montants.
 | Menace | Mesure prévue | Lot |
 |---|---|---|
 | Un membre du foyer voit un compte privé d'un autre (liste, agrégat, recherche, export, alerte, cache, tâche asynchrone, code HTTP révélateur) | Filtrage d'accès en un point unique (scope global + policies), réponses identiques pour « inexistant » et « interdit », tests négatifs pour chaque lecture | LOT-01, puis chaque lot |
-| L'administrateur applicatif consulte des finances privées | Le rôle d'administration gère les utilisateurs, sans accès aux données financières | LOT-01 |
+| L'administrateur applicatif consulte des finances privées | Le rôle d'administration gère les utilisateurs, sans accès direct aux données financières ; les actions qui ouvrent un accès indirect sont journalisées et signalées à la personne concernée (AD-007 ; limites en §3) | LOT-01 |
 | Prise de contrôle d'un compte | Hachage natif des mots de passe, limitation des tentatives, 2FA facultative, sessions sécurisées, pas d'inscription publique | LOT-01 |
 | Injection, XSS, CSRF | Eloquent et requêtes préparées, échappement Blade, jeton CSRF, validation côté serveur | chaque lot |
 | Fichier importé malveillant (taille, encodage, XML à entités externes, contenu piégé) | Taille limitée, analyse sans entités externes, stockage privé, aucun contenu exécuté | LOT-03 |
@@ -30,8 +30,12 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 |---|---|---|
 | Aucune inscription publique ; pas de réinitialisation en libre-service | Fonctions Fortify non activées : les routes n'existent pas | `SignInTest` |
 | Utilisateurs créés, désactivés, réinitialisés par un administrateur | Composant `Admin\Users` ; chaque action vérifie le rôle côté serveur ; mot de passe provisoire affiché une fois, à remplacer à la première connexion | `UserAdministrationTest` |
-| Aucun privilège financier **direct** pour l'administrateur | Le rôle n'apparaît dans aucune règle d'accès aux comptes. Deux accès indirects subsistent : voir §3 | `AccountVisibilityTest`, `HomePageTest`, `UserAdministrationTest` |
-| Isolation des comptes privés, agrégats compris | Filtre unique `VisibleToCurrentUser` sur comptes, transactions et virements ; rien n'est visible sans utilisateur authentifié ; un compte inaccessible répond comme un compte inexistant | `AccountVisibilityTest`, `TransferTest` |
+| Aucun privilège financier **direct** pour l'administrateur | Le rôle n'apparaît dans aucune règle d'accès aux comptes. Les accès indirects sont tracés par les trois mesures suivantes ; ce qu'elles n'empêchent pas est en §3 | `AccountVisibilityTest`, `HomePageTest`, `UserAdministrationTest` |
+| Journal des actions administratives sensibles (AD-007) | Table `admin_actions` : auteur, personne concernée, nature, date, précision strictement nécessaire (noms des foyers, identifiant du nouveau membre) ; aucun secret, aucun montant. Une ligne par réinitialisation de mot de passe, retrait de la double authentification, changement de foyer, de rôle, désactivation, réactivation et création d'utilisateur, écrite dans la même transaction que l'action ; rien pour une action refusée ou sans effet. Ajout seul : la base refuse toute modification, suppression ou vidage (déclencheur PostgreSQL), quel que soit le code appelant, et l'application n'en propose aucun | `AdminJournalTest` |
+| Alerte et consultation par la personne concernée | Page d'accueil : actions des 30 derniers jours la concernant, sans possibilité de les masquer. Page « Sécurité » : toutes ses lignes, avec l'auteur ; elle reste accessible quand un mot de passe provisoire doit être remplacé. Les membres d'un foyer sont avertis de l'arrivée d'un nouveau membre, qui verra leurs comptes joints. Une personne ne lit que ses lignes ; les administrateurs lisent les 100 dernières lignes de tous | `AdminJournalTest` |
+| Pas d'auto-affectation à un foyer | `Admin\Users::assignHousehold` refuse qu'un administrateur modifie son propre foyer : un autre administrateur le fait, sous son nom. À l'installation, `app:create-admin --household=…` rattache le premier administrateur depuis le serveur ; l'action est journalisée avec pour auteur la ligne de commande | `AdminJournalTest` |
+| Isolation des comptes privés, agrégats compris | Filtre unique `VisibleToCurrentUser` sur comptes, transactions et virements ; rien n'est visible sans utilisateur authentifié ; un compte inaccessible répond comme un compte inexistant ; un périmètre d'analyse ne dépasse jamais ce que voit son lecteur | `AccountVisibilityTest`, `TransferTest` |
+| Contrepartie privée d'un virement jamais révélée (AD-008) | L'enregistrement d'un virement n'est visible que de son auteur, seul à pouvoir le confirmer ou le défaire. Pour les autres, la ligne visible a le même classement, les mêmes réponses et les mêmes refus que l'autre ligne soit cachée, non suivie ou inconnue ; l'identifiant du virement n'est pas sérialisé ; aucun libellé n'est dérivé de l'autre compte ; une hypothèse de virement ne verrouille rien. Lignes d'un virement confirmé non modifiables | `TransferPrivacyTest`, `TransferTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
 | Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
 | Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | `SignInTest` |
@@ -85,20 +89,34 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   `<<'EOF'`, sur une ligne qui ne nomme pas de shell : son corps n'est pas analysé, alors qu'un heredoc sans
   apostrophes est lu comme des commandes).
 - Le plus sûr reste de conserver les relevés réels hors du dépôt ; `real-data/` n'est qu'une commodité.
-- **Administrateur applicatif** : son rôle n'ouvre aucun compte, mais il gère les accès. Il peut (a) se
-  rattacher lui-même à un foyer, et voir alors ses comptes joints ; (b) réinitialiser le mot de passe d'une
-  personne, retirer sa double authentification, puis se connecter à sa place. Le second point est inhérent à
-  une récupération d'accès sans courriel (DF-025). Aucune de ces actions n'est encore tracée ni signalée à
-  l'intéressé : décision du porteur attendue (journal visible, alerte, ou limite acceptée).
-- **Virement dont une ligne est invisible** : refuser à un membre de défaire un virement dont l'autre ligne est
-  sur le compte privé d'un autre lui apprend qu'une telle ligne existe. Aucun écran n'y donne accès au LOT-01 ;
-  la règle doit être tranchée avant le LOT-02 (FINANCE.md §5).
+- **Administrateur applicatif** : le journal et l'alerte (AD-007) rendent ses actions visibles ; ils ne les
+  empêchent pas. Ce n'est pas une protection absolue contre un administrateur malveillant :
+  - il peut toujours réinitialiser un mot de passe, retirer la double authentification, puis se connecter à la
+    place de la personne et lire ses comptes : c'est inhérent à une récupération d'accès sans courriel (DF-025).
+    La personne le découvre — son mot de passe ne fonctionne plus, l'action est datée et signée dans son
+    journal — mais après coup ;
+  - il peut créer un utilisateur dans un foyer, ou y rattacher un compte qu'il contrôle (un second
+    administrateur créé par lui peut aussi le rattacher lui-même), et voir ainsi les comptes joints : les
+    membres du foyer en sont avertis, sous le nom de l'auteur, sans que cela soit empêché ;
+  - le journal consigne les actions d'administration, pas les consultations : ce qu'une personne connectée à
+    la place d'une autre a lu n'est pas tracé ;
+  - l'alerte n'est vue qu'à la connexion suivante de la personne concernée ; il n'y a pas de courriel (DF-023) ;
+  - une action lancée en ligne de commande est attribuée « au serveur », sans identité ;
+  - quiconque a accès à la base de données peut modifier le journal ou retirer le déclencheur qui le protège :
+    c'est la limite de l'administrateur du serveur (§1).
+- **Virements** (AD-008) : un membre du foyer apprend qu'une ligne du compte joint est une entrée ou une sortie
+  de fonds déclarée par quelqu'un d'autre, ce qui est la règle voulue, mais pas d'où viennent les fonds. Les
+  identifiants numériques (comptes, transactions, virements) se suivent : leurs sauts montrent que d'autres
+  objets existent, sans dire lesquels ni à qui ils sont. Le verrou des lignes d'un virement confirmé est une
+  garde applicative, sans contrainte en base : deux écritures strictement simultanées peuvent lui échapper.
+  Seul son auteur défait un virement ; s'il perd l'accès à l'une des lignes, le virement reste en l'état (LOT-07).
 - Déploiement : images Docker référencées par étiquette et non par empreinte ; sauvegarde, restauration et
   réglages fins du reverse proxy au LOT-08.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.
-- Le garde-fou refuse toute fusion par un agent et n'a pas de mécanisme d'autorisation ponctuelle : une fusion
-  explicitement demandée par le porteur passe par un script que le garde-fou n'inspecte pas (cas de la PR du
-  LOT-00), ou est faite par le porteur lui-même.
+- Le garde-fou refuse toute fusion par un agent et n'a pas de mécanisme d'autorisation ponctuelle. La fusion
+  de la PR du LOT-00, demandée par le porteur, est passée par un script que le garde-fou n'inspecte pas ;
+  depuis, sur instruction du porteur, un agent ne contourne plus un refus du harnais par un script
+  intermédiaire : il signale le blocage, et la fusion appartient au porteur.
 - Les hooks Git sont locaux : ils exigent `make bootstrap` et peuvent être désactivés par quiconque contrôle le
   poste. La protection réelle de `main` passe par les règles de branche GitHub, **non configurées** (à activer
   par le porteur : PR obligatoire, force-push et suppression interdits, contrôle `ci` requis).
@@ -140,3 +158,16 @@ les formes qui échappent encore sont listées en §3.
 | N6 | Autres contournements : alias Git ou `gh`, refspec à caractère générique, approbation de PR, appel direct de l'API par `curl` | mineur | Accepté (limite « commande obscurcie ») ; la parade est la protection de branche GitHub, à activer par le porteur |
 | N7 | `check_tests.py --base <réf inexistante>` répondait « NON EXÉCUTÉ » avec le code 0 | mineur | **Corrigé** au LOT-01 : erreur avec le code 2 |
 | N8 | Le `Makefile` n'était pas soumis à confirmation | mineur | **Corrigé** au LOT-01 : ajouté aux règles `ask` |
+
+## 5. Constats importants de la revue indépendante du LOT-01
+
+Revue menée par `qa-security-reviewer` : aucun constat bloquant, cinq importants. I-4 et I-5 ont été soumis au
+porteur, qui a rendu les arbitrages AD-007 et AD-008.
+
+| ID | Constat | Traitement | Tests |
+|---|---|---|---|
+| I-1 | Le contrôle « base de test dédiée » agissait après la remise à zéro de la base, et une configuration en cache annulait le réglage forcé de `phpunit.xml` | **Corrigé** : contrôle fait avant tout accès à la base ; une configuration en cache est refusée | `TestDatabaseGuardTest` |
+| I-2 | L'installation documentée tournait en mode débogage et écoutait sur toutes les interfaces | **Corrigé** : conteneur toujours en mode production sans débogage, à l'écoute sur `127.0.0.1` par défaut ; une saisie de connexion mal formée ne provoque plus d'erreur | `SignInTest`, job `docker` de la CI |
+| I-3 | Changer son mot de passe ne fermait pas les autres sessions | **Corrigé** : middleware natif `AuthenticateSession` | `SignInTest`, `AdminJournalTest` |
+| I-4 | Deux accès indirects de l'administrateur (se rattacher à un foyer ; réinitialiser un mot de passe puis se connecter), sans trace | **Traité** selon AD-007 : journal, alerte, interdiction de modifier son propre foyer. Limites résiduelles en §3 | `AdminJournalTest` |
+| I-5 | Le refus de défaire un virement révélait l'existence d'une ligne cachée | **Corrigé** selon AD-008 : classement par périmètre, virement visible de son seul auteur, réponses identiques que la contrepartie soit cachée, non suivie ou inconnue | `TransferPrivacyTest`, `TransferTest` |

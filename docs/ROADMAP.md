@@ -7,7 +7,7 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 | Lot | Contenu | Statut | Notes |
 |---|---|---|---|
 | LOT-00 | Harnais, analyse upstream, choix architectural | terminé | Décisions AD-001 à AD-006 validées le 2026-11-30. Revue indépendante : constats N1 à N3 corrigés, N4 à N8 traités dans SECURITY.md §4. |
-| LOT-01 | Socle : Laravel, PostgreSQL, modèle financier, authentification, utilisateurs, foyers, permissions, invariants essentiels | terminé (PR en brouillon, fusion par le porteur) | Règles R-01 à R-09 dans FINANCE.md §2. Reste hors lot : écrans de saisie des comptes et des transactions. |
+| LOT-01 | Socle : Laravel, PostgreSQL, modèle financier, authentification, utilisateurs, foyers, permissions, invariants essentiels | terminé (PR en brouillon, fusion par le porteur) | Règles R-01 à R-10 dans FINANCE.md §2. Arbitrages AD-007 (journal et alerte d'administration) et AD-008 (virements relatifs au périmètre) appliqués ; constats I-1 à I-5 de la revue dans SECURITY.md §5. Reste hors lot : écrans de saisie des comptes et des transactions. |
 | LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | à faire | |
 | LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | à faire | Rapprochement transposé d'Actual Budget. En-têtes des exports des banques prioritaires fournis ultérieurement par le porteur (sans données). |
 | LOT-04 | Catégorisation, tableau de bord, comparaisons, indicateurs, graphiques | à faire | |
