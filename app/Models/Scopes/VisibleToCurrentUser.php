@@ -26,11 +26,12 @@ class VisibleToCurrentUser implements Scope
             $model instanceof Account => $this->visibleAccounts($builder, $model),
             $model instanceof Transaction => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
             $model instanceof Transfer => $builder->whereHas('transactions'),
+            default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
         };
     }
 
     /**
-     * @param  Builder<Account>  $builder
+     * @param  Builder<covariant Model>  $builder
      */
     private function visibleAccounts(Builder $builder, Account $model): void
     {

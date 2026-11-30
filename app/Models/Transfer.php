@@ -62,7 +62,7 @@ class Transfer extends Model
 
         return DB::transaction(function () use ($from, $to, $amountCents, $bookedOn, $label) {
             $transfer = new self;
-            $transfer->confirmed_at = now();
+            $transfer->confirmed_at = CarbonImmutable::now();
             $transfer->save();
 
             foreach ([[$from, -$amountCents], [$to, $amountCents]] as [$account, $signedAmount]) {
@@ -104,7 +104,7 @@ class Transfer extends Model
             Gate::authorize('update', $b->account);
 
             $transfer = new self;
-            $transfer->confirmed_at = $confirmed ? now() : null;
+            $transfer->confirmed_at = $confirmed ? CarbonImmutable::now() : null;
             $transfer->save();
             Transaction::query()->whereKey([$a->id, $b->id])->update(['transfer_id' => $transfer->id]);
 
@@ -130,7 +130,7 @@ class Transfer extends Model
             Gate::authorize('update', $leg->account);
 
             $transfer = new self;
-            $transfer->confirmed_at = $confirmed ? now() : null;
+            $transfer->confirmed_at = $confirmed ? CarbonImmutable::now() : null;
             $transfer->save();
             Transaction::query()->whereKey($leg->id)->update(['transfer_id' => $transfer->id]);
 
