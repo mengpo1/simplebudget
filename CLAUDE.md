@@ -1,0 +1,52 @@
+# SimpleBudget — instructions permanentes
+
+Application libre (AGPL-3.0-or-later) et auto-hébergée d'analyse des finances personnelles réelles.
+Laravel, PostgreSQL, Blade/Livewire. Repère de chargement du harnais : SB-7Q2.
+
+## Langue
+Échanges et documentation en français ; code, identifiants et messages de commit en anglais.
+
+## Où trouver quoi (lire seulement la section utile, jamais tout)
+- `docs/ROADMAP.md` — état des lots, lot en cours, éléments reportés.
+- `docs/REQUIREMENTS.md` — exigences par domaine (`REQ-xx`).
+- `docs/DECISIONS.md` — 36 décisions validées par le porteur, orientations, décisions d'architecture.
+- `docs/FINANCE.md` — invariants (`INV-xx`), indicateurs, règles financières à formaliser.
+- `docs/ARCHITECTURE.md` — stratégie, pile technique, modèle, index des modules.
+- `docs/UPSTREAM.md` — sources upstream épinglées, composants réutilisables, comparaison bancaire.
+- `docs/SECURITY.md` — menaces, protections du harnais et leurs limites.
+
+## Règles permanentes
+1. **Simplicité** : la meilleure solution est la plus simple qui satisfait correctement les exigences.
+   Ordre : mécanisme natif Laravel → code upstream réutilisable → code minimal. Aucune abstraction, dépendance,
+   option ou document sans besoin concret. Jamais au détriment de l'exactitude financière, de la sécurité, de
+   la confidentialité, de la fiabilité des imports, de la restauration ou des licences.
+2. **Décisions validées** : ne jamais modifier ni contourner une des 36 décisions sans accord explicite du porteur.
+3. **Argent** : centimes entiers ou décimal exact, jamais de flottant ; arrondis explicites ; attendus des
+   tests financiers calculés indépendamment du code testé.
+4. **Confidentialité** : un compte privé est totalement invisible aux autres utilisateurs, agrégats compris ;
+   toute nouvelle lecture de données financières a son test négatif.
+5. **Données réelles** : aucune donnée bancaire réelle dans le dépôt, les tests, les prompts, les rapports ou
+   les journaux ; ne jamais demander d'identifiants bancaires ; aucun accès bancaire réel sans accord explicite.
+6. **Git** : branche dédiée, jamais `main` ; aucun force-push ; commit, push, création de PR et fusion sont
+   quatre autorisations distinctes ; la fusion appartient au porteur. Dépôts upstream jamais modifiés.
+7. **Tests** : ne jamais désactiver ou affaiblir un test pour faire passer un contrôle ; un test non exécuté
+   n'est jamais présenté comme réussi ; une CI verte ne prouve pas l'absence de défauts.
+8. **Comptes rendus** : distinguer faits vérifiés, hypothèses, propositions et blocages ; signaler les limites.
+9. **Harnais** : ne pas modifier une protection (`harness/`, `.claude/settings.json`, CI) sans accord du porteur.
+10. **Code repris** : conserver les mentions de copyright ; consigner la provenance dans `THIRD_PARTY_NOTICES.md`.
+
+## Commandes
+`make bootstrap` (outils, hooks Git) · `make check` (contrôles statiques) · `make test-harness` (autotests)
+· `make ci` (tout ce que lance la CI) · `make claude-check` (chargement réel dans Claude Code, consomme des
+tokens) · `make upstream` (sources upstream en lecture seule). Les cibles applicatives arrivent au LOT-01.
+
+## Agents et skills
+- Agents : `orchestrator`, `developer`, `finance-reviewer`, `qa-security-reviewer`. Ne pas les lancer tous
+  systématiquement ; une revue n'est jamais faite par l'agent qui a écrit le code examiné.
+- Skills : `/bootstrap`, `/upstream`, `/implement`, `/finance-check`, `/import-check`, `/review`, `/harness-check`.
+- Pas de nouvel agent ni de nouveau skill sans difficulté réelle qui le justifie.
+
+## Arbitrage du porteur obligatoire
+Décision validée à modifier ; exigences contradictoires ; règle financière importante ambiguë ; décision
+difficilement réversible ; impact sécurité ou confidentialité ; service payant ou externe obligatoire ; accès à
+des données réelles ; changement significatif de périmètre. Regrouper les questions liées ; décider seul du reste.

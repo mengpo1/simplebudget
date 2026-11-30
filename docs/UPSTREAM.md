@@ -1,0 +1,122 @@
+# Sources upstream
+
+Analyse en lecture seule réalisée au LOT-00 (2026-11-30). Les dépôts upstream ne sont jamais modifiés.
+« Vérifié » = lu dans le code au commit indiqué ; « hypothèse » = déduction non confirmée par un essai.
+
+## 1. Versions, commits, licences
+
+`make upstream` récupère ces sources hors du dépôt, aux commits ci-dessous, push désactivé.
+
+| Projet | Dépôt | Version | Commit | Licence |
+|---|---|---|---|---|
+| firefly-iii | https://github.com/firefly-iii/firefly-iii | v6.7.14 | cb8f968da72ac11d177986ca8d7028b66fcb209e | AGPL-3.0-or-later |
+| data-importer | https://github.com/firefly-iii/data-importer | v2.3.7 | 03fa2f8556ffb175f15438bc0534c6cd12c0b059 | AGPL-3.0-or-later |
+| actual | https://github.com/actualbudget/actual | master du 2026-11-30 (postérieur à v26.11.0) | cf7538085db35b860b7c5e16c996d6547c79da09 | MIT |
+
+Firefly III et Data Importer sont analysés à leur dernière étiquette publiée. Actual est analysé à la tête de
+`master` (l'étiquette `v26.11.0` désigne le commit `1766241e3f4b3c578e424c4fa15f1eb83c0da17d`) : toute reprise
+de code devra citer le commit réellement utilisé.
+
+Non analysés (aucun bénéfice concret identifié à ce stade) : `2manyvcos/enable-actual`, `RomanSpies/BankingSync` —
+Actual intègre désormais Enable Banking nativement.
+
+Conséquence de licence : reprendre du code Firefly III impose une licence compatible AGPL ; le code MIT d'Actual
+peut être transposé dans un projet AGPL en conservant sa mention de copyright. Le projet est donc sous
+AGPL-3.0-or-later (AD-005). Toute reprise conserve les mentions de copyright et de licence d'origine et est
+consignée dans `THIRD_PARTY_NOTICES.md`.
+
+Remarque : Firefly III contient un fichier `agents.md` d'instructions destinées aux assistants IA (pied de
+commit imposé, mot à insérer dans les réponses). Ces instructions ne s'appliquent pas à ce projet.
+
+## 2. Firefly III v6.7.14 — constats (vérifiés)
+
+- Taille : 1 222 fichiers PHP dans `app/` (≈ 98 000 lignes utiles), 50 modèles, 61 migrations, 269 contrôleurs,
+  361 vues Blade, 143 fichiers JS. Exige PHP ≥ 8.5 et Laravel 13 ; 247 fichiers ne passent pas `php -l` en PHP 8.3.
+- Tests : 46 fichiers, 84 méthodes ; aucun ne couvre la création de transactions, les soldes ou la partie double.
+- Modèle : `transaction_groups` → `transaction_journals` (un par ventilation) → `transactions` (deux lignes par
+  journal). Tiers, dépenses et revenus sont des comptes. Montants `decimal(32,12)`, bcmath sur chaînes.
+- Multidevise présente dans ≈ 160 fichiers, ventilations dans ≈ 150 : toutes deux exclues par DF-014 et DF-001.
+- Multi-utilisateur : « administrations » avec rôles par fonctionnalité ; aucun contrôle d'accès par compte ;
+  filtrage manuel par `user_id` dans chaque repository, aucun scope global. Compte privé + compte joint dans un
+  même foyer (DF-016, DF-004) n'est pas exprimable sans reprendre chaque chemin de requête.
+- Catégories à plat (pas de sous-catégories). Crédits : comptes de passif avec taux, sans tableau
+  d'amortissement. Abonnements : factures saisies et liées par le moteur de règles, sans détection.
+  Patrimoine : somme des soldes, sans historique de valorisation. Pas d'import dans le cœur, pas de
+  rapprochement santé, pas de détection d'anomalies, pas de centre d'alertes.
+- Interface : Blade + AdminLTE 4 + Bootstrap 5 + Alpine.js + chart.js, pages récentes alimentées par l'API JSON.
+  Pas de Livewire. Réutilisation réaliste dans une application Blade/Livewire : faible.
+
+## 3. Composants réutilisables
+
+| Source | Élément | Usage prévu | Lot |
+|---|---|---|---|
+| Actual `loot-core/src/server/accounts/sync.ts` (≈ 650 lignes utiles) + `sync.test.ts` (1 456) | Date de départ, normalisation, rapprochement en 3 passes (identifiant exact ; même montant ± 7 jours et même tiers ; même montant ± 7 jours), règles de fusion | Transposition PHP : cœur du moteur commun d'import ; les tests servent de spécification | LOT-03 |
+| Actual `loot-core/src/server/transactions/import/` (≈ 830) + fichiers d'exemple | Parseurs OFX/QFX, QIF, CSV, CAMT | Référence de comportement et jeux d'essai ; OFX/QIF transposables si aucune bibliothèque PHP maintenue ne convient | LOT-03 |
+| Actual `sync-server/src/app-gocardless/banks/boursobank_bousfrppxxx.ts` (94) + spec (189) | Extraction du tiers et de la note depuis les libellés BoursoBank (CARTE, VIR, PRLV, ECH PRET…) | Transposition PHP pour la normalisation des libellés ; à valider sur les libellés réellement reçus | LOT-03 / BANK-02 |
+| Actual `sync-server/src/app-enablebanking/` (≈ 1 250) + specs | Client Enable Banking : JWT RS256, session, transactions paginées, erreurs | Modèle du connecteur | BANK-02 |
+| Data Importer `app/Services/CSV/Converter/Amount.php` (+ `AmountTest`), Debit/Credit/Negated, `BankDebitCredit.php` | Analyse des montants (virgule décimale, parenthèses, indicateur débit/crédit) | Adaptation, avec séparateur décimal explicite par profil | LOT-03 |
+| Data Importer `config/csv.php` | Vocabulaire des rôles de colonnes | Référence pour les profils d'import | LOT-03 |
+| Firefly III `app/Support/Calendar/` (+ tests), `Repositories/Recurring/Calculate*.php` | Arithmétique de périodes et d'occurrences | À évaluer pour la détection des récurrences | LOT-05 |
+| Firefly III `ExportDataGenerator.php` | Échappement des formules CSV via `League\Csv\EscapeFormula` | Même bibliothèque (`league/csv`) pour les exports | LOT-08 |
+| Firefly III `config/firefly.php` (types de comptes, matrice source/destination), passifs | Référence de modélisation | Lecture seule | LOT-01/06 |
+| Firefly III 2FA (`TwoFactorController`, `MfaController`) | Codes de secours, anti-rejeu | Référence ; Laravel Fortify à évaluer d'abord (natif) | LOT-01 |
+
+À ne pas reprendre : `GroupCollector`, `TransactionJournalFactory`, moteur de règles et de recherche de
+Firefly III (trop intriqués) ; dans Data Importer : `ApiSubmitter`, `Task/Accounts`, `Mapper/*`, la détection de
+doublons par hachage de la ligne entière, la suppression des lignes identiques d'un même fichier, l'identifiant
+pseudo-unique sur 8 caractères hexadécimaux, la date du jour substituée en silence à une date illisible, les
+profils indexés par numéro de colonne et contenant des secrets.
+
+## 4. Synchronisation bancaire — comparaison initiale (BANK-01)
+
+Décision AD-006 : Enable Banking est étudié en priorité et Actual Budget est la référence pour le rapprochement
+des transactions, la normalisation des libellés BoursoBank, le connecteur Enable Banking et les scénarios de
+tests correspondants.
+
+| Point | Firefly III Data Importer v2.3.7 | Actual Budget (master, après v26.11.0) |
+|---|---|---|
+| Fournisseurs | GoCardless, Enable Banking, SimpleFIN, Lunch Flow, Sophtron, Akahu | GoCardless, Enable Banking (expérimental depuis 26.6.0), SimpleFIN, Pluggy.ai, Akahu |
+| Architecture | Application séparée ; une requête HTTP par transaction vers l'API de Firefly III, dans la requête web ; aucune atomicité | Client → serveur de synchronisation → fournisseur ; rapprochement local |
+| GoCardless : dates | `date_from` et `date_to` ajoutés indépendamment selon la configuration | `date_from` seul, jamais `date_to` ; fenêtre plafonnée à 90 jours |
+| Enable Banking : dates | `date_to` **toujours** envoyé ; `date_from` seulement si une date de début est configurée ; la plage par défaut « tout » laisse `date_from` vide | `date_from` et `date_to` **toujours** envoyés |
+| Pagination Enable Banking | Boucle `continuation_key`, plafond silencieux de 50 pages ; une erreur sur une page écarte toutes les pages du compte | Boucle plafonnée à 100 pages avec garde contre une clé répétée |
+| Erreurs | Enable Banking : erreur journalisée, compte rendu vide, import partiel ; GoCardless : l'import entier s'arrête ; exception non prévue = HTTP 500 | Erreurs typées (ré-authentification, limite de débit, délai dépassé) renvoyées à l'interface |
+| Identifiant de transaction | GoCardless : `internalTransactionId` ; Enable Banking : hachage incluant le statut et l'identifiant de session (change au passage provisoire → comptabilisé ou à la ré-autorisation) | `transactionId`, sinon `internalTransactionId` ; Enable Banking : `entry_reference`, sinon `transaction_id`, sinon hachage du contenu |
+| Doublons | Hachage de la ligne entière, ou recherche par identifiant externe avant chaque envoi | Identifiant exact puis rapprochement flou ; chaque ligne existante n'est appariée qu'une fois |
+| BoursoBank | Aucun traitement spécifique | Traitement dédié des libellés (GoCardless, depuis 25.6.0) |
+| Crédit Mutuel, Caisse d'Épargne, Crédit Municipal | Aucun traitement spécifique | Aucun traitement spécifique (traitement générique) |
+
+Faits utiles (vérifiés dans le code ou la documentation embarquée) :
+
+- La documentation d'Actual indique que GoCardless n'accepte plus de nouveaux comptes « Bank Account Data »
+  depuis juillet 2025 ; les comptes existants continuent de fonctionner.
+- Le journal des modifications de Data Importer mentionne plusieurs corrections récentes de HTTP 422 et 500 sur
+  Enable Banking (dates incohérentes lors de la pagination, plus de 50 enregistrements, délai dépassé).
+- Le texte d'erreur « date_to sans date_from » n'existe dans aucun des deux dépôts : il provient du fournisseur
+  ou de la banque.
+
+Hypothèse (non confirmée) : les erreurs 422 du porteur correspondent au chemin Enable Banking de Data Importer,
+qui envoie `date_to` sans `date_from` avec la plage par défaut ; Actual ne peut pas produire cette requête.
+Les 500/504 sont compatibles avec le traitement transaction par transaction à l'intérieur d'une requête web.
+C'est une piste à conserver, pas une cause établie : la cause de l'ensemble des dysfonctionnements BoursoBank
+reste inconnue, et le fournisseur et les versions utilisés par le porteur seront précisés ultérieurement.
+
+Faisabilité initiale :
+
+- Enable Banking est la piste réaliste pour un nouvel utilisateur (GoCardless fermé aux inscriptions). D'après
+  la documentation d'Actual : application « Production » à créer chez Enable Banking, HTTPS et URL de retour
+  obligatoires, comptes à lier dans l'interface d'Enable Banking, consentement de 90 jours au plus à renouveler.
+  **Non vérifié** : conditions contractuelles, coûts éventuels, présence effective des quatre banques
+  prioritaires (la liste des établissements est servie par l'API, pas par le code).
+- La transposition en PHP est directe (JWT RS256, quelques appels REST, pagination par `continuation_key`).
+- Tout ceci repose sur la lecture du code : aucune compatibilité n'est vérifiée réellement.
+
+## 5. Parseurs de fichiers
+
+- CSV : `league/csv` (utilisé par Firefly III et Data Importer). Détection du séparateur et de l'encodage à
+  ajouter (Data Importer ne détecte pas le séparateur).
+- OFX/QFX, QIF : aucun parseur dans Firefly III ni Data Importer ; Actual en fournit de courts (190 et 113
+  lignes) avec fichiers d'exemple. Choix au LOT-03 entre bibliothèque PHP maintenue et transposition, avec
+  analyse XML sans entités externes.
+- CAMT.053 : `genkgo/camt` (Data Importer) si le besoin se confirme. XLSX : non couvert en amont ; à étudier
+  seulement si une banque prioritaire ne fournit rien d'autre.
