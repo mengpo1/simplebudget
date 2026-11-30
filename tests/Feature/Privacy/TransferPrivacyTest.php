@@ -146,6 +146,31 @@ class TransferPrivacyTest extends TestCase
         // No double counting: for Alice, individual + common = everything (170000 + 76000 = 246000).
         $this->assertSame(246000, array_sum($this->flowsSeenBy($this->alice)));
         $this->assertSame(246000, array_sum($this->flowsSeenBy($this->alice, [$this->alicePrivate, $this->aliceSavings])) + array_sum($this->flowsSeenBy($this->alice, $common)));
+
+        // What Bob is told matches what he can check: the balance of the joint account rose by 800,00 €.
+        $this->actingAs($this->bob);
+        $jointSeenByBob = Account::query()->findOrFail($this->joint->id);
+        $this->assertSame(-4000, $jointSeenByBob->balanceOn($this->day('2026-02-04')));
+        $this->assertSame(76000, $jointSeenByBob->balanceOn($this->day('2026-02-05')));
+    }
+
+    public function test_a_hypothesis_of_someone_else_yields_to_a_newer_one(): void
+    {
+        $this->actingAs($this->alice);
+        $privateLine = $this->line($this->alicePrivate, -80000, '2026-02-05');
+        $jointLine = $this->line($this->joint, 80000, '2026-02-05');
+        Transfer::link($privateLine, $jointLine, confirmed: false);
+
+        // Bob supposes that the joint line comes from his own account. Nothing tells him that a
+        // hypothesis was already there: his replaces it, and the private line of Alice is free again.
+        $this->actingAs($this->bob);
+        $guess = Transfer::link($jointLine, $this->line($this->bobPrivate, -80000, '2026-02-05'), confirmed: false);
+
+        $this->assertSame([$guess->id], DB::table('transfers')->pluck('id')->all());
+        $this->assertSame([$this->alicePrivate->id, -80000, null], $this->everyLine()[2]);
+        // Hypotheses change no total: +80000 on the joint account; -4000 there and -80000 on each private account.
+        $this->assertSame($this->flows(income: 80000, expense: -84000), $this->flowsSeenBy($this->bob));
+        $this->assertSame($this->flows(income: 330000, expense: -84000), $this->flowsSeenBy($this->alice));
     }
 
     public function test_from_the_joint_account_to_a_private_account(): void
@@ -245,7 +270,9 @@ class TransferPrivacyTest extends TestCase
         [$from, $to] = ["{$month}-01", "{$month}-28"];
 
         $learnt = [
+            // Left out: the identifier and the dates, which differ from one line to the next anyway.
             'line as an array' => array_diff_key($line->toArray(), array_flip(['id', 'booked_on', 'created_at', 'updated_at'])),
+            'line unchanged since it was created' => $line->created_at->equalTo($line->updated_at),
             'transfer of the line' => $line->transfer,
             'transfers he can list' => Transfer::query()->count(),
             'transfer found by its identifier' => Transfer::query()->find($transferId),
@@ -276,8 +303,8 @@ class TransferPrivacyTest extends TestCase
         $withHiddenLine = Transfer::between($this->alicePrivate, $this->joint, 80000, $this->day('2026-02-05'), 'Alimentation du compte joint');
         $februaryLine = $withHiddenLine->transactions()->where('account_id', $this->joint->id)->sole();
         // March: the joint account receives 800,00 € from an account that is not tracked (one line).
-        $marchLine = $this->line($this->joint, 80000, '2026-03-05');
-        $marchLine->update(['label' => 'Alimentation du compte joint']);
+        $marchLine = Transaction::factory()->on($this->joint)->create(['amount_cents' => 80000, 'booked_on' => '2026-03-05', 'label' => 'Alimentation du compte joint']);
+        $this->travel(5)->minutes();   // declaring it later leaves no date on the line
         Transfer::ofSingleLeg($marchLine, confirmed: true);
         $before = $this->everyLine();
 
@@ -293,6 +320,7 @@ class TransferPrivacyTest extends TestCase
             ['account_id' => $this->joint->id, 'amount_cents' => 80000, 'label' => 'Alimentation du compte joint'],
             $february['line as an array'],
         );
+        $this->assertTrue($february['line unchanged since it was created'], 'Linking a line leaves its dates alone.');
         $this->assertNull($february['transfer of the line']);
         $this->assertSame(0, $february['transfers he can list']);
         $this->assertNull($february['transfer found by its identifier']);

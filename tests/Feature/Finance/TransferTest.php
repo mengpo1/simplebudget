@@ -169,6 +169,7 @@ class TransferTest extends TestCase
             'amounts not opposite' => fn () => Transfer::link($this->line($this->checking, -100), $this->line($this->savings, 99), true),
             'same sign' => fn () => Transfer::link($this->line($this->checking, 100), $this->line($this->savings, 100), true),
             'zero lines' => fn () => Transfer::link($this->line($this->checking, 0), $this->line($this->savings, 0), true),
+            'single zero line' => fn () => Transfer::ofSingleLeg($this->line($this->checking, 0), true),
         ];
 
         foreach ($refused as $case => $attempt) {
@@ -246,6 +247,115 @@ class TransferTest extends TestCase
         $this->assertSame($this->flows(income: 55000), $this->flowsOf2026());   // 25000 + 30000 remain, both ordinary
     }
 
+    public function test_the_lock_of_a_confirmed_transfer_holds_for_an_instance_older_than_the_link(): void
+    {
+        // Linking writes in the database: these instances, created before, still say "no transfer".
+        $out = $this->line($this->checking, -30000);
+        $in = $this->line($this->savings, 30000);
+        Transfer::link($out, $in, confirmed: true);
+        $this->assertNull($out->transfer_id);
+        $this->assertNull($in->transfer_id);
+        // And this one knows a hypothesis that a confirmed link has replaced since.
+        $knowsTheHypothesis = $this->line($this->checking, -9900);
+        $paired = $this->line($this->savings, 9900);
+        $hypothesis = Transfer::link($knowsTheHypothesis, $paired, confirmed: false);
+        $knowsTheHypothesis->refresh();
+        Transfer::link($knowsTheHypothesis, $paired, confirmed: true);
+        $this->assertSame($hypothesis->id, $knowsTheHypothesis->transfer_id);
+
+        $tamperings = [
+            'amount' => fn () => $in->update(['amount_cents' => 25000]),
+            'removal' => fn () => $out->delete(),
+            'amount of the line of the replaced hypothesis' => fn () => $knowsTheHypothesis->update(['amount_cents' => -1]),
+        ];
+        foreach ($tamperings as $case => $tampering) {
+            try {
+                $tampering();
+                $this->fail("A line of a confirmed transfer was altered: {$case}.");
+            } catch (DomainException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->assertSame([-30000, -9900, 9900, 30000], DB::table('transactions')->whereNotNull('transfer_id')->orderBy('amount_cents')->pluck('amount_cents')->all());
+        $this->assertSame(2, DB::table('transfers')->whereNotNull('confirmed_at')->count());
+        $this->assertSame($this->flows(), $this->flowsOf2026());   // two internal transfers, nothing else
+    }
+
+    public function test_changing_a_line_drops_a_hypothesis_made_after_the_line_was_loaded(): void
+    {
+        $out = $this->line($this->checking, -30000);
+        $in = $this->line($this->savings, 30000);
+        $hypothesis = Transfer::link($out, $in, confirmed: false);
+
+        $in->update(['amount_cents' => 25000]);   // this instance does not know the hypothesis
+
+        // The hypothesis is gone, so nothing can confirm a transfer of -300,00 against +250,00.
+        $this->assertSame(0, DB::table('transfers')->count());
+        try {
+            $hypothesis->confirm();
+            $this->fail('A hypothesis that no longer exists was confirmed.');
+        } catch (DomainException) {
+            $this->addToAssertionCount(1);
+        }
+        $this->assertSame($this->flows(income: 25000, expense: -30000), $this->flowsOf2026());
+    }
+
+    public function test_confirming_checks_the_lines_again(): void
+    {
+        $out = $this->line($this->checking, -30000);
+        $in = $this->line($this->savings, 30000);
+        $hypothesis = Transfer::link($out, $in, confirmed: false);
+        // A write that goes around the model leaves the hypothesis with lines that no longer match.
+        DB::table('transactions')->where('id', $in->id)->update(['amount_cents' => 25000]);
+
+        try {
+            $hypothesis->confirm();
+            $this->fail('Lines that do not cancel each other were confirmed as a transfer.');
+        } catch (DomainException $refusal) {
+            $this->assertStringContainsString('montants opposés', $refusal->getMessage());
+        }
+
+        $this->assertSame(0, DB::table('transfers')->whereNotNull('confirmed_at')->count());
+        $this->assertSame($this->flows(income: 25000, expense: -30000), $this->flowsOf2026());
+    }
+
+    public function test_a_failed_change_of_a_line_leaves_its_hypothesis_in_place(): void
+    {
+        $out = $this->line($this->checking, -30000);
+        $in = $this->line($this->savings, 30000);
+        $hypothesis = Transfer::link($out, $in, confirmed: false);
+
+        try {
+            $in->forceFill(['amount_cents' => 25000, 'label' => null])->save();   // a label is mandatory: the write fails
+            $this->fail('The write should have failed.');
+        } catch (QueryException) {
+            // expected
+        }
+
+        $this->assertSame([$hypothesis->id], DB::table('transfers')->pluck('id')->all());
+        $this->assertSame(2, DB::table('transactions')->where('transfer_id', $hypothesis->id)->count());
+        $this->assertSame(30000, DB::table('transactions')->where('id', $in->id)->value('amount_cents'));
+    }
+
+    public function test_a_refused_link_leaves_the_hypothesis_of_the_other_line_in_place(): void
+    {
+        $locked = $this->line($this->checking, -100);
+        Transfer::link($locked, $this->line($this->savings, 100), confirmed: true);
+        $supposed = $this->line($this->savings, 100, '2026-02-12');
+        $hypothesis = Transfer::link($this->line($this->checking, -100, '2026-02-12'), $supposed, confirmed: false);
+
+        try {
+            Transfer::link($locked, $supposed, confirmed: true);
+            $this->fail('A line of a confirmed transfer was linked again.');
+        } catch (DomainException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->assertSame(2, DB::table('transactions')->where('transfer_id', $hypothesis->id)->count());
+        $this->assertSame(2, DB::table('transfers')->count());
+    }
+
     public function test_a_transfer_is_recorded_entirely_or_not_at_all(): void
     {
         // The destination disappears between loading and saving: the second line cannot be written.
@@ -287,6 +397,25 @@ class TransferTest extends TestCase
         // Nothing new, and the hypothesis that the failed link would have replaced is still there.
         $this->assertSame([$hypothesis->id], DB::table('transfers')->pluck('id')->all());
         $this->assertSame([$out->id], DB::table('transactions')->whereNotNull('transfer_id')->pluck('id')->all());
+    }
+
+    public function test_a_line_cannot_be_created_inside_an_existing_transfer(): void
+    {
+        $transfer = Transfer::between($this->checking, $this->savings, 30000, $this->day('2026-02-10'), 'Épargne mensuelle');
+        $third = Account::factory()->ownedBy($this->owner)->create();
+
+        $extra = new Transaction(['amount_cents' => -99900, 'booked_on' => '2026-02-10', 'label' => 'Troisième ligne']);
+        $extra->account_id = $third->id;
+        $extra->transfer_id = $transfer->id;
+        try {
+            $extra->save();
+            $this->fail('A third line entered a confirmed transfer.');
+        } catch (DomainException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->assertSame([-30000, 30000], DB::table('transactions')->where('transfer_id', $transfer->id)->orderBy('amount_cents')->pluck('amount_cents')->all());
+        $this->assertSame(2, DB::table('transactions')->count());
     }
 
     public function test_a_line_of_a_confirmed_transfer_cannot_be_changed_or_removed_behind_its_back(): void

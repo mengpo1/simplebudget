@@ -8,6 +8,7 @@ use DateTimeInterface;
 use DomainException;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
@@ -73,16 +74,15 @@ class Transfer extends Model
         Gate::authorize('update', $to);
 
         return DB::transaction(function () use ($from, $to, $amountCents, $bookedOn, $label) {
-            $transfer = self::declare(confirmed: true);
-
+            $legs = [];
             foreach ([[$from, -$amountCents], [$to, $amountCents]] as [$account, $signedAmount]) {
                 $leg = new Transaction(['amount_cents' => $signedAmount, 'booked_on' => $bookedOn, 'label' => $label]);
                 $leg->account_id = $account->id;
-                $leg->transfer_id = $transfer->id;
                 $leg->save();
+                $legs[] = $leg->id;
             }
 
-            return $transfer;
+            return self::declare(true, $legs);
         });
     }
 
@@ -101,22 +101,14 @@ class Transfer extends Model
                 throw new DomainException('Les deux transactions à relier doivent exister et être accessibles.');
             }
             [$a, $b] = [$legs[0], $legs[1]];
-            if ($a->account_id === $b->account_id) {
-                throw new DomainException('Un virement relie deux comptes différents.');
-            }
-            if ($a->amount_cents === 0 || $a->amount_cents !== -$b->amount_cents) {
-                throw new DomainException('Les deux lignes d’un virement ont des montants opposés et non nuls.');
-            }
+            self::assertPair($a, $b);
             Gate::authorize('update', $a->account);
             Gate::authorize('update', $b->account);
             if (! self::dropHypotheses([$a->transfer_id, $b->transfer_id])) {
                 throw new DomainException('Une de ces transactions fait déjà partie d’un virement confirmé.');
             }
 
-            $transfer = self::declare($confirmed);
-            Transaction::query()->whereKey([$a->id, $b->id])->update(['transfer_id' => $transfer->id]);
-
-            return $transfer;
+            return self::declare($confirmed, [$a->id, $b->id]);
         });
     }
 
@@ -132,15 +124,15 @@ class Transfer extends Model
             if ($leg === null) {
                 throw new DomainException('La transaction doit exister et être accessible.');
             }
+            if ($leg->amount_cents === 0) {
+                throw new DomainException('La ligne d’un virement a un montant non nul.');
+            }
             Gate::authorize('update', $leg->account);
             if (! self::dropHypotheses([$leg->transfer_id])) {
                 throw new DomainException('Cette transaction fait déjà partie d’un virement confirmé.');
             }
 
-            $transfer = self::declare($confirmed);
-            Transaction::query()->whereKey($leg->id)->update(['transfer_id' => $transfer->id]);
-
-            return $transfer;
+            return self::declare($confirmed, [$leg->id]);
         });
     }
 
@@ -150,7 +142,13 @@ class Transfer extends Model
     public function confirm(): void
     {
         DB::transaction(function () {
-            $this->authorizeManaging();
+            // What held when the hypothesis was made must still hold when it becomes binding.
+            $legs = $this->authorizeManaging();
+            if ($legs->count() === 2) {
+                self::assertPair($legs[0], $legs[1]);
+            } elseif ($legs->count() !== 1 || $legs[0]->amount_cents === 0) {
+                throw new DomainException('Un virement relie une ou deux transactions de montant non nul.');
+            }
             $this->confirmed_at ??= CarbonImmutable::now();
             $this->save();
         });
@@ -169,8 +167,13 @@ class Transfer extends Model
 
     /**
      * Frees lines from the hypotheses that hold them: a hypothesis never locks anything.
-     * False when one of these transfers is confirmed; then nothing was changed that matters and
-     * the caller must refuse. Works on every transfer, visible or not, and reveals none.
+     * False when one of these transfers is confirmed; then the caller must refuse.
+     *
+     * Works on every transfer, visible or not: it is not an entry point. Only Transfer and
+     * Transaction call it, with identifiers read from lines the current user is changing; no
+     * screen may hand it an identifier chosen by a user.
+     *
+     * @internal
      *
      * @param  array<int|null>  $transferIds
      */
@@ -187,7 +190,13 @@ class Transfer extends Model
         return ! self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($ids)->exists();
     }
 
-    private static function declare(bool $confirmed): self
+    /**
+     * The only place where lines are tied to a transfer. A plain query writes the link, so the
+     * dates of a line never change with it: nothing on a line tells when, or whether, it was linked.
+     *
+     * @param  list<int>  $legs  lines the caller has just created or holds under lock
+     */
+    private static function declare(bool $confirmed, array $legs): self
     {
         $author = Auth::user();
         if (! $author instanceof User) {
@@ -198,24 +207,40 @@ class Transfer extends Model
         $transfer->created_by = $author->id;
         $transfer->confirmed_at = $confirmed ? CarbonImmutable::now() : null;
         $transfer->save();
+        Transaction::query()->whereKey($legs)->toBase()->update(['transfer_id' => $transfer->id]);
 
         return $transfer;
+    }
+
+    private static function assertPair(Transaction $a, Transaction $b): void
+    {
+        if ($a->account_id === $b->account_id) {
+            throw new DomainException('Un virement relie deux comptes différents.');
+        }
+        if ($a->amount_cents === 0 || $a->amount_cents !== -$b->amount_cents) {
+            throw new DomainException('Les deux lignes d’un virement ont des montants opposés et non nuls.');
+        }
     }
 
     /**
      * Only the author may confirm or undo a transfer, and only while all its legs are in accounts
      * they still have access to. Every refusal is the same one, whatever its reason.
+     * Returns the legs, locked until the end of the current database transaction.
+     *
+     * @return Collection<int, Transaction>
      */
-    private function authorizeManaging(): void
+    private function authorizeManaging(): Collection
     {
         // Scoped read under lock: for anyone but its author, the transfer does not exist.
         $own = self::query()->whereKey($this->id)->lockForUpdate()->first();
-        $everyLeg = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transfer_id', $this->id)->count();
-        $visibleLegs = $this->transactions()->with('account')->get();
+        $everyLeg = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transfer_id', $this->id)->lockForUpdate()->pluck('id');
+        $visibleLegs = $this->transactions()->with('account')->orderBy('id')->get();
 
-        if ($own === null || $visibleLegs->count() !== $everyLeg) {
+        if ($own === null || $visibleLegs->count() !== $everyLeg->count()) {
             throw new DomainException('Ce virement n’existe pas ou ne peut pas être modifié.');
         }
         $visibleLegs->each(fn (Transaction $leg) => Gate::authorize('update', $leg->account));
+
+        return $visibleLegs;
     }
 }
