@@ -24,6 +24,20 @@ Limite assumée : l'administrateur **du serveur** (accès à la base, aux fichie
 techniquement lire toutes les données. La confidentialité entre membres est garantie par l'application, pas
 contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08).
 
+## 1 bis. Mesures en place dans l'application (LOT-01)
+
+| Mesure | Mise en œuvre | Tests |
+|---|---|---|
+| Aucune inscription publique ; pas de réinitialisation en libre-service | Fonctions Fortify non activées : les routes n'existent pas | `SignInTest` |
+| Utilisateurs créés, désactivés, réinitialisés par un administrateur | Composant `Admin\Users` ; chaque action vérifie le rôle côté serveur ; mot de passe provisoire affiché une fois, à remplacer à la première connexion | `UserAdministrationTest` |
+| Aucun privilège financier pour l'administrateur | Le rôle n'apparaît dans aucune règle d'accès aux comptes | `AccountVisibilityTest`, `HomePageTest`, `UserAdministrationTest` |
+| Isolation des comptes privés, agrégats compris | Filtre unique `VisibleToCurrentUser` sur comptes, transactions et virements ; rien n'est visible sans utilisateur authentifié ; un compte inaccessible répond comme un compte inexistant | `AccountVisibilityTest`, `TransferTest` |
+| Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
+| Compte désactivé | Refusé comme un mot de passe faux, en temps constant ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
+| Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | configuration Laravel |
+| Double authentification facultative | TOTP et codes de secours (Fortify), activation après nouvelle saisie du mot de passe ; secrets chiffrés en base | `TwoFactorTest` |
+| Base de test dédiée | `tests/TestCase.php` refuse toute base dont le nom ne finit pas par `_test` | toute la suite |
+
 ## 2. Protections du harnais
 
 Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreToolUse`), hooks Git
@@ -70,6 +84,9 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   apostrophes est lu comme des commandes).
 - Le plus sûr reste de conserver les relevés réels hors du dépôt ; `real-data/` n'est qu'une commodité.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.
+- Le garde-fou refuse toute fusion par un agent et n'a pas de mécanisme d'autorisation ponctuelle : une fusion
+  explicitement demandée par le porteur passe par un script que le garde-fou n'inspecte pas (cas de la PR du
+  LOT-00), ou est faite par le porteur lui-même.
 - Les hooks Git sont locaux : ils exigent `make bootstrap` et peuvent être désactivés par quiconque contrôle le
   poste. La protection réelle de `main` passe par les règles de branche GitHub, **non configurées** (à activer
   par le porteur : PR obligatoire, force-push et suppression interdits, contrôle `ci` requis).
@@ -82,8 +99,10 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   une dérogation. La revue indépendante reste nécessaire.
 - Les agents de revue conservent l'outil Bash pour exécuter les tests ; leur lecture seule porte sur les outils
   d'édition.
-- L'absence d'accès bancaire dans les tests applicatifs sera garantie au LOT-01 par
-  `Http::preventStrayRequests()` ; au LOT-00, seul le garde-fou du harnais existe.
+- Réseau pendant les tests applicatifs : le client HTTP de Laravel refuse toute requête non simulée
+  (`Http::preventStrayRequests()` dans `tests/TestCase.php`) ; cURL et Guzzle sont dirigés vers un port local
+  fermé par `phpunit.xml`. Non couvert : un code qui ouvrirait lui-même une socket ou un flux PHP ; il n'en
+  existe pas, et la revue y veille (`NetworkIsolationTest`).
 - Sans `shellcheck`, le lint shell se limite à la syntaxe et l'indique ; les scripts passent `shellcheck` 0.11
   (vérifié hors CI le 2026-11-30).
 
@@ -107,5 +126,5 @@ les formes qui échappent encore sont listées en §3.
 | N4 | Faux positifs du garde-fou | mineur | Accepté. Un agent ne touche jamais `.env` (sa création sera faite par `make bootstrap` au LOT-01) ; supprimer une branche distante revient au porteur ; une commande dont le texte cite `real-data`, `.git/config` ou `.git/hooks` est refusée même si elle n'y accède pas. Parades en §3 |
 | N5 | Formes d'IBAN non détectées (précédé d'un mot de type « AB12 », séparé par des points ou tabulations, pays hors table) | mineur | Accepté ; à réévaluer au LOT-03 avec les formats réels d'export |
 | N6 | Autres contournements : alias Git ou `gh`, refspec à caractère générique, approbation de PR, appel direct de l'API par `curl` | mineur | Accepté (limite « commande obscurcie ») ; la parade est la protection de branche GitHub, à activer par le porteur |
-| N7 | `check_tests.py --base <réf inexistante>` répond « NON EXÉCUTÉ » avec le code 0 | mineur | Ouvert : correctif d'une ligne, hors du périmètre autorisé (N1 à N3). Sans effet en CI, qui utilise la base par défaut |
-| N8 | Le `Makefile` n'est pas soumis à confirmation | mineur | Ouvert : demande de modifier `.claude/settings.json`, hors du périmètre autorisé. Atténuation : la CI lance `make ci` et toute PR touchant le `Makefile` est visible en revue |
+| N7 | `check_tests.py --base <réf inexistante>` répondait « NON EXÉCUTÉ » avec le code 0 | mineur | **Corrigé** au LOT-01 : erreur avec le code 2 |
+| N8 | Le `Makefile` n'était pas soumis à confirmation | mineur | **Corrigé** au LOT-01 : ajouté aux règles `ask` |

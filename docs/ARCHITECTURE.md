@@ -27,16 +27,16 @@ PHPUnit sur PostgreSQL (colonne `bigint` relue comme entier PHP, composant Livew
 |---|---|---|
 | Langage, cadre | PHP ≥ 8.3 (8.3.6 vérifié), Laravel 13 (13.44.1 vérifié) | DT-036 ; Laravel 13 exige PHP ^8.3 |
 | Base | PostgreSQL 16+ (16.15 vérifié) | DT-035 |
-| Interface | Blade + Livewire 4 (4.4.10 vérifié) ; JavaScript limité aux graphiques | Pas de frontend séparé ni d'API REST à maintenir ; Firefly III n'offre pas de composants réutilisables tels quels |
+| Interface | Blade + Livewire 4 (4.4.10) ; une feuille de style écrite à la main, aucune chaîne de construction (ni Node, ni Vite) tant que les graphiques ne l'exigent pas | Pas de frontend séparé ni d'API REST à maintenir ; Firefly III n'offre pas de composants réutilisables tels quels |
 | Graphiques | Apache ECharts | Proposition du porteur ; à confirmer au LOT-04 |
-| Authentification | Laravel Fortify 1.44 (identifiant, mot de passe, TOTP, codes de secours), inscription désactivée | Natif ; s'installe avec Laravel 13 ; à confirmer au LOT-01 face au code 2FA de Firefly III |
+| Authentification | Laravel Fortify 1.44 (identifiant, mot de passe, TOTP, codes de secours) ; ni inscription ni réinitialisation en libre-service | Natif, retenu au LOT-01 plutôt que le code 2FA de Firefly III. Sans courriel, un mot de passe oublié est réinitialisé par un administrateur |
 | Calcul exact | Entiers en centimes ; `brick/math` 1.0 (déjà dépendance de Laravel, sans extension PHP) pour les taux | AD-002 ; bcmath non requis. L'API 1.0 nomme les arrondis `RoundingMode::HalfUp` (et non plus `HALF_UP`) |
 | Fichiers CSV | `league/csv` 9.30 | Bibliothèque utilisée par Firefly III et Data Importer |
 | Files d'attente, cache, sessions | Pilote base de données | Redis non requis |
 | Tests | PHPUnit 12 sur PostgreSQL ; Playwright pour les parcours critiques | REQ-33 |
-| Qualité | Pint 1.32, Larastan 3.15 / PHPStan 2.3 | Ajoutés au LOT-01. PHPStan n'est distribué que par une archive GitHub que le proxy de l'environnement cloud actuel refuse : il s'installera en CI et sur un poste ordinaire, pas dans cet environnement sans ouverture réseau |
+| Qualité | Pint 1.32 (`make lint`) ; Larastan 3.15 / PHPStan 2.3 en CI | PHPStan n'est distribué que par une archive GitHub que le proxy de l'environnement cloud refuse : l'y inscrire dans `composer.json` y ferait échouer toute installation. Le job `static-analysis` de la CI l'installe donc lui-même, en version épinglée ; `make lint` l'exécute là où il est installé |
 
-## 3. Modèle financier (AD-002, AD-003) — à formaliser au LOT-01
+## 3. Modèle financier (AD-002, AD-003) — règles dans FINANCE.md §2
 
 - Une transaction = une ligne d'un compte bancaire, avec un montant signé en centimes, une catégorie au plus,
   ses dates, son libellé bancaire original conservé et ses corrections utilisateur séparées.
@@ -60,11 +60,20 @@ Les imports de fichiers sont sur le chemin critique ; la synchronisation bancair
 
 ## 5. Déploiement
 
-Docker Compose : une image applicative (web, et worker/scheduler par la même image si nécessaires) et
-PostgreSQL non exposé ; volumes persistants ; healthchecks ; reverse proxy HTTPS fourni par l'hébergeur.
-Défini au LOT-01 (développement) et finalisé au LOT-08.
+`compose.yaml` : une image applicative (Apache et PHP 8.3, `Dockerfile`) et PostgreSQL 16. La base n'est
+joignable que depuis la machine (`127.0.0.1`), jamais publiée ; ses données sont dans un volume. Au démarrage,
+le conteneur applique les migrations puis met la configuration en cache ; il refuse de démarrer sans clé
+d'application. Journaux sur la sortie standard. Reverse proxy HTTPS fourni par l'hébergeur. Aucun worker ni
+planificateur tant qu'aucune tâche ne l'exige. Sauvegarde, restauration et mises à jour : LOT-08.
 
 ## 6. Index des modules
 
-À compléter à partir du LOT-01 : un module par ligne (rôle, répertoire, tests), pour éviter toute relecture
-intégrale du projet.
+| Module | Rôle | Code | Tests |
+|---|---|---|---|
+| Registre | Comptes, transactions signées, virements, soldes | `app/Models/{Account,Transaction,Transfer}.php`, migration `create_finance_tables` | `tests/Feature/Finance` |
+| Montants et flux | Conversion texte ↔ centimes, revenus et dépenses d'une période | `app/Finance/{Money,Flows}.php` | `tests/Unit/Finance`, `tests/Feature/Finance` |
+| Accès | Filtrage unique par titulaire et foyer, autorisations | `app/Models/Scopes/VisibleToCurrentUser.php`, `app/Policies/AccountPolicy.php` | `tests/Feature/Privacy` |
+| Authentification | Connexion, double authentification, mot de passe (Fortify), compte désactivé ou mot de passe provisoire | `app/Providers/FortifyServiceProvider.php`, `app/Http/Middleware/EnsureAccountIsUsable.php`, `config/fortify.php` | `tests/Feature/Auth` |
+| Administration | Utilisateurs et foyers (Livewire), premier administrateur | `app/Livewire/Admin/Users.php`, `app/Console/Commands/CreateAdmin.php` | `tests/Feature/Admin`, `tests/Feature/Console` |
+| Interface | Gabarit, accueil (comptes visibles et soldes), sécurité du compte ; une feuille de style, aucun JavaScript à construire | `resources/views`, `public/css/app.css` | `tests/Feature/Privacy/HomePageTest.php` |
+| Données de démonstration | Jeu synthétique pour le développement local | `database/seeders/DemoSeeder.php` | — |
