@@ -64,4 +64,22 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   d'édition.
 - L'absence d'accès bancaire dans les tests applicatifs sera garantie au LOT-01 par
   `Http::preventStrayRequests()` ; au LOT-00, seul le garde-fou du harnais existe.
-- La CI GitHub n'a jamais été exécutée (rien n'est poussé).
+- La CI GitHub n'a jamais été exécutée (rien n'est poussé) ; la présence de `shellcheck` sur le runner n'est
+  pas confirmée (sans lui, le lint shell se limite à la syntaxe et l'indique).
+
+## 4. Constats ouverts de la revue indépendante du LOT-00
+
+Deux revues ont été menées par `qa-security-reviewer`. La première (« non prêt ») a été corrigée ; la seconde
+conclut « prêt » sous réserve des points ci-dessous. Ils touchent des fichiers protégés (`harness/`,
+`.claude/settings.json`) : leur correction attend l'accord du porteur.
+
+| ID | Constat | Gravité | Correctif prévu |
+|---|---|---|---|
+| N1 | Fusion ou push non vus par le garde-fou sous trois formes : option entre `pr` et `merge` (`gh pr -R o/r merge 1`), commande entre accents graves hors guillemets, `$(…)` contenant une parenthèse | important | Chercher `pr` puis `merge` sans exiger qu'ils se suivent ; analyser le contenu des substitutions de commande où qu'elles soient |
+| N2 | Un test mis en commentaire, ou neutralisé par un `return` en tête, n'est pas signalé par `check_tests.py` | important | Ignorer les lignes commentées dans le décompte ; signaler un `return` ajouté en début de test |
+| N3 | Hooks désactivables en une commande : `git config --get core.hooksPath; git config core.hooksPath …` (l'exception de lecture vaut pour toute la commande), écriture de `.claude/settings.local.json` par redirection shell, suppression d'un fichier de `harness/hooks/` | important | Évaluer l'exception commande par commande ; refuser toute commande shell qui écrit ou supprime dans `harness/` ou `.claude/settings*.json` |
+| N4 | Faux positifs du garde-fou : `cp .env.example .env`, `git check-ignore .env`, `ls .git/hooks`, suppression d'une branche distante hors `main`, message de commit citant `real-data`, mot « production » dans un nom de test | mineur | Distinguer lecture et écriture ; ne plus examiner le texte des messages. D'ici là, ces commandes sont à lancer par le porteur |
+| N5 | IBAN non détecté s'il est précédé d'un mot de forme « AB12 », collé à un mot, groupé par points ou tabulations, ou d'un pays hors table ; mot de passe de moins de 16 caractères non détecté | mineur | Élargir les séparateurs et tester chaque position de départ |
+| N6 | Autres contournements : alias Git ou `gh`, refspec à caractère générique, `git merge --no-verify`, approbation de PR, appel direct de l'API de fusion par `curl` | mineur | Relèvent de la limite « commande obscurcie » ; à traiter par la protection de branche GitHub |
+| N7 | `check_tests.py --base <réf inexistante>` répond « NON EXÉCUTÉ » avec le code 0 ; une dérogation couvre aussi les affaiblissements ultérieurs du même fichier | mineur | Code d'erreur quand la base est fournie explicitement et introuvable |
+| N8 | Le `Makefile` n'est pas soumis à confirmation : retirer un contrôle de la cible `ci` passerait inaperçu localement | mineur | Ajouter le `Makefile` aux règles `ask` |

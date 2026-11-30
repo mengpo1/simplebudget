@@ -6,7 +6,7 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 
 | Lot | Contenu | Statut | Notes |
 |---|---|---|---|
-| LOT-00 | Harnais, analyse upstream, choix architectural | terminé (décisions AD-001 à AD-006 en attente) | Rapport remis au porteur ; rien n'est poussé sur GitHub. |
+| LOT-00 | Harnais, analyse upstream, choix architectural | terminé (décisions AD-001 à AD-006 en attente) | Rapport remis au porteur ; rien n'est poussé sur GitHub. Revue indépendante : « prêt », constats ouverts N1 à N8 dans SECURITY.md §4 (correctifs en attente d'accord). |
 | LOT-01 | Socle : Laravel, PostgreSQL, modèle financier, authentification, utilisateurs, foyers, permissions, invariants essentiels | à faire | Démarre après validation de AD-001 à AD-005. |
 | LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | à faire | |
 | LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | à faire | Formats réels des banques prioritaires à obtenir du porteur (en-têtes, sans données). |
