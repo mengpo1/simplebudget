@@ -19,7 +19,7 @@
                     <select id="entry-type" wire:model.live="entry.type">
                         <option value="expense">Dépense</option>
                         <option value="income">Revenu</option>
-                        <option value="transfer">Virement entre mes comptes</option>
+                        <option value="transfer">Virement</option>
                     </select>
                 </div>
                 <div>
