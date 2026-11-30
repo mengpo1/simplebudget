@@ -77,6 +77,7 @@ class TransferTest extends TestCase
         Transfer::between($this->checking, $this->savings, 30000, $this->day('2026-02-10'), 'Épargne mensuelle');
 
         // Without the rule the transfer would be counted twice: +300,00 of income and -300,00 of expense.
+        // Both lines are booked after the opening balances, so the total of the balances is unchanged.
         $this->assertSame(['income' => 250000, 'expense' => -5000], $this->flowsOf2026());
         $this->assertSame(315000, $this->checking->balanceOn($this->day('2026-12-31')));   // 100000 + 250000 - 5000 - 30000
         $this->assertSame(30000, $this->savings->balanceOn($this->day('2026-12-31')));
@@ -168,6 +169,63 @@ class TransferTest extends TestCase
         $this->assertSame(0, DB::table('transfers')->count(), 'No transfer left behind.');
         $this->assertSame(0, DB::table('transactions')->count(), 'No orphan first line.');
         $this->assertSame(100000, $this->checking->balanceOn($this->day('2026-12-31')));
+    }
+
+    public function test_linking_is_all_or_nothing_too(): void
+    {
+        $out = $this->line($this->checking, -100);
+        $in = $this->line($this->savings, 100);
+        // The link is written last: make that final write fail.
+        DB::listen(function ($query) {
+            if (str_starts_with($query->sql, 'update "transactions"')) {
+                throw new \RuntimeException('simulated failure while linking');
+            }
+        });
+
+        foreach ([fn () => Transfer::link($out, $in, true), fn () => Transfer::ofSingleLeg($out, true)] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('The simulated failure did not happen.');
+            } catch (\RuntimeException $failure) {
+                $this->assertSame('simulated failure while linking', $failure->getMessage());
+            }
+        }
+
+        $this->assertSame(0, DB::table('transfers')->count(), 'No transfer without its lines.');
+        $this->assertSame(0, DB::table('transactions')->whereNotNull('transfer_id')->count());
+    }
+
+    public function test_a_line_of_a_transfer_cannot_be_changed_or_removed_behind_its_back(): void
+    {
+        $transfer = Transfer::between($this->checking, $this->savings, 30000, $this->day('2026-02-10'), 'Épargne mensuelle');
+        $leg = $transfer->transactions()->where('amount_cents', 30000)->sole();
+
+        foreach ([fn () => $leg->update(['amount_cents' => 25000]), fn () => $leg->delete()] as $tampering) {
+            try {
+                $tampering();
+                $this->fail('A line of a confirmed transfer was altered.');
+            } catch (DomainException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertSame([-30000, 30000], $transfer->transactions()->orderBy('amount_cents')->pluck('amount_cents')->all());
+
+        // The label may change; and once the transfer is dissolved the line is an ordinary one again.
+        $leg->refresh()->update(['label' => 'Épargne de février']);
+        $transfer->dissolve();
+        $leg->refresh()->update(['amount_cents' => 25000]);
+        $this->assertSame(25000, $leg->refresh()->amount_cents);
+    }
+
+    public function test_the_period_of_the_flows_includes_both_of_its_days(): void
+    {
+        foreach ([['2026-01-31', 1], ['2026-02-01', 20], ['2026-02-28', 300], ['2026-03-01', 4000]] as [$on, $cents]) {
+            $this->line($this->checking, $cents, $on);
+            $this->line($this->checking, -$cents, $on);
+        }
+
+        // February only: 20 + 300 in, the same out.
+        $this->assertSame(['income' => 320, 'expense' => -320], Flows::between($this->day('2026-02-01'), $this->day('2026-02-28')));
     }
 
     public function test_a_transfer_cannot_involve_an_account_of_someone_else(): void

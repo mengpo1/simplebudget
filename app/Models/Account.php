@@ -84,24 +84,28 @@ class Account extends Model
     }
 
     /**
-     * Balance in cents at the end of the given day (today by default): opening balance plus every
-     * transaction booked from the opening date onwards. Null when it cannot be known: no opening
-     * balance, or a date before it. An unknown balance is never reported as zero (INV-16).
+     * Balance in cents at the end of the given calendar day (today by default).
+     *
+     * The opening balance is the balance at the end of its own date, as on a bank statement: the
+     * transactions booked strictly after that date are added to it. Null when the balance cannot be
+     * known: no opening balance, or a day before it. Unknown is never reported as zero (INV-16).
      *
      * Holding the Account instance means access was already granted when it was loaded, so the
      * sum is not filtered again: a balance never depends on who computes it.
      */
     public function balanceOn(?DateTimeInterface $day = null): ?int
     {
-        $day = CarbonImmutable::instance($day ?? now())->startOfDay();
+        $day = ($day ?? now())->format('Y-m-d');   // a calendar date, whatever the time zone of the instant
+        $openedOn = $this->opening_balance_on?->toDateString();
 
-        if ($this->opening_balance_cents === null || $day->lt($this->opening_balance_on)) {
+        if ($this->opening_balance_cents === null || $day < $openedOn) {
             return null;
         }
 
         $movements = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)
             ->where('account_id', $this->id)
-            ->whereBetween('booked_on', [$this->opening_balance_on->toDateString(), $day->toDateString()])
+            ->where('booked_on', '>', $openedOn)
+            ->where('booked_on', '<=', $day)
             ->sum('amount_cents');
 
         return $this->opening_balance_cents + (int) $movements;
