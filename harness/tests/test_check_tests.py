@@ -58,6 +58,9 @@ class CheckTestsTest(RepoTestCase):
             "early return with a comment": (ORIGINAL.replace(
                 "{ $this->assertSame(3, 1 + 2); }",
                 "{\n        return; // TODO\n        $this->assertSame(3, 1 + 2);\n    }"), "neutralisé"),
+            "early return with a hash comment": (ORIGINAL.replace(
+                "{ $this->assertSame(3, 1 + 2); }",
+                "{\n        return; # later\n        $this->assertSame(3, 1 + 2);\n    }"), "neutralisé"),
         }
         for label, (content, expected) in variants.items():
             with self.subTest(label=label):

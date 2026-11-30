@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import time
 
 from helpers import GIT_ENV, SCRIPTS, RepoTestCase, run
 
@@ -140,8 +141,18 @@ class BashGuardTest(GuardTestCase):
         # Unbalanced quotes fall back to a cruder split, which still sees the command and the redirection.
         'echo "unterminated; git push --force origin feature/work',
         "echo 'unterminated > .claude/settings.local.json",
-        # Deeply nested substitutions are refused instead of being left unanalysed.
+        # Deeply nested or very numerous substitutions are refused instead of being left unanalysed.
         "echo " + "$(" * 40,
+        "echo " + "$(true) " * 250,
+        # Fourth review pass: forms no test covered yet.
+        "sed -ie s/exit/true/ harness/hooks/pre-push",
+        "sed -i.bak s/exit/true/ harness/hooks/pre-push",
+        "perl -i.bak -pe s/exit/true/ harness/hooks/pre-push",
+        "git config -e",
+        "ls .git/hooks",
+        "cat <<'EOF' | sh\ngh pr merge 1\nEOF",
+        'git -c core.hooksPath=/dev/null commit -m "git config --get core.hookspath"',
+        'eval "git push --force origin feature/work"',
     ]
     ALLOWED = [
         "git status",
@@ -179,6 +190,7 @@ class BashGuardTest(GuardTestCase):
         "perl -Ilib -ne print harness/scripts/guard.py",
         "cd harness && python3 -m unittest discover -s tests 2>&1 | tail -3",
         "python3 harness/scripts/scan_secrets.py --all > /tmp/scan.log 2>&1",
+        "git commit -F - <<'EOF'\n" + "Mention `make ci` again.\n" * 300 + "EOF",
         "grep -n cp harness/scripts/guard.py",
         "sed -n 1,5p harness/hooks/pre-push",
         "python3 harness/scripts/check_harness.py",
@@ -223,6 +235,14 @@ class BashGuardTest(GuardTestCase):
         # Setting the variable inside the command does not reach the guard process.
         inline = {"command": "SIMPLEBUDGET_ALLOW_REAL_BANK=1 curl https://api.enablebanking.com/aspsps"}
         self.assertBlocked(self.guard("Bash", inline, repo), "inline opt-in")
+
+    def test_analysis_cost_is_bounded(self):
+        repo = self.make_repo()
+        started = time.monotonic()
+        result = self.guard("Bash", {"command": "echo " + "$(" * 800}, repo)
+        self.assertBlocked(result, "800 unclosed substitutions")
+        self.assertIn("guard [complex]", result.stderr)
+        self.assertLess(time.monotonic() - started, 5, "the guard must answer well within its 10 s hook timeout")
 
     def test_guard_fails_closed(self):
         repo = self.make_repo()

@@ -254,8 +254,11 @@ def check_segment(words, targets, cwds):
             check_command(" ".join(words[i + 1:]), cwds)
         in_command_position = i == 0 or os.path.basename(words[i - 1]) in COMMAND_PREFIXES \
             or re.fullmatch(r"[A-Za-z_]\w*=.*", words[i - 1])
-        in_place = program in ("sed", "perl") and any(
-            re.fullmatch(r"-[A-Za-z]*i(\..*)?|--in-place(=.*)?", arg) for arg in words[i + 1:])
+        # In-place editing: `sed -i`, `-ie`, `-i.bak`, `--in-place`; `perl -i`, `-pi`, `-i.bak` (but not `-Ilib`).
+        in_place = any(
+            (program == "sed" and re.match(r"-[A-Za-z]*i|--in-place", arg))
+            or (program == "perl" and re.fullmatch(r"-[A-Za-z0-9]*i(\..*)?", arg))
+            for arg in words[i + 1:])
         if in_command_position and (program in MODIFIERS or in_place):
             targets = targets + modified_paths(program, words[i + 1:])
         for part in word.split("="):
@@ -272,8 +275,9 @@ def check_command(command, cwds):
     shell where it was), so every rule is evaluated against all of them and the strictest answer wins."""
     global analyses
     analyses += 1
-    if analyses > MAX_ANALYSES:
-        deny("complex", "commande trop imbriquée pour être analysée : la simplifier.")
+    if analyses > MAX_ANALYSES or command.count("$(") + command.count("`") > MAX_ANALYSES:
+        deny("complex", "commande trop complexe pour être analysée : la simplifier, ou passer un long texte "
+                        "par un heredoc entre apostrophes (<<'EOF').")
     for body in substitutions(command):
         check_command(body, cwds)
     for words, targets in parse(command):
