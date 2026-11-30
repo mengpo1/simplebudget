@@ -60,7 +60,7 @@ class TransferTest extends TestCase
      */
     private function flows(int $income = 0, int $expense = 0, int $fundsIn = 0, int $fundsOut = 0): array
     {
-        return ['income' => $income, 'expense' => $expense, 'funds_in' => $fundsIn, 'funds_out' => $fundsOut];
+        return ['income' => $income, 'expense' => $expense, 'funds_in' => $fundsIn, 'funds_out' => $fundsOut, 'adjustments' => 0];
     }
 
     private function line(Account $account, int $cents, string $on = '2026-02-10'): Transaction
@@ -347,7 +347,7 @@ class TransferTest extends TestCase
 
         // Same for a removal that fails.
         DB::listen(function ($query) {
-            if (str_starts_with($query->sql, 'delete from "transactions"')) {
+            if (str_starts_with($query->sql, 'update "transactions" set "deleted_at"')) {
                 throw new \RuntimeException('simulated failure while removing');
             }
         });

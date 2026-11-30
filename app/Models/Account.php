@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\AccountType;
+use App\Models\Concerns\IdentifiedByUuid;
 use App\Models\Scopes\VisibleToCurrentUser;
 use Carbon\CarbonImmutable;
 use Database\Factories\AccountFactory;
@@ -10,34 +11,40 @@ use DateTimeInterface;
 use DomainException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A bank account. Private when household_id is null, joint (shared with that household) otherwise.
+ * A bank account. Private when household_id is null, joint (shared with that household) otherwise:
+ * this is chosen when the account is created and never changes afterwards (AD-010).
  *
- * @property int $id
+ * @property string $id
  * @property int $owner_id
  * @property int|null $household_id
  * @property string $name
  * @property AccountType $type
  * @property int|null $opening_balance_cents
  * @property CarbonImmutable|null $opening_balance_on
+ * @property CarbonImmutable|null $archived_at
  */
 #[Fillable(['name', 'type', 'opening_balance_cents', 'opening_balance_on'])]
 #[ScopedBy(VisibleToCurrentUser::class)]
 class Account extends Model
 {
     /** @use HasFactory<AccountFactory> */
-    use HasFactory;
+    use HasFactory, IdentifiedByUuid;
 
     protected static function booted(): void
     {
         static::saving(function (Account $account) {
             if ($account->household_id !== null && $account->owner?->household_id !== $account->household_id) {
                 throw new DomainException('Un compte joint appartient au foyer de son titulaire.');
+            }
+            if ($account->exists && $account->isDirty(['owner_id', 'household_id'])) {
+                throw new DomainException('Le titulaire et le partage d’un compte ne changent pas après sa création.');
             }
         });
     }
@@ -51,6 +58,7 @@ class Account extends Model
             'type' => AccountType::class,
             'opening_balance_cents' => 'integer',
             'opening_balance_on' => 'immutable_date',
+            'archived_at' => 'immutable_datetime',
         ];
     }
 
@@ -84,11 +92,29 @@ class Account extends Model
     }
 
     /**
+     * An archived account keeps its lines, its balance and its place in every total. It only stops
+     * receiving new lines, and leaves the lists used for daily entry.
+     */
+    public function isArchived(): bool
+    {
+        return $this->archived_at !== null;
+    }
+
+    /**
+     * @param  Builder<Account>  $query
+     */
+    public function scopeActive(Builder $query): void
+    {
+        $query->whereNull('archived_at');
+    }
+
+    /**
      * Balance in cents at the end of the given calendar day (today by default).
      *
      * The opening balance is the balance at the end of its own date, as on a bank statement: the
      * transactions booked strictly after that date are added to it. Null when the balance cannot be
      * known: no opening balance, or a day before it. Unknown is never reported as zero (INV-16).
+     * Removed lines do not count; restoring one makes it count again.
      *
      * Holding the Account instance means access was already granted when it was loaded, so the
      * sum is not filtered again: a balance never depends on who computes it.

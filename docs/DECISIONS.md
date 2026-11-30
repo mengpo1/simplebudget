@@ -62,7 +62,7 @@ Devise initiale proposée : l'euro.
 
 ## 3. Décisions d'architecture et de projet
 
-Validées par le porteur le 2026-11-30 (AD-007 et AD-008 : arbitrages rendus à la clôture du LOT-01). Une ligne par décision structurante ; le raisonnement est dans le
+Validées par le porteur le 2026-11-30 (AD-007 et AD-008 : arbitrages rendus à la clôture du LOT-01 ; AD-009 à AD-012 : au lancement du LOT-02). Une ligne par décision structurante ; le raisonnement est dans le
 document cité. Toute nouvelle décision structurante entre ici avec le statut `proposée` jusqu'à sa validation.
 
 | ID | Décision | Statut | Référence |
@@ -75,6 +75,11 @@ document cité. Toute nouvelle décision structurante entre ici avec le statut `
 | AD-006 | Synchronisation bancaire : étude prioritaire d'Enable Banking, avec Actual Budget comme référence technique. Reste hors du chemin critique ; la priorité est l'import de fichiers. | validée | UPSTREAM.md §4 |
 | AD-007 | Administration : les actions sensibles (réinitialisation d'un mot de passe, retrait de la double authentification, changement de foyer, de rôle d'administrateur, désactivation, réactivation) sont consignées dans un journal — auteur, personne concernée, nature, date, précision strictement nécessaire ; ni secret, ni montant — que seule la personne concernée consulte, dont elle est alertée dans l'application, et qu'aucun administrateur ne peut effacer depuis l'application. Un administrateur ne modifie pas son propre foyer depuis l'administration. Ni plateforme générique d'audit, ni plateforme de notification. | validée, appliquée | SECURITY.md §1 bis, §3 |
 | AD-008 | Un virement confirmé est interne à un périmètre financier seulement lorsque ses deux lignes lui appartiennent ; sinon sa ligne visible est une entrée ou une sortie de fonds, distincte d'un revenu ou d'une dépense ordinaire. Un virement supposé reste une opération ordinaire tant qu'il n'est pas confirmé. Rien — identifiant, nombre de lignes, état, libellé, message, permission, possibilité de modifier, agrégat — ne révèle une contrepartie privée. L'intégrité d'un virement confirmé et de ses deux lignes est préservée. | validée, appliquée | FINANCE.md §2 (R-05 à R-10) |
+
+| AD-009 | Identifiants UUID v4 aléatoires pour les ressources financières exposées aux utilisateurs : comptes, transactions, virements. Les tables techniques gardent leurs identifiants. Un UUID n'est pas un secret et ne remplace aucun contrôle d'autorisation. Migrations modifiées en place, aucune installation contenant des données réelles n'existant : une base de développement antérieure au LOT-02 doit être recréée. | validée, appliquée | SECURITY.md §1 bis, README.md |
+| AD-010 | Comptes : création, modification, archivage et réactivation réservés au titulaire. Le caractère privé ou joint est défini à la création et ne change plus. Un compte archivé conserve tout son historique. | validée, appliquée | FINANCE.md §2 (R-11) |
+| AD-011 | Transactions : suppression logique et réversible ; historique consultable des créations, modifications, suppressions et restaurations ; permissions existantes respectées ; soldes exacts après chaque opération. Ni moteur générique d'audit, ni Event Sourcing. | validée, appliquée | FINANCE.md §2 (R-13) |
+| AD-012 | Virements : création, correction et suppression selon les règles et permissions du LOT-01, réservées à leur auteur, atomiques sur les deux lignes. Rattachement de transactions existantes et gestion des virements supposés : écrans reportés au LOT-03. | validée, appliquée | FINANCE.md §2 (R-05, R-06) |
 
 Droits vérifiés pour AD-005 : avant ce changement, le dépôt ne contenait que le fichier `LICENSE` (MIT) du commit
 initial du porteur ; tout le reste a été écrit pour lui pendant le LOT-00 et aucun code tiers n'a été repris.

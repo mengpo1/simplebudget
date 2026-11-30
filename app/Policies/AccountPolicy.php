@@ -28,9 +28,9 @@ class AccountPolicy
     }
 
     /**
-     * Only the owner may change the account itself or remove it.
+     * Only the owner changes the account itself, archives it or brings it back (AD-010).
      */
-    public function delete(User $user, Account $account): bool
+    public function manage(User $user, Account $account): bool
     {
         return $account->owner_id === $user->id;
     }

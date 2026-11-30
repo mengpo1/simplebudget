@@ -108,7 +108,7 @@ class AccountVisibilityTest extends TestCase
     {
         $year = [CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-12-31')];
 
-        $expenseOf = fn (int $cents) => ['income' => 0, 'expense' => $cents, 'funds_in' => 0, 'funds_out' => 0];
+        $expenseOf = fn (int $cents) => ['income' => 0, 'expense' => $cents, 'funds_in' => 0, 'funds_out' => 0, 'adjustments' => 0];
 
         $this->actingAs($this->alice);
         $this->assertSame($expenseOf(-5000), Flows::between(...$year));   // own -10,00 + joint -40,00
@@ -136,7 +136,7 @@ class AccountVisibilityTest extends TestCase
 
         $this->assertTrue($seenByBob->isJoint());
         $this->assertTrue(Gate::forUser($this->bob)->allows('update', $seenByBob), 'A member may record transactions.');
-        $this->assertFalse(Gate::forUser($this->bob)->allows('delete', $seenByBob), 'Only the owner may remove the account.');
+        $this->assertFalse(Gate::forUser($this->bob)->allows('manage', $seenByBob), 'Only the owner changes or archives the account.');
         $this->assertFalse(Gate::forUser($this->carol)->allows('view', $this->joint));
 
         // Counted once for the household: the accounts visible to Alice or Bob contain it a single time.
@@ -164,7 +164,7 @@ class AccountVisibilityTest extends TestCase
         // neither the other line, nor the transfer itself. (Tests\Feature\Privacy\TransferPrivacyTest
         // checks every answer he can get about it.)
         $this->actingAs($this->bob);
-        $this->assertSame([-4000, 15000], Transaction::query()->where('account_id', $this->joint->id)->orderBy('id')->pluck('amount_cents')->all());
+        $this->assertSame([-4000, 15000], Transaction::query()->where('account_id', $this->joint->id)->orderBy('amount_cents')->pluck('amount_cents')->all());
         $this->assertSame(0, Transaction::query()->where('account_id', $this->alicePrivate->id)->count());
         $this->assertNull(Transfer::query()->find($transfer->id));
         $this->assertSame(0, Transfer::query()->count());

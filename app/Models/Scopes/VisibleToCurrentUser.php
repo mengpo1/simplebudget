@@ -4,6 +4,7 @@ namespace App\Models\Scopes;
 
 use App\Models\Account;
 use App\Models\Transaction;
+use App\Models\TransactionVersion;
 use App\Models\Transfer;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -34,7 +35,8 @@ class VisibleToCurrentUser implements Scope
 
         match (true) {
             $model instanceof Account => $this->visibleAccounts($builder, $model, $user),
-            $model instanceof Transaction => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
+            // A line, and each earlier state of a line, follows the account it is (or was) on.
+            $model instanceof Transaction, $model instanceof TransactionVersion => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
             $model instanceof Transfer => $builder->where($model->qualifyColumn('created_by'), $user->id),
             default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
         };
