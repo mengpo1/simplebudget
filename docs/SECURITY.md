@@ -31,11 +31,11 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Aucune inscription publique ; pas de réinitialisation en libre-service | Fonctions Fortify non activées : les routes n'existent pas | `SignInTest` |
 | Utilisateurs créés, désactivés, réinitialisés par un administrateur | Composant `Admin\Users` ; chaque action vérifie le rôle côté serveur ; mot de passe provisoire affiché une fois, à remplacer à la première connexion | `UserAdministrationTest` |
 | Aucun privilège financier **direct** pour l'administrateur | Le rôle n'apparaît dans aucune règle d'accès aux comptes. Les accès indirects sont tracés par les trois mesures suivantes ; ce qu'elles n'empêchent pas est en §3 | `AccountVisibilityTest`, `HomePageTest`, `UserAdministrationTest` |
-| Journal des actions administratives sensibles (AD-007) | Table `admin_actions` : auteur, personne concernée, nature, date, précision strictement nécessaire (noms des foyers, identifiant du nouveau membre) ; aucun secret, aucun montant. Une ligne par réinitialisation de mot de passe, retrait de la double authentification, changement de foyer, de rôle, désactivation, réactivation et création d'utilisateur, écrite dans la même transaction que l'action ; rien pour une action refusée ou sans effet. Ajout seul : la base refuse toute modification, suppression ou vidage (déclencheur PostgreSQL), quel que soit le code appelant, et l'application n'en propose aucun | `AdminJournalTest` |
-| Alerte et consultation par la personne concernée | Page d'accueil : actions des 30 derniers jours la concernant, sans possibilité de les masquer. Page « Sécurité » : toutes ses lignes, avec l'auteur ; elle reste accessible quand un mot de passe provisoire doit être remplacé. Les membres d'un foyer sont avertis de l'arrivée d'un nouveau membre, qui verra leurs comptes joints. Une personne ne lit que ses lignes ; les administrateurs lisent les 100 dernières lignes de tous | `AdminJournalTest` |
+| Journal des actions administratives sensibles (AD-007) | Table `admin_actions` : auteur, personne concernée, nature, date, précision strictement nécessaire (noms des foyers, identifiant du nouveau membre) ; aucun secret, aucun montant. Une ligne par réinitialisation de mot de passe, retrait de la double authentification, changement de foyer, de rôle, désactivation, réactivation et création d'utilisateur, écrite dans la même transaction que l'action ; rien pour une action refusée ou sans effet. Un nom de foyer ne peut pas contenir les signes « » → qui structurent une précision. Ajout seul : un déclencheur PostgreSQL refuse toute requête de modification, de suppression ou de vidage — seule exception, noter une fois la date du premier affichage d'une ligne — et l'application n'en propose aucune | `AdminJournalTest` |
+| Alerte et consultation par la personne concernée | Page d'accueil : les actions la concernant, pendant 30 jours à compter de leur premier affichage sur cette page — une alerte n'expire donc pas avant d'avoir pu être vue — et sans possibilité de les masquer. Page « Sécurité » : toutes ses lignes, avec l'auteur ; elle reste accessible quand un mot de passe provisoire doit être remplacé. Les membres d'un foyer sont avertis de l'arrivée d'un nouveau membre, qui verra leurs comptes joints. Seule la personne concernée lit une ligne : aucune page ne les présente à un tiers, administrateur compris | `AdminJournalTest` |
 | Pas d'auto-affectation à un foyer | `Admin\Users::assignHousehold` refuse qu'un administrateur modifie son propre foyer : un autre administrateur le fait, sous son nom. À l'installation, `app:create-admin --household=…` rattache le premier administrateur depuis le serveur ; l'action est journalisée avec pour auteur la ligne de commande | `AdminJournalTest` |
 | Isolation des comptes privés, agrégats compris | Filtre unique `VisibleToCurrentUser` sur comptes, transactions et virements ; rien n'est visible sans utilisateur authentifié ; un compte inaccessible répond comme un compte inexistant ; un périmètre d'analyse ne dépasse jamais ce que voit son lecteur | `AccountVisibilityTest`, `TransferTest` |
-| Contrepartie privée d'un virement jamais révélée (AD-008) | L'enregistrement d'un virement n'est visible que de son auteur, seul à pouvoir le confirmer ou le défaire. Pour les autres, la ligne visible a le même classement, les mêmes réponses et les mêmes refus que l'autre ligne soit cachée, non suivie ou inconnue ; l'identifiant du virement n'est pas sérialisé ; aucun libellé n'est dérivé de l'autre compte ; une hypothèse de virement ne verrouille rien. Lignes d'un virement confirmé non modifiables | `TransferPrivacyTest`, `TransferTest` |
+| Contrepartie privée d'un virement jamais révélée (AD-008) | L'enregistrement d'un virement n'est visible que de son auteur, seul à pouvoir le confirmer ou le défaire. Pour les autres, la ligne visible a le même classement, les mêmes réponses et les mêmes refus que l'autre ligne soit cachée, non suivie ou inconnue ; l'identifiant du virement n'est ni affiché ni sérialisé ; lier une ligne ne change pas ses dates ; aucun libellé n'est dérivé de l'autre compte ; une hypothèse de virement ne verrouille rien. Lignes d'un virement confirmé non modifiables, y compris par une copie de la ligne chargée avant le lien ; aucune ligne ne se crée déjà liée. Ce qui subsiste est en §3 | `TransferPrivacyTest`, `TransferTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
 | Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
 | Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | `SignInTest` |
@@ -100,16 +100,31 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     membres du foyer en sont avertis, sous le nom de l'auteur, sans que cela soit empêché ;
   - le journal consigne les actions d'administration, pas les consultations : ce qu'une personne connectée à
     la place d'une autre a lu n'est pas tracé ;
-  - l'alerte n'est vue qu'à la connexion suivante de la personne concernée ; il n'y a pas de courriel (DF-023) ;
+  - l'alerte n'est vue qu'à la connexion suivante de la personne concernée ; il n'y a pas de courriel (DF-023).
+    Elle reste 30 jours à compter de son premier affichage : si c'est une personne connectée à sa place qui
+    ouvre la page d'accueil, c'est elle qui déclenche ce délai. Le journal de la page « Sécurité », lui, ne
+    s'efface pas ;
+  - seule la personne concernée lit ses lignes : les administrateurs ne se contrôlent pas entre eux par le
+    journal, et une personne qui ne consulte jamais l'application n'apprend rien ;
   - une action lancée en ligne de commande est attribuée « au serveur », sans identité ;
-  - quiconque a accès à la base de données peut modifier le journal ou retirer le déclencheur qui le protège :
-    c'est la limite de l'administrateur du serveur (§1).
+  - le déclencheur protège le journal contre les requêtes de l'application, pas contre qui écrit du SQL à sa
+    place : le rôle de base de données de l'application est propriétaire de la table et pourrait désactiver le
+    déclencheur. Aucun écran ne le permet ; c'est la limite de l'administrateur du serveur (§1).
 - **Virements** (AD-008) : un membre du foyer apprend qu'une ligne du compte joint est une entrée ou une sortie
-  de fonds déclarée par quelqu'un d'autre, ce qui est la règle voulue, mais pas d'où viennent les fonds. Les
-  identifiants numériques (comptes, transactions, virements) se suivent : leurs sauts montrent que d'autres
-  objets existent, sans dire lesquels ni à qui ils sont. Le verrou des lignes d'un virement confirmé est une
-  garde applicative, sans contrainte en base : deux écritures strictement simultanées peuvent lui échapper.
-  Seul son auteur défait un virement ; s'il perd l'accès à l'une des lignes, le virement reste en l'état (LOT-07).
+  de fonds déclarée par quelqu'un d'autre, ce qui est la règle voulue, mais pas d'où viennent les fonds.
+  **Identifiants séquentiels** : comptes, transactions et virements sont numérotés à la suite. Un saut dans les
+  numéros que voit une personne lui apprend que d'autres objets existent ; dans un petit foyer, elle peut en
+  déduire qu'un autre membre a des comptes ou des lignes qu'elle ne voit pas, et un numéro manquant juste avant
+  la ligne d'une entrée de fonds est un indice — pas une preuve — que la contrepartie est suivie dans
+  l'application. Seuls des identifiants non séquentiels le corrigeraient : décision de structure soumise au
+  porteur avant le LOT-02. Le numéro du virement d'une ligne, masqué à l'affichage et à la sérialisation, reste
+  lisible par le code. Le verrou des lignes d'un virement confirmé est une garde applicative, qui relit le lien
+  en base sous verrou à chaque écriture d'une ligne par son modèle ; il n'y a pas de contrainte en base : une
+  écriture faite en dehors du modèle (l'application n'en fait aucune sur un montant ou un compte) lui
+  échapperait, et rien n'y borne un virement à deux lignes. Seul son auteur défait un virement ; s'il perd
+  l'accès à l'une des lignes, le virement reste en l'état (LOT-07). Sur un compte joint, le premier membre qui
+  confirme un virement sur une ligne en décide : un autre membre ne peut ni le défaire ni y substituer le sien,
+  et doit le lui demander.
 - Déploiement : images Docker référencées par étiquette et non par empreinte ; sauvegarde, restauration et
   réglages fins du reverse proxy au LOT-08.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.
@@ -162,12 +177,13 @@ les formes qui échappent encore sont listées en §3.
 ## 5. Constats importants de la revue indépendante du LOT-01
 
 Revue menée par `qa-security-reviewer` : aucun constat bloquant, cinq importants. I-4 et I-5 ont été soumis au
-porteur, qui a rendu les arbitrages AD-007 et AD-008.
+porteur, qui a rendu les arbitrages AD-007 et AD-008. Une contre-vérification indépendante des cinq constats,
+et une revue financière de la règle de périmètre, ont ensuite relevé les écarts notés « puis » ci-dessous.
 
 | ID | Constat | Traitement | Tests |
 |---|---|---|---|
-| I-1 | Le contrôle « base de test dédiée » agissait après la remise à zéro de la base, et une configuration en cache annulait le réglage forcé de `phpunit.xml` | **Corrigé** : contrôle fait avant tout accès à la base ; une configuration en cache est refusée | `TestDatabaseGuardTest` |
-| I-2 | L'installation documentée tournait en mode débogage et écoutait sur toutes les interfaces | **Corrigé** : conteneur toujours en mode production sans débogage, à l'écoute sur `127.0.0.1` par défaut ; une saisie de connexion mal formée ne provoque plus d'erreur | `SignInTest`, job `docker` de la CI |
+| I-1 | Le contrôle « base de test dédiée » agissait après la remise à zéro de la base, et une configuration en cache annulait le réglage forcé de `phpunit.xml` | **Corrigé** : contrôle fait avant tout accès à la base ; une configuration en cache est refusée. Puis : un test protège l'ordre des deux opérations | `TestDatabaseGuardTest` |
+| I-2 | L'installation documentée tournait en mode débogage et écoutait sur toutes les interfaces | **Corrigé** : conteneur toujours en mode production sans débogage, à l'écoute sur `127.0.0.1` par défaut. Puis : après une saisie de connexion mal formée, la page de connexion répondait encore par une erreur 500, de même qu'un changement de mot de passe mal formé ; corrigé | `SignInTest`, job `docker` de la CI |
 | I-3 | Changer son mot de passe ne fermait pas les autres sessions | **Corrigé** : middleware natif `AuthenticateSession` | `SignInTest`, `AdminJournalTest` |
-| I-4 | Deux accès indirects de l'administrateur (se rattacher à un foyer ; réinitialiser un mot de passe puis se connecter), sans trace | **Traité** selon AD-007 : journal, alerte, interdiction de modifier son propre foyer. Limites résiduelles en §3 | `AdminJournalTest` |
-| I-5 | Le refus de défaire un virement révélait l'existence d'une ligne cachée | **Corrigé** selon AD-008 : classement par périmètre, virement visible de son seul auteur, réponses identiques que la contrepartie soit cachée, non suivie ou inconnue | `TransferPrivacyTest`, `TransferTest` |
+| I-4 | Deux accès indirects de l'administrateur (se rattacher à un foyer ; réinitialiser un mot de passe puis se connecter), sans trace | **Traité** selon AD-007 : journal, alerte, interdiction de modifier son propre foyer. Puis : l'alerte pouvait expirer sans avoir été vue (délai désormais compté depuis son premier affichage) ; les administrateurs lisaient toutes les lignes (retiré) ; un nom de foyer pouvait rendre une ligne ambiguë (refusé). Limites résiduelles en §3 | `AdminJournalTest` |
+| I-5 | Le refus de défaire un virement révélait l'existence d'une ligne cachée | **Corrigé** selon AD-008 : classement par périmètre, virement visible de son seul auteur, réponses identiques que la contrepartie soit cachée, non suivie ou inconnue. Puis : lier une ligne modifiait sa date de mise à jour (corrigé) ; le verrou d'un virement confirmé se fiait à la copie de la ligne en mémoire (il relit la base) ; une ligne pouvait être créée déjà liée (refusé). Reste l'indice des identifiants séquentiels, en §3 | `TransferPrivacyTest`, `TransferTest` |
