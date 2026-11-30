@@ -12,6 +12,8 @@ class ExitCodeTest(RepoTestCase):
         copy = self.make_dir() / "project"
         ignore = shutil.ignore_patterns(".git", "__pycache__", "vendor", "node_modules", "real-data")
         shutil.copytree(ROOT, copy, ignore=ignore)
+        if (ROOT / "vendor").is_dir():  # PHP tools used by `make lint`: shared, not copied
+            (copy / "vendor").symlink_to(ROOT / "vendor")
         git(copy, "init", "-q", "-b", "feature/copy")
         git(copy, "add", "-A")
         git(copy, "commit", "-q", "-m", "copy")

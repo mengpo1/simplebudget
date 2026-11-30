@@ -1,0 +1,17 @@
+<?php
+
+// Only the rules the application uses; any other falls back to the English message.
+return [
+    'confirmed' => 'La confirmation ne correspond pas.',
+    'current_password' => 'Le mot de passe actuel est incorrect.',
+    'different' => 'Le nouveau mot de passe doit être différent de l’actuel.',
+    'exists' => 'La valeur choisie est invalide.',
+    'integer' => 'Ce champ doit être un nombre entier.',
+    'max' => ['string' => 'Ce champ ne doit pas dépasser :max caractères.'],
+    'min' => ['string' => 'Ce champ doit contenir au moins :min caractères.'],
+    'regex' => 'Le format est invalide.',
+    'not_regex' => 'Le format est invalide.',
+    'required' => 'Ce champ est obligatoire.',
+    'string' => 'Ce champ doit être un texte.',
+    'unique' => 'Cette valeur est déjà utilisée.',
+];

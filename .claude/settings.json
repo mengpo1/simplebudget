@@ -11,7 +11,8 @@
       "Edit(./harness/**)",
       "Edit(./.claude/settings.json)",
       "Edit(./.claude/settings.local.json)",
-      "Edit(./.github/workflows/**)"
+      "Edit(./.github/workflows/**)",
+      "Edit(./Makefile)"
     ]
   },
   "hooks": {

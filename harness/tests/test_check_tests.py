@@ -91,7 +91,13 @@ class CheckTestsTest(RepoTestCase):
     def test_usage_error(self):
         self.assertEqual(script("check_tests.py", "--base", cwd=self.repo).returncode, 2)
 
-    def test_missing_base_is_reported_as_not_run(self):
-        result = script("check_tests.py", "--base", "no-such-ref", cwd=self.repo)
+    def test_missing_default_base_is_reported_as_not_run(self):
+        git(self.repo, "branch", "-m", "main", "trunk")   # neither origin/main nor main exists any more
+        result = script("check_tests.py", cwd=self.repo)
         self.assertEqual(result.returncode, 0)
         self.assertIn("NON EXÉCUTÉ", result.stdout)
+
+    def test_explicit_base_that_does_not_exist_is_an_error(self):
+        result = script("check_tests.py", "--base", "no-such-ref", cwd=self.repo)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("introuvable", result.stderr)

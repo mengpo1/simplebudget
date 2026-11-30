@@ -23,12 +23,10 @@ echo "Harnais (requis) :"
 report git yes git --version
 report make yes make --version
 report python3 yes python3 --version
-echo "Application (requis à partir du LOT-01) :"
-report php "PHP ≥ 8.3 attendu" php --version
-report composer "requis pour Laravel" composer --version --no-plugins
-report psql "PostgreSQL attendu" psql --version
-report node "requis pour les assets et Playwright" node --version
-report docker "requis pour le déploiement" docker --version
+echo "Application (requis) :"
+report php yes php --version
+report composer yes composer --version --no-plugins
+report docker "requis pour \`make dev\` et pour la base PostgreSQL locale" docker --version
 echo "Facultatif :"
 report claude "contrôles Claude Code non exécutables" claude --version
 report shellcheck "lint shell réduit à la syntaxe" shellcheck --version
@@ -40,4 +38,13 @@ else
   echo "Pas un dépôt Git : hooks non installés." >&2
   status=1
 fi
-exit "$status"
+[ "$status" -eq 0 ] || exit "$status"
+
+# Application: PHP dependencies, local configuration file and application key (never overwritten).
+composer install --no-interaction --no-progress
+if [ ! -f .env ]; then
+  cp .env.example .env
+  php artisan key:generate --ansi
+  echo "Fichier .env créé à partir de .env.example, clé d'application générée."
+fi
+echo "Suite : \`docker compose up -d db\` puis \`make test\`, ou \`make dev\` pour lancer l'application."

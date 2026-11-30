@@ -4,17 +4,63 @@ Application libre et auto-hébergée pour observer, comprendre et analyser ses f
 revenus, dépenses ligne par ligne, charges fixes, abonnements, santé, crédits, patrimoine, foyer.
 Laravel et PostgreSQL ; utilisable avec de simples imports de fichiers bancaires.
 
-**État : LOT-00 terminé (harnais de développement, analyse des projets de référence, architecture validée).
-L'application n'existe pas encore** — voir [docs/ROADMAP.md](docs/ROADMAP.md).
+**État : socle applicatif (LOT-01).** On peut se connecter, administrer les utilisateurs et les foyers, activer
+la double authentification et consulter les comptes auxquels on a accès avec leur solde. La saisie des comptes et
+des transactions arrive au lot suivant — voir [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Démarrer
 
+Prérequis : Git, make, Python 3, PHP 8.3 ou plus, Composer, Docker avec Compose.
+
 ```bash
-make bootstrap   # vérifie les outils, installe les hooks Git du dépôt
-make ci          # contrôles statiques et autotests du harnais
+make bootstrap
 ```
 
-Prérequis actuels : Git, make, Python 3. PHP, Composer, PostgreSQL et Docker seront requis à partir du LOT-01.
+Vérifie les outils, installe les hooks Git et les dépendances PHP, crée `.env` avec une clé d'application.
+
+```bash
+make dev
+```
+
+Construit et lance l'application et PostgreSQL : http://localhost:8080. Dans un autre terminal, créez le premier
+administrateur (il n'y a pas d'inscription publique) :
+
+```bash
+docker compose exec app php artisan app:create-admin admin "Votre nom" --household="Nom du foyer"
+```
+
+L'option `--household` rattache cet administrateur à son foyer (créé au besoin) : depuis l'application, un
+administrateur ne peut pas modifier son propre foyer. Les actions sensibles de l'administration (mot de passe
+réinitialisé, double authentification retirée, foyer ou rôle modifié, compte désactivé) sont consignées dans un
+journal que la personne concernée consulte sur sa page « Sécurité ».
+
+Le conteneur tourne toujours en mode production et n'écoute que sur la machine (`APP_BIND` dans `.env`) :
+placez un reverse proxy HTTPS devant lui avant de l'ouvrir au réseau.
+
+Pour développer ou explorer avec des données synthétiques, lancez plutôt l'application sur le poste
+(`APP_ENV=local`), la base restant fournie par Docker Compose :
+
+```bash
+docker compose up -d db
+```
+
+```bash
+php artisan migrate && php artisan db:seed --class=DemoSeeder && php artisan serve
+```
+
+## Tester
+
+```bash
+docker compose up -d db
+```
+
+```bash
+make ci
+```
+
+`make ci` enchaîne les contrôles statiques (`make check`), les autotests du harnais (`make test-harness`) et les
+tests de l'application sur la base PostgreSQL dédiée (`make test`). L'analyse statique PHPStan/Larastan et la
+construction de l'image Docker sont exécutées par la CI GitHub.
 
 ## Documentation
 

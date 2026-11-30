@@ -32,13 +32,16 @@ Laravel, PostgreSQL, Blade/Livewire. Repère de chargement du harnais : SB-7Q2.
 7. **Tests** : ne jamais désactiver ou affaiblir un test pour faire passer un contrôle ; un test non exécuté
    n'est jamais présenté comme réussi ; une CI verte ne prouve pas l'absence de défauts.
 8. **Comptes rendus** : distinguer faits vérifiés, hypothèses, propositions et blocages ; signaler les limites.
-9. **Harnais** : ne pas modifier une protection (`harness/`, `.claude/settings.json`, CI) sans accord du porteur.
+9. **Harnais** : ne pas modifier une protection (`harness/`, `.claude/settings.json`, CI) sans accord du porteur ;
+   ne jamais contourner un refus du harnais par un script intermédiaire : signaler le blocage.
 10. **Code repris** : conserver les mentions de copyright ; consigner la provenance dans `THIRD_PARTY_NOTICES.md`.
 
 ## Commandes
-`make bootstrap` (outils, hooks Git) · `make check` (contrôles statiques) · `make test-harness` (autotests)
-· `make ci` (tout ce que lance la CI) · `make claude-check` (chargement réel dans Claude Code, consomme des
-tokens) · `make upstream` (sources upstream en lecture seule). Les cibles applicatives arrivent au LOT-01.
+`make bootstrap` (outils, hooks Git, dépendances, `.env`) · `make dev` (application et PostgreSQL par Docker
+Compose) · `make test` (tests applicatifs ; base : `docker compose up -d db`) · `make lint` · `make check`
+(lint et contrôles statiques) · `make test-harness` · `make ci` (check, autotests, tests) · `make claude-check`
+(chargement réel dans Claude Code, consomme des tokens) · `make upstream` (sources upstream en lecture seule).
+Dans une session cloud, démarrer d'abord le démon Docker (`dockerd`).
 
 ## Agents et skills
 - Agents : `orchestrator`, `developer`, `finance-reviewer`, `qa-security-reviewer`. Ne pas les lancer tous

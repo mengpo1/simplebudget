@@ -1,0 +1,60 @@
+# SimpleBudget: the application and its PostgreSQL database.
+# Values come from the .env file next to this one (see .env.example); `make bootstrap` creates it.
+# The container always runs in production mode (no debug pages), whatever APP_ENV says in .env:
+# that setting is for the tools run on the host (tests, artisan, `php artisan serve`).
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-SimpleBudget}
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:-}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      APP_LOCALE: fr
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-simplebudget}
+      DB_USERNAME: ${DB_USERNAME:-simplebudget}
+      DB_PASSWORD: ${DB_PASSWORD:-simplebudget}
+      SESSION_DRIVER: database
+      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+    ports:
+      # This machine only by default: put a reverse proxy with HTTPS in front, or set APP_BIND=0.0.0.0 knowingly.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-simplebudget}
+      POSTGRES_USER: ${DB_USERNAME:-simplebudget}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-simplebudget}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./docker/postgres/create-test-database.sh:/docker-entrypoint-initdb.d/create-test-database.sh:ro
+    ports:
+      # Reachable from this machine only (tests, artisan): never published on the network.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username \"$$POSTGRES_USER\" --dbname \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:

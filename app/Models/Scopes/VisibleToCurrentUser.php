@@ -1,0 +1,56 @@
+<?php
+
+namespace App\Models\Scopes;
+
+use App\Models\Account;
+use App\Models\Transaction;
+use App\Models\Transfer;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Scope;
+use Illuminate\Support\Facades\Auth;
+
+/**
+ * The single place where financial data is filtered by access rights (INV-18).
+ *
+ * A user sees the accounts they own and the joint accounts of their household, and nothing else:
+ * no other private account, whatever their role. Without an authenticated user, nothing is visible.
+ * Transactions follow the visibility of their account. A transfer record is visible to the person
+ * who declared it, and to nobody else: what others may know about a line they see is only how it
+ * counts (App\Finance\Flows), never which transfer it belongs to nor what its other line is.
+ */
+class VisibleToCurrentUser implements Scope
+{
+    public function apply(Builder $builder, Model $model): void
+    {
+        $user = Auth::user();
+
+        if (! $user instanceof User) {
+            $builder->whereRaw('1 = 0');
+
+            return;
+        }
+
+        match (true) {
+            $model instanceof Account => $this->visibleAccounts($builder, $model, $user),
+            $model instanceof Transaction => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
+            $model instanceof Transfer => $builder->where($model->qualifyColumn('created_by'), $user->id),
+            default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
+        };
+    }
+
+    /**
+     * @param  Builder<covariant Model>  $builder
+     */
+    private function visibleAccounts(Builder $builder, Account $model, User $user): void
+    {
+        $builder->where(function (Builder $query) use ($user, $model) {
+            $query->where($model->qualifyColumn('owner_id'), $user->id);
+
+            if ($user->household_id !== null) {
+                $query->orWhere($model->qualifyColumn('household_id'), $user->household_id);
+            }
+        });
+    }
+}
