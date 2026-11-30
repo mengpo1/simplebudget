@@ -1,0 +1,75 @@
+# Registre des décisions
+
+## 1. Décisions validées par le porteur (normatives)
+
+Aucune de ces 36 décisions ne peut être modifiée sans autorisation explicite du porteur.
+
+| ID | Décision |
+|---|---|
+| DF-001 | Pas de ventilation d'une dépense entre plusieurs catégories. |
+| DF-002 | Gestion des remboursements de santé dès la première version. |
+| DF-003 | Gestion des emprunts et crédits dès la première version. |
+| DF-004 | Gestion des comptes joints dès la première version. |
+| DF-005 | Pas de gestion des espèces. |
+| DF-006 | Suivi de l'épargne et du patrimoine dès la première version. |
+| DF-007 | Pas de pièces justificatives associées aux transactions. |
+| DF-008 | Détection des augmentations d'abonnements. |
+| DF-009 | Détection des dépenses inhabituelles. |
+| DF-010 | Pas de règles automatiques personnalisables. |
+| DF-011 | Gestion de plusieurs utilisateurs. |
+| DF-012 | Gestion des dépenses exceptionnelles. |
+| DF-013 | Pas de migration spécifique depuis Firefly III. |
+| DF-014 | Pas de multidevise. |
+| DF-015 | Catégorisation automatique avec correction manuelle. |
+| DF-016 | Comptes privés totalement invisibles aux autres utilisateurs. |
+| DF-017 | Répartition configurable des dépenses communes. |
+| DF-018 | Comptes, placements et immobilier avec valorisation manuelle. |
+| DF-019 | Gestion des crédits avec tableau d'amortissement. |
+| DF-020 | Rapprochement des remboursements de santé uniquement. |
+| DF-021 | Affichage distinct du reste à vivre, du solde des flux et des liquidités disponibles. |
+| DF-022 | Détection automatique des dépenses inhabituelles avec validation manuelle. |
+| DF-023 | Alertes uniquement dans l'application. |
+| DF-024 | Historique bancaire maximal, complétable par des fichiers. |
+| DF-025 | Création des utilisateurs exclusivement par un administrateur. |
+| DF-026 | Un seul foyer par utilisateur. |
+| DF-027 | Répartition commune par défaut, modifiable par transaction. |
+| DF-028 | Catégories prédéfinies et personnalisables. |
+| DF-029 | Catégorisation par algorithmes locaux, sans IA externe. |
+| DF-030 | Historique des valorisations manuelles du patrimoine. |
+| DF-031 | Calcul, importation et correction des tableaux d'amortissement. |
+| DF-032 | Synchronisation bancaire automatique configurable et manuelle. |
+| DF-033 | Export CSV, JSON et sauvegarde complète restaurable. |
+| DF-034 | Authentification par identifiant, mot de passe et double authentification facultative. |
+| DT-035 | PostgreSQL. |
+| DT-036 | Laravel. |
+
+Devise initiale proposée : l'euro.
+
+## 2. Orientations techniques proposées par le porteur (non normatives)
+
+À ne pas confondre avec les décisions ci-dessus ; elles guident la conception et peuvent être ajustées avec justification.
+
+| ID | Orientation |
+|---|---|
+| OT-01 | Actual Budget comme référence bancaire supplémentaire. |
+| OT-02 | Priorité aux imports de fichiers. |
+| OT-03 | Développement bancaire indépendant du chemin critique. |
+| OT-04 | Analyse préalable des dysfonctionnements de Firefly III Data Importer. |
+| OT-05 | Validation prioritaire de BoursoBank. |
+| OT-06 | Moteur commun de normalisation et de rapprochement. |
+| OT-07 | Profils d'importation mémorisables. |
+| OT-08 | Annulation contrôlée des imports. |
+
+## 3. Décisions d'architecture et de projet
+
+Statuts : `proposée` (attend le porteur), `validée`, `rejetée`. Une ligne par décision structurante ; le
+raisonnement détaillé est dans le document cité.
+
+| ID | Décision | Statut | Référence |
+|---|---|---|---|
+| AD-001 | Stratégie C : nouvelle application Laravel réutilisant sélectivement le code upstream (ni fork de Firefly III, ni surcouche à son API). | proposée | ARCHITECTURE.md §1 |
+| AD-002 | Registre « une ligne bancaire = une transaction signée » ; virement interne = deux lignes liées. Pas de partie double à la Firefly III. | proposée | ARCHITECTURE.md §3 |
+| AD-003 | Montants stockés en centimes entiers (`bigint`) ; calculs de taux en décimal exact (`brick/math`). | proposée | FINANCE.md §1 |
+| AD-004 | Interface Blade + Livewire, sans frontend séparé ni API REST publique. | proposée | ARCHITECTURE.md §2 |
+| AD-005 | Licence AGPL-3.0-or-later, en remplacement de la licence MIT du commit initial (fichier `LICENSE` inchangé tant que la décision n'est pas validée). | proposée | UPSTREAM.md §1 |
+| AD-006 | Synchronisation bancaire : Enable Banking comme fournisseur cible à étudier en BANK-01 ; GoCardless seulement si le porteur dispose déjà d'un compte. | proposée | UPSTREAM.md §4 |

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Refuses pushes to main and force-pushes (remote history not contained in what is pushed).
+# stdin: <local ref> <local sha> <remote ref> <remote sha>, one line per pushed ref.
+while read -r _local_ref local_sha remote_ref remote_sha; do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo "pre-push: push vers ${remote_ref#refs/heads/} interdit — passer par une PR." >&2
+      exit 1 ;;
+  esac
+  case "$local_sha" in *[!0]*) ;; *) continue ;; esac    # deletion of a non-protected branch
+  case "$remote_sha" in *[!0]*) ;; *) continue ;; esac   # new remote branch
+  if ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+    echo "pre-push: force-push refusé sur $remote_ref (l'historique distant serait réécrit ; faire fetch + merge)." >&2
+    exit 1
+  fi
+done
+exit 0

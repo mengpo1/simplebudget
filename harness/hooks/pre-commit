@@ -1,0 +1,9 @@
+#!/bin/sh
+# Refuses commits on main and commits carrying secrets or real banking identifiers.
+branch=$(git symbolic-ref --quiet --short HEAD || echo DETACHED)
+case "$branch" in
+  main|master)
+    echo "pre-commit: commit direct sur '$branch' interdit — travailler sur une branche dédiée." >&2
+    exit 1 ;;
+esac
+exec python3 "$(dirname "$0")/../scripts/scan_secrets.py" --staged

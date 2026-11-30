@@ -1,0 +1,9 @@
+/vendor/
+/node_modules/
+/.env
+/.env.*
+!/.env.example
+/real-data/
+__pycache__/
+/.claude/settings.local.json
+/CLAUDE.local.md
