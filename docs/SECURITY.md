@@ -49,11 +49,26 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
 ## 3. Limites connues
 
 - Le garde-fou analyse le texte des commandes : c'est un filet contre les erreurs, pas une frontière de
-  sécurité. Une commande obscurcie (script intermédiaire ou interpréteur, alias, variable, motif très large
-  comme `cat */*`, programme précédé d'options comme `sudo -u root rm`) peut lui échapper. Les substitutions de
-  commande sont analysées sans interpréter les guillemets : un message citant une commande interdite entre
-  accents graves peut être refusé à tort (le passer par heredoc). Le plus sûr reste de conserver les relevés
-  réels hors du dépôt ; `real-data/` n'est qu'une commodité.
+  sécurité, et il n'interprète pas le shell. Lui échappent notamment :
+  - un script intermédiaire ou un interpréteur (fichier écrit puis exécuté, `python3 -c`, `php -r`, `artisan tinker`) ;
+  - les commandes Git qui réécrivent des fichiers suivis (`git checkout <réf> -- harness`, `git restore`,
+    `git stash`, `git apply`, `git reset --hard`) ;
+  - une suppression ou une écriture indirecte (`find … -delete`, `… | xargs rm`, boucle sur une variable, motif
+    comme `rm .claude/*.json` ou `cat */*`) ;
+  - les programmes hors de la liste surveillée (`truncate`, `ln`, `dd`, `unlink`, `install`, `rsync`, `tar`) et
+    un programme précédé d'un autre mot que `sudo` (`env`, `command`, `time`, `nohup`, `sudo -u …`) ;
+  - un changement de répertoire qu'il ne suit pas (`pushd`, `cd` dans `{ … }` ou dans une condition, chemin
+    contenant une variable, commande placée dans une substitution après un `cd`) ;
+  - les alias Git ou `gh`, et un heredoc entre apostrophes qui alimente un shell non nommé sur sa ligne d'ouverture ;
+  - `.github/workflows/` et le `Makefile`, sans protection côté shell.
+- Faux positifs connus et parades : citer `.git/config` ou `.git/hooks`, même en lecture (utiliser
+  `git config --get`) ; écrire ou supprimer, après un `cd`, un chemin relatif homonyme d'un chemin protégé
+  (chemin absolu) ; `git commit` ou `git push` après un `cd` vers un autre dépôt quand le répertoire de départ
+  est sur `main` (`git -C`) ; `chmod` numérique sur `harness/` (`chmod +x`) ; texte citant une commande
+  interdite ou comptant plus de 200 substitutions ou accents graves (le passer par un heredoc entre apostrophes,
+  `<<'EOF'`, sur une ligne qui ne nomme pas de shell : son corps n'est pas analysé, alors qu'un heredoc sans
+  apostrophes est lu comme des commandes).
+- Le plus sûr reste de conserver les relevés réels hors du dépôt ; `real-data/` n'est qu'une commodité.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.
 - Les hooks Git sont locaux : ils exigent `make bootstrap` et peuvent être désactivés par quiconque contrôle le
   poste. La protection réelle de `main` passe par les règles de branche GitHub, **non configurées** (à activer
@@ -61,7 +76,10 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
 - La détection de secrets repose sur des motifs et ne lit que l'arbre courant, pas l'historique Git : un
   secret sans forme reconnaissable passe. Un outil dédié (gitleaks) pourra s'y ajouter en CI.
 - `check_tests.py` ne voit pas un test réécrit avec autant de cas et d'assertions mais moins exigeants, ni un
-  test désactivé par une condition (`if (false)`) : la revue indépendante reste nécessaire.
+  test désactivé par une condition (`if (false)`), un `return null;`, un `return` placé sur la ligne de
+  l'accolade, un bloc `/** … */` détourné, une méthode rendue `private` ou, en Python, des triples guillemets.
+  À l'inverse, un `/* … */` d'une ligne ou un `return;` nu ajouté dans un fichier de test est signalé et demande
+  une dérogation. La revue indépendante reste nécessaire.
 - Les agents de revue conservent l'outil Bash pour exécuter les tests ; leur lecture seule porte sur les outils
   d'édition.
 - L'absence d'accès bancaire dans les tests applicatifs sera garantie au LOT-01 par
@@ -71,15 +89,22 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
 
 ## 4. Constats de la revue indépendante du LOT-00
 
-Trois passes de `qa-security-reviewer` (jamais l'auteur du code). La première (« non prêt ») et les constats
-importants de la deuxième (N1 à N3, sur autorisation du porteur) ont été corrigés avec leurs tests de régression.
+Revues menées par `qa-security-reviewer` (jamais l'auteur du code) : une revue complète (« non prêt », corrigée),
+une contre-vérification (« prêt » sous réserve de N1 à N8), puis des contre-vérifications ciblées des correctifs
+de N1 à N3, autorisés par le porteur. La première a trouvé deux régressions introduites par ces correctifs
+(R1, R2) et des équivalents ordinaires non couverts (R3) ; ils ont été corrigés et la suivante conclut « prêt »,
+sans constat bloquant ni important. « Corrigé » signifie : sur les formes signalées, avec tests de régression ;
+les formes qui échappent encore sont listées en §3.
 
 | ID | Constat | Gravité | Traitement |
 |---|---|---|---|
-| N1 | Fusion ou push non vus sous trois formes : option entre `pr` et `merge`, commande entre accents graves, `$(…)` contenant une parenthèse | important | **Corrigé** : la sous-commande de `gh pr` est cherchée après ses options ; le contenu des substitutions de commande est analysé où qu'il se trouve ; un corps de heredoc n'est ignoré que s'il n'alimente pas un shell |
-| N2 | Test mis en commentaire ou neutralisé par un `return` non signalé | important | **Corrigé** : les lignes commentées ne comptent plus ; un commentaire de bloc ou un `return` nu ajouté dans un test est signalé |
-| N3 | Hooks ou garde-fou désactivables par le shell | important | **Corrigé** : règle `core.hooksPath` évaluée commande par commande ; `git config --edit` et `--remove-section` refusés ; écriture ou suppression par le shell (redirection, `rm`, `mv`, `cp`, `tee`, `ln`, `dd`, `sed -i`) refusée dans `harness/`, `.git/` et `.claude/settings*.json` |
-| N4 | Faux positifs du garde-fou | mineur | Réduits par N1 et N3 (lecture de `.git/`, texte de PR ou de commit passé par heredoc). Acceptés pour le reste : un agent ne touche jamais `.env` (sa création sera faite par `make bootstrap` au LOT-01) ; supprimer une branche distante revient au porteur ; une commande dont le texte cite `real-data` est refusée même si elle n'y accède pas |
+| N1 | Fusion ou push non vus sous trois formes : option entre `pr` et `merge`, commande entre accents graves, `$(…)` contenant une parenthèse | important | **Corrigé** : la sous-commande de `gh pr` est cherchée après ses options ; le contenu des substitutions de commande est analysé où qu'il se trouve |
+| N2 | Test mis en commentaire ou neutralisé par un `return` non signalé | important | **Corrigé** : les lignes commentées ne comptent plus ; un commentaire de bloc ou un `return` nu (suivi ou non d'un commentaire) ajouté dans un test est signalé |
+| N3 | Hooks ou garde-fou désactivables par le shell | important | **Corrigé** : règle `core.hooksPath` évaluée commande par commande ; `git config --edit` et `--remove-section` refusés ; écriture, suppression ou retrait de droits par les formes courantes du shell (redirection, `rm`, `mv`, `cp`, `tee`, `chmod`, `sed -i`, `perl -i`) refusés dans `harness/`, `.git/`, `.claude/settings*.json` et sur `.claude` |
+| R1 | Régression de N1 : corps de heredoc écartés trop largement (heredoc sans apostrophes, shell nommé par son chemin) | important | **Corrigé** : seul le corps d'un heredoc entre apostrophes est écarté, sauf si sa ligne d'ouverture nomme un shell |
+| R2 | Régression de N3 : après un `cd`, le répertoire de départ n'était plus contrôlé (sous-shell, `cd` raté) | important | **Corrigé** : un `cd` ajoute un répertoire candidat ; chaque règle est évaluée sur tous les candidats et la plus stricte l'emporte |
+| R3 | Équivalents ordinaires de N3 non couverts (`chmod -x`, `sed -i ''`, suppression de `.claude`, accès à `.git/`) | important | **Corrigé** pour ces formes. Les programmes plus rares (`truncate`, `ln`, `dd`, `unlink`) et les préfixes autres que `sudo`, un temps couverts sans test, ont été retirés plutôt que testés : limite listée en §3, à rétablir sur décision du porteur |
+| N4 | Faux positifs du garde-fou | mineur | Accepté. Un agent ne touche jamais `.env` (sa création sera faite par `make bootstrap` au LOT-01) ; supprimer une branche distante revient au porteur ; une commande dont le texte cite `real-data`, `.git/config` ou `.git/hooks` est refusée même si elle n'y accède pas. Parades en §3 |
 | N5 | Formes d'IBAN non détectées (précédé d'un mot de type « AB12 », séparé par des points ou tabulations, pays hors table) | mineur | Accepté ; à réévaluer au LOT-03 avec les formats réels d'export |
 | N6 | Autres contournements : alias Git ou `gh`, refspec à caractère générique, approbation de PR, appel direct de l'API par `curl` | mineur | Accepté (limite « commande obscurcie ») ; la parade est la protection de branche GitHub, à activer par le porteur |
 | N7 | `check_tests.py --base <réf inexistante>` répond « NON EXÉCUTÉ » avec le code 0 | mineur | Ouvert : correctif d'une ligne, hors du périmètre autorisé (N1 à N3). Sans effet en CI, qui utilise la base par défaut |
