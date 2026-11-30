@@ -12,6 +12,7 @@ use App\Models\Transaction;
 use App\Models\Transfer;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -156,30 +157,30 @@ class RegisterTest extends TestCase
             ->call('save')->assertHasNoErrors()->assertSet('editingId', null);
         $this->assertSame(94510, $this->balance($this->courant));
 
-        // Moved to the joint account and turned into an income of 10,00: each balance follows.
-        $page->call('startEditing', $id)->set('edit.account', $this->joint->id)->set('edit.type', 'income')->set('edit.amount', '10')->call('save')->assertHasNoErrors();
-        $this->assertSame([100000, 21000], [$this->balance($this->courant), $this->balance($this->joint)]);
+        // Moved to her other private account and turned into an income of 10,00: each balance follows.
+        $page->call('startEditing', $id)->set('edit.account', $this->livret->id)->set('edit.type', 'income')->set('edit.amount', '10')->call('save')->assertHasNoErrors();
+        $this->assertSame([100000, 1000], [$this->balance($this->courant), $this->balance($this->livret)]);
 
         // Removed: out of the register, of the balance and of the totals, but not erased.
         $page->call('remove', $id)->assertHasNoErrors();
         $this->assertSame([], $this->labels($page));
-        $this->assertSame(20000, $this->balance($this->joint));
+        $this->assertSame(0, $this->balance($this->livret));
         $this->assertSame(0, array_sum($this->flowsOf2026($this->alice)));
         $this->assertSame(1, DB::table('transactions')->whereNotNull('deleted_at')->count());
         $this->assertSame(['Courses du mardi'], $this->labels($this->register($this->alice, ['type' => 'deleted'])));
 
         // Restored: it counts again.
         $this->register($this->alice, ['type' => 'deleted'])->call('restore', $id)->assertHasNoErrors();
-        $this->assertSame(21000, $this->balance($this->joint));
+        $this->assertSame(1000, $this->balance($this->livret));
         $this->assertSame(['income' => 1000, 'expense' => 0, 'funds_in' => 0, 'funds_out' => 0, 'adjustments' => 0], $this->flowsOf2026($this->alice));
 
         // The whole story of the line, with its author each time.
         $this->assertSame([
             ['created', $this->courant->id, -4590, '2026-02-03', 'Courses'],
             ['updated', $this->courant->id, -5490, '2026-02-04', 'Courses du mardi'],
-            ['updated', $this->joint->id, 1000, '2026-02-04', 'Courses du mardi'],
-            ['deleted', $this->joint->id, 1000, '2026-02-04', 'Courses du mardi'],
-            ['restored', $this->joint->id, 1000, '2026-02-04', 'Courses du mardi'],
+            ['updated', $this->livret->id, 1000, '2026-02-04', 'Courses du mardi'],
+            ['deleted', $this->livret->id, 1000, '2026-02-04', 'Courses du mardi'],
+            ['restored', $this->livret->id, 1000, '2026-02-04', 'Courses du mardi'],
         ], DB::table('transaction_versions')->where('transaction_id', $id)->orderBy('id')->get()
             ->map(fn (object $version) => [$version->action, $version->account_id, $version->amount_cents, $version->booked_on, $version->label])->all());
         $this->assertSame([$this->alice->id], DB::table('transaction_versions')->distinct()->pluck('user_id')->all());
@@ -298,13 +299,12 @@ class RegisterTest extends TestCase
         $this->line($this->bobPrivate, -1000, '2026-02-09', 'Café');
         $this->actingAs($this->alice);
         Transfer::between($this->courant, $this->joint, 80000, CarbonImmutable::parse('2026-02-05'), 'Alimentation du compte joint');
-        // A line first recorded on the private account of Alice, then moved to the joint account.
-        $moved = $this->line($this->courant, -3000, '2026-02-10', 'Achat');
-        $this->register($this->alice)->call('startEditing', $moved->id)->set('edit.account', $this->joint->id)->call('save')->assertHasNoErrors();
+        $private = $this->line($this->courant, -3000, '2026-02-10', 'Achat');
+        $shared = $this->line($this->joint, -2000, '2026-02-11', 'Plein essence');
 
         // Bob: the joint lines and his own, nothing that names the private accounts of Alice.
         $bob = $this->register($this->bob);
-        $this->assertSame(['Achat', 'Café', 'Alimentation du compte joint'], $this->labels($bob));
+        $this->assertSame(['Plein essence', 'Café', 'Alimentation du compte joint'], $this->labels($bob));
         $this->assertSame(3, $bob->viewData('lines')->total());
         $bob->assertDontSee('Cadeau secret')->assertDontSee('Courant Alice')->assertDontSee('Livret Alice')->assertDontSee('77,77');
         // The same line is funds received for Bob and an internal transfer for Alice.
@@ -312,26 +312,140 @@ class RegisterTest extends TestCase
         $this->assertSame([TransactionNature::FundsIn, TransactionNature::InternalTransfer], [$natureOfJointLeg($this->bob), $natureOfJointLeg($this->alice)]);
 
         // No filter reaches further: an account, a text or an amount of Alice matches nothing, without any error.
-        foreach ([['compte' => $this->courant->id], ['q' => 'Cadeau'], ['min' => '77,77', 'max' => '77,77'], ['type' => 'deleted']] as $query) {
+        foreach ([['compte' => $this->courant->id], ['q' => 'Cadeau'], ['min' => '77,77', 'max' => '77,77'], ['q' => 'Achat']] as $query) {
             $page = $this->register($this->bob, $query)->assertHasNoErrors()->assertDontSee('Cadeau secret')->assertDontSee('Courant Alice');
             $this->assertSame(0, $page->viewData('lines')->total());
         }
         $this->actingAs($this->bob)->get('/transactions?compte='.$this->courant->id)->assertOk()->assertSee('Aucune opération ne correspond')->assertDontSee('Courant Alice');
+        $this->get('/transactions?q=%ff%fe&compte=%ff')->assertOk();   // not even valid text
 
-        // An identifier grants nothing: a line out of reach answers like one that does not exist.
+        // An identifier grants nothing: a line out of reach answers like one that does not exist,
+        // be it in the register (« Achat ») or among the removed lines (« Cadeau secret », from now on).
+        $this->actingAs($this->alice);
         $secret->delete();
-        foreach (['startEditing', 'remove', 'restore'] as $action) {
-            foreach ([$secret->id, (string) Str::uuid(), 'x', '1'] as $identifier) {
-                $this->register($this->bob)->call($action, $identifier)->assertNotFound();
+        foreach ([$private, $secret] as $hidden) {
+            foreach (['startEditing', 'remove', 'restore'] as $action) {
+                foreach ([$hidden->id, (string) Str::uuid(), 'x', '1'] as $identifier) {
+                    $this->register($this->bob)->call($action, $identifier)->assertNotFound();
+                }
+            }
+            $this->register($this->bob)->set('editingId', $hidden->id)->set('edit.on', '2026-02-01')->set('edit.label', 'Vu')->call('save')->assertNotFound();
+            // Put in the form by the browser, such an identifier shows nothing either.
+            $forced = $this->register($this->bob)->set('editingId', $hidden->id)->assertStatus(200)->assertDontSee('Achat')->assertDontSee('Cadeau secret')->assertDontSee('Historique');
+            $this->assertNull($forced->viewData('editing'));
+        }
+        $this->assertNull($this->register($this->bob)->set('editingId', 'x')->assertStatus(200)->viewData('editing'));
+        $removed = $this->register($this->bob, ['type' => 'deleted'])->assertDontSee('Cadeau secret');
+        $this->assertSame(0, $removed->viewData('lines')->total());
+        $this->assertSame(['Cadeau secret'], $this->labels($this->register($this->alice, ['type' => 'deleted'])));
+        $this->assertSame([-3000, 'Achat'], array_values((array) DB::table('transactions')->where('id', $private->id)->first(['amount_cents', 'label'])));
+
+        // History: on a joint line, each member reads every version, with its author.
+        $this->register($this->alice)->call('startEditing', $shared->id)->set('edit.amount', '25,00')->call('save')->assertHasNoErrors();
+        $history = $this->register($this->bob)->call('startEditing', $shared->id)->assertSee('Historique')->assertSee('Alice Martin');
+        $this->assertSame([['created', -2000], ['updated', -2500]], $history->viewData('editing')->versions->map(fn ($version) => [$version->action->value, $version->amount_cents])->all());
+    }
+
+    public function test_a_line_only_moves_between_accounts_seen_by_the_same_people(): void
+    {
+        $otherJoint = Account::factory()->ownedBy($this->bob)->joint()->create(['name' => 'Livret joint']);
+        $private = $this->line($this->courant, -3000, '2026-02-10', 'Achat');
+        $shared = $this->line($this->joint, -2000, '2026-02-11', 'Plein essence');
+
+        // Private to joint: the history of the line would tell Bob that it came from an account he
+        // cannot see. Joint to private: the line would vanish from his register without a trace.
+        $this->register($this->alice)->call('startEditing', $private->id)->set('edit.account', $this->joint->id)->call('save')->assertHasErrors('edit.account');
+        $this->register($this->alice)->call('startEditing', $shared->id)->set('edit.account', $this->courant->id)->call('save')->assertHasErrors('edit.account');
+        $this->register($this->bob)->call('startEditing', $shared->id)->set('edit.account', $this->bobPrivate->id)->call('save')->assertHasErrors('edit.account');
+        $this->assertSame([$this->courant->id, $this->joint->id], [$private->refresh()->account_id, $shared->refresh()->account_id]);
+        $this->assertSame(2, DB::table('transaction_versions')->count(), 'A refused move leaves no version.');
+
+        // Between two private accounts of one person, or two joint accounts of one household: allowed,
+        // and every reader of the line still reads all of its history.
+        $this->register($this->alice)->call('startEditing', $private->id)->set('edit.account', $this->livret->id)->call('save')->assertHasNoErrors();
+        $this->register($this->bob)->call('startEditing', $shared->id)->set('edit.account', $otherJoint->id)->call('save')->assertHasNoErrors();
+        $this->assertSame([$this->livret->id, $otherJoint->id], [$private->refresh()->account_id, $shared->refresh()->account_id]);
+        $history = $this->register($this->alice)->call('startEditing', $shared->id);
+        $this->assertSame([['created', $this->joint->id], ['updated', $otherJoint->id]], $history->viewData('editing')->versions->map(fn ($version) => [$version->action->value, $version->account_id])->all());
+
+        // The rule is in the model, not in the form.
+        $this->actingAs($this->alice);
+        foreach ([[$private, $this->joint], [$shared, $this->courant]] as [$line, $destination]) {
+            try {
+                $line->refresh()->forceFill(['account_id' => $destination->id])->save();
+                $this->fail('A line crossed from a private account to a joint one, or back.');
+            } catch (DomainException) {
+                $this->addToAssertionCount(1);
             }
         }
-        $this->register($this->bob)->set('editingId', $secret->id)->set('edit.on', '2026-02-01')->set('edit.label', 'Vu')->call('save')->assertNotFound();
-        $this->assertNotNull(DB::table('transactions')->where('id', $secret->id)->value('deleted_at'));
+        $this->assertSame([$this->livret->id, $otherJoint->id], [$private->refresh()->account_id, $shared->refresh()->account_id]);
+    }
 
-        // History: Bob reads what the moved line became on the joint account, not what it was before.
-        $history = $this->register($this->bob)->call('startEditing', $moved->id)->assertDontSee('Courant Alice');
-        $this->assertSame([['updated', $this->joint->id]], $history->viewData('editing')->versions->map(fn ($version) => [$version->action->value, $version->account_id])->all());
-        $this->assertSame(2, DB::table('transaction_versions')->where('transaction_id', $moved->id)->count());
+    public function test_an_adjustment_keeps_its_amount_and_its_account(): void
+    {
+        $this->actingAs($this->alice);
+        $adjustment = new Transaction(['amount_cents' => 500, 'booked_on' => '2026-01-31', 'label' => 'Ajustement, solde constaté 205,00 € : écart']);
+        $adjustment->account_id = $this->joint->id;
+        $adjustment->kind = TransactionKind::Adjustment;
+        $adjustment->save();
+
+        // The form offers its date and label only; forcing another mode from the browser fails.
+        $this->register($this->bob)->call('startEditing', $adjustment->id)->assertSet('editMode', 'locked')
+            ->set('edit.label', 'Ajustement, solde constaté 205,00 € : frais de tenue de compte')->call('save')->assertHasNoErrors();
+        $this->register($this->bob)->call('startEditing', $adjustment->id)->set('editMode', 'line')->set('edit.type', 'expense')->set('edit.amount', '999')
+            ->call('save')->assertHasErrors('edit.amount');
+        $otherJoint = Account::factory()->ownedBy($this->bob)->joint()->create();
+        $this->register($this->bob)->call('startEditing', $adjustment->id)->set('editMode', 'line')->set('edit.type', 'income')->set('edit.amount', '5')->set('edit.account', $otherJoint->id)
+            ->call('save')->assertHasErrors('edit.account');
+        foreach ([['amount_cents' => -99900], ['account_id' => $otherJoint->id], ['kind' => TransactionKind::Ordinary]] as $change) {
+            try {
+                $adjustment->refresh()->forceFill($change)->save();
+                $this->fail('An adjustment was changed: '.json_encode($change));
+            } catch (DomainException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->assertSame([500, $this->joint->id, 'adjustment'], array_values((array) DB::table('transactions')->where('id', $adjustment->id)->first(['amount_cents', 'account_id', 'kind'])));
+        $this->assertSame(20500, $this->balance($this->joint));
+        // It can be removed, like any line; then the reconciliation is done again.
+        $this->register($this->bob)->call('remove', $adjustment->id)->assertHasNoErrors();
+        $this->assertSame(20000, $this->balance($this->joint));
+    }
+
+    public function test_a_restoration_is_written_with_its_version_or_not_at_all(): void
+    {
+        $line = $this->line($this->courant, -4590, '2026-02-03', 'Courses');
+        $this->actingAs($this->alice);
+        $line->delete();
+        DB::listen(function ($query) {
+            if (str_starts_with($query->sql, 'insert into "transaction_versions"')) {
+                throw new \RuntimeException('simulated failure while writing the history');
+            }
+        });
+
+        try {
+            $line->restore();
+            $this->fail('The simulated failure did not happen.');
+        } catch (\RuntimeException $failure) {
+            $this->assertSame('simulated failure while writing the history', $failure->getMessage());
+        }
+
+        $this->assertNotNull(DB::table('transactions')->where('id', $line->id)->value('deleted_at'), 'Still removed.');
+        $this->assertSame(['created', 'deleted'], DB::table('transaction_versions')->orderBy('id')->pluck('action')->all());
+        $this->assertSame(100000, $this->balance($this->courant));
+    }
+
+    public function test_a_page_that_no_longer_exists_falls_back_on_the_first_one(): void
+    {
+        Transaction::factory()->count(51)->on($this->courant)->create(['booked_on' => '2026-01-15']);
+
+        $page = $this->register($this->alice)->call('nextPage');
+        $last = collect($page->viewData('lines')->items())->sole();
+        $page->call('remove', $last->id)->assertHasNoErrors();
+
+        $this->assertSame([50, 1], [$page->viewData('lines')->count(), $page->viewData('lines')->currentPage()]);
+        $this->assertSame(50, $this->register($this->alice, ['page' => '9'])->viewData('lines')->count());
     }
 
     public function test_an_archived_account_keeps_its_lines_but_takes_no_new_one(): void

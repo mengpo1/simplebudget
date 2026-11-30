@@ -85,6 +85,12 @@ class Transactions extends Component
 
     public function mount(): void
     {
+        // Filters come from the address: text that is not valid UTF-8 cannot match anything.
+        foreach (self::FILTERS as $filter) {
+            if (! mb_check_encoding($this->{$filter}, 'UTF-8')) {
+                $this->{$filter} = '';
+            }
+        }
         $this->entry['on'] = now()->toDateString();
         $this->entry['account'] = $this->account;
     }
@@ -117,16 +123,18 @@ class Transactions extends Component
         $this->begin();
         $this->validate([
             'entry.type' => ['required', 'in:expense,income,transfer'],
-            'entry.on' => ['required', 'date_format:Y-m-d'],
+            'entry.on' => $this->day(),
+            'entry.account' => ['nullable', 'string'],
+            'entry.to' => ['nullable', 'string'],
             'entry.amount' => ['required', 'string'],
             'entry.label' => ['required', 'string', 'max:255'],
         ]);
         $amount = $this->positiveCents('entry.amount', $this->entry['amount']);
-        $account = $this->recordable('entry.account', $this->entry['account']);
+        $account = $this->recordable('entry.account', (string) $this->entry['account']);
         $label = trim($this->entry['label']);
 
         if ($this->entry['type'] === 'transfer') {
-            $to = $this->recordable('entry.to', $this->entry['to']);
+            $to = $this->recordable('entry.to', (string) $this->entry['to']);
             $this->attempt('entry.to', fn () => Transfer::between($account, $to, $amount, CarbonImmutable::parse($this->entry['on']), $label));
             $this->notice = "Virement de « {$account->name} » vers « {$to->name} » enregistré.";
         } else {
@@ -173,13 +181,15 @@ class Transactions extends Component
         $line = $this->line($this->editingId);
         Gate::authorize('update', $line->account);
         $this->validate([
-            'edit.on' => ['required', 'date_format:Y-m-d'],
+            'edit.on' => $this->day(),
+            'edit.account' => ['nullable', 'string'],
+            'edit.amount' => ['nullable', 'string'],
             'edit.label' => ['required', 'string', 'max:255'],
         ]);
         $changes = ['booked_on' => $this->edit['on'], 'label' => trim($this->edit['label'])];
 
         if ($this->editMode === 'transfer') {
-            $amount = $this->positiveCents('edit.amount', $this->edit['amount']);
+            $amount = $this->positiveCents('edit.amount', (string) $this->edit['amount']);
             $transfer = $line->transfer;
             abort_if($transfer === null, 404);
             $this->attempt('edit.amount', fn () => $transfer->amend($amount, CarbonImmutable::parse($changes['booked_on']), $changes['label']));
@@ -187,12 +197,13 @@ class Transactions extends Component
             $this->attempt('edit.label', fn () => $line->update($changes));
         } else {
             $this->validate(['edit.type' => ['required', 'in:expense,income']]);
-            $amount = $this->positiveCents('edit.amount', $this->edit['amount']);
+            $amount = $this->positiveCents('edit.amount', (string) $this->edit['amount']);
             $line->fill($changes + ['amount_cents' => $this->edit['type'] === 'income' ? $amount : -$amount]);
-            if ($this->edit['account'] !== $line->account_id) {
-                $line->account_id = $this->recordable('edit.account', $this->edit['account'])->id;
+            $moving = $this->edit['account'] !== $line->account_id;
+            if ($moving) {
+                $line->account_id = $this->recordable('edit.account', (string) $this->edit['account'])->id;
             }
-            $this->attempt('edit.amount', fn () => $line->save());
+            $this->attempt($moving ? 'edit.account' : 'edit.amount', fn () => $line->save());
         }
 
         $this->reset('editingId', 'edit', 'editMode');
@@ -232,10 +243,20 @@ class Transactions extends Component
     public function render(): View
     {
         $accounts = Account::query()->orderBy('name')->get();
-        $editing = $this->editingId === null ? null : Transaction::query()->withNature()->with(['account', 'versions.account'])->find($this->editingId);
+        // Through the visibility filter, like every line: an identifier put there by the browser shows nothing.
+        $editing = $this->editingId !== null && Str::isUuid($this->editingId)
+            ? Transaction::query()->withNature()->with(['account', 'versions.account'])->find($this->editingId)
+            : null;
+
+        $lines = $this->filtered()->paginate(self::PER_PAGE);
+        if ($lines->isEmpty() && $lines->currentPage() > 1) {
+            // The page asked for no longer exists (its last line was removed, or the address is stale).
+            $this->resetPage();
+            $lines = $this->filtered()->paginate(self::PER_PAGE);
+        }
 
         return view('livewire.transactions', [
-            'lines' => $this->filtered()->paginate(self::PER_PAGE),
+            'lines' => $lines,
             'accounts' => $accounts,
             'inService' => $accounts->reject->isArchived(),
             'editing' => $editing,

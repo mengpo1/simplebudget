@@ -20,6 +20,16 @@ trait ParsesAmounts
         }
     }
 
+    /**
+     * Validation rules of a calendar day typed in a form: a real date the database can hold.
+     *
+     * @return list<string>
+     */
+    private function day(): array
+    {
+        return ['required', 'string', 'date_format:Y-m-d', 'after:1900-01-01', 'before:2200-01-01'];
+    }
+
     /** An amount as it can be typed back into a field: "1 234,56", without the currency sign. */
     private function plain(int $cents): string
     {

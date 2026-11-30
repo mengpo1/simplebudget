@@ -141,7 +141,13 @@ class Accounts extends Component
      */
     public function adjust(): void
     {
-        [$account, , $gap, $observed, $on] = $this->comparison();
+        [$account, $computed, $gap, $observed, $on] = $this->comparison();
+        if ($gap !== $this->gap) {
+            // The form or the account changed since the last comparison: what is recorded must be
+            // the gap the user has seen. Show the new one and record nothing.
+            [$this->computed, $this->gap] = [$computed, $gap];
+            throw ValidationException::withMessages(['reconciliation.observed' => 'L’écart a changé depuis la dernière comparaison : vérifiez le montant affiché, puis demandez de nouveau l’ajustement.']);
+        }
         $this->validate(['reconciliation.reason' => ['required', 'string', 'max:150']]);
         if ($gap === 0) {
             throw ValidationException::withMessages(['reconciliation.observed' => 'Aucun écart à cette date : il n’y a rien à ajuster.']);
@@ -181,7 +187,7 @@ class Accounts extends Component
     {
         $account = $this->recordable($this->reconcilingId);
         $this->resetErrorBag();
-        $this->validate(['reconciliation.on' => ['required', 'date_format:Y-m-d'], 'reconciliation.observed' => ['required', 'string']]);
+        $this->validate(['reconciliation.on' => $this->day(), 'reconciliation.observed' => ['required', 'string']]);
         $observed = $this->cents('reconciliation.observed', $this->reconciliation['observed']);
         $on = CarbonImmutable::parse($this->reconciliation['on']);
 
@@ -200,15 +206,16 @@ class Accounts extends Component
      */
     private function opening(string $form): array
     {
-        $balance = trim($this->{$form}['opening_balance']);
-        $on = trim($this->{$form}['opening_on']);
+        $this->validate(["{$form}.opening_balance" => ['nullable', 'string'], "{$form}.opening_on" => ['nullable', 'string']]);
+        $balance = trim((string) $this->{$form}['opening_balance']);
+        $on = trim((string) $this->{$form}['opening_on']);
         if ($balance === '' && $on === '') {
             return ['opening_balance_cents' => null, 'opening_balance_on' => null];
         }
         if ($balance === '' || $on === '') {
             throw ValidationException::withMessages(["{$form}.opening_on" => 'Un solde initial a un montant et une date : renseignez les deux, ou aucun.']);
         }
-        $this->validate(["{$form}.opening_on" => ['date_format:Y-m-d']]);
+        $this->validate(["{$form}.opening_on" => $this->day()]);
 
         return ['opening_balance_cents' => $this->cents("{$form}.opening_balance", $balance), 'opening_balance_on' => $on];
     }

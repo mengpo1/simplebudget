@@ -101,6 +101,17 @@ class Account extends Model
     }
 
     /**
+     * Whether exactly the same people see both accounts: two private accounts of one owner, or two
+     * joint accounts of one household. A line only moves between such accounts, so that moving it
+     * neither shows anybody where it came from nor takes it away from anybody (docs/FINANCE.md R-13).
+     */
+    public function sharesAudienceWith(Account $other): bool
+    {
+        return $this->household_id === $other->household_id
+            && ($this->household_id !== null || $this->owner_id === $other->owner_id);
+    }
+
+    /**
      * @param  Builder<Account>  $query
      */
     public function scopeActive(Builder $query): void

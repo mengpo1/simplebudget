@@ -179,8 +179,17 @@ class AccountsPageTest extends TestCase
             ->assertSet('computed', 147500)->assertSet('gap', 500);
         $this->assertSame(3, DB::table('transactions')->count(), 'Comparing writes nothing.');
 
+        // What is recorded is the gap the user has seen. If the form changed since the comparison,
+        // or if the browser sends another gap, nothing is written and the real gap is shown.
+        $page->set('reconciliation.reason', 'Frais non retrouvés')->set('reconciliation.observed', '2 000,00')
+            ->call('adjust')->assertHasErrors('reconciliation.observed')->assertSet('gap', 52500);   // 2 000,00 - 1 475,00
+        $page->set('reconciliation.observed', '1 480,00')->set('gap', 1)->call('adjust')->assertHasErrors('reconciliation.observed')->assertSet('gap', 500);
+        $this->page($this->bob)->call('startReconciling', $joint->id)->set('reconciliation.on', '2026-01-31')->set('reconciliation.observed', '1 480,00')
+            ->set('reconciliation.reason', 'Sans comparer')->call('adjust')->assertHasErrors('reconciliation.observed');
+        $this->assertSame(3, DB::table('transactions')->count());
+
         // An adjustment needs a reason, and is a line of its own kind.
-        $page->call('adjust')->assertHasErrors('reconciliation.reason');
+        $page->set('reconciliation.reason', '')->call('adjust')->assertHasErrors('reconciliation.reason');
         $this->assertSame(3, DB::table('transactions')->count());
         $page->set('reconciliation.reason', 'Frais non retrouvés')->call('adjust')->assertHasNoErrors();
 

@@ -37,7 +37,8 @@
                 <div>
                     <label for="edit-account">Compte</label>
                     <select id="edit-account" wire:model="edit.account">
-                        @foreach ($inService->concat([$editing->account])->unique('id') as $account)
+                        {{-- A line only moves between accounts seen by the same people (R-13). --}}
+                        @foreach ($inService->filter->sharesAudienceWith($editing->account)->concat([$editing->account])->unique('id') as $account)
                             <option value="{{ $account->id }}">{{ $account->name }}</option>
                         @endforeach
                     </select>

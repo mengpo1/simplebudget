@@ -168,7 +168,7 @@ class Transfer extends Model
     {
         DB::transaction(function () {
             $this->authorizeManaging();
-            $this->delete();
+            $this->unlink();
         });
     }
 
@@ -188,7 +188,7 @@ class Transfer extends Model
                 throw new DomainException('Seul un virement confirmé entre deux comptes se corrige ainsi.');
             }
 
-            $this->delete();   // the database unlinks both lines, which become ordinary for a moment
+            $this->unlink();   // both lines become ordinary for a moment
             foreach ($legs as $leg) {
                 $leg->refresh()->update([
                     'amount_cents' => $leg->amount_cents > 0 ? $amountCents : -$amountCents,
@@ -209,9 +209,18 @@ class Transfer extends Model
     {
         DB::transaction(function () {
             $legs = $this->authorizeManaging();
-            $this->delete();
+            $this->unlink();
             $legs->each(fn (Transaction $leg) => $leg->refresh()->delete());
         });
+    }
+
+    /**
+     * Removes the transfer record; the database then unlinks its lines. By a query, not through
+     * this instance: what it remembers of an earlier, cancelled attempt must not matter.
+     */
+    private function unlink(): void
+    {
+        self::query()->whereKey($this->id)->delete();
     }
 
     /**

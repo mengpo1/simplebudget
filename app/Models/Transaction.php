@@ -43,7 +43,11 @@ use LogicException;
 class Transaction extends Model
 {
     /** @use HasFactory<TransactionFactory> */
-    use HasFactory, IdentifiedByUuid, SoftDeletes;
+    use HasFactory, IdentifiedByUuid;
+
+    use SoftDeletes {
+        restore as private restoreSoftDeleted;
+    }
 
     /** @var array<string, mixed> */
     protected $attributes = ['kind' => TransactionKind::Ordinary->value];
@@ -61,6 +65,7 @@ class Transaction extends Model
             if ($line->transfer_id !== null) {
                 throw new DomainException('Le lien entre une ligne et un virement ne se modifie que par le virement.');
             }
+            $line->arriveOn(null);
         });
 
         static::updating(function (Transaction $line) {
@@ -69,6 +74,12 @@ class Transaction extends Model
             }
             if ($line->isDirty('kind')) {
                 throw new DomainException('Une opération ordinaire ne devient pas un ajustement, ni l’inverse.');
+            }
+            if ($line->kind === TransactionKind::Adjustment && $line->isDirty(['amount_cents', 'account_id'])) {
+                throw new DomainException('Le montant et le compte d’un ajustement ne se modifient pas : supprimez-le et refaites le rapprochement.');
+            }
+            if ($line->isDirty('account_id')) {
+                $line->arriveOn($line->getOriginal('account_id'));
             }
             if ($line->isDirty(['amount_cents', 'account_id'])) {
                 $line->leaveHypothesisOrFail();
@@ -103,6 +114,32 @@ class Transaction extends Model
     public function delete(): ?bool
     {
         return DB::transaction(fn () => parent::delete());
+    }
+
+    public function restore(): bool
+    {
+        return DB::transaction(fn () => (bool) $this->restoreSoftDeleted());
+    }
+
+    /**
+     * A line arrives on an account when it is created there or moved there. An archived account
+     * takes no new line. And a line only moves between two accounts that exactly the same people
+     * see: otherwise its history would tell one of them that an account they cannot see exists,
+     * or the line would vanish from the other's register without a trace. To change the account
+     * in such a case, the line is removed here and entered again there.
+     */
+    private function arriveOn(?string $previousAccountId): void
+    {
+        $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey(array_filter([$this->account_id, $previousAccountId]))->get()->keyBy('id');
+        $destination = $accounts->get($this->account_id);
+
+        if ($destination === null || $destination->isArchived()) {
+            throw new DomainException('Un compte archivé ou inconnu ne reçoit pas de nouvelle opération.');
+        }
+        $origin = $previousAccountId === null ? $destination : $accounts->get($previousAccountId);
+        if ($origin === null || ! $destination->sharesAudienceWith($origin)) {
+            throw new DomainException('Une opération ne se déplace qu’entre deux comptes vus par les mêmes personnes : supprimez-la ici et saisissez-la sur l’autre compte.');
+        }
     }
 
     /**
