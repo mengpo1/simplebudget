@@ -187,7 +187,8 @@ class Accounts extends Component
     {
         $account = $this->recordable($this->reconcilingId);
         $this->resetErrorBag();
-        $this->validate(['reconciliation.on' => $this->day(), 'reconciliation.observed' => ['required', 'string']]);
+        // A balance is observed at the bank: never on a day that has not come yet.
+        $this->validate(['reconciliation.on' => [...$this->day(), 'before_or_equal:today'], 'reconciliation.observed' => ['required', 'string']]);
         $observed = $this->cents('reconciliation.observed', $this->reconciliation['observed']);
         $on = CarbonImmutable::parse($this->reconciliation['on']);
 

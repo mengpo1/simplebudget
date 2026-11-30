@@ -75,7 +75,7 @@ class Transactions extends Component
 
     public ?string $editingId = null;
 
-    /** line: an ordinary line; locked: date and label only; transfer: both lines of one's own transfer */
+    /** line: an ordinary line; locked: date and label only; fixed: nothing (an adjustment); transfer: both lines of one's own transfer */
     public string $editMode = 'line';
 
     /** @var array{type: string, on: string, account: string, amount: string, label: string} */
@@ -162,7 +162,7 @@ class Transactions extends Component
         $this->editingId = $line->id;
         $this->editMode = match (true) {
             $transfer !== null && $transfer->isConfirmed() && $transfer->transactions()->count() === 2 => 'transfer',
-            $line->kind === TransactionKind::Adjustment,
+            $line->kind === TransactionKind::Adjustment => 'fixed',
             in_array($line->nature(), [TransactionNature::InternalTransfer, TransactionNature::FundsIn, TransactionNature::FundsOut], true) => 'locked',
             default => 'line',
         };
@@ -192,8 +192,10 @@ class Transactions extends Component
             $amount = $this->positiveCents('edit.amount', (string) $this->edit['amount']);
             $transfer = $line->transfer;
             abort_if($transfer === null, 404);
-            $this->attempt('edit.amount', fn () => $transfer->amend($amount, CarbonImmutable::parse($changes['booked_on']), $changes['label']));
-        } elseif ($this->editMode === 'locked') {
+            // The date goes to both lines only when it was changed here: otherwise each keeps its own.
+            $on = $changes['booked_on'] === $line->booked_on->toDateString() ? null : CarbonImmutable::parse($changes['booked_on']);
+            $this->attempt('edit.amount', fn () => $transfer->amend($amount, $on, $changes['label']));
+        } elseif (in_array($this->editMode, ['locked', 'fixed'], true)) {
             $this->attempt('edit.label', fn () => $line->update($changes));
         } else {
             $this->validate(['edit.type' => ['required', 'in:expense,income']]);
@@ -225,7 +227,7 @@ class Transactions extends Component
 
         $this->reset('editingId', 'edit', 'editMode');
         $this->notice = $transfer !== null && $transfer->isConfirmed()
-            ? 'Virement supprimé : ses lignes sont dans les opérations supprimées.'
+            ? 'Virement supprimé : ses deux lignes sont dans les opérations supprimées. Restaurées, elles reviendraient comme deux opérations ordinaires.'
             : 'Opération supprimée. Elle reste dans les opérations supprimées, d’où elle peut être restaurée.';
     }
 

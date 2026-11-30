@@ -142,7 +142,7 @@
                             @if ($line->trashed())
                                 <button type="button" class="link" wire:click="restore('{{ $line->id }}')">Restaurer</button>
                             @else
-                                <button type="button" class="link" wire:click="startEditing('{{ $line->id }}')">Modifier</button>
+                                <button type="button" class="link" wire:click="startEditing('{{ $line->id }}')">{{ $line->nature()->value === 'adjustment' ? 'Historique' : 'Modifier' }}</button>
                                 @if (in_array($line->nature()->value, ['income', 'expense', 'adjustment', 'nil'], true))
                                     <button type="button" class="link danger" wire:click="remove('{{ $line->id }}')" wire:confirm="Supprimer cette opération ? Elle pourra être restaurée.">Supprimer</button>
                                 @endif

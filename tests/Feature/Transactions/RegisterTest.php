@@ -214,6 +214,15 @@ class RegisterTest extends TestCase
         $bob->assertSee('Entrée de fonds')->assertDontSee('Courant Alice')->assertDontSee('Supprimer');
         $bob->call('startEditing', $jointLeg)->assertSet('editMode', 'locked')
             ->set('edit.on', '2026-02-07')->set('edit.label', 'Vu par Bob')->call('save')->assertHasNoErrors();
+        // When Alice then corrects the amount only, each line keeps its own date; saving without any
+        // change writes nothing. The label is one for the whole transfer.
+        $this->register($this->alice)->call('startEditing', $privateLeg)->set('edit.amount', '950')->call('save')->assertHasNoErrors();
+        $this->assertSame(['2026-02-06', '2026-02-07'], DB::table('transactions')->orderBy('amount_cents')->pluck('booked_on')->all());
+        $versions = DB::table('transaction_versions')->count();
+        $this->register($this->alice)->call('startEditing', $privateLeg)->call('save')->assertHasNoErrors();
+        $this->assertSame($versions, DB::table('transaction_versions')->count(), 'Nothing changed, nothing recorded.');
+        $this->register($this->alice)->call('startEditing', $privateLeg)->set('edit.amount', '900')->set('edit.on', '2026-02-06')->call('save')->assertHasNoErrors();
+        $this->register($this->bob)->call('startEditing', $jointLeg)->set('edit.label', 'Vu par Bob')->call('save')->assertHasNoErrors();
         // Forcing another mode from the browser changes nothing: the rules are not in the form.
         $this->register($this->bob)->call('startEditing', $jointLeg)->set('editMode', 'line')->set('edit.type', 'income')->set('edit.amount', '1')
             ->call('save')->assertHasErrors('edit.amount');
@@ -381,32 +390,46 @@ class RegisterTest extends TestCase
         $this->assertSame([$this->livret->id, $otherJoint->id], [$private->refresh()->account_id, $shared->refresh()->account_id]);
     }
 
-    public function test_an_adjustment_keeps_its_amount_and_its_account(): void
+    public function test_an_adjustment_is_never_changed_only_removed(): void
     {
         $this->actingAs($this->alice);
-        $adjustment = new Transaction(['amount_cents' => 500, 'booked_on' => '2026-01-31', 'label' => 'Ajustement, solde constaté 205,00 € : écart']);
+        $label = 'Ajustement, solde constaté 205,00 € : écart inexpliqué';
+        $adjustment = new Transaction(['amount_cents' => 500, 'booked_on' => '2026-01-31', 'label' => $label]);
         $adjustment->account_id = $this->joint->id;
         $adjustment->kind = TransactionKind::Adjustment;
         $adjustment->save();
+        $otherJoint = Account::factory()->ownedBy($this->bob)->joint()->create();
 
-        // The form offers its date and label only; forcing another mode from the browser fails.
-        $this->register($this->bob)->call('startEditing', $adjustment->id)->assertSet('editMode', 'locked')
-            ->set('edit.label', 'Ajustement, solde constaté 205,00 € : frais de tenue de compte')->call('save')->assertHasNoErrors();
+        // The page shows its history and no form; whatever the browser sends, nothing changes:
+        // neither its amount, nor its day (the day compared), nor its label (which holds the reason).
+        $this->register($this->bob)->call('startEditing', $adjustment->id)->assertSet('editMode', 'fixed')->assertSee('Historique')->assertDontSee('Enregistrer');
+        foreach (['fixed', 'locked'] as $mode) {
+            $this->register($this->bob)->call('startEditing', $adjustment->id)->set('editMode', $mode)->set('edit.on', '2026-01-01')->set('edit.label', 'Sans motif')
+                ->call('save')->assertHasErrors('edit.label');
+        }
         $this->register($this->bob)->call('startEditing', $adjustment->id)->set('editMode', 'line')->set('edit.type', 'expense')->set('edit.amount', '999')
             ->call('save')->assertHasErrors('edit.amount');
-        $otherJoint = Account::factory()->ownedBy($this->bob)->joint()->create();
         $this->register($this->bob)->call('startEditing', $adjustment->id)->set('editMode', 'line')->set('edit.type', 'income')->set('edit.amount', '5')->set('edit.account', $otherJoint->id)
             ->call('save')->assertHasErrors('edit.account');
-        foreach ([['amount_cents' => -99900], ['account_id' => $otherJoint->id], ['kind' => TransactionKind::Ordinary]] as $change) {
+        $changes = [['amount_cents' => -99900], ['account_id' => $otherJoint->id], ['kind' => TransactionKind::Ordinary], ['booked_on' => '2026-01-01'], ['label' => 'Sans motif']];
+        $attempts = array_map(fn (array $change) => fn () => $adjustment->refresh()->forceFill($change)->save(), $changes);
+        // Nor does it enter a transfer.
+        $attempts[] = fn () => Transfer::ofSingleLeg($adjustment, confirmed: true);
+        $attempts[] = fn () => Transfer::link($adjustment, $this->line($otherJoint, -500, '2026-01-31'), confirmed: false);
+        foreach ($attempts as $index => $attempt) {
             try {
-                $adjustment->refresh()->forceFill($change)->save();
-                $this->fail('An adjustment was changed: '.json_encode($change));
+                $attempt();
+                $this->fail("An adjustment was changed (attempt {$index}).");
             } catch (DomainException) {
                 $this->addToAssertionCount(1);
             }
         }
 
-        $this->assertSame([500, $this->joint->id, 'adjustment'], array_values((array) DB::table('transactions')->where('id', $adjustment->id)->first(['amount_cents', 'account_id', 'kind'])));
+        $this->assertSame(
+            [500, $this->joint->id, 'adjustment', '2026-01-31', $label, null],
+            array_values((array) DB::table('transactions')->where('id', $adjustment->id)->first(['amount_cents', 'account_id', 'kind', 'booked_on', 'label', 'transfer_id'])),
+        );
+        $this->assertSame(1, DB::table('transaction_versions')->where('transaction_id', $adjustment->id)->count());
         $this->assertSame(20500, $this->balance($this->joint));
         // It can be removed, like any line; then the reconciliation is done again.
         $this->register($this->bob)->call('remove', $adjustment->id)->assertHasNoErrors();

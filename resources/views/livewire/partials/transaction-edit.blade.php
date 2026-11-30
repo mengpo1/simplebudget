@@ -5,19 +5,24 @@
     <h2>
         @if ($editMode === 'transfer')
             Modifier le virement
+        @elseif ($editMode === 'fixed')
+            Ajustement
         @else
             Modifier l'opération
         @endif
     </h2>
 
     @if ($editMode === 'transfer')
-        <p class="hint">Vous avez saisi ce virement : son montant, sa date et son libellé se modifient sur ses deux lignes à la fois.</p>
-    @elseif ($editMode === 'locked' && $editing->nature()->value === 'adjustment')
-        <p class="hint">Le montant d'un ajustement ne se modifie pas : supprimez-le et refaites le rapprochement du compte.</p>
+        <p class="hint">Vous avez saisi ce virement : son montant et son libellé se modifient sur ses deux lignes à la fois. Sa date aussi, si vous la changez ici ; sinon chaque ligne garde la sienne.</p>
+    @elseif ($editMode === 'fixed')
+        <p class="hint">Un ajustement ne se modifie pas : supprimez-le et refaites le rapprochement du compte.</p>
+        @error('edit.label') <p class="error" role="alert">{{ $message }}</p> @enderror
+        <button type="button" class="secondary" wire:click="$set('editingId', null)">Fermer</button>
     @elseif ($editMode === 'locked')
         <p class="hint">Cette ligne fait partie d'un virement confirmé : ni son montant ni son compte ne se modifient, et elle ne se supprime pas.</p>
     @endif
 
+    @if ($editMode !== 'fixed')
     <form wire:submit="save">
         <div class="row">
             @if ($editMode === 'line')
@@ -62,9 +67,10 @@
         <button type="submit">Enregistrer</button>
         <button type="button" class="secondary" wire:click="$set('editingId', null)">Annuler</button>
         @if ($editMode === 'transfer')
-            <button type="button" class="danger" wire:click="remove('{{ $editing->id }}')" wire:confirm="Supprimer ce virement ? Ses deux lignes seront supprimées ensemble et pourront être restaurées.">Supprimer le virement</button>
+            <button type="button" class="danger" wire:click="remove('{{ $editing->id }}')" wire:confirm="Supprimer ce virement ? Ses deux lignes seront supprimées ensemble. Restaurées, elles reviendraient comme deux opérations ordinaires.">Supprimer le virement</button>
         @endif
     </form>
+    @endif
 
     <h3>Historique</h3>
     <table>

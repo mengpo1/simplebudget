@@ -173,10 +173,12 @@ class Transfer extends Model
     }
 
     /**
-     * The author corrects a transfer: amount, date and label change on both lines at once, or not
-     * at all (AD-012). The lines keep their history; the transfer record is replaced by a new one.
+     * The author corrects a transfer: amount and label change on both lines at once, or not at
+     * all (AD-012). A date, when given, is set on both lines; without one, each line keeps its own
+     * date, which may differ from the other's. The lines keep their history; the transfer record
+     * is replaced by a new one.
      */
-    public function amend(int $amountCents, DateTimeInterface $bookedOn, string $label): self
+    public function amend(int $amountCents, ?DateTimeInterface $bookedOn, string $label): self
     {
         if ($amountCents <= 0) {
             throw new DomainException('Le montant d’un virement est strictement positif.');
@@ -192,7 +194,7 @@ class Transfer extends Model
             foreach ($legs as $leg) {
                 $leg->refresh()->update([
                     'amount_cents' => $leg->amount_cents > 0 ? $amountCents : -$amountCents,
-                    'booked_on' => $bookedOn,
+                    'booked_on' => $bookedOn ?? $leg->booked_on,
                     'label' => $label,
                 ]);
             }

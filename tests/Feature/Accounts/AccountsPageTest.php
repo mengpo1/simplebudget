@@ -211,8 +211,32 @@ class AccountsPageTest extends TestCase
             ->set('reconciliation.on', '2026-01-31')->set('reconciliation.observed', '1480')
             ->call('compare')->assertSet('gap', 0)
             ->set('reconciliation.reason', 'Rien')->call('adjust')->assertHasErrors('reconciliation.observed');
-        $again->set('reconciliation.observed', '1 470,10')->call('compare')->assertSet('gap', -990);
-        $this->assertSame(4, DB::table('transactions')->count());
+        $again->set('reconciliation.observed', '1 470,10')->call('compare')->assertSet('gap', -990)
+            ->set('reconciliation.reason', 'Chèque non saisi')->call('adjust')->assertHasNoErrors();
+        $this->assertSame(5, DB::table('transactions')->count());
+        $this->assertSame(147010, $joint->balanceOn(CarbonImmutable::parse('2026-01-31')));
+        $this->assertSame(-490, Flows::between(CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-01-31'))['adjustments']);   // +5,00 - 9,90
+    }
+
+    public function test_changing_the_opening_balance_recomputes_the_balance(): void
+    {
+        $account = Account::factory()->ownedBy($this->alice)->opening(100000, '2026-01-01')->create();
+        $this->line($account, -1000, '2026-01-05');
+        $this->line($account, -2000, '2026-01-10');
+        $this->line($account, -4000, '2026-01-20');
+        $balance = fn (string $on) => $account->refresh()->balanceOn(CarbonImmutable::parse($on));
+        $this->assertSame(93000, $balance('2026-12-31'));   // 1 000,00 - 10,00 - 20,00 - 40,00
+
+        // 500,00 at the end of 10 January: the lines of that day and before are history, no longer counted.
+        $this->page($this->alice)->call('startEditing', $account->id)
+            ->set('edit.opening_balance', '500,00')->set('edit.opening_on', '2026-01-10')->call('update')->assertHasNoErrors();
+        $this->assertSame([null, 50000, 46000], [$balance('2026-01-09'), $balance('2026-01-10'), $balance('2026-12-31')]);
+
+        // Without an opening balance, the balance is unknown, not zero.
+        $this->page($this->alice)->call('startEditing', $account->id)
+            ->set('edit.opening_balance', '')->set('edit.opening_on', '')->call('update')->assertHasNoErrors();
+        $this->assertNull($balance('2026-12-31'));
+        $this->assertSame(3, DB::table('transactions')->count(), 'No line was touched.');
     }
 
     public function test_a_balance_cannot_be_compared_where_it_is_unknown(): void
@@ -223,7 +247,8 @@ class AccountsPageTest extends TestCase
         $archived->forceFill(['archived_at' => now()])->save();
 
         // On or before the opening date, the opening balance itself is what should be corrected.
-        foreach ([[$dated, '2026-01-01'], [$dated, '2025-12-31'], [$undated, '2026-02-01']] as [$account, $on]) {
+        // And nobody observes a balance on a day that has not come yet.
+        foreach ([[$dated, '2026-01-01'], [$dated, '2025-12-31'], [$undated, '2026-02-01'], [$dated, now()->addDay()->toDateString()], [$dated, '0000-01-01']] as [$account, $on]) {
             $this->page($this->alice)->call('startReconciling', $account->id)
                 ->set('reconciliation.on', $on)->set('reconciliation.observed', '900,00')->set('reconciliation.reason', 'Essai')
                 ->call('compare')->assertHasErrors('reconciliation.on')

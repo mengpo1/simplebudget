@@ -75,8 +75,9 @@ class Transaction extends Model
             if ($line->isDirty('kind')) {
                 throw new DomainException('Une opération ordinaire ne devient pas un ajustement, ni l’inverse.');
             }
-            if ($line->kind === TransactionKind::Adjustment && $line->isDirty(['amount_cents', 'account_id'])) {
-                throw new DomainException('Le montant et le compte d’un ajustement ne se modifient pas : supprimez-le et refaites le rapprochement.');
+            if ($line->kind === TransactionKind::Adjustment && $line->isDirty(['amount_cents', 'account_id', 'booked_on', 'label'])) {
+                // Its amount is the gap of one day, and its label holds the observed balance and the reason.
+                throw new DomainException('Un ajustement ne se modifie pas : supprimez-le et refaites le rapprochement.');
             }
             if ($line->isDirty('account_id')) {
                 $line->arriveOn($line->getOriginal('account_id'));
