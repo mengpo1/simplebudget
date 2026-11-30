@@ -1,0 +1,11 @@
+# Static analysis (PHPStan with the Larastan extension). Run by the CI; locally through `make lint`
+# when vendor/bin/phpstan is installed.
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    level: 5
+    paths:
+        - app
+        - database
+        - routes

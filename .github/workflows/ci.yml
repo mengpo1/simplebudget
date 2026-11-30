@@ -9,13 +9,68 @@ permissions:
   contents: read
 
 jobs:
-  harness:
+  # Static controls, harness self-tests and application tests on a dedicated PostgreSQL database.
+  checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: simplebudget
+          POSTGRES_PASSWORD: simplebudget
+          POSTGRES_DB: simplebudget_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username simplebudget --dbname simplebudget_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0 # check_tests.py compares the branch with origin/main
           persist-credentials: false
-      - name: Static controls and harness self-tests
+      - name: PHP version and extensions
+        run: php --version && php -m | grep -E "pdo_pgsql|mbstring|intl|curl"
+      - name: Tools, Git hooks, dependencies, .env and application key
+        run: make bootstrap
+      - name: Static controls, harness self-tests, application tests
         run: make ci
+
+  # PHPStan with Larastan. Installed here rather than in composer.json: see docs/ARCHITECTURE.md §2.
+  static-analysis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: composer install --no-interaction --no-progress
+      - name: Install PHPStan and Larastan (pinned)
+        run: composer require --dev --no-interaction --no-progress larastan/larastan:3.15.0 phpstan/phpstan:2.3.7
+      - run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+  # The image builds, the stack starts and the application answers.
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Configuration with a throwaway application key
+        run: |
+          cp .env.example .env
+          echo "APP_KEY=base64:$(openssl rand -base64 32)" >> .env
+      - name: Build and start
+        run: docker compose up --build --detach --wait --wait-timeout 180
+      - name: The application answers
+        run: |
+          curl --fail --silent --show-error http://localhost:8080/up > /dev/null
+          curl --fail --silent --show-error http://localhost:8080/login | grep -q "Identifiant"
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs --no-color --tail 200
+      - name: Stop
+        if: always()
+        run: docker compose down --volumes

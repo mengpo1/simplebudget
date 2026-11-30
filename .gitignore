@@ -7,3 +7,11 @@
 __pycache__/
 /.claude/settings.local.json
 /CLAUDE.local.md
+/.phpunit.cache
+/.phpunit.result.cache
+/public/storage
+/storage/*.key
+*.log
+.DS_Store
+/.idea
+/.vscode
