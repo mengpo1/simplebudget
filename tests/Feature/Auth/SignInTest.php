@@ -136,7 +136,10 @@ class SignInTest extends TestCase
      */
     public static function protectedPages(): array
     {
-        return ['home' => ['/'], 'security' => ['/profil/securite'], 'administration' => ['/administration/utilisateurs']];
+        return [
+            'home' => ['/'], 'accounts' => ['/comptes'], 'transactions' => ['/transactions'],
+            'security' => ['/profil/securite'], 'administration' => ['/administration/utilisateurs'],
+        ];
     }
 
     public function test_disabling_a_user_ends_their_current_session(): void

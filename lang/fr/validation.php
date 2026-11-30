@@ -4,7 +4,10 @@
 return [
     'confirmed' => 'La confirmation ne correspond pas.',
     'current_password' => 'Le mot de passe actuel est incorrect.',
+    'date_format' => 'La date est invalide.',
     'different' => 'Le nouveau mot de passe doit être différent de l’actuel.',
+    'enum' => 'La valeur choisie est invalide.',
+    'in' => 'La valeur choisie est invalide.',
     'exists' => 'La valeur choisie est invalide.',
     'integer' => 'Ce champ doit être un nombre entier.',
     'max' => ['string' => 'Ce champ ne doit pas dépasser :max caractères.'],

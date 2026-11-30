@@ -12,9 +12,11 @@
         <header class="topbar">
             <a class="brand" href="{{ route('home') }}">SimpleBudget</a>
             <nav>
-                <a href="{{ route('home') }}" @class(['current' => request()->routeIs('home')])>Comptes</a>
+                <a href="{{ route('home') }}" @class(['current' => request()->routeIs('home')])>Accueil</a>
+                <a href="{{ route('accounts') }}" @class(['current' => request()->routeIs('accounts')])>Comptes</a>
+                <a href="{{ route('transactions') }}" @class(['current' => request()->routeIs('transactions')])>Transactions</a>
                 @can('admin')
-                    <a href="{{ route('admin.users') }}" @class(['current' => request()->routeIs('admin.users')])>Utilisateurs</a>
+                    <a href="{{ route('admin.users') }}" @class(['current' => request()->routeIs('admin.users')])>Administration</a>
                 @endcan
                 <a href="{{ route('profile.security') }}" @class(['current' => request()->routeIs('profile.security')])>Sécurité</a>
             </nav>
