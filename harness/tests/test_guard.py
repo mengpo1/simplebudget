@@ -92,6 +92,7 @@ class BashGuardTest(GuardTestCase):
         "cat <<EOF | sh\ngh pr merge 1\nEOF",
         # N3 (second review): ways of switching the hooks or the guard off through the shell.
         "git config --get core.hooksPath; git config core.hooksPath /dev/null",
+        'git -c core.hooksPath=/dev/null commit -m "explain --get"',
         "git config --local --edit",
         "git config --remove-section core",
         "echo '{\"disableAllHooks\": true}' > .claude/settings.local.json",
@@ -207,6 +208,7 @@ class BashGuardTest(GuardTestCase):
         self.assertBlocked(self.guard("Bash", {"command": f"git -C {main_repo} commit -m wip"}, feature_repo), "-C main")
         self.assertAllowed(self.guard("Bash", {"command": f"git -C {feature_repo} commit -m wip"}, main_repo), "-C feature")
         self.assertBlocked(self.guard("Bash", {"command": f"cd {main_repo} && git commit -m wip"}, feature_repo), "cd main")
+        self.assertBlocked(self.guard("Bash", {"command": f"cd -P {main_repo} && git commit -m wip"}, feature_repo), "cd -P")
         # From main, a `cd` elsewhere proves nothing: a subshell or a failed cd leaves the shell on main.
         for command in (f"(cd {feature_repo} && ls); git commit -m wip", "cd missing 2>/dev/null; git commit -m wip",
                         'cd "$CLAUDE_PROJECT_DIR" && git commit -m wip', f"cd -P {feature_repo} && git push"):

@@ -35,14 +35,15 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
 | Pas de force-push | garde-fou + `pre-push` (historique distant non inclus) | `test_guard`, `test_git_hooks` |
 | Pas de fusion par un agent (`gh pr merge` avec ou sans options, API REST et GraphQL, y compris dans une substitution de commande) | garde-fou (seul filet local : la protection de branche GitHub reste à activer) | `test_guard` |
 | Push, création de PR et modification des contrôles (`harness/`, `.claude/settings*.json`, `.github/workflows/`) soumis à confirmation humaine | règles `ask` de `.claude/settings.json` | vérifié à la main au LOT-00 (refus en mode non interactif) ; pas d'autotest. En mode de permission `auto` (sessions cloud), aucune invite n'est apparue : la décision y revient au classifieur de Claude Code |
-| Pas de contournement des hooks (`--no-verify` et abréviations, `core.hooksPath`, `git config --edit`) ni d'écriture ou de suppression par le shell dans `harness/`, `.git/` et `.claude/settings*.json` | garde-fou | `test_guard` |
+| Pas de contournement des hooks (`--no-verify` et abréviations, `core.hooksPath`, `git config --edit`, accès direct à `.git/config` et `.git/hooks`) | garde-fou | `test_guard` |
+| Contrôles non modifiables par les formes courantes du shell : redirection, `rm`, `mv`, `cp`, `tee`, `chmod` (sauf `+x`), `sed -i`, `perl -i` visant `harness/`, `.git/`, `.claude/settings*.json` ou `.claude` | garde-fou | `test_guard` |
 | Détection des secrets et des IBAN réels | `scan_secrets.py` (`pre-commit` et `make check`) | `test_scan_secrets`, `test_git_hooks` |
 | Données bancaires réelles et `.env` hors de portée | `real-data/` et `.env` ignorés par Git ; lecture, écriture, recherche et commandes shell les visant refusées par le garde-fou | `test_guard`, `test_scan_secrets` |
 | Pas d'accès bancaire réel | garde-fou : hôtes d'API des agrégateurs refusés sans `SIMPLEBUDGET_ALLOW_REAL_BANK=1` posé par le porteur au lancement | `test_guard` |
 | Bases de production | garde-fou : `dropdb`, `DROP DATABASE`, `pg_restore --clean` limités aux bases `*_test` ; `artisan migrate`/`db:` forcés ou visant la production refusés. Aucun agent ne reçoit d'identifiants de production | `test_guard` |
 | Modifications hors périmètre | garde-fou : écriture hors du projet refusée (dépôts upstream, configuration globale de Claude Code, `.git/`) ; `make upstream` désactive le push | `test_guard` |
 | Tests désactivés ou affaiblis | `check_tests.py` (fichier supprimé, marqueur de désactivation, cas ou assertions en moins, test commenté ou neutralisé par un `return`) ; dérogation par fichier, visible dans le commit : `Tests-Weakened: <chemin> <raison>` | `test_check_tests` |
-| Contrôles du harnais | les autotests échouent si une protection est affaiblie (mutations rejouées à chaque modification du harnais) ; affaiblir les autotests est signalé par `check_tests.py` | `test_exit_codes`, ensemble des autotests |
+| Contrôles du harnais | les autotests échouent si une protection est affaiblie (vérifié par des mutations manuelles à chaque modification du harnais ; ces mutations ne sont pas automatisées) ; affaiblir les autotests est signalé par `check_tests.py` | `test_exit_codes`, ensemble des autotests |
 | Agents de revue en lecture seule | liste `tools` restreinte dans leur définition | `check_harness.py` |
 
 ## 3. Limites connues
