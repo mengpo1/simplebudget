@@ -303,21 +303,29 @@ class TransferTest extends TestCase
 
     public function test_confirming_checks_the_lines_again(): void
     {
-        $out = $this->line($this->checking, -30000);
         $in = $this->line($this->savings, 30000);
-        $hypothesis = Transfer::link($out, $in, confirmed: false);
-        // A write that goes around the model leaves the hypothesis with lines that no longer match.
+        $pair = Transfer::link($this->line($this->checking, -30000), $in, confirmed: false);
+        $single = Transfer::ofSingleLeg($this->line($this->checking, -700), confirmed: false);
+        $crowded = Transfer::link($this->line($this->checking, -900), $this->line($this->savings, 900), confirmed: false);
+        // Writes that go around the model leave these hypotheses with lines that no longer fit.
         DB::table('transactions')->where('id', $in->id)->update(['amount_cents' => 25000]);
+        DB::table('transactions')->where('transfer_id', $single->id)->update(['amount_cents' => 0]);
+        $third = $this->line(Account::factory()->ownedBy($this->owner)->create(), 900);
+        DB::table('transactions')->where('id', $third->id)->update(['transfer_id' => $crowded->id]);
 
-        try {
-            $hypothesis->confirm();
-            $this->fail('Lines that do not cancel each other were confirmed as a transfer.');
-        } catch (DomainException $refusal) {
-            $this->assertStringContainsString('montants opposés', $refusal->getMessage());
+        $unfit = ['amounts that do not cancel each other' => $pair, 'a single line of zero' => $single, 'three lines' => $crowded];
+        foreach ($unfit as $case => $hypothesis) {
+            try {
+                $hypothesis->confirm();
+                $this->fail("Confirmed as a transfer: {$case}.");
+            } catch (DomainException) {
+                $this->addToAssertionCount(1);
+            }
         }
 
         $this->assertSame(0, DB::table('transfers')->whereNotNull('confirmed_at')->count());
-        $this->assertSame($this->flows(income: 25000, expense: -30000), $this->flowsOf2026());
+        // Still hypotheses, so every line counts: 25000 + 900 + 900 in, 30000 + 900 out.
+        $this->assertSame($this->flows(income: 26800, expense: -30900), $this->flowsOf2026());
     }
 
     public function test_a_failed_change_of_a_line_leaves_its_hypothesis_in_place(): void
@@ -336,6 +344,22 @@ class TransferTest extends TestCase
         $this->assertSame([$hypothesis->id], DB::table('transfers')->pluck('id')->all());
         $this->assertSame(2, DB::table('transactions')->where('transfer_id', $hypothesis->id)->count());
         $this->assertSame(30000, DB::table('transactions')->where('id', $in->id)->value('amount_cents'));
+
+        // Same for a removal that fails.
+        DB::listen(function ($query) {
+            if (str_starts_with($query->sql, 'delete from "transactions"')) {
+                throw new \RuntimeException('simulated failure while removing');
+            }
+        });
+        try {
+            $out->delete();
+            $this->fail('The simulated failure did not happen.');
+        } catch (\RuntimeException $failure) {
+            $this->assertSame('simulated failure while removing', $failure->getMessage());
+        }
+
+        $this->assertSame([$hypothesis->id], DB::table('transfers')->pluck('id')->all());
+        $this->assertSame(2, DB::table('transactions')->where('transfer_id', $hypothesis->id)->count());
     }
 
     public function test_a_refused_link_leaves_the_hypothesis_of_the_other_line_in_place(): void

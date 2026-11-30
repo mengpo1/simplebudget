@@ -184,32 +184,43 @@ class AdminJournalTest extends TestCase
     public function test_nobody_reads_the_lines_of_someone_else(): void
     {
         $bob = User::factory()->create(['username' => 'bob']);
+        $carol = User::factory()->create(['username' => 'carol']);
         $otherAdmin = User::factory()->admin()->create(['username' => 'second']);
         $this->administration()->call('resetPassword', $this->alice->id);
         $this->administration()->call('toggleAdmin', $this->alice->id);
-        $this->alice->forceFill(['is_admin' => false, 'password_change_required' => false])->save();
+        $this->administration()->call('disable', $bob->id);
+        $this->administration()->call('enable', $bob->id);
+        $this->alice->refresh()->forceFill(['is_admin' => false, 'password_change_required' => false])->save();
+        $signedInAs = function (User $user) {
+            session()->flush();   // each person on their own device
 
-        // Alice reads her own lines.
-        $this->actingAs($this->alice)->get('/profil/securite')->assertSee('sessions fermées')->assertSee('Rôle administrateur accordé');
+            return $this->actingAs($user);
+        };
 
-        // Bob is not concerned: neither alert nor journal line, and no access to the administration.
-        $this->actingAs($bob)->get('/')->assertOk()->assertDontSee('administration vous concernant')->assertDontSee('sessions fermées');
-        $this->get('/profil/securite')
-            ->assertOk()
-            ->assertSee('Aucune action enregistrée')
-            ->assertDontSee('sessions fermées')
-            ->assertDontSee('Rôle administrateur accordé')
-            ->assertDontSee('alice');
+        // Alice and Bob each read their own lines, in the journal and in the alert, and not the other's.
+        foreach (['/profil/securite', '/'] as $page) {
+            $signedInAs($this->alice)->get($page)->assertOk()
+                ->assertSee('Mot de passe réinitialisé')->assertSee('Rôle administrateur accordé')
+                ->assertDontSee('Compte désactivé')->assertDontSee('Compte réactivé');
+            $signedInAs($bob)->get($page)->assertOk()
+                ->assertSee('Compte désactivé')->assertSee('Compte réactivé')
+                ->assertDontSee('Mot de passe réinitialisé')->assertDontSee('Rôle administrateur accordé')->assertDontSee('alice');
+        }
+
+        // Carol is not concerned: neither alert nor journal line, and no access to the administration.
+        $signedInAs($carol)->get('/')->assertOk()->assertDontSee('administration vous concernant')->assertDontSee('sessions fermées');
+        $this->get('/profil/securite')->assertOk()->assertSee('Aucune action enregistrée')->assertDontSee('sessions fermées')->assertDontSee('Compte réactivé');
         $this->get('/administration/utilisateurs')->assertForbidden();
-        $this->assertSame(0, $bob->adminActions()->count());
-        $this->assertSame(0, AdminAction::alertsFor($bob)->count());
+        $this->assertSame(0, $carol->adminActions()->count());
+        $this->assertSame(0, AdminAction::alertsFor($carol)->count());
 
         // Nor are administrators, be they the author of the lines or not: no page lists them.
         foreach ([$this->admin, $otherAdmin] as $administrator) {
-            $this->actingAs($administrator)->get('/administration/utilisateurs')
+            $signedInAs($administrator)->get('/administration/utilisateurs')
                 ->assertOk()
                 ->assertDontSee('sessions fermées')
-                ->assertDontSee('Rôle administrateur accordé');
+                ->assertDontSee('Rôle administrateur accordé')
+                ->assertDontSee('Compte réactivé');
             $this->get('/')->assertDontSee('administration vous concernant');
             $this->get('/profil/securite')->assertSee('Aucune action enregistrée')->assertDontSee('sessions fermées');
         }
@@ -299,8 +310,11 @@ class AdminJournalTest extends TestCase
             'bulk deletion' => fn () => DB::table('admin_actions')->delete(),
             'bulk update' => fn () => DB::table('admin_actions')->update(['subject_id' => $this->admin->id]),
             'truncation' => fn () => DB::table('admin_actions')->truncate(),
-            // The one write allowed is the date of the first display: once, and alone.
-            'display date with another change' => fn () => DB::table('admin_actions')->update(['first_shown_at' => now(), 'details' => 'rewritten']),
+            // The one write allowed is the date of the first display: once, alone, and after the action.
+            'display date before the action' => fn () => DB::table('admin_actions')->update(['first_shown_at' => now()->subYear()]),
+            'line inserted as already shown' => fn () => DB::table('admin_actions')->insert([
+                'actor_id' => $this->admin->id, 'subject_id' => $this->alice->id, 'action' => 'password_reset', 'created_at' => now(), 'first_shown_at' => now(),
+            ]),
             'display date set twice' => function () {
                 DB::table('admin_actions')->update(['first_shown_at' => now()]);
                 DB::table('admin_actions')->update(['first_shown_at' => now()->subYear()]);
@@ -312,6 +326,10 @@ class AdminJournalTest extends TestCase
             // Removing the user would remove nothing either: the line holds them.
             'deletion of the person concerned' => fn () => DB::table('users')->where('id', $this->alice->id)->delete(),
         ];
+        $otherValues = ['actor_id' => $this->alice->id, 'subject_id' => $this->admin->id, 'action' => 'user_enabled', 'details' => 'rewritten', 'created_at' => now()->subYear()];
+        foreach ($otherValues as $column => $value) {
+            $attempts["display date with another {$column}"] = fn () => DB::table('admin_actions')->update(['first_shown_at' => now(), $column => $value]);
+        }
         foreach ($attempts as $case => $attempt) {
             try {
                 DB::transaction($attempt);   // a savepoint, so that the refusal does not end the test transaction
@@ -358,7 +376,12 @@ class AdminJournalTest extends TestCase
             [null, 'root', 'user_created', 'administrateur ; foyer « Foyer Martin »'],
             [null, 'alice', 'household_member_added', 'root a rejoint le foyer « Foyer Martin »'],
         ], $this->journal());
-        $this->actingAs($this->alice)->get('/profil/securite')->assertSee('ligne de commande du serveur');
+        $this->actingAs($this->alice)->get('/profil/securite')->assertSee('ligne de commande du serveur')->assertDontSee(', administrateur');
+
+        // A person cannot pass for the command line: their identifier and their role always follow their name.
+        $impostor = User::factory()->admin()->create(['username' => 'srv', 'name' => 'ligne de commande du serveur']);
+        Livewire::actingAs($impostor)->test(Users::class)->call('toggleAdmin', $this->alice->id);
+        $this->actingAs($this->alice->refresh())->get('/profil/securite')->assertSee('ligne de commande du serveur (srv), administrateur');
 
         // Without the option nothing changes for households; with a new name the household is created.
         $this->artisan('app:create-admin', ['username' => 'solo', 'name' => 'Solo'])

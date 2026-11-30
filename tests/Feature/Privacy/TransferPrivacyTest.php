@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 use Throwable;
 
@@ -365,6 +366,22 @@ class TransferPrivacyTest extends TestCase
         );
         $this->assertStringContainsString('exister et être accessible', $this->refusal(fn () => Transfer::ofSingleLeg($privateLine, true)));
         $this->assertSame(0, DB::table('transfers')->count());
+    }
+
+    public function test_only_the_two_models_release_hypotheses(): void
+    {
+        // Transfer::dropHypotheses() works on any transfer, visible or not: no screen may call it.
+        $callers = [];
+        foreach ([app_path(), resource_path(), base_path('routes')] as $directory) {
+            foreach (File::allFiles($directory) as $file) {
+                if (str_contains($file->getContents(), 'dropHypotheses(')) {
+                    $callers[] = $file->getFilename();
+                }
+            }
+        }
+        sort($callers);
+
+        $this->assertSame(['Transaction.php', 'Transfer.php'], $callers);
     }
 
     public function test_the_author_cannot_undo_a_transfer_once_one_of_its_lines_is_out_of_reach(): void

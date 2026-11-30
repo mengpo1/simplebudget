@@ -31,8 +31,8 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Aucune inscription publique ; pas de réinitialisation en libre-service | Fonctions Fortify non activées : les routes n'existent pas | `SignInTest` |
 | Utilisateurs créés, désactivés, réinitialisés par un administrateur | Composant `Admin\Users` ; chaque action vérifie le rôle côté serveur ; mot de passe provisoire affiché une fois, à remplacer à la première connexion | `UserAdministrationTest` |
 | Aucun privilège financier **direct** pour l'administrateur | Le rôle n'apparaît dans aucune règle d'accès aux comptes. Les accès indirects sont tracés par les trois mesures suivantes ; ce qu'elles n'empêchent pas est en §3 | `AccountVisibilityTest`, `HomePageTest`, `UserAdministrationTest` |
-| Journal des actions administratives sensibles (AD-007) | Table `admin_actions` : auteur, personne concernée, nature, date, précision strictement nécessaire (noms des foyers, identifiant du nouveau membre) ; aucun secret, aucun montant. Une ligne par réinitialisation de mot de passe, retrait de la double authentification, changement de foyer, de rôle, désactivation, réactivation et création d'utilisateur, écrite dans la même transaction que l'action ; rien pour une action refusée ou sans effet. Un nom de foyer ne peut pas contenir les signes « » → qui structurent une précision. Ajout seul : un déclencheur PostgreSQL refuse toute requête de modification, de suppression ou de vidage — seule exception, noter une fois la date du premier affichage d'une ligne — et l'application n'en propose aucune | `AdminJournalTest` |
-| Alerte et consultation par la personne concernée | Page d'accueil : les actions la concernant, pendant 30 jours à compter de leur premier affichage sur cette page — une alerte n'expire donc pas avant d'avoir pu être vue — et sans possibilité de les masquer. Page « Sécurité » : toutes ses lignes, avec l'auteur ; elle reste accessible quand un mot de passe provisoire doit être remplacé. Les membres d'un foyer sont avertis de l'arrivée d'un nouveau membre, qui verra leurs comptes joints. Seule la personne concernée lit une ligne : aucune page ne les présente à un tiers, administrateur compris | `AdminJournalTest` |
+| Journal des actions administratives sensibles (AD-007) | Table `admin_actions` : auteur, personne concernée, nature, date, précision strictement nécessaire (noms des foyers, identifiant du nouveau membre) ; aucun secret, aucun montant. Une ligne par réinitialisation de mot de passe, retrait de la double authentification, changement de foyer, de rôle, désactivation, réactivation et création d'utilisateur, écrite dans la même transaction que l'action ; rien pour une action refusée ou sans effet. Un nom de foyer ne peut pas contenir les signes « » → qui structurent une précision ; l'auteur est affiché avec son identifiant et son rôle, ce qu'aucun nom ne peut imiter pour se faire passer pour la ligne de commande. Ajout seul : un déclencheur PostgreSQL refuse toute requête de modification, de suppression ou de vidage — seule exception, noter une fois, à une date postérieure à l'action, le premier affichage d'une ligne — et l'application n'en propose aucune | `AdminJournalTest` |
+| Alerte et consultation par la personne concernée | Page d'accueil : les actions la concernant, pendant 30 jours à compter de la première réponse de cette page à une session de la personne — le délai ne court donc pas tant qu'elle ne s'est pas connectée — et sans possibilité de les masquer. Page « Sécurité » : toutes ses lignes, avec l'auteur ; elle reste accessible quand un mot de passe provisoire doit être remplacé. Les membres d'un foyer sont avertis de l'arrivée d'un nouveau membre, qui verra leurs comptes joints. Seule la personne concernée lit une ligne : aucune page ne les présente à un tiers, administrateur compris | `AdminJournalTest` |
 | Pas d'auto-affectation à un foyer | `Admin\Users::assignHousehold` refuse qu'un administrateur modifie son propre foyer : un autre administrateur le fait, sous son nom. À l'installation, `app:create-admin --household=…` rattache le premier administrateur depuis le serveur ; l'action est journalisée avec pour auteur la ligne de commande | `AdminJournalTest` |
 | Isolation des comptes privés, agrégats compris | Filtre unique `VisibleToCurrentUser` sur comptes, transactions et virements ; rien n'est visible sans utilisateur authentifié ; un compte inaccessible répond comme un compte inexistant ; un périmètre d'analyse ne dépasse jamais ce que voit son lecteur | `AccountVisibilityTest`, `TransferTest` |
 | Contrepartie privée d'un virement jamais révélée (AD-008) | L'enregistrement d'un virement n'est visible que de son auteur, seul à pouvoir le confirmer ou le défaire. Pour les autres, la ligne visible a le même classement, les mêmes réponses et les mêmes refus que l'autre ligne soit cachée, non suivie ou inconnue ; l'identifiant du virement n'est ni affiché ni sérialisé ; lier une ligne ne change pas ses dates ; aucun libellé n'est dérivé de l'autre compte ; une hypothèse de virement ne verrouille rien. Lignes d'un virement confirmé non modifiables, y compris par une copie de la ligne chargée avant le lien ; aucune ligne ne se crée déjà liée. Ce qui subsiste est en §3 | `TransferPrivacyTest`, `TransferTest` |
@@ -101,12 +101,15 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - le journal consigne les actions d'administration, pas les consultations : ce qu'une personne connectée à
     la place d'une autre a lu n'est pas tracé ;
   - l'alerte n'est vue qu'à la connexion suivante de la personne concernée ; il n'y a pas de courriel (DF-023).
-    Elle reste 30 jours à compter de son premier affichage : si c'est une personne connectée à sa place qui
-    ouvre la page d'accueil, c'est elle qui déclenche ce délai. Le journal de la page « Sécurité », lui, ne
+    Elle reste 30 jours à compter de la première réponse de la page d'accueil à une session de la personne,
+    même si cette réponse n'a pas été lue (requête sans affichage) : si c'est quelqu'un connecté à sa place
+    qui ouvre la page d'accueil, c'est lui qui déclenche ce délai. Le journal de la page « Sécurité », lui, ne
     s'efface pas ;
   - seule la personne concernée lit ses lignes : les administrateurs ne se contrôlent pas entre eux par le
     journal, et une personne qui ne consulte jamais l'application n'apprend rien ;
-  - une action lancée en ligne de commande est attribuée « au serveur », sans identité ;
+  - une action lancée en ligne de commande est attribuée « au serveur », sans identité ; un nom de foyer peut
+    encore imiter les signes d'une précision par des caractères voisins, les vrais signes encadrant toujours
+    le nom ;
   - le déclencheur protège le journal contre les requêtes de l'application, pas contre qui écrit du SQL à sa
     place : le rôle de base de données de l'application est propriétaire de la table et pourrait désactiver le
     déclencheur. Aucun écran ne le permet ; c'est la limite de l'administrateur du serveur (§1).
@@ -115,13 +118,14 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   **Identifiants séquentiels** : comptes, transactions et virements sont numérotés à la suite. Un saut dans les
   numéros que voit une personne lui apprend que d'autres objets existent ; dans un petit foyer, elle peut en
   déduire qu'un autre membre a des comptes ou des lignes qu'elle ne voit pas, et un numéro manquant juste avant
-  la ligne d'une entrée de fonds est un indice — pas une preuve — que la contrepartie est suivie dans
-  l'application. Seuls des identifiants non séquentiels le corrigeraient : décision de structure soumise au
+  la ligne d'une entrée de fonds, ou juste après celle d'une sortie de fonds, est un indice — pas une preuve —
+  que la contrepartie est suivie dans l'application. Seuls des identifiants non séquentiels le corrigeraient : décision de structure soumise au
   porteur avant le LOT-02. Le numéro du virement d'une ligne, masqué à l'affichage et à la sérialisation, reste
   lisible par le code. Le verrou des lignes d'un virement confirmé est une garde applicative, qui relit le lien
   en base sous verrou à chaque écriture d'une ligne par son modèle ; il n'y a pas de contrainte en base : une
-  écriture faite en dehors du modèle (l'application n'en fait aucune sur un montant ou un compte) lui
-  échapperait, et rien n'y borne un virement à deux lignes. Seul son auteur défait un virement ; s'il perd
+  écriture qui contourne les événements du modèle — requête directe, ou méthode « silencieuse » du modèle —
+  lui échapperait (l'application n'en fait aucune sur un montant ou un compte), et rien n'y borne un virement
+  à deux lignes. Seul son auteur défait un virement ; s'il perd
   l'accès à l'une des lignes, le virement reste en l'état (LOT-07). Sur un compte joint, le premier membre qui
   confirme un virement sur une ligne en décide : un autre membre ne peut ni le défaire ni y substituer le sien,
   et doit le lui demander.

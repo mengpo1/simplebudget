@@ -52,9 +52,15 @@ class AdminAction extends Model
         return $this->belongsTo(User::class, 'actor_id');
     }
 
+    /**
+     * A person is always followed by their identifier and their role, so that no displayed name
+     * can pass for the command line.
+     */
     public function authorName(): string
     {
-        return $this->actor === null ? 'ligne de commande du serveur' : "{$this->actor->name} ({$this->actor->username})";
+        return $this->actor === null
+            ? 'ligne de commande du serveur'
+            : "{$this->actor->name} ({$this->actor->username}), administrateur";
     }
 
     /**

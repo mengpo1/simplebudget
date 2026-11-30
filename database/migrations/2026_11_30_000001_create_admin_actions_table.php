@@ -26,13 +26,18 @@ return new class extends Migration
             $table->index(['subject_id', 'created_at']);
         });
 
-        // Append-only: every UPDATE, DELETE and TRUNCATE is refused, with one exception, noting once
-        // when a line was first shown. (OR REPLACE: rebuilding the schema drops tables, not functions.)
+        // Append-only: a line enters not yet shown, and every UPDATE, DELETE and TRUNCATE is refused,
+        // with one exception: noting once, after the action, when the line was first shown.
+        // (OR REPLACE: rebuilding the schema drops tables, not functions.)
         DB::unprepared(<<<'SQL'
             CREATE OR REPLACE FUNCTION admin_actions_are_append_only() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
-                IF TG_OP = 'UPDATE' THEN
-                    IF OLD.first_shown_at IS NULL AND NEW.first_shown_at IS NOT NULL
+                IF TG_OP = 'INSERT' THEN
+                    IF NEW.first_shown_at IS NULL THEN
+                        RETURN NEW;
+                    END IF;
+                ELSIF TG_OP = 'UPDATE' THEN
+                    IF OLD.first_shown_at IS NULL AND NEW.first_shown_at >= OLD.created_at
                         AND (NEW.id, NEW.actor_id, NEW.subject_id, NEW.action, NEW.details, NEW.created_at)
                             IS NOT DISTINCT FROM (OLD.id, OLD.actor_id, OLD.subject_id, OLD.action, OLD.details, OLD.created_at) THEN
                         RETURN NEW;
@@ -41,7 +46,7 @@ return new class extends Migration
                 RAISE EXCEPTION 'admin_actions is append-only';
             END;
             $$;
-            CREATE TRIGGER admin_actions_no_change BEFORE UPDATE OR DELETE ON admin_actions
+            CREATE TRIGGER admin_actions_no_change BEFORE INSERT OR UPDATE OR DELETE ON admin_actions
                 FOR EACH ROW EXECUTE FUNCTION admin_actions_are_append_only();
             CREATE TRIGGER admin_actions_no_truncate BEFORE TRUNCATE ON admin_actions
                 FOR EACH STATEMENT EXECUTE FUNCTION admin_actions_are_append_only();

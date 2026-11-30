@@ -231,9 +231,11 @@ class Transfer extends Model
      */
     private function authorizeManaging(): Collection
     {
+        // Lines first, then the transfer: the same order as every other write, so that two of them
+        // wait for each other instead of blocking each other.
+        $everyLeg = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transfer_id', $this->id)->orderBy('id')->lockForUpdate()->pluck('id');
         // Scoped read under lock: for anyone but its author, the transfer does not exist.
         $own = self::query()->whereKey($this->id)->lockForUpdate()->first();
-        $everyLeg = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transfer_id', $this->id)->lockForUpdate()->pluck('id');
         $visibleLegs = $this->transactions()->with('account')->orderBy('id')->get();
 
         if ($own === null || $visibleLegs->count() !== $everyLeg->count()) {
