@@ -80,6 +80,9 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     base = find_base(argv[1:] or ["origin/main", "main"])
+    if base is None and argv:  # an explicit base that does not exist is a mistake, not "nothing to compare"
+        print(f"check_tests: base de comparaison introuvable : {argv[1]}", file=sys.stderr)
+        return 2
     if base is None:
         print("check_tests: NON EXÉCUTÉ — aucune base de comparaison (origin/main ou main introuvable).")
         return 0
