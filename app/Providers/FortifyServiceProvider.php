@@ -25,23 +25,28 @@ class FortifyServiceProvider extends ServiceProvider
         Fortify::twoFactorChallengeView(fn () => view('auth.two-factor-challenge'));
         Fortify::confirmPasswordView(fn () => view('auth.confirm-password'));
 
-        // A disabled user is refused exactly like a wrong password. The time box keeps every failed
-        // attempt the same duration, so response times do not reveal which identifiers exist.
+        // A disabled user is refused exactly like a wrong password. Every failed attempt lasts one
+        // second, well above the cost of a password check, so response times do not reveal which
+        // identifiers exist.
         Fortify::authenticateUsing(fn (Request $request) => (new Timebox)->call(function (Timebox $timebox) use ($request) {
-            $user = User::query()->where('username', Str::lower((string) $request->input('username')))->first();
+            [$username, $password] = [$request->input('username'), $request->input('password')];
+            $user = is_string($username) && is_string($password)
+                ? User::query()->where('username', Str::lower($username))->first()
+                : null;
 
-            if ($user !== null && ! $user->isDisabled() && Hash::check((string) $request->input('password'), $user->password)) {
+            if ($user !== null && ! $user->isDisabled() && Hash::check($password, $user->password)) {
                 $timebox->returnEarly();
 
                 return $user;
             }
 
             return null;
-        }, microseconds: 300_000));
+        }, microseconds: 1_000_000));
 
         // Five attempts per minute for an identifier from an address, and for a pending two-factor login.
         RateLimiter::for('login', function (Request $request) {
-            $throttleKey = Str::transliterate(Str::lower((string) $request->input(Fortify::username())).'|'.$request->ip());
+            $identifier = $request->input(Fortify::username());
+            $throttleKey = Str::transliterate(Str::lower(is_string($identifier) ? $identifier : '').'|'.$request->ip());
 
             return Limit::perMinute(5)->by($throttleKey);
         });

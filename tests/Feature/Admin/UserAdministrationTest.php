@@ -43,7 +43,11 @@ class UserAdministrationTest extends TestCase
     {
         $victim = User::factory()->create();
 
-        foreach ([['disable', $victim->id], ['resetPassword', $victim->id], ['toggleAdmin', $victim->id], ['createUser']] as $call) {
+        $actions = [
+            ['createUser'], ['createHousehold'], ['resetPassword', $victim->id], ['resetTwoFactor', $victim->id],
+            ['disable', $victim->id], ['enable', $victim->id], ['toggleAdmin', $victim->id], ['assignHousehold', $victim->id, ''],
+        ];
+        foreach ($actions as $call) {
             // The page was loaded by an administrator whose rights are removed before the action runs.
             $formerAdmin = User::factory()->admin()->create();
             $component = Livewire::actingAs($formerAdmin)->test(Users::class);
@@ -155,8 +159,8 @@ class UserAdministrationTest extends TestCase
         $alice = User::factory()->create();
         $component = Livewire::actingAs($this->admin)->test(Users::class)
             ->set('householdName', 'Foyer Martin')->call('createHousehold')->assertHasNoErrors();
-        $component->set('householdName', 'Foyer Martin')->call('createHousehold')->assertHasErrors('householdName');
-        $household = Household::query()->where('name', 'Foyer Martin')->firstOrFail();
+        $component->set('householdName', ' Foyer Martin ')->call('createHousehold')->assertHasErrors('householdName');
+        $household = Household::query()->where('name', 'Foyer Martin')->sole();
 
         // The message of the refused duplicate does not linger on the next action.
         $component->call('assignHousehold', $alice->id, (string) $household->id)->assertHasNoErrors();

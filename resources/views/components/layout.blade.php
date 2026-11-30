@@ -27,8 +27,15 @@
     @endauth
 
     <main @class(['narrow' => ! auth()->check()])>
+        @php($statusMessages = [
+            'password-updated' => 'Mot de passe modifié.',
+            'two-factor-authentication-enabled' => 'Double authentification en cours d’activation : confirmez-la avec un code.',
+            'two-factor-authentication-confirmed' => 'Double authentification activée.',
+            'two-factor-authentication-disabled' => 'Double authentification désactivée.',
+            'recovery-codes-generated' => 'Nouveaux codes de secours générés.',
+        ])
         @if (session('status'))
-            <p class="notice" role="status">{{ session('status') }}</p>
+            <p class="notice" role="status">{{ $statusMessages[session('status')] ?? session('status') }}</p>
         @endif
 
         {{ $slot }}

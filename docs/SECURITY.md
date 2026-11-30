@@ -16,7 +16,7 @@ d'agrégateur), comptes utilisateurs, sauvegardes, intégrité des montants.
 | Fuite de secrets bancaires | Chiffrement en base (clé applicative), jamais dans les journaux ni le dépôt, callbacks vérifiés | BANK-02 |
 | Fuite par les journaux ou les rapports | Aucun montant, libellé ni identifiant bancaire réel dans les journaux partagés | chaque lot |
 | Sauvegarde volée ou inutilisable | Sauvegardes protégées, clé de restauration séparée, restauration testée | LOT-08 |
-| Dépendance compromise ou sous licence incompatible | Dépendances verrouillées, audit Composer/npm en CI, contrôle des licences | LOT-01 |
+| Dépendance compromise ou sous licence incompatible | Dépendances verrouillées, `composer audit` en CI, licences vérifiées en revue | LOT-01 |
 | Données réelles dans les tests, les prompts ou le dépôt | Données synthétiques uniquement ; `real-data/` ignoré par Git et interdit aux agents ; détection des IBAN | LOT-00 |
 | Erreur d'un agent de développement (push forcé, fusion, base de production, accès bancaire) | Protections du harnais ci-dessous | LOT-00 |
 
@@ -30,13 +30,15 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 |---|---|---|
 | Aucune inscription publique ; pas de réinitialisation en libre-service | Fonctions Fortify non activées : les routes n'existent pas | `SignInTest` |
 | Utilisateurs créés, désactivés, réinitialisés par un administrateur | Composant `Admin\Users` ; chaque action vérifie le rôle côté serveur ; mot de passe provisoire affiché une fois, à remplacer à la première connexion | `UserAdministrationTest` |
-| Aucun privilège financier pour l'administrateur | Le rôle n'apparaît dans aucune règle d'accès aux comptes | `AccountVisibilityTest`, `HomePageTest`, `UserAdministrationTest` |
+| Aucun privilège financier **direct** pour l'administrateur | Le rôle n'apparaît dans aucune règle d'accès aux comptes. Deux accès indirects subsistent : voir §3 | `AccountVisibilityTest`, `HomePageTest`, `UserAdministrationTest` |
 | Isolation des comptes privés, agrégats compris | Filtre unique `VisibleToCurrentUser` sur comptes, transactions et virements ; rien n'est visible sans utilisateur authentifié ; un compte inaccessible répond comme un compte inexistant | `AccountVisibilityTest`, `TransferTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
-| Compte désactivé | Refusé comme un mot de passe faux, en temps constant ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
-| Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | configuration Laravel |
+| Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
+| Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | `SignInTest` |
 | Double authentification facultative | TOTP et codes de secours (Fortify), activation après nouvelle saisie du mot de passe ; secrets chiffrés en base | `TwoFactorTest` |
-| Base de test dédiée | `tests/TestCase.php` refuse toute base dont le nom ne finit pas par `_test` | toute la suite |
+| Base de test dédiée | Avant toute remise à zéro, `tests/TestCase.php` refuse une base dont le nom ne finit pas par `_test`, un autre moteur que PostgreSQL et une configuration mise en cache | `TestDatabaseGuardTest` |
+| Conteneur | Toujours en mode production sans page de débogage ; n'écoute que sur la machine (`127.0.0.1`) sauf réglage explicite ; refuse de démarrer sans clé d'application | job `docker` de la CI |
+| Dépendances | Versions verrouillées ; `composer audit` en CI ; licences vérifiées en revue (MIT, BSD, Apache-2.0) | job `checks` de la CI |
 
 ## 2. Protections du harnais
 
@@ -83,6 +85,16 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   `<<'EOF'`, sur une ligne qui ne nomme pas de shell : son corps n'est pas analysé, alors qu'un heredoc sans
   apostrophes est lu comme des commandes).
 - Le plus sûr reste de conserver les relevés réels hors du dépôt ; `real-data/` n'est qu'une commodité.
+- **Administrateur applicatif** : son rôle n'ouvre aucun compte, mais il gère les accès. Il peut (a) se
+  rattacher lui-même à un foyer, et voir alors ses comptes joints ; (b) réinitialiser le mot de passe d'une
+  personne, retirer sa double authentification, puis se connecter à sa place. Le second point est inhérent à
+  une récupération d'accès sans courriel (DF-025). Aucune de ces actions n'est encore tracée ni signalée à
+  l'intéressé : décision du porteur attendue (journal visible, alerte, ou limite acceptée).
+- **Virement dont une ligne est invisible** : refuser à un membre de défaire un virement dont l'autre ligne est
+  sur le compte privé d'un autre lui apprend qu'une telle ligne existe. Aucun écran n'y donne accès au LOT-01 ;
+  la règle doit être tranchée avant le LOT-02 (FINANCE.md §5).
+- Déploiement : images Docker référencées par étiquette et non par empreinte ; sauvegarde, restauration et
+  réglages fins du reverse proxy au LOT-08.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.
 - Le garde-fou refuse toute fusion par un agent et n'a pas de mécanisme d'autorisation ponctuelle : une fusion
   explicitement demandée par le porteur passe par un script que le garde-fou n'inspecte pas (cas de la PR du

@@ -20,9 +20,6 @@
             @foreach ($errors->updatePassword->all() as $message)
                 <p class="error" role="alert">{{ $message }}</p>
             @endforeach
-            @if (session('status') === 'password-updated')
-                <p class="notice" role="status">Mot de passe modifié.</p>
-            @endif
 
             <button type="submit">Modifier le mot de passe</button>
         </form>
@@ -38,9 +35,13 @@
                 <button type="submit">Activer</button>
             </form>
         @elseif ($user->two_factor_confirmed_at === null)
-            <p>Scannez ce code avec votre application d'authentification, puis saisissez le code qu'elle affiche.</p>
-            <div class="qr">{!! $user->twoFactorQrCodeSvg() !!}</div>
-            <p>Clé de configuration : <code>{{ decrypt($user->two_factor_secret) }}</code></p>
+            @if (time() - (int) session('auth.password_confirmed_at', 0) < config('auth.password_timeout'))
+                <p>Scannez ce code avec votre application d'authentification, puis saisissez le code qu'elle affiche.</p>
+                <div class="qr">{!! $user->twoFactorQrCodeSvg() !!}</div>
+                <p>Clé de configuration : <code>{{ decrypt($user->two_factor_secret) }}</code></p>
+            @else
+                <p>L'activation est en attente. <a href="{{ route('password.confirm') }}">Confirmez votre mot de passe</a> pour afficher de nouveau le code à scanner.</p>
+            @endif
             <form method="POST" action="{{ route('two-factor.confirm') }}">
                 @csrf
                 <label for="code">Code à 6 chiffres</label>

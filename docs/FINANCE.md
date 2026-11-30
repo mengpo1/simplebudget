@@ -62,6 +62,7 @@ Ces trois indicateurs sont toujours affichés séparément (DF-021).
 
 | Sujet | Proposition | Lot |
 |---|---|---|
+| **Virement vu par qui n'en voit qu'une ligne** (à trancher avant le LOT-02) | Aujourd'hui un virement certain est exclu des flux pour toute personne qui en voit une ligne, et qui ne voit pas l'autre ne peut pas le modifier — ce refus révèle l'existence de la ligne cachée. Proposition : un virement n'est *interne* que pour qui en voit toutes les lignes ; pour les autres, la ligne visible est une opération ordinaire (un apport au compte joint compte alors comme une entrée pour l'autre membre), sans aucune action possible sur le virement. | LOT-02 |
 | Ajustement de rapprochement | Transaction typée « ajustement », motivée et tracée, créée seulement à la demande de l'utilisateur pour aligner le solde calculé sur le solde constaté. | LOT-02 |
 | Correspondances de virement issues des imports | Une correspondance trouvée automatiquement n'est qu'un virement supposé (R-06), sauf identifiant bancaire commun aux deux lignes. | LOT-03 |
 | Transaction supprimée puis réimportée | La suppression conserve la référence source : un import ultérieur la reconnaît et ne la recrée pas, sauf restauration explicite. | LOT-03 |

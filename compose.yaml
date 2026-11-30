@@ -1,5 +1,7 @@
 # SimpleBudget: the application and its PostgreSQL database.
 # Values come from the .env file next to this one (see .env.example); `make bootstrap` creates it.
+# The container always runs in production mode (no debug pages), whatever APP_ENV says in .env:
+# that setting is for the tools run on the host (tests, artisan, `php artisan serve`).
 services:
   app:
     build: .
@@ -9,8 +11,8 @@ services:
         condition: service_healthy
     environment:
       APP_NAME: ${APP_NAME:-SimpleBudget}
-      APP_ENV: ${APP_ENV:-production}
-      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_ENV: production
+      APP_DEBUG: "false"
       APP_KEY: ${APP_KEY:-}
       APP_URL: ${APP_URL:-http://localhost:8080}
       APP_LOCALE: fr
@@ -26,7 +28,8 @@ services:
       CACHE_STORE: database
       QUEUE_CONNECTION: database
     ports:
-      - "${APP_PORT:-8080}:80"
+      # This machine only by default: put a reverse proxy with HTTPS in front, or set APP_BIND=0.0.0.0 knowingly.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:80"
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "http://localhost/up"]
       interval: 30s

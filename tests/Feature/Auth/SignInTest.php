@@ -48,6 +48,29 @@ class SignInTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_malformed_credentials_are_refused_without_an_error_page(): void
+    {
+        User::factory()->create(['username' => 'alice']);
+
+        $this->post('/login', ['username' => ['alice'], 'password' => self::PASSWORD])->assertSessionHasErrors('username');
+        $this->post('/login', ['username' => 'alice', 'password' => [self::PASSWORD]])->assertSessionHasErrors('password');
+        $this->post('/login', [])->assertSessionHasErrors(['username', 'password']);
+
+        $this->assertGuest();
+    }
+
+    public function test_changing_the_password_signs_out_every_other_session(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->get('/')->assertOk();   // this device now holds a session
+
+        // Meanwhile the password is changed from another device.
+        $user->forceFill(['password' => 'changed on another device'])->save();
+
+        $this->get('/')->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
     public function test_sign_in_attempts_are_limited(): void
     {
         User::factory()->create(['username' => 'alice']);

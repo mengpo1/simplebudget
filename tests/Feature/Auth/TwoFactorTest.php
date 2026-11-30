@@ -96,4 +96,19 @@ class TwoFactorTest extends TestCase
         $this->get('/profil/securite')->assertOk()->assertSee($user->refresh()->recoveryCodes()[0]);
         $this->get('/profil/securite')->assertOk()->assertDontSee($user->recoveryCodes()[0]);
     }
+
+    public function test_the_setup_key_is_shown_only_after_a_recent_password_confirmation(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->withSession(['auth.password_confirmed_at' => time()]);
+        $this->post('/user/two-factor-authentication');
+
+        // Later, on a session whose password confirmation has expired: the pending secret stays hidden.
+        $this->withSession(['auth.password_confirmed_at' => time() - 4 * 3600]);
+        $this->get('/profil/securite')
+            ->assertOk()
+            ->assertSee('Confirmez votre mot de passe')
+            ->assertDontSee('Clé de configuration')
+            ->assertDontSee(decrypt($user->refresh()->two_factor_secret));
+    }
 }

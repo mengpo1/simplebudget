@@ -36,6 +36,8 @@ jobs:
         run: make bootstrap
       - name: Static controls, harness self-tests, application tests
         run: make ci
+      - name: Known vulnerabilities in the locked dependencies
+        run: composer audit --locked
 
   # PHPStan with Larastan. Installed here rather than in composer.json: see docs/ARCHITECTURE.md §2.
   static-analysis:

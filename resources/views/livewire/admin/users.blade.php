@@ -1,6 +1,6 @@
 <div>
     <h1>Utilisateurs et foyers</h1>
-    <p class="hint">L'administration gère les accès. Elle ne donne aucun accès aux comptes ni aux opérations des utilisateurs.</p>
+    <p class="hint">L'administration gère les accès : par elle-même, elle n'ouvre ni les comptes ni les opérations des utilisateurs.</p>
 
     @if ($temporaryPassword)
         <p class="notice" role="status">
@@ -47,7 +47,7 @@
                         @if ($user->two_factor_secret)
                             <button type="button" class="link" wire:click="resetTwoFactor({{ $user->id }})" wire:confirm="Retirer la double authentification de {{ $user->username }} ?">Retirer la 2FA</button>
                         @endif
-                        <button type="button" class="link" wire:click="toggleAdmin({{ $user->id }})">{{ $user->is_admin ? 'Retirer le rôle administrateur' : 'Rendre administrateur' }}</button>
+                        <button type="button" class="link" wire:click="toggleAdmin({{ $user->id }})" wire:confirm="{{ $user->is_admin ? 'Retirer le rôle administrateur à' : 'Donner le rôle administrateur à' }} {{ $user->username }} ?">{{ $user->is_admin ? 'Retirer le rôle administrateur' : 'Rendre administrateur' }}</button>
                         @if ($user->isDisabled())
                             <button type="button" class="link" wire:click="enable({{ $user->id }})">Réactiver</button>
                         @else

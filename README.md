@@ -29,10 +29,18 @@ administrateur (il n'y a pas d'inscription publique) :
 docker compose exec app php artisan app:create-admin admin "Votre nom"
 ```
 
-Pour explorer avec des données synthétiques, sur un poste de développement (`APP_ENV=local`) :
+Le conteneur tourne toujours en mode production et n'écoute que sur la machine (`APP_BIND` dans `.env`) :
+placez un reverse proxy HTTPS devant lui avant de l'ouvrir au réseau.
+
+Pour développer ou explorer avec des données synthétiques, lancez plutôt l'application sur le poste
+(`APP_ENV=local`), la base restant fournie par Docker Compose :
 
 ```bash
-php artisan migrate && php artisan db:seed --class=DemoSeeder
+docker compose up -d db
+```
+
+```bash
+php artisan migrate && php artisan db:seed --class=DemoSeeder && php artisan serve
 ```
 
 ## Tester

@@ -17,8 +17,10 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 /**
- * Administration of users and households (DF-025). Nothing here reads or shows financial data:
- * being an administrator gives no access to anybody's accounts.
+ * Administration of users and households (DF-025). Nothing here reads or shows financial data, and
+ * the role appears in no access rule. An administrator manages access, though: joining a household
+ * (its joint accounts) or resetting someone's password remain possible, as documented in
+ * docs/SECURITY.md.
  */
 #[Layout('components.layout')]
 #[Title('Utilisateurs')]
@@ -114,9 +116,10 @@ class Users extends Component
     public function createHousehold(): void
     {
         $this->beginAction();
+        $this->householdName = trim($this->householdName);
         $this->validate(['householdName' => ['required', 'string', 'max:255', Rule::unique('households', 'name')]]);
 
-        Household::query()->create(['name' => trim($this->householdName)]);
+        Household::query()->create(['name' => $this->householdName]);
         $this->reset('householdName');
     }
 
