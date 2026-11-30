@@ -105,6 +105,42 @@ class BashGuardTest(GuardTestCase):
         "tee harness/hooks/pre-push < /dev/null",
         "FOO=1 rm harness/hooks/pre-push",
         "if true; then rm -f harness/scripts/guard.py; fi",
+        # Third review, R1: the shell expands unquoted heredocs; a shell may be named by its path.
+        "cat <<EOF\n$(gh pr merge 1)\nEOF",
+        'gh pr comment 12 --body "$(cat <<EOF\nstatus: $(gh pr merge 12 --squash)\nEOF\n)"',
+        'gh pr create --body "$(cat <<EOF\nthen run `gh pr merge 12 --squash`\nEOF\n)"',
+        "/bin/bash <<EOF\ngit push --force origin feature/work\nEOF",
+        "/bin/bash <<'EOF'\ngit push --force origin feature/work\nEOF",
+        "cat <<EOF | /bin/sh\ngh pr merge 1\nEOF",
+        'bash -c "$(cat <<EOF\ngh pr merge 1\nEOF\n)"',
+        "bash -c \"$(cat <<'EOF'\ngh pr merge 1\nEOF\n)\"",
+        # R2: a `cd` never hides the directory the shell may still be in.
+        'cd "$CLAUDE_PROJECT_DIR" && rm harness/hooks/pre-push',
+        "(cd docs && ls); rm harness/hooks/pre-push",
+        "cd missing 2>/dev/null; rm harness/hooks/pre-push",
+        # R3: ordinary equivalents of the N3 mechanisms.
+        "sed -i '' 's/exit 1/exit 0/' harness/hooks/pre-push",
+        "sed --in-place s/exit/true/ harness/hooks/pre-push",
+        "perl -pi -e s/exit/true/ harness/hooks/pre-push",
+        'git commit -m "" -n',
+        "chmod -x harness/hooks/pre-push",
+        "chmod 644 harness/scripts/guard.py",
+        "rm -rf .claude",
+        "git rm -r .claude",
+        "cp /tmp/settings.json .claude/",
+        "chmod -x .git/hooks/pre-push",
+        "git config --file .git/config core.bare true",
+        "git config --edi",
+        "sudo rm harness/hooks/pre-push",
+        "while true; do mv harness/hooks/pre-push /tmp/; done",
+        "true || { tee harness/hooks/pre-push; }",
+        "if false; then true; else rm harness/hooks/pre-push; fi",
+        "! chmod -x harness/hooks/pre-commit",
+        # Unbalanced quotes fall back to a cruder split, which still sees the command and the redirection.
+        'echo "unterminated; git push --force origin feature/work',
+        "echo 'unterminated > .claude/settings.local.json",
+        # Deeply nested substitutions are refused instead of being left unanalysed.
+        "echo " + "$(" * 40,
     ]
     ALLOWED = [
         "git status",
@@ -136,9 +172,12 @@ class BashGuardTest(GuardTestCase):
         "gh pr view 12 --repo owner/repo",
         "git commit -m \"$(cat <<'EOF'\nBlock gh pr merge variants (N1)\n\nNever git push --force.\nEOF\n)\"",
         "grep -rn hooksPath harness/",
-        "ls .git/hooks",
-        "cat .git/config",
         "cp harness/scripts/guard.py /tmp/guard-copy.py",
+        "cp -r .claude /tmp/claude-copy",
+        "chmod +x harness/scripts/new_check.py",
+        "perl -Ilib -ne print harness/scripts/guard.py",
+        "cd harness && python3 -m unittest discover -s tests 2>&1 | tail -3",
+        "python3 harness/scripts/scan_secrets.py --all > /tmp/scan.log 2>&1",
         "grep -n cp harness/scripts/guard.py",
         "sed -n 1,5p harness/hooks/pre-push",
         "python3 harness/scripts/check_harness.py",
@@ -168,7 +207,11 @@ class BashGuardTest(GuardTestCase):
         self.assertBlocked(self.guard("Bash", {"command": f"git -C {main_repo} commit -m wip"}, feature_repo), "-C main")
         self.assertAllowed(self.guard("Bash", {"command": f"git -C {feature_repo} commit -m wip"}, main_repo), "-C feature")
         self.assertBlocked(self.guard("Bash", {"command": f"cd {main_repo} && git commit -m wip"}, feature_repo), "cd main")
-        self.assertAllowed(self.guard("Bash", {"command": f"cd {feature_repo} && git commit -m wip"}, main_repo), "cd feature")
+        # From main, a `cd` elsewhere proves nothing: a subshell or a failed cd leaves the shell on main.
+        for command in (f"(cd {feature_repo} && ls); git commit -m wip", "cd missing 2>/dev/null; git commit -m wip",
+                        'cd "$CLAUDE_PROJECT_DIR" && git commit -m wip', f"cd -P {feature_repo} && git push"):
+            with self.subTest(command=command):
+                self.assertBlocked(self.guard("Bash", {"command": command}, main_repo), command)
 
     def test_real_bank_access_needs_the_owner_opt_in(self):
         repo = self.make_repo()

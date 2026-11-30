@@ -32,9 +32,10 @@ REAL_DATA = "real-data"
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
 OPERATORS = ";&|()<>\n"
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?^[ \t]*\2[ \t]*$", re.DOTALL | re.MULTILINE)
-MODIFIERS = {"rm", "mv", "cp", "unlink", "truncate", "tee", "ln", "dd"}  # plus sed/perl with -i
-COMMAND_PREFIXES = {"sudo", "env", "nohup", "time", "command", "exec", "xargs", "then", "do", "else", "{", "!",
-                    "git", "-exec", "-execdir"}
+MODIFIERS = {"rm", "mv", "cp", "tee", "chmod"}  # plus sed/perl with -i
+COMMAND_PREFIXES = {"sudo", "then", "do", "else", "{", "!", "git"}
+MAX_ANALYSES = 200  # commands analysed per call, nested ones included: beyond that the call is refused
+analyses = 0
 WRITE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 
 
@@ -92,8 +93,11 @@ def parse(command):
         return [(seg.split(), targets) for seg in re.split(r"&&|\|\||[;|&\n()]", command) if seg.strip()]
     segments, words, targets, redirect = [], [], [], False
     for token in tokens:
-        if not all(char in OPERATORS for char in token):
-            (targets if redirect else words).append(token)
+        if not token or not all(char in OPERATORS for char in token):  # a word (possibly an empty argument)
+            if not redirect:
+                words.append(token)
+            elif not re.fullmatch(r"\d+|-", token):  # `2>&1` duplicates a descriptor, it writes no file
+                targets.append(token)
             redirect = False
         elif ">" in token:
             redirect = True  # the next word is the file written to; the command goes on
@@ -106,12 +110,14 @@ def parse(command):
 
 
 def without_data_heredocs(command):
-    """Drop heredoc bodies (commit messages, PR descriptions: data), except when the heredoc feeds a shell."""
+    """Drop the bodies of quoted heredocs (<<'EOF': commit messages, PR descriptions), which the shell does not
+    expand. Kept and analysed as commands: unquoted heredocs (the shell runs their substitutions) and any
+    heredoc on a line that names a shell."""
     def body_removed(match):
         line_start = command.rfind("\n", 0, match.start()) + 1
         opening_line = command[line_start:match.start()] + match.group(3)
-        feeds_shell = re.search(r"(?:^|[\s;&|(])(?:ba|z|da|k)?sh\b", opening_line)
-        return match.group(0) if feeds_shell else match.group(3)
+        feeds_shell = re.search(r"(?:^|[\s;&|(/])(?:ba|z|da|k)?sh\b", opening_line)
+        return match.group(3) if match.group(1) and not feeds_shell else match.group(0)
     return HEREDOC.sub(body_removed, command)
 
 
@@ -129,25 +135,34 @@ def substitutions(command):
     return bodies
 
 
-def protected_path(raw, cwd):
-    """Harness controls: never written or deleted through the shell (the Edit tool asks the owner instead)."""
-    path = Path(os.path.realpath(Path(cwd) / os.path.expanduser(raw)))
-    if path.parent == ROOT / ".claude" and path.name.startswith("settings"):
-        return True
-    return any(base == path or base in path.parents for base in (ROOT / "harness", ROOT / ".git"))
+def protected_path(raw, cwds):
+    """Harness controls: never written or deleted through the shell (the Edit tool asks the owner instead).
+    `cwds` holds every directory the command may run from: one protected resolution is enough to refuse."""
+    claude = ROOT / ".claude"
+    for cwd in cwds:
+        path = Path(os.path.realpath(Path(cwd) / os.path.expanduser(raw)))
+        if path == claude or (path.parent == claude and path.name.startswith("settings")):
+            return True
+        if any(base == path or base in path.parents for base in (ROOT / "harness", ROOT / ".git")):
+            return True
+    return False
 
 
 def modified_paths(program, args):
     """Arguments a file-modifying program writes to or removes."""
     paths = [arg for arg in args if not arg.startswith("-")]
-    if program in ("cp", "ln"):
+    if program == "cp":
         return paths[-1:]  # destination only: copying out of harness/ is a read
-    if program == "dd":
-        return [arg[3:] for arg in paths if arg.startswith("of=")]
+    if program == "chmod" and any(re.fullmatch(r"[ugoa]*\+x", arg) for arg in paths):
+        return []  # making a script executable removes no protection
     return paths
 
 
-def check_git_push(args, cwd):
+def on_protected_branch(cwds):
+    return any(current_branch(cwd) in PROTECTED_BRANCHES for cwd in cwds)
+
+
+def check_git_push(args, cwds):
     flags = [a for a in args if a.startswith("-")]
     positional = [a for a in args if not a.startswith("-")]
     for flag in flags:
@@ -167,9 +182,7 @@ def check_git_push(args, cwd):
         if sep and not src:
             deny("push-main", "suppression d'une branche distante par refspec vide : interdit.")
         target = dst or src
-        if target == "HEAD":
-            target = current_branch(cwd)
-        if target.removeprefix("refs/heads/") in PROTECTED_BRANCHES:
+        if target.removeprefix("refs/heads/") in PROTECTED_BRANCHES or (target == "HEAD" and on_protected_branch(cwds)):
             deny("push-main", "push direct vers main interdit : passer par une branche dédiée et une PR.")
 
 
@@ -185,25 +198,24 @@ def check_git_commit(args):
             deny("no-verify", "contournement des hooks Git interdit (git commit --no-verify).")
 
 
-def check_git(tokens, cwd):
+def check_git(tokens, cwds):
     i = 1
     while i < len(tokens) and tokens[i].startswith("-"):
         if tokens[i] == "-C" and i + 1 < len(tokens):
-            cwd = Path(cwd) / tokens[i + 1]
+            cwds = [Path(cwd) / tokens[i + 1] for cwd in cwds]
         i += 2 if tokens[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
     if i >= len(tokens):
         return
     sub, args = tokens[i], tokens[i + 1:]
     if sub == "push":
-        check_git_push(args, cwd)
+        check_git_push(args, cwds)
     elif sub == "config":
-        if any(a in ("--edit", "-e") or is_option(a, "--remove-section", 5) or is_option(a, "--rename-section", 5)
-               for a in args):
+        if any(a == "-e" or is_option(a, "--edit", 4) or is_option(a, "--remove-section", 5) for a in args):
             deny("hooks", "édition ou suppression de sections de la configuration Git interdite.")
     elif sub in ("commit", "merge", "cherry-pick", "revert", "am"):
         if sub == "commit":
             check_git_commit(args)
-        if current_branch(cwd) in PROTECTED_BRANCHES:
+        if on_protected_branch(cwds):
             deny("main-commit", f"`git {sub}` sur main interdit : travailler sur une branche dédiée.")
 
 
@@ -222,7 +234,7 @@ def check_gh(tokens):
         deny("merge", "fusion via l'API GitHub interdite aux agents.")
 
 
-def check_segment(words, targets, cwd, depth):
+def check_segment(words, targets, cwds):
     """Every `git`/`gh` word is analysed wherever it stands (after sudo, then, do, xargs, -exec...)."""
     text = " ".join(words).lower()
     if "hookspath" in text and "git" in text \
@@ -231,38 +243,44 @@ def check_segment(words, targets, cwd, depth):
     for i, word in enumerate(words):
         program = os.path.basename(word)
         if program == "git":
-            check_git(words[i:], cwd)
+            check_git(words[i:], cwds)
         elif program == "gh":
             check_gh(words[i:])
         elif program in SHELLS:
             for j in range(i + 1, len(words) - 1):
                 if re.fullmatch(r"-[A-Za-z]*c", words[j]):
-                    check_command(words[j + 1], cwd, depth + 1)
+                    check_command(words[j + 1], cwds)
         elif program == "eval":
-            check_command(" ".join(words[i + 1:]), cwd, depth + 1)
+            check_command(" ".join(words[i + 1:]), cwds)
         in_command_position = i == 0 or os.path.basename(words[i - 1]) in COMMAND_PREFIXES \
             or re.fullmatch(r"[A-Za-z_]\w*=.*", words[i - 1])
-        in_place = program in ("sed", "perl") and any(re.match(r"-[A-Za-z]*i|--in-place", a) for a in words[i + 1:])
+        in_place = program in ("sed", "perl") and any(
+            re.fullmatch(r"-[A-Za-z]*i(\..*)?|--in-place(=.*)?", arg) for arg in words[i + 1:])
         if in_command_position and (program in MODIFIERS or in_place):
             targets = targets + modified_paths(program, words[i + 1:])
         for part in word.split("="):
             if secret_file(os.path.basename(part)):
                 deny("secret-path", f"{os.path.basename(part)} contient des secrets : aucun accès par un agent.")
-    if any(protected_path(target, cwd) for target in targets):
-        deny("harness", "écriture ou suppression d'un contrôle du harnais (harness/, .claude/settings*.json, .git/) "
-                        "par le shell interdite : passer par l'outil d'édition, soumis à l'accord du porteur.")
+    if any(protected_path(target, cwds) for target in targets):
+        deny("harness", "écriture, suppression ou changement de droits d'un contrôle du harnais (harness/, .git/, "
+                        ".claude/settings*.json) par le shell interdit : passer par l'outil d'édition, soumis à "
+                        "l'accord du porteur.")
 
 
-def check_command(command, cwd, depth=0):
-    if depth > 4:
-        return
-    command = without_data_heredocs(command)
+def check_command(command, cwds):
+    """`cwds`: directories the command may run from. A `cd` only adds one (a subshell or a failed cd leaves the
+    shell where it was), so every rule is evaluated against all of them and the strictest answer wins."""
+    global analyses
+    analyses += 1
+    if analyses > MAX_ANALYSES:
+        deny("complex", "commande trop imbriquée pour être analysée : la simplifier.")
     for body in substitutions(command):
-        check_command(body, cwd, depth + 1)
+        check_command(body, cwds)
     for words, targets in parse(command):
-        check_segment(words, targets, cwd, depth)
-        if words[:1] == ["cd"] and len(words) > 1:  # later commands run from there
-            cwd = Path(cwd) / words[1]
+        check_segment(words, targets, cwds)
+        destination = [word for word in words[1:] if not word.startswith("-")]
+        if words[:1] == ["cd"] and destination:
+            cwds = cwds + [Path(cwds[-1]) / destination[0]]
 
 
 def check_bash(command, cwd):
@@ -274,6 +292,8 @@ def check_bash(command, cwd):
                              f"(qui lance alors Claude Code avec {ALLOW_BANK_ENV}=1).")
     if mentions_real_data(command):
         deny("real-data", f"{REAL_DATA}/ est réservé aux données bancaires réelles : aucun accès par un agent.")
+    if re.search(r"\.git/(config|hooks)\b", low):
+        deny("hooks", "accès direct à la configuration ou aux hooks de .git interdit (utiliser `git config --get`).")
     if re.search(r"\bartisan\b", low) and re.search(r"\b(migrate|db:)", low) \
             and re.search(r"--force\b|production", low):
         deny("db", "commande artisan de base de données forcée ou visant la production : réservée au porteur.")
@@ -283,7 +303,7 @@ def check_bash(command, cwd):
             continue
         if not re.search(r"\w_test\b", target):
             deny("db", "suppression ou écrasement d'une base PostgreSQL autorisé uniquement si son nom finit par _test.")
-    check_command(command, cwd)
+    check_command(without_data_heredocs(command), [cwd])
 
 
 # --- File tools ---------------------------------------------------------------

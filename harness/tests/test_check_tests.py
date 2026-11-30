@@ -55,6 +55,9 @@ class CheckTestsTest(RepoTestCase):
             "block comment": (ORIGINAL.replace(rounding, "    /*\n" + rounding + "    */\n"), "neutralisé"),
             "early return": (ORIGINAL.replace("{ $this->assertSame(3, 1 + 2); }",
                                               "{\n        return;\n        $this->assertSame(3, 1 + 2);\n    }"), "neutralisé"),
+            "early return with a comment": (ORIGINAL.replace(
+                "{ $this->assertSame(3, 1 + 2); }",
+                "{\n        return; // TODO\n        $this->assertSame(3, 1 + 2);\n    }"), "neutralisé"),
         }
         for label, (content, expected) in variants.items():
             with self.subTest(label=label):

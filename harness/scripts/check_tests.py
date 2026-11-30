@@ -25,7 +25,7 @@ COUNTED = {
 # A commented-out line is no longer a test or an assertion (`#[Test]` is a PHP attribute, not a comment).
 COMMENTED = re.compile(r"^\s*(//|/\*|\*|<!--|#(?!\[))")
 # Ways of switching code off without deleting it: a block comment opener (not a docblock), a bare return.
-NEUTRALISER = re.compile(r"^\s*/\*(?!\*)|^\s*return\s*;?\s*$")
+NEUTRALISER = re.compile(r"^\s*/\*(?!\*)|^\s*return\s*;?\s*((//|#).*)?$")
 TRAILER = re.compile(r"^Tests-Weakened:\s*(\S.*)$", re.MULTILINE)
 
 
