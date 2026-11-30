@@ -108,14 +108,25 @@ class AccountVisibilityTest extends TestCase
     {
         $year = [CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-12-31')];
 
+        $expenseOf = fn (int $cents) => ['income' => 0, 'expense' => $cents, 'funds_in' => 0, 'funds_out' => 0];
+
         $this->actingAs($this->alice);
-        $this->assertSame(['income' => 0, 'expense' => -5000], Flows::between(...$year));   // own -10,00 + joint -40,00
+        $this->assertSame($expenseOf(-5000), Flows::between(...$year));   // own -10,00 + joint -40,00
         $this->actingAs($this->bob);
-        $this->assertSame(['income' => 0, 'expense' => -6000], Flows::between(...$year));   // own -20,00 + joint -40,00
+        $this->assertSame($expenseOf(-6000), Flows::between(...$year));   // own -20,00 + joint -40,00
         $this->actingAs($this->carol);
-        $this->assertSame(['income' => 0, 'expense' => -8000], Flows::between(...$year));
+        $this->assertSame($expenseOf(-8000), Flows::between(...$year));
         $this->actingAs($this->admin);
-        $this->assertSame(['income' => 0, 'expense' => 0], Flows::between(...$year));
+        $this->assertSame($expenseOf(0), Flows::between(...$year));
+
+        // Naming an account one cannot see adds nothing: a perimeter never exceeds what its reader sees.
+        $everyAccount = [$this->alicePrivate, $this->bobPrivate, $this->joint, $this->carolPrivate];
+        $this->assertSame($expenseOf(0), Flows::between(...[...$year, $everyAccount]));
+        $this->actingAs($this->bob);
+        $this->assertSame($expenseOf(-6000), Flows::between(...[...$year, $everyAccount]));
+        $this->assertSame($expenseOf(0), Flows::between(...[...$year, [$this->alicePrivate, $this->carolPrivate]]));
+        Auth::logout();
+        $this->assertSame($expenseOf(0), Flows::between(...[...$year, $everyAccount]));
     }
 
     public function test_a_joint_account_is_one_account_shared_by_the_household(): void
@@ -149,23 +160,22 @@ class AccountVisibilityTest extends TestCase
         $this->actingAs($this->alice);
         $transfer = Transfer::between($this->alicePrivate, $this->joint, 15000, CarbonImmutable::parse('2026-02-05'), 'Alimentation du compte joint');
 
+        // Bob sees the line on the joint account, and nothing that reveals where the money came from:
+        // neither the other line, nor the transfer itself. (Tests\Feature\Privacy\TransferPrivacyTest
+        // checks every answer he can get about it.)
         $this->actingAs($this->bob);
-        $seenByBob = Transfer::query()->findOrFail($transfer->id);
-
-        // Bob sees the line on the joint account, and nothing that reveals where the money came from.
-        $this->assertSame([15000], $seenByBob->transactions()->pluck('amount_cents')->all());
+        $this->assertSame([-4000, 15000], Transaction::query()->where('account_id', $this->joint->id)->orderBy('id')->pluck('amount_cents')->all());
         $this->assertSame(0, Transaction::query()->where('account_id', $this->alicePrivate->id)->count());
-        $this->assertSame(2, Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transfer_id', $transfer->id)->count());
+        $this->assertNull(Transfer::query()->find($transfer->id));
+        $this->assertSame(0, Transfer::query()->count());
 
-        // He cannot undo or alter a transfer whose other line he cannot see.
-        foreach (['dissolve', 'confirm'] as $action) {
-            try {
-                $seenByBob->{$action}();
-                $this->fail("Bob could {$action} the transfer.");
-            } catch (DomainException) {
-                $this->addToAssertionCount(1);
-            }
+        // Carol and the administrator see nothing of it at all.
+        foreach ([$this->carol, $this->admin] as $outsider) {
+            $this->actingAs($outsider);
+            $this->assertSame(0, Transaction::query()->whereIn('amount_cents', [15000, -15000])->count());
+            $this->assertSame(0, Transfer::query()->count());
         }
-        $this->assertSame(1, Transfer::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($transfer->id)->count());
+
+        $this->assertSame(2, Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transfer_id', $transfer->id)->count());
     }
 }

@@ -7,8 +7,8 @@ use Carbon\CarbonImmutable;
 use Database\Factories\TransactionFactory;
 use DomainException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -24,6 +24,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $label
  */
 #[Fillable(['amount_cents', 'booked_on', 'label'])]
+#[Hidden(['transfer_id'])]
 #[ScopedBy(VisibleToCurrentUser::class)]
 class Transaction extends Model
 {
@@ -31,24 +32,38 @@ class Transaction extends Model
     use HasFactory;
 
     /**
-     * A line that is part of a transfer keeps its amount and its account, and cannot be removed:
-     * otherwise the two lines would stop cancelling each other without any trace. Dissolve the
-     * transfer first. (Guard at model level: Transfer itself changes the link with direct queries.)
+     * A line of a confirmed transfer keeps its amount and its account, and cannot be removed:
+     * otherwise the two lines would stop cancelling each other without any trace. Only the author
+     * of the transfer can undo it first. A hypothesis locks nothing: the change drops it.
+     * (Guard at model level: Transfer itself changes the link with direct queries.)
      */
     protected static function booted(): void
     {
         static::updating(function (Transaction $line) {
-            $linked = $line->getOriginal('transfer_id') !== null;
-            if (($linked && $line->isDirty(['amount_cents', 'account_id'])) || $line->isDirty('transfer_id')) {
-                throw new DomainException('Une ligne de virement ne se modifie pas : défaire d’abord le virement.');
+            if ($line->isDirty('transfer_id')) {
+                throw new DomainException('Le lien entre une ligne et un virement ne se modifie que par le virement.');
+            }
+            if ($line->isDirty(['amount_cents', 'account_id'])) {
+                $line->leaveHypothesisOrFail();
             }
         });
 
-        static::deleting(function (Transaction $line) {
-            if ($line->transfer_id !== null) {
-                throw new DomainException('Une ligne de virement ne se supprime pas : défaire d’abord le virement.');
-            }
-        });
+        static::deleting(fn (Transaction $line) => $line->leaveHypothesisOrFail());
+    }
+
+    /**
+     * The refusal is the same for everybody, whoever declared the transfer and whether or not its
+     * other line is visible: it says nothing about that other line.
+     */
+    private function leaveHypothesisOrFail(): void
+    {
+        if ($this->getOriginal('transfer_id') === null) {
+            return;
+        }
+        if (! Transfer::dropHypotheses([$this->getOriginal('transfer_id')])) {
+            throw new DomainException('Cette ligne fait partie d’un virement confirmé : ni son montant ni son compte ne changent, et elle ne se supprime pas.');
+        }
+        $this->transfer_id = null;
     }
 
     /**
@@ -71,26 +86,12 @@ class Transaction extends Model
     }
 
     /**
+     * The transfer this line belongs to, for its author only (the record is hidden from anyone else).
+     *
      * @return BelongsTo<Transfer, $this>
      */
     public function transfer(): BelongsTo
     {
         return $this->belongsTo(Transfer::class);
-    }
-
-    /**
-     * Transactions that count as income or expense: everything except the legs of a confirmed
-     * internal transfer. A transfer that is only suspected still counts (docs/FINANCE.md, R-06).
-     *
-     * @param  Builder<Transaction>  $query
-     */
-    public function scopeCountedInFlows(Builder $query): void
-    {
-        $query->where(function (Builder $query) {
-            $query->whereNull('transfer_id')
-                ->orWhereIn('transfer_id', Transfer::withoutGlobalScope(VisibleToCurrentUser::class)
-                    ->whereNull('confirmed_at')
-                    ->select('id'));
-        });
     }
 }

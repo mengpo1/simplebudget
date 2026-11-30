@@ -16,24 +16,13 @@ use Illuminate\Support\Facades\Auth;
  *
  * A user sees the accounts they own and the joint accounts of their household, and nothing else:
  * no other private account, whatever their role. Without an authenticated user, nothing is visible.
- * Transactions and transfers follow the visibility of their account.
+ * Transactions follow the visibility of their account. A transfer record is visible to the person
+ * who declared it, and to nobody else: what others may know about a line they see is only how it
+ * counts (App\Finance\Flows), never which transfer it belongs to nor what its other line is.
  */
 class VisibleToCurrentUser implements Scope
 {
     public function apply(Builder $builder, Model $model): void
-    {
-        match (true) {
-            $model instanceof Account => $this->visibleAccounts($builder, $model),
-            $model instanceof Transaction => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
-            $model instanceof Transfer => $builder->whereHas('transactions'),
-            default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
-        };
-    }
-
-    /**
-     * @param  Builder<covariant Model>  $builder
-     */
-    private function visibleAccounts(Builder $builder, Account $model): void
     {
         $user = Auth::user();
 
@@ -43,6 +32,19 @@ class VisibleToCurrentUser implements Scope
             return;
         }
 
+        match (true) {
+            $model instanceof Account => $this->visibleAccounts($builder, $model, $user),
+            $model instanceof Transaction => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
+            $model instanceof Transfer => $builder->where($model->qualifyColumn('created_by'), $user->id),
+            default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
+        };
+    }
+
+    /**
+     * @param  Builder<covariant Model>  $builder
+     */
+    private function visibleAccounts(Builder $builder, Account $model, User $user): void
+    {
         $builder->where(function (Builder $query) use ($user, $model) {
             $query->where($model->qualifyColumn('owner_id'), $user->id);
 

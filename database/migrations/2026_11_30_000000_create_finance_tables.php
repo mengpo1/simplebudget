@@ -31,8 +31,10 @@ return new class extends Migration
         );
 
         // An internal transfer: one or two transactions ("legs"). Unconfirmed = still a hypothesis.
+        // Only the person who declared it sees this row and may confirm or undo it.
         Schema::create('transfers', function (Blueprint $table) {
             $table->id();
+            $table->foreignId('created_by')->constrained('users')->restrictOnDelete();
             $table->timestamp('confirmed_at')->nullable();
             $table->timestamps();
         });

@@ -17,7 +17,9 @@ use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 /**
- * Internal transfers (docs/FINANCE.md R-05 to R-07; INV-04, INV-08). Expected values are computed by hand.
+ * Internal transfers within one person's accounts (docs/FINANCE.md R-05 to R-08, R-10; INV-04, INV-08).
+ * What several people see of the same transfer is in Tests\Feature\Privacy\TransferPrivacyTest.
+ * Expected values are computed by hand.
  */
 class TransferTest extends TestCase
 {
@@ -45,11 +47,20 @@ class TransferTest extends TestCase
     }
 
     /**
-     * @return array{income: int, expense: int}
+     * @param  list<Account>|null  $accounts
+     * @return array{income: int, expense: int, funds_in: int, funds_out: int}
      */
-    private function flowsOf2026(): array
+    private function flowsOf2026(?array $accounts = null): array
     {
-        return Flows::between($this->day('2026-01-01'), $this->day('2026-12-31'));
+        return Flows::between($this->day('2026-01-01'), $this->day('2026-12-31'), $accounts);
+    }
+
+    /**
+     * @return array{income: int, expense: int, funds_in: int, funds_out: int}
+     */
+    private function flows(int $income = 0, int $expense = 0, int $fundsIn = 0, int $fundsOut = 0): array
+    {
+        return ['income' => $income, 'expense' => $expense, 'funds_in' => $fundsIn, 'funds_out' => $fundsOut];
     }
 
     private function line(Account $account, int $cents, string $on = '2026-02-10'): Transaction
@@ -63,8 +74,10 @@ class TransferTest extends TestCase
 
         $legs = $transfer->transactions()->orderBy('amount_cents')->get();
         $this->assertTrue($transfer->isConfirmed());
+        $this->assertSame($this->owner->id, $transfer->created_by);
         $this->assertSame([-30000, 30000], $legs->pluck('amount_cents')->all());
         $this->assertSame([$this->checking->id, $this->savings->id], $legs->pluck('account_id')->all());
+        $this->assertSame(['Épargne mensuelle', 'Épargne mensuelle'], $legs->pluck('label')->all());
         $this->assertSame(0, (int) $legs->sum('amount_cents'));
     }
 
@@ -77,14 +90,32 @@ class TransferTest extends TestCase
         Transfer::between($this->checking, $this->savings, 30000, $this->day('2026-02-10'), 'Épargne mensuelle');
 
         // Without the rule the transfer would be counted twice: +300,00 of income and -300,00 of expense.
+        // Both lines are in the perimeter, so nothing entered or left it either.
         // Both lines are booked after the opening balances, so the total of the balances is unchanged.
-        $this->assertSame(['income' => 250000, 'expense' => -5000], $this->flowsOf2026());
+        $this->assertSame($this->flows(income: 250000, expense: -5000), $this->flowsOf2026());
         $this->assertSame(315000, $this->checking->balanceOn($this->day('2026-12-31')));   // 100000 + 250000 - 5000 - 30000
         $this->assertSame(30000, $this->savings->balanceOn($this->day('2026-12-31')));
         $this->assertSame($totalBefore, 315000 + 30000);
     }
 
-    public function test_a_suspected_transfer_still_counts_until_the_user_confirms_it(): void
+    public function test_the_same_transfer_is_internal_or_a_movement_of_funds_depending_on_the_perimeter(): void
+    {
+        $this->line($this->checking, 250000);    // salary
+        Transfer::between($this->checking, $this->savings, 30000, $this->day('2026-02-10'), 'Épargne mensuelle');
+
+        // Both accounts: internal. One account only: the money left it, or entered it — and that is
+        // neither an expense nor an income.
+        $this->assertSame($this->flows(income: 250000), $this->flowsOf2026([$this->checking, $this->savings]));
+        $this->assertSame($this->flows(income: 250000, fundsOut: -30000), $this->flowsOf2026([$this->checking]));
+        $this->assertSame($this->flows(fundsIn: 30000), $this->flowsOf2026([$this->savings]));
+        $this->assertSame($this->flows(), $this->flowsOf2026([]), 'An empty perimeter is empty, not everything.');
+
+        // No double counting: the two halves add up to the whole (250000 - 30000 + 30000 = 250000).
+        $this->assertSame(250000, array_sum($this->flowsOf2026([$this->checking])) + array_sum($this->flowsOf2026([$this->savings])));
+        $this->assertSame(250000, array_sum($this->flowsOf2026()));
+    }
+
+    public function test_a_suspected_transfer_still_counts_until_its_author_confirms_it(): void
     {
         $out = $this->line($this->checking, -30000);
         $in = $this->line($this->savings, 30000);
@@ -92,22 +123,28 @@ class TransferTest extends TestCase
         $transfer = Transfer::link($out, $in, confirmed: false);
 
         $this->assertFalse($transfer->isConfirmed());
-        $this->assertSame(['income' => 30000, 'expense' => -30000], $this->flowsOf2026(), 'A hypothesis excludes nothing.');
+        $this->assertSame($this->flows(income: 30000, expense: -30000), $this->flowsOf2026(), 'A hypothesis excludes nothing.');
+        $this->assertSame($this->flows(expense: -30000), $this->flowsOf2026([$this->checking]), 'Nor is it a movement of funds.');
 
         $transfer->confirm();
 
-        $this->assertSame(['income' => 0, 'expense' => 0], $this->flowsOf2026());
+        $this->assertSame($this->flows(), $this->flowsOf2026());
+        $this->assertSame($this->flows(fundsOut: -30000), $this->flowsOf2026([$this->checking]));
     }
 
-    public function test_a_transfer_with_a_single_known_line_follows_the_same_rule(): void
+    public function test_a_confirmed_transfer_with_a_single_known_line_is_a_movement_of_funds(): void
     {
         $toUntrackedAccount = $this->line($this->checking, -12000);
+        $fromUntrackedAccount = $this->line($this->savings, 7000);
 
         $suspected = Transfer::ofSingleLeg($toUntrackedAccount, confirmed: false);
-        $this->assertSame(['income' => 0, 'expense' => -12000], $this->flowsOf2026());
+        $this->assertSame($this->flows(income: 7000, expense: -12000), $this->flowsOf2026());
 
+        // Confirmed: no longer an expense, but not internal either, since the other line is in no
+        // perimeter at all. The money left the tracked accounts.
         $suspected->confirm();
-        $this->assertSame(['income' => 0, 'expense' => 0], $this->flowsOf2026());
+        Transfer::ofSingleLeg($fromUntrackedAccount, confirmed: true);
+        $this->assertSame($this->flows(fundsIn: 7000, fundsOut: -12000), $this->flowsOf2026());
         $this->assertSame(1, $suspected->transactions()->count());
     }
 
@@ -119,7 +156,7 @@ class TransferTest extends TestCase
 
         $this->assertSame(0, Transfer::query()->count());
         $this->assertSame(2, Transaction::query()->whereNull('transfer_id')->count());
-        $this->assertSame(['income' => 30000, 'expense' => -30000], $this->flowsOf2026());
+        $this->assertSame($this->flows(income: 30000, expense: -30000), $this->flowsOf2026());
     }
 
     public function test_invalid_transfers_are_refused(): void
@@ -145,13 +182,68 @@ class TransferTest extends TestCase
         $this->assertSame(0, Transfer::query()->count());
     }
 
-    public function test_a_line_belongs_to_one_transfer_only(): void
+    public function test_a_line_belongs_to_one_confirmed_transfer_only(): void
     {
         $out = $this->line($this->checking, -100);
-        Transfer::link($out, $this->line($this->savings, 100), true);
+        $confirmed = Transfer::link($out, $this->line($this->savings, 100), true);
 
-        $this->expectException(DomainException::class);
-        Transfer::link($out, $this->line($this->savings, 100), true);
+        $attempts = [
+            fn () => Transfer::link($out, $this->line($this->savings, 100), true),
+            fn () => Transfer::link($out, $this->line($this->savings, 100), false),
+            fn () => Transfer::ofSingleLeg($out, true),
+        ];
+        foreach ($attempts as $attempt) {
+            try {
+                $attempt();
+                $this->fail('A line of a confirmed transfer was linked again.');
+            } catch (DomainException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->assertSame([$confirmed->id], Transfer::query()->pluck('id')->all(), 'The refused attempts left nothing behind.');
+        $this->assertSame(2, $confirmed->transactions()->count());
+    }
+
+    public function test_a_hypothesis_is_replaced_by_a_newer_link(): void
+    {
+        $out = $this->line($this->checking, -100);
+        $firstGuess = $this->line($this->savings, 100, '2026-02-11');
+        $rightLine = $this->line($this->savings, 100, '2026-02-12');
+        $hypothesis = Transfer::link($out, $firstGuess, confirmed: false);
+
+        $transfer = Transfer::link($out, $rightLine, confirmed: true);
+
+        $this->assertSame([$transfer->id], Transfer::query()->pluck('id')->all());
+        $this->assertNotSame($hypothesis->id, $transfer->id);
+        $this->assertNull($firstGuess->refresh()->transfer_id, 'The line of the dropped hypothesis is free again.');
+        $this->assertSame($this->flows(income: 100), $this->flowsOf2026());   // the first guess is an ordinary line again
+    }
+
+    public function test_a_hypothesis_never_locks_its_lines(): void
+    {
+        // Changing the amount: the hypothesis no longer holds and is dropped.
+        $out = $this->line($this->checking, -30000);
+        $in = $this->line($this->savings, 30000);
+        Transfer::link($out, $in, confirmed: false);
+
+        $in->refresh()->update(['amount_cents' => 25000]);
+
+        $this->assertSame(0, Transfer::query()->count());
+        $this->assertNull($in->refresh()->transfer_id);
+        $this->assertNull($out->refresh()->transfer_id);
+        $this->assertSame($this->flows(income: 25000, expense: -30000), $this->flowsOf2026());
+
+        // Removing a line: same thing. Changing only its label or its date keeps the hypothesis.
+        $hypothesis = Transfer::link($out, $this->line($this->savings, 30000), confirmed: false);
+        $out->refresh()->update(['label' => 'Virement vers le livret', 'booked_on' => '2026-02-11']);
+        $this->assertSame($hypothesis->id, $out->refresh()->transfer_id);
+
+        $out->delete();
+
+        $this->assertSame(0, Transfer::query()->count());
+        $this->assertSame(0, Transaction::query()->whereNotNull('transfer_id')->count());
+        $this->assertSame($this->flows(income: 55000), $this->flowsOf2026());   // 25000 + 30000 remain, both ordinary
     }
 
     public function test_a_transfer_is_recorded_entirely_or_not_at_all(): void
@@ -175,6 +267,7 @@ class TransferTest extends TestCase
     {
         $out = $this->line($this->checking, -100);
         $in = $this->line($this->savings, 100);
+        $hypothesis = Transfer::ofSingleLeg($out, confirmed: false);
         // The link is written last: make that final write fail.
         DB::listen(function ($query) {
             if (str_starts_with($query->sql, 'update "transactions"')) {
@@ -191,22 +284,30 @@ class TransferTest extends TestCase
             }
         }
 
-        $this->assertSame(0, DB::table('transfers')->count(), 'No transfer without its lines.');
-        $this->assertSame(0, DB::table('transactions')->whereNotNull('transfer_id')->count());
+        // Nothing new, and the hypothesis that the failed link would have replaced is still there.
+        $this->assertSame([$hypothesis->id], DB::table('transfers')->pluck('id')->all());
+        $this->assertSame([$out->id], DB::table('transactions')->whereNotNull('transfer_id')->pluck('id')->all());
     }
 
-    public function test_a_line_of_a_transfer_cannot_be_changed_or_removed_behind_its_back(): void
+    public function test_a_line_of_a_confirmed_transfer_cannot_be_changed_or_removed_behind_its_back(): void
     {
         $transfer = Transfer::between($this->checking, $this->savings, 30000, $this->day('2026-02-10'), 'Épargne mensuelle');
         $leg = $transfer->transactions()->where('amount_cents', 30000)->sole();
 
-        foreach ([fn () => $leg->update(['amount_cents' => 25000]), fn () => $leg->delete()] as $tampering) {
+        $tamperings = [
+            fn () => $leg->update(['amount_cents' => 25000]),
+            fn () => $leg->delete(),
+            fn () => $leg->forceFill(['transfer_id' => null])->save(),
+            fn () => $leg->forceFill(['account_id' => $this->checking->id])->save(),
+        ];
+        foreach ($tamperings as $tampering) {
             try {
                 $tampering();
                 $this->fail('A line of a confirmed transfer was altered.');
             } catch (DomainException) {
                 $this->addToAssertionCount(1);
             }
+            $leg->refresh();
         }
         $this->assertSame([-30000, 30000], $transfer->transactions()->orderBy('amount_cents')->pluck('amount_cents')->all());
 
@@ -223,9 +324,17 @@ class TransferTest extends TestCase
             $this->line($this->checking, $cents, $on);
             $this->line($this->checking, -$cents, $on);
         }
+        // A transfer out on the last day of February, received on the first day of March.
+        $out = $this->line($this->checking, -50000, '2026-02-28');
+        Transfer::link($out, $this->line($this->savings, 50000, '2026-03-01'), confirmed: true);
 
-        // February only: 20 + 300 in, the same out.
-        $this->assertSame(['income' => 320, 'expense' => -320], Flows::between($this->day('2026-02-01'), $this->day('2026-02-28')));
+        // February only: 20 + 300 in, the same out. The transfer is internal whatever the dates of its lines.
+        $this->assertSame($this->flows(income: 320, expense: -320), Flows::between($this->day('2026-02-01'), $this->day('2026-02-28')));
+        // Seen from the checking account alone, it left in February.
+        $this->assertSame(
+            $this->flows(income: 320, expense: -320, fundsOut: -50000),
+            Flows::between($this->day('2026-02-01'), $this->day('2026-02-28'), [$this->checking]),
+        );
     }
 
     public function test_a_transfer_cannot_involve_an_account_of_someone_else(): void

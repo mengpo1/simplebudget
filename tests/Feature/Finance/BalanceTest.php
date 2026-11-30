@@ -105,7 +105,10 @@ class BalanceTest extends TestCase
 
         $this->actingAs($owner);
 
-        $this->assertSame(['income' => 0, 'expense' => 0], Flows::between($this->day('2026-01-01'), $this->day('2026-12-31')));
+        $this->assertSame(
+            ['income' => 0, 'expense' => 0, 'funds_in' => 0, 'funds_out' => 0],
+            Flows::between($this->day('2026-01-01'), $this->day('2026-12-31')),
+        );
     }
 
     public function test_a_balance_does_not_depend_on_who_reads_it(): void

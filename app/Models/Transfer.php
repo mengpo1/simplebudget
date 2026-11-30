@@ -6,20 +6,30 @@ use App\Models\Scopes\VisibleToCurrentUser;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 /**
- * An internal transfer between the user's own accounts (AD-003): one or two transactions ("legs").
+ * An internal transfer (AD-003): one or two transactions ("legs") linked by the person who declared it.
  *
  * Two legs: one per account, opposite amounts. One leg: the other account is not tracked, or its
- * line is not known yet. A transfer is certain once confirmed_at is set; until then it is only a
- * hypothesis and its legs still count as income or expense (docs/FINANCE.md, R-05 and R-06).
+ * line is not known yet. A transfer is certain once confirmed_at is set. Until then it is only a
+ * hypothesis: its legs stay ordinary lines, nothing is locked, and changing a leg or linking it
+ * elsewhere simply drops the hypothesis.
+ *
+ * How a leg of a confirmed transfer counts depends on the accounts under analysis, not on this
+ * record (App\Finance\Flows; docs/FINANCE.md R-06, R-07, R-10). The record itself is visible to
+ * its author only, who alone may confirm or undo it. For anyone else, a line they see behaves the
+ * same whether its other leg is hidden from them, untracked or unknown: no answer of this class
+ * tells these cases apart.
  *
  * @property int $id
+ * @property int $created_by
  * @property CarbonImmutable|null $confirmed_at
  */
 #[ScopedBy(VisibleToCurrentUser::class)]
@@ -48,6 +58,8 @@ class Transfer extends Model
 
     /**
      * Records a transfer entered by the user: both legs are created together, so it is certain.
+     * Both legs carry the label given by the user, and nothing else: no text is derived from the
+     * other account.
      */
     public static function between(Account $from, Account $to, int $amountCents, DateTimeInterface $bookedOn, string $label): self
     {
@@ -61,9 +73,7 @@ class Transfer extends Model
         Gate::authorize('update', $to);
 
         return DB::transaction(function () use ($from, $to, $amountCents, $bookedOn, $label) {
-            $transfer = new self;
-            $transfer->confirmed_at = CarbonImmutable::now();
-            $transfer->save();
+            $transfer = self::declare(confirmed: true);
 
             foreach ([[$from, -$amountCents], [$to, $amountCents]] as [$account, $signedAmount]) {
                 $leg = new Transaction(['amount_cents' => $signedAmount, 'booked_on' => $bookedOn, 'label' => $label]);
@@ -91,9 +101,6 @@ class Transfer extends Model
                 throw new DomainException('Les deux transactions à relier doivent exister et être accessibles.');
             }
             [$a, $b] = [$legs[0], $legs[1]];
-            if ($a->transfer_id !== null || $b->transfer_id !== null) {
-                throw new DomainException('Une transaction ne peut appartenir qu’à un seul virement.');
-            }
             if ($a->account_id === $b->account_id) {
                 throw new DomainException('Un virement relie deux comptes différents.');
             }
@@ -102,10 +109,11 @@ class Transfer extends Model
             }
             Gate::authorize('update', $a->account);
             Gate::authorize('update', $b->account);
+            if (! self::dropHypotheses([$a->transfer_id, $b->transfer_id])) {
+                throw new DomainException('Une de ces transactions fait déjà partie d’un virement confirmé.');
+            }
 
-            $transfer = new self;
-            $transfer->confirmed_at = $confirmed ? CarbonImmutable::now() : null;
-            $transfer->save();
+            $transfer = self::declare($confirmed);
             Transaction::query()->whereKey([$a->id, $b->id])->update(['transfer_id' => $transfer->id]);
 
             return $transfer;
@@ -114,7 +122,7 @@ class Transfer extends Model
 
     /**
      * Marks one transaction as a transfer whose other leg is unknown (account not tracked, or line
-     * not imported yet). Unless $confirmed, it remains a hypothesis and still counts in the flows.
+     * not imported yet). Unless $confirmed, it remains a hypothesis and the line stays ordinary.
      */
     public static function ofSingleLeg(Transaction $leg, bool $confirmed): self
     {
@@ -124,14 +132,12 @@ class Transfer extends Model
             if ($leg === null) {
                 throw new DomainException('La transaction doit exister et être accessible.');
             }
-            if ($leg->transfer_id !== null) {
-                throw new DomainException('Une transaction ne peut appartenir qu’à un seul virement.');
-            }
             Gate::authorize('update', $leg->account);
+            if (! self::dropHypotheses([$leg->transfer_id])) {
+                throw new DomainException('Cette transaction fait déjà partie d’un virement confirmé.');
+            }
 
-            $transfer = new self;
-            $transfer->confirmed_at = $confirmed ? CarbonImmutable::now() : null;
-            $transfer->save();
+            $transfer = self::declare($confirmed);
             Transaction::query()->whereKey($leg->id)->update(['transfer_id' => $transfer->id]);
 
             return $transfer;
@@ -139,13 +145,15 @@ class Transfer extends Model
     }
 
     /**
-     * The user validates a suspected transfer: from now on its legs are neither income nor expense.
+     * The author validates a suspected transfer: from now on its legs are neither income nor expense.
      */
     public function confirm(): void
     {
-        $this->authorizeOnEveryLeg();
-        $this->confirmed_at ??= CarbonImmutable::now();
-        $this->save();
+        DB::transaction(function () {
+            $this->authorizeManaging();
+            $this->confirmed_at ??= CarbonImmutable::now();
+            $this->save();
+        });
     }
 
     /**
@@ -153,21 +161,60 @@ class Transfer extends Model
      */
     public function dissolve(): void
     {
-        $this->authorizeOnEveryLeg();
-        $this->delete();
+        DB::transaction(function () {
+            $this->authorizeManaging();
+            $this->delete();
+        });
     }
 
     /**
-     * Acting on a transfer requires access to all its legs, including one in an account the
-     * current user cannot see: then the action is refused without revealing why.
+     * Frees lines from the hypotheses that hold them: a hypothesis never locks anything.
+     * False when one of these transfers is confirmed; then nothing was changed that matters and
+     * the caller must refuse. Works on every transfer, visible or not, and reveals none.
+     *
+     * @param  array<int|null>  $transferIds
      */
-    private function authorizeOnEveryLeg(): void
+    public static function dropHypotheses(array $transferIds): bool
     {
+        $ids = array_values(array_unique(array_filter($transferIds)));
+        if ($ids === []) {
+            return true;
+        }
+
+        self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($ids)->whereNull('confirmed_at')->delete();
+
+        // Whatever is left is confirmed.
+        return ! self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($ids)->exists();
+    }
+
+    private static function declare(bool $confirmed): self
+    {
+        $author = Auth::user();
+        if (! $author instanceof User) {
+            throw new AuthorizationException;
+        }
+
+        $transfer = new self;
+        $transfer->created_by = $author->id;
+        $transfer->confirmed_at = $confirmed ? CarbonImmutable::now() : null;
+        $transfer->save();
+
+        return $transfer;
+    }
+
+    /**
+     * Only the author may confirm or undo a transfer, and only while all its legs are in accounts
+     * they still have access to. Every refusal is the same one, whatever its reason.
+     */
+    private function authorizeManaging(): void
+    {
+        // Scoped read under lock: for anyone but its author, the transfer does not exist.
+        $own = self::query()->whereKey($this->id)->lockForUpdate()->first();
         $everyLeg = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transfer_id', $this->id)->count();
         $visibleLegs = $this->transactions()->with('account')->get();
 
-        if ($visibleLegs->count() !== $everyLeg) {
-            throw new DomainException('Ce virement ne peut pas être modifié.');
+        if ($own === null || $visibleLegs->count() !== $everyLeg) {
+            throw new DomainException('Ce virement n’existe pas ou ne peut pas être modifié.');
         }
         $visibleLegs->each(fn (Transaction $leg) => Gate::authorize('update', $leg->account));
     }
