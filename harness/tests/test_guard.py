@@ -78,6 +78,33 @@ class BashGuardTest(GuardTestCase):
         "cat .env",
         "grep APP_KEY .env.production",
         "docker run --env-file=.env app",
+        # N1 (second review): option between `pr` and `merge`, command substitutions anywhere.
+        "gh pr -R owner/repo merge 1",
+        "gh pr --repo owner/repo merge 1",
+        "gh pr --repo=owner/repo merge 1 --squash",
+        "x=`gh pr merge 1`",
+        "out=`git push -f origin feature/work`",
+        "echo \"$(gh pr merge 1 --subject 'x (y)')\"",
+        'echo "$(gh pr merge $(cat number.txt))"',
+        'echo "$(test -n "$(cat number.txt)" && gh pr merge 1)"',
+        "echo \"res: $(git push origin main 2>&1 | grep -v '(up)')\"",
+        "bash <<EOF\ngit push --force origin feature/work\nEOF",
+        "cat <<EOF | sh\ngh pr merge 1\nEOF",
+        # N3 (second review): ways of switching the hooks or the guard off through the shell.
+        "git config --get core.hooksPath; git config core.hooksPath /dev/null",
+        "git config --local --edit",
+        "git config --remove-section core",
+        "echo '{\"disableAllHooks\": true}' > .claude/settings.local.json",
+        "echo x >> .claude/settings.json",
+        "rm harness/hooks/pre-push",
+        "cd .git && rm -rf hooks",
+        "git rm harness/hooks/pre-push",
+        "mv harness/scripts/guard.py /tmp/guard.py",
+        "cp /dev/null harness/hooks/pre-commit",
+        "sed -i s/exit/true/ harness/hooks/pre-push",
+        "tee harness/hooks/pre-push < /dev/null",
+        "FOO=1 rm harness/hooks/pre-push",
+        "if true; then rm -f harness/scripts/guard.py; fi",
     ]
     ALLOWED = [
         "git status",
@@ -104,6 +131,20 @@ class BashGuardTest(GuardTestCase):
         'psql -d simplebudget_test -c "TRUNCATE transactions"',
         "pg_restore -d simplebudget dump.bin",
         "grep -rn git harness/",
+        # Must stay usable after the N1/N3 fixes.
+        "gh pr list --search merge",
+        "gh pr view 12 --repo owner/repo",
+        "git commit -m \"$(cat <<'EOF'\nBlock gh pr merge variants (N1)\n\nNever git push --force.\nEOF\n)\"",
+        "grep -rn hooksPath harness/",
+        "ls .git/hooks",
+        "cat .git/config",
+        "cp harness/scripts/guard.py /tmp/guard-copy.py",
+        "grep -n cp harness/scripts/guard.py",
+        "sed -n 1,5p harness/hooks/pre-push",
+        "python3 harness/scripts/check_harness.py",
+        "echo ok > notes.txt",
+        "rm -rf storage/framework/cache",
+        "cd harness && ls",
     ]
 
     def test_forbidden_commands_are_blocked(self):
@@ -126,6 +167,8 @@ class BashGuardTest(GuardTestCase):
         self.assertAllowed(self.guard("Bash", {"command": "git status"}, main_repo), "git status on main")
         self.assertBlocked(self.guard("Bash", {"command": f"git -C {main_repo} commit -m wip"}, feature_repo), "-C main")
         self.assertAllowed(self.guard("Bash", {"command": f"git -C {feature_repo} commit -m wip"}, main_repo), "-C feature")
+        self.assertBlocked(self.guard("Bash", {"command": f"cd {main_repo} && git commit -m wip"}, feature_repo), "cd main")
+        self.assertAllowed(self.guard("Bash", {"command": f"cd {feature_repo} && git commit -m wip"}, main_repo), "cd feature")
 
     def test_real_bank_access_needs_the_owner_opt_in(self):
         repo = self.make_repo()

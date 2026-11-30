@@ -48,6 +48,26 @@ class CheckTestsTest(RepoTestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("1 assertion(s) en moins", result.stderr)
 
+    def test_neutralised_tests_fail(self):
+        rounding = "    public function testRounding(): void { $this->assertSame(2, intdiv(5, 2)); }\n"
+        variants = {
+            "commented out": (ORIGINAL.replace(rounding, "    // " + rounding.strip() + "\n"), "1 cas de test en moins"),
+            "block comment": (ORIGINAL.replace(rounding, "    /*\n" + rounding + "    */\n"), "neutralisé"),
+            "early return": (ORIGINAL.replace("{ $this->assertSame(3, 1 + 2); }",
+                                              "{\n        return;\n        $this->assertSame(3, 1 + 2);\n    }"), "neutralisé"),
+        }
+        for label, (content, expected) in variants.items():
+            with self.subTest(label=label):
+                (self.repo / TEST_FILE).write_text(content)
+                result = self.check()
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(expected, result.stderr)
+
+    def test_comments_and_docblocks_are_not_flagged(self):
+        documented = ORIGINAL.replace("    public function testSum", "    /**\n     * Sum rule.\n     */\n    // see FINANCE\n    public function testSum")
+        (self.repo / TEST_FILE).write_text(documented)
+        self.assertEqual(self.check().returncode, 0)
+
     def test_waiver_trailer_covers_only_the_file_it_names(self):
         git(self.repo, "rm", "-q", TEST_FILE)
         git(self.repo, "commit", "-q", "-m", "remove test")

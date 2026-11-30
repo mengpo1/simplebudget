@@ -2,8 +2,9 @@
 """Detect disabled or weakened tests between a base ref and the working tree.
 
 Usage: check_tests.py [--base REF]      (default base: origin/main, else main)
-Flags, per test file: deletion or rename, added skip/only markers, fewer test cases, fewer assertions,
-phpunit excludes. Exit 0 = clean (or waived / not applicable), 1 = findings, 2 = usage error.
+Flags, per test file: deletion or rename, added skip/only markers, fewer test cases, fewer assertions
+(commented-out lines do not count), added block comments or bare `return`, phpunit excludes.
+Exit 0 = clean (or waived / not applicable), 1 = findings, 2 = usage error.
 Waiver, per file: a commit of the range with the trailer `Tests-Weakened: <path> <reason>`
 (reviewed by the owner in the PR). It does not cover other files.
 Limit: a test rewritten with as many cases and assertions but weaker ones is not detected.
@@ -21,6 +22,10 @@ COUNTED = {
     "cas de test": re.compile(r"function\s+test\w*\s*\(|#\[Test\]|^\s*(it|test)\(|^\s*def\s+test_\w+"),
     "assertion(s)": re.compile(r"assert\w*\s*\(|\bexpect\s*\("),
 }
+# A commented-out line is no longer a test or an assertion (`#[Test]` is a PHP attribute, not a comment).
+COMMENTED = re.compile(r"^\s*(//|/\*|\*|<!--|#(?!\[))")
+# Ways of switching code off without deleting it: a block comment opener (not a docblock), a bare return.
+NEUTRALISER = re.compile(r"^\s*/\*(?!\*)|^\s*return\s*;?\s*$")
 TRAILER = re.compile(r"^Tests-Weakened:\s*(\S.*)$", re.MULTILINE)
 
 
@@ -56,6 +61,11 @@ def collect(base):
             sign = 1 if line[0] == "+" else -1
             if sign > 0 and SKIP_MARKER.search(line[1:]):
                 findings.append((current, f"marqueur de désactivation ajouté : {line[1:].strip()[:80]}"))
+            if sign > 0 and NEUTRALISER.search(line[1:]):
+                findings.append((current, f"code de test neutralisé (commentaire de bloc ou return ajouté) : "
+                                          f"{line[1:].strip()[:60]}"))
+            if COMMENTED.search(line[1:]):
+                continue
             for label, pattern in COUNTED.items():
                 key = (current, label)
                 balance[key] = balance.get(key, 0) + sign * len(pattern.findall(line[1:]))
