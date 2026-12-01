@@ -136,7 +136,7 @@
                 <p class="hint">Une référence est conservée avec chaque ligne. Elle ne fait reconnaître un doublon avec certitude que si vous
                     indiquez ici qu'elle identifie chaque opération de façon unique (et qu'elle est retrouvée avec le même jour et le même
                     montant). Dans le doute, laissez « une référence quelconque » : les lignes déjà présentes vous seront proposées, jamais écartées d'office.
-                    Si vous choisissez une autre colonne, ce choix revient à « une référence quelconque » : il se confirme colonne par colonne.</p>
+                    Si vous choisissez une autre colonne, ou une autre façon de découper le fichier, ce choix revient à « une référence quelconque » : il se confirme colonne par colonne.</p>
 
                 <h3>Montants</h3>
                 <div class="row">

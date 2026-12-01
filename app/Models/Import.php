@@ -425,6 +425,12 @@ class Import extends Model
             $this->confirmed_at = CarbonImmutable::now();
             $this->source = null;   // the file is no longer needed: its lines are kept, not the file
             $this->save();
+            // What this import proves about references stays with it whatever becomes of it, cancelled
+            // or not (R-15): those of its lines that several transactions now carry repeat, for good.
+            $this->repeated_references = $this->standingRows()->whereNotNull('reference')->groupBy('reference')
+                ->havingRaw('count(distinct transaction_id) > 1 and bool_or(import_id = ?)', [$this->id])
+                ->orderBy('reference')->pluck('reference')->all() ?: null;
+            $this->save();
             $this->proposeTransfers($created);
 
             return false;
@@ -500,8 +506,8 @@ class Import extends Model
      * Cancels a confirmed import, at once or not at all: the transactions it created and that
      * nobody touched go to the removed operations (from where each can be restored); every other
      * one stays. Its lines stop counting when later statements are compared with the register —
-     * but for what they proved about references: one that several transactions carry at this
-     * moment is remembered as repeating, so that cancelling does not make it an identifier again.
+     * but for what they proved about references: those it saw on several transactions when it was
+     * confirmed stay with it, so that cancelling does not make them identifiers again.
      *
      * @return array{remove: list<string>, corrected: list<string>, transfer: list<string>, shared: list<string>, already_removed: int, untouched: int} what was done
      */
@@ -517,10 +523,6 @@ class Import extends Model
             Gate::authorize('update', $account);
 
             $fate = $this->cancellation();
-            $this->repeated_references = $this->standingRows()
-                ->whereIn('reference', $this->rows()->toBase()->reorder()->whereNotNull('transaction_id')->select('reference'))
-                ->groupBy('reference')->havingRaw('count(distinct transaction_id) > 1')
-                ->orderBy('reference')->pluck('reference')->all() ?: null;
             Transaction::removeMany($fate['remove']);
 
             $this->status = 'cancelled';
@@ -559,12 +561,14 @@ class Import extends Model
             // By its own day, by its reference, or by the day of its transaction: every line that ties
             // a transaction looked at below must be known, or that transaction would pass for untied.
             ->where(fn ($earlier) => $earlier->whereBetween('booked_on', [$from, $to])->orWhereIn('reference', $references)->orWhereIn('transaction_id', $nearby))
+            ->orderBy('id')   // in the order they were imported: between transactions alike, the one tied first is taken first
             ->get(['import_id', 'transaction_id', 'booked_on', 'amount_cents', 'label', 'reference']);
         $identifying = self::query()->withoutFile()->whereKey($imported->pluck('import_id')->unique()->values())->get()
             ->filter(fn (self $earlier) => $earlier->identifiesOperations())->pluck('id')->flip();
-        // What the cancelled imports of this account still prove: references that named several transactions.
-        $repeating = self::query()->where('account_id', $this->account_id)->where('status', 'cancelled')
-            ->whereNotNull('repeated_references')->pluck('repeated_references')->flatten()->unique()->values()->all();
+        // What the imports of this account proved when they were confirmed, cancelled since or not:
+        // references that named several transactions.
+        $repeating = self::query()->where('account_id', $this->account_id)->whereNotNull('repeated_references')
+            ->pluck('repeated_references')->flatten()->unique()->values()->all();
 
         // The transactions of the account around these days, and those the earlier lines became,
         // wherever they are now: one moved to another account is still the operation of this one.

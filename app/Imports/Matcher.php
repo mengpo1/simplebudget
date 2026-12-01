@@ -41,8 +41,8 @@ final class Matcher
     /**
      * @param  list<array{position: int, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string}>  $lines  the valid lines of the statement; "reference" when it identifies the operation, "seen_reference" its text whatever its nature
      * @param  list<array{id: string, booked_on: string, amount_cents: int, label: string, deleted: bool}>  $transactions  the ordinary transactions of the account, removed ones included
-     * @param  list<array{transaction_id: string, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string}>  $imported  the lines of earlier confirmed imports, with the transaction each was tied to; "reference" when it identified the operation, "seen_reference" whatever its nature (only to know that a reference repeats)
-     * @param  list<string>  $repeating  references that a cancelled import saw on several transactions: its lines no longer count, what it proved does
+     * @param  list<array{transaction_id: string, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string}>  $imported  the lines of earlier confirmed imports, in the order they were imported, with the transaction each was tied to; "reference" when it identified the operation, "seen_reference" whatever its nature (only to know that a reference repeats)
+     * @param  list<string>  $repeating  references that an import saw on several transactions when it was confirmed: cancelled since, its lines no longer count, what it proved does
      * @return array<int, array{0: RowMatch, 1: list<string>}> by position: the classification and the transactions it rests on
      */
     public static function classify(array $lines, array $transactions, array $imported, array $repeating = []): array
@@ -58,7 +58,7 @@ final class Matcher
         // A reference names one operation. One that comes back on several lines of the statement, or
         // that earlier statements gave to several transactions, is something else (a card number, a
         // mandate): it proves nothing, and the lines that carry it are compared as if they had none.
-        $uses = $owners = $carried = $past = [];
+        $uses = $owners = $carried = $past = $since = [];
         foreach ($lines as $line) {
             if ($line['reference'] !== null) {
                 $uses[$line['reference']] = ($uses[$line['reference']] ?? 0) + 1;
@@ -73,19 +73,20 @@ final class Matcher
                 $carried[$earlier['transaction_id']][$seen] = true;
             }
             $past[$earlier['transaction_id']][] = self::print($earlier).'|'.$earlier['reference'].'|'.$seen;
+            $since[$earlier['transaction_id']] ??= count($since);
         }
 
         // Transactions are taken live ones first, then by what is known of them — what they hold and
-        // the lines they were tied to — and by identifier last: the order of identifiers, which is
-        // random, only ever decides between transactions that nothing tells apart.
+        // the lines they were tied to, one statement after the other — then the one tied first, and
+        // by identifier last: the order of identifiers, which is random, only ever decides between
+        // transactions that no statement ever tied and that nothing tells apart.
         $face = [];
         foreach ($transactions as $transaction) {
-            $rows = $past[$transaction['id']] ?? [];
-            sort($rows);
-            $face[$transaction['id']] = self::print($transaction).'#'.implode('#', $rows);
+            $face[$transaction['id']] = self::print($transaction).'#'.implode('#', $past[$transaction['id']] ?? []);
         }
         unset($past);
-        usort($transactions, fn (array $a, array $b) => [$a['deleted'], $face[$a['id']], $a['id']] <=> [$b['deleted'], $face[$b['id']], $b['id']]);
+        $order = fn (array $transaction): array => [$transaction['deleted'], $face[$transaction['id']], $since[$transaction['id']] ?? PHP_INT_MAX, $transaction['id']];
+        usort($transactions, fn (array $a, array $b) => $order($a) <=> $order($b));
         $known = array_column($transactions, null, 'id');
         $rank = array_flip(array_column($transactions, 'id'));
         $repeating = array_flip($repeating);
@@ -97,7 +98,7 @@ final class Matcher
             }
         }
 
-        $byReference = $byBankPrint = $byPrint = $references = $tied = $tiedInPeriod = [];
+        $byReference = $byBankPrint = $byPrint = $references = $named = $tied = $tiedInPeriod = [];
         foreach ($imported as $earlier) {
             $id = $earlier['transaction_id'];
             if (! isset($known[$id])) {
@@ -109,6 +110,7 @@ final class Matcher
             }
             if ($reliable($earlier['reference'])) {
                 $references[$id][$earlier['reference']] = true;
+                $named[$earlier['reference']] = true;
                 $byReference[self::identity($earlier)][$id] = true;
             }
             $byBankPrint[self::print($earlier)][$id] = true;
@@ -127,10 +129,17 @@ final class Matcher
         // all of it stand for one another, and which of them a line takes changes nothing. (Its
         // references are looked at only for a line that has one.)
         $kind = function (string $id) use ($known, $tied, $tiedInPeriod, $references, $uses): string {
-            $named = $uses === [] ? [] : array_map(strval(...), array_keys($references[$id] ?? []));
-            sort($named);
+            $given = $uses === [] ? [] : array_map(strval(...), array_keys($references[$id] ?? []));
+            sort($given, SORT_STRING);
 
-            return self::print($known[$id]).'|'.isset($tied[$id]).'|'.isset($tiedInPeriod[$id]).'|'.json_encode($named);
+            return self::print($known[$id]).'|'.isset($tied[$id]).'|'.isset($tiedInPeriod[$id]).'|'.json_encode($given);
+        };
+        // The same of a line among lines of one content: what the later passes look at is its
+        // reference — none, one that no transaction is known under, or one that a transaction is.
+        $lineKind = fn (array $line): string => match (true) {
+            $line['reference'] === null => 'none',
+            isset($named[$line['reference']]) => 'known '.$line['reference'],
+            default => 'new',
         };
 
         $result = $claimed = $contested = [];
@@ -141,7 +150,8 @@ final class Matcher
         ];
         // Lines with a reference choose first, then by content: their order in the file only ever
         // decides between lines that say the same.
-        $turn = fn (array $line): array => [$line['reference'] === null, (string) $line['reference'], self::print($line), (string) ($line['seen_reference'] ?? ''), $line['position']];
+        // (References are compared as text: "7" and "007" are two.)
+        $turn = fn (array $line): array => [$line['reference'] === null, '#'.$line['reference'], self::print($line), '#'.($line['seen_reference'] ?? ''), $line['position']];
         $inTurn = $lines;
         usort($inTurn, fn (array $a, array $b) => $turn($a) <=> $turn($b));
         foreach ($passes as [$match, $key, $index]) {
@@ -176,10 +186,12 @@ final class Matcher
                     default => [],
                 };
                 // The answer is sure when nobody else may take these transactions, every line of the
-                // group may take any of them, and those left behind are like those taken. Otherwise
-                // which line gets which transaction would decide what is created, matched or skipped,
-                // and nothing in the data settles it: the user decides (docs/FINANCE.md R-15).
-                $sure = count(array_unique(array_map($kind, $split))) <= 1;
+                // group may take any of them, and what is left behind — transactions, or lines when
+                // there are more lines — is like what is taken. Otherwise which line gets which
+                // transaction would decide what is created, matched or skipped, and nothing in the
+                // data settles it: the user decides (docs/FINANCE.md R-15).
+                $sure = count(array_unique(array_map($kind, $split))) <= 1
+                    && (count($members) <= count($all) || count(array_unique(array_map(fn (array $member) => $lineKind($member[0]), $members))) === 1);
                 foreach ($all as $id) {
                     $sure = $sure && ! isset($contested[$id]) && count($wanted[$id]) === 1;
                 }

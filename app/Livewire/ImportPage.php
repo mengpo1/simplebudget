@@ -92,13 +92,15 @@ class ImportPage extends Component
     }
 
     /**
-     * "An identifier unique to each operation" is said of one column. When another reference column
-     * is chosen, the nature goes back to "any reference" and has to be stated again, for that column.
-     * Whatever the same request says of the nature: Livewire calls this once every field is set.
+     * "An identifier unique to each operation" is said of one column of the file as it is read. When
+     * another reference column is chosen — or when the file is cut into columns otherwise, or the whole
+     * form comes at once, which may make every column another one — the nature goes back to "any
+     * reference" and has to be stated again. Whatever the same request says of the nature: Livewire
+     * calls this once every field is set.
      */
     public function updatedSettings(mixed $value, ?string $field = null): void
     {
-        if ($field === 'reference_column') {
+        if (in_array($field, [null, 'reference_column', 'delimiter', 'has_header', 'skip_lines'], true)) {
             $this->settings['reference_is_unique'] = '0';
         }
     }

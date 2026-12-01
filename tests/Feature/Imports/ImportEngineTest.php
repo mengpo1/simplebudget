@@ -21,6 +21,10 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Ramsey\Uuid\Uuid;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 use Tests\TestCase;
 
 /**
@@ -43,6 +47,12 @@ class ImportEngineTest extends TestCase
     private Account $joint;
 
     private Account $bobPrivate;
+
+    /** How many histories the test of histories draws. */
+    private const HISTORIES = 16;
+
+    /** How many times whateverTheIdentifiers() ran: each run draws its identifiers in a range of its own. */
+    private int $runs = 0;
 
     /** Nine operations of February 2026; the two coffees of the 5th are strictly identical. */
     private const FEBRUARY = [
@@ -584,6 +594,37 @@ class ImportEngineTest extends TestCase
         $this->assertSame(['certain' => 1], $this->classes($this->preview($same, $this->bobPrivate)));
     }
 
+    public function test_a_repetition_seen_through_a_kept_transaction_outlives_its_removal(): void
+    {
+        // February is imported, its debit corrected by hand, and the import cancelled: the corrected
+        // transaction stays, and is still what that line became.
+        $february = $this->preview([['05/02/2026', 'PRLV ABO A', '-30,00', 'MANDAT-7']]);
+        $february->confirm();
+        $kept = Transaction::query()->sole();
+        $kept->update(['label' => 'Abonnement annuel']);
+        $february->cancel();
+        $this->assertNull($february->refresh()->repeated_references);
+        $this->assertSame(1, DB::table('transactions')->whereNull('deleted_at')->count());
+
+        // March comes under the same mandate: two transactions carry it, and March remembers.
+        $march = $this->preview([['05/03/2026', 'PRLV ABO A', '-30,00', 'MANDAT-7']]);
+        $this->assertSame(['new' => 1], $this->classes($march));
+        $march->confirm();
+        $this->assertSame(['MANDAT-7'], $march->refresh()->repeated_references);
+        $other = [['05/03/2026', 'PRLV ABO B', '-30,00', 'MANDAT-7']];
+        $while = $this->preview($other);
+        $this->assertSame(['probable' => 1], $this->classes($while));
+        $while->abandon();
+
+        // The debit of February is removed: the cancelled import ties nothing any more, and only one
+        // transaction carries the mandate. It did repeat: another debit of the 5th of March under it
+        // is still no certain duplicate.
+        $kept->delete();
+        $this->assertSame(['probable' => 1], $this->classes($this->preview($other)));
+        // 1 000,00 - 30,00 (March): February is among the removed operations.
+        $this->assertSame(97000, $this->balance());
+    }
+
     public function test_a_repetition_seen_on_lines_only_matched_outlives_the_cancellation_too(): void
     {
         // Two subscriptions entered by hand, found by a statement whose reference column had no stated
@@ -739,6 +780,112 @@ class ImportEngineTest extends TestCase
         $this->assertSame(2, DB::table('transactions')->count());
         // 1 000,00 - 1,20 - 1,20 = 997,60.
         $this->assertSame(99760, $this->balance());
+    }
+
+    /**
+     * Plays $history twice, each time on a new account: with the identifiers of everything it
+     * creates drawn in ascending order and the lines of its statements as given, then with the
+     * identifiers in descending order — two transactions created one after the other sort one way,
+     * then the other — and the lines reversed. What the history tells must be the same.
+     *
+     * @param  callable(Account, callable): mixed  $history  given the account, and what puts the lines of a statement in the order of this run
+     */
+    private function whateverTheIdentifiers(callable $history): mixed
+    {
+        $told = [];
+        foreach ([1, -1] as $step) {
+            $next = ($step === 1 ? 0x10000000 : 0xEFFFFFFF) + $step * 0x10000 * $this->runs;
+            Str::createUuidsUsing(function () use (&$next, $step) {
+                $next += $step;
+
+                return Uuid::fromString(sprintf('%08x-0000-4000-8000-000000000000', $next));
+            });
+            try {
+                $account = Account::factory()->ownedBy($this->alice)->opening(100000, '2026-01-01')->create();
+                $told[] = $history($account, fn (array $lines) => $step === 1 ? $lines : array_reverse($lines));
+            } finally {
+                Str::createUuidsNormally();
+            }
+        }
+        $this->runs++;
+        $this->assertSame($told[0], $told[1], 'The same history told something else under other identifiers and line orders.');
+
+        return $told[0];
+    }
+
+    public function test_twins_found_and_created_by_a_statement_are_not_drawn_for_when_it_is_cancelled(): void
+    {
+        $told = $this->whateverTheIdentifiers(function (Account $account, callable $inOrder) {
+            $coffee = ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20'];
+            // A coffee entered by hand; a statement with two such coffees finds it and creates the other.
+            $this->manual(-120, '2026-02-05', 'CB CAFE DE LA GARE', $account);
+            $two = $this->preview($inOrder([$coffee, $coffee]), $account);
+            $told = [$this->classes($two)];
+            $two->confirm();
+            // A statement with one: it is one of the two, which the comparison cannot tell apart.
+            $one = $this->preview([$coffee], $account);
+            $told[] = $this->classes($one);
+            $one->confirm();
+            // The first statement is cancelled, then the two coffees come again.
+            $told[] = count($two->cancel()['remove']);
+            $told[] = $this->balance($account);
+            $again = $this->preview($inOrder([$coffee, $coffee]), $account);
+            $told[] = $this->classes($again);
+            $again->confirm();
+            $told[] = $this->balance($account);
+
+            return $told;
+        });
+
+        // The line of the second statement is given the coffee tied first — the one entered by hand —
+        // not one of the two at random. So the cancellation removes the coffee the first statement
+        // had created, which nothing else speaks for: 1 000,00 - 1,20 = 998,80. The two coffees
+        // again: the one that is there is found, the other is created: 1 000,00 - 2,40 = 997,60.
+        $this->assertSame([['new' => 1, 'probable' => 1], ['probable' => 1], 1, 99880, ['new' => 1, 'probable' => 1], 99760], $told);
+    }
+
+    public function test_histories_with_cancellations_tell_the_same_whatever_the_identifiers(): void
+    {
+        // Histories drawn at random — the same ones at every run: entries made by hand, statements of
+        // a few lines with or without references, stated as identifiers or not, and cancellations.
+        // Everything is confirmed with its defaults; what is left to the user is created.
+        $random = new Randomizer(new Mt19937(20261201));
+        $pick = fn (array $among) => $among[$random->getInt(0, count($among) - 1)];
+        $contents = [[5, 'CB CAFE DE LA GARE'], [5, 'CB CAFE DE LA GARE'], [6, 'PRLV ABO EXEMPLE']];
+        for ($drawn = 0; $drawn < self::HISTORIES; $drawn++) {
+            $steps = [];
+            for ($count = $random->getInt(4, 6); $count > 0; $count--) {
+                $steps[] = match ($random->getInt(1, 10)) {
+                    1, 2 => ['manual', $pick($contents)],
+                    3, 4, 5 => ['cancel', $random->getInt(0, 9)],
+                    default => ['import', array_map(fn () => [...$pick($contents), $pick(['', '', 'R1', 'R2', 'R3'])], range(1, $random->getInt(1, 3))), $random->getInt(0, 1) === 1],
+                };
+            }
+
+            $this->whateverTheIdentifiers(function (Account $account, callable $inOrder) use ($steps) {
+                $told = $confirmed = [];
+                foreach ($steps as $step) {
+                    if ($step[0] === 'manual') {
+                        $this->manual(-120, sprintf('2026-02-%02d', $step[1][0]), $step[1][1], $account);
+                    } elseif ($step[0] === 'import') {
+                        $lines = array_map(fn (array $line) => [sprintf('%02d/02/2026', $line[0]), $line[1], '-1,20', $line[2]], $step[1]);
+                        $import = $this->preview($inOrder($lines), $account, 'releve.csv', $step[2]);
+                        $told[] = $this->classes($import);
+                        foreach ($import->rows()->where('classification', RowMatch::Ambiguous->value)->pluck('position') as $position) {
+                            $import->decide($position, 'create');
+                        }
+                        $import->confirm();
+                        $confirmed[] = $import;
+                    } elseif ($confirmed !== []) {
+                        $fate = array_splice($confirmed, $step[1] % count($confirmed), 1)[0]->cancel();
+                        $told[] = [count($fate['remove']), count($fate['shared']), $fate['already_removed'], $fate['untouched']];
+                    }
+                    $told[] = $this->balance($account);
+                }
+
+                return $told;
+            });
+        }
     }
 
     public function test_the_limits_of_a_match_by_amount_and_by_content(): void

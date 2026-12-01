@@ -240,11 +240,98 @@ class MatcherTest extends TestCase
             '10 CB CAFE ID2: ambiguous [coffee, twin]', '10 CB CAFE ID3: ambiguous [coffee, twin]',
         ], $this->whatever($lines, $transactions, $imported));
 
-        // Without the stray line of the 6th, nothing is shared: every line finds its own transaction.
+        // Without the stray line of the 6th, nothing is shared: both coffees are found, and one of the
+        // two subscription lines — they say the same — finds the only subscription.
         unset($imported[1]);
         $this->assertSame(
-            ['06 PRLV ABO ID1: probable', '06 PRLV ABO ID4: new', '10 CB CAFE ID2: probable', '10 CB CAFE ID3: probable'],
-            $this->whatever($lines, $transactions, array_values($imported)),
+            ['06 PRLV ABO: new', '06 PRLV ABO: probable', '10 CB CAFE: probable', '10 CB CAFE: probable'],
+            self::whateverTheReference($this->whatever($lines, $transactions, array_values($imported))),
+        );
+    }
+
+    /**
+     * The answers without the reference of each line: for lines of one content, which of them is
+     * matched is not the point.
+     *
+     * @param  list<string>  $said
+     * @return list<string>
+     */
+    private static function whateverTheReference(array $said): array
+    {
+        $said = array_map(fn (string $answer) => (string) preg_replace('/ \S+(: .*)$/', '$1', $answer), $said);
+        sort($said);
+
+        return $said;
+    }
+
+    public function test_between_transactions_alike_the_one_tied_first_is_taken_whatever_the_identifiers(): void
+    {
+        // Two coffees that the comparison cannot tell apart — one entered by hand and found by a statement,
+        // say, the other created by the same statement. Cancelling that statement would not treat them
+        // alike, so which one a later line takes must not be drawn: it is the one tied first.
+        foreach ([[self::A, self::B], [self::B, self::A]] as [$first, $second]) {
+            $answers = self::plain(Matcher::classify(
+                [self::line(1, null)],
+                [self::coffee($second), self::coffee($first)],
+                [self::earlier($first, null), self::earlier($second, null)],
+            ));
+            $this->assertSame([1 => ['probable', [$first]]], $answers);
+        }
+        // When the statement said something else of each, that decides, and not the order its lines came in.
+        foreach ([[self::A, self::B], [self::B, self::A]] as [$one, $other]) {
+            foreach ([[self::earlier($one, null, 'R1'), self::earlier($other, null, 'R9')], [self::earlier($other, null, 'R9'), self::earlier($one, null, 'R1')]] as $imported) {
+                $answers = self::plain(Matcher::classify([self::line(1, null)], [self::coffee($one), self::coffee($other)], $imported));
+                $this->assertSame([1 => ['probable', [$one]]], $answers);
+            }
+        }
+    }
+
+    public function test_what_the_later_passes_look_at_in_a_transaction_makes_two_transactions_differ(): void
+    {
+        // Entered by hand and never tied, or already tied by a statement of other days: a line left
+        // over would find the first by its amount, not the second.
+        $transactions = ['hand' => self::op('CB CAFE'), 'tied' => self::op('CB CAFE')];
+        $this->assertSame(
+            ['05 CB CAFE -: ambiguous [hand, tied]'],
+            $this->whatever([self::op('CB CAFE')], $transactions, [self::op('CARTE CAFE', 2, transaction: 'tied')]),
+        );
+        $this->assertSame(['05 CB CAFE -: probable'], $this->whatever([self::op('CB CAFE')], $transactions, []));
+
+        // Known under an identifier or not: it matters when a line of the statement has one, which
+        // could then be matched with one and not with the other; it does not when none has.
+        $transactions = ['named' => self::op('CB CAFE'), 'plain' => self::op('CB CAFE')];
+        $imported = [self::op('CB CAFE', 5, 'F1', true, 'named'), self::op('CB CAFE', 5, transaction: 'plain')];
+        // (The line that has one is two weeks away: too far to be either of them by its amount.)
+        $this->assertSame(
+            ['05 CB CAFE -: ambiguous [named, plain]', '20 VIR LOYER F9: new'],
+            $this->whatever([self::op('CB CAFE'), self::op('VIR LOYER', 20, 'F9', true)], $transactions, $imported),
+        );
+        $this->assertSame(['05 CB CAFE -: probable'], $this->whatever([self::op('CB CAFE')], $transactions, $imported));
+    }
+
+    public function test_lines_of_one_content_that_differ_by_their_identifier_do_not_draw_for_a_transaction(): void
+    {
+        // A coffee entered by hand on the 5th; another, of the 6th, imported under an identifier. Two
+        // lines of the 5th: one under that identifier, one under a new one. The line left over would
+        // be matched with the coffee of the 6th or not, according to its identifier: the user decides.
+        // The answer is the same whichever of the two names the coffee of the 6th was imported under.
+        $transactions = ['hand' => self::op('CB CAFE', 5), 'bank' => self::op('CB CAFE', 6)];
+        $lines = [self::op('CB CAFE', 5, 'A1', true), self::op('CB CAFE', 5, 'C3', true)];
+        foreach (['A1', 'C3'] as $known) {
+            $this->assertSame(
+                ['05 CB CAFE A1: ambiguous [hand]', '05 CB CAFE C3: ambiguous [hand]'],
+                $this->whatever($lines, $transactions, [self::op('CB CAFE', 6, $known, true, 'bank')]),
+            );
+        }
+        // Two new identifiers are alike: one line is the coffee entered by hand, the other is new.
+        $this->assertSame(
+            ['05 CB CAFE: new', '05 CB CAFE: probable'],
+            self::whateverTheReference($this->whatever($lines, $transactions, [self::op('CB CAFE', 6, 'Z9', true, 'bank')])),
+        );
+        // References are texts: "7" and "007" are two, in whatever order the lines come.
+        $this->assertSame(
+            ['05 CB CAFE: new', '05 CB CAFE: probable'],
+            self::whateverTheReference($this->whatever([self::op('CB CAFE', 5, '7', true), self::op('CB CAFE', 5, '007', true)], ['hand' => self::op('CB CAFE', 5)], [])),
         );
     }
 

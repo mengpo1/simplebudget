@@ -425,6 +425,16 @@ class ImportPagesTest extends TestCase
         $page->call('remap')->set('settings.reference_column', 'Mandat')->assertSet('settings.reference_is_unique', '0')
             ->set('profileId', (string) DB::table('import_profiles')->value('id'))
             ->assertSet('settings.reference_column', 'Identifiant')->assertSet('settings.reference_is_unique', '1');
+
+        // The same when the whole form comes at once, and when the file is cut into columns otherwise —
+        // another separator, a first line that is no longer a header, lines skipped: a column of the
+        // same name, or of the same number, may then be another one. The encoding cuts nothing.
+        $page->set('settings', ['reference_column' => 'Mandat', 'reference_is_unique' => '1'] + $page->get('settings'))
+            ->assertSet('settings.reference_column', 'Mandat')->assertSet('settings.reference_is_unique', '0');
+        foreach (['delimiter' => ',', 'has_header' => '0', 'skip_lines' => '1'] as $field => $value) {
+            $page->set('settings.reference_is_unique', '1')->set('settings.'.$field, $value)->assertSet('settings.reference_is_unique', '0');
+        }
+        $page->set('settings.reference_is_unique', '1')->set('settings.encoding', 'ISO-8859-1')->assertSet('settings.reference_is_unique', '1');
     }
 
     public function test_a_choice_for_a_line_that_cannot_exist_is_refused_not_failed(): void
