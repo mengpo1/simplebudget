@@ -26,8 +26,12 @@ use DateTimeImmutable;
  * differently, the user decides whether they are one (ambiguous).
  *
  * Multiplicity is kept by counting: k identical lines against m identical transactions tie
- * min(k, m) of them, and the others go on. A transaction is tied to one line at most. The
- * answer depends on what the file holds, not on the order of its lines.
+ * min(k, m) of them, and the others go on. A transaction is tied to one line at most.
+ *
+ * What is created, matched or left out by default depends on what the file and the register
+ * hold — never on the order of the lines, nor on the identifiers of the transactions, which are
+ * random. In passes 1 to 3, where taking one transaction rather than another would change that
+ * answer and nothing settles it, the lines are ambiguous: the user decides.
  */
 final class Matcher
 {
@@ -38,17 +42,15 @@ final class Matcher
      * @param  list<array{position: int, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string}>  $lines  the valid lines of the statement; "reference" when it identifies the operation, "seen_reference" its text whatever its nature
      * @param  list<array{id: string, booked_on: string, amount_cents: int, label: string, deleted: bool}>  $transactions  the ordinary transactions of the account, removed ones included
      * @param  list<array{transaction_id: string, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string}>  $imported  the lines of earlier confirmed imports, with the transaction each was tied to; "reference" when it identified the operation, "seen_reference" whatever its nature (only to know that a reference repeats)
+     * @param  list<string>  $repeating  references that a cancelled import saw on several transactions: its lines no longer count, what it proved does
      * @return array<int, array{0: RowMatch, 1: list<string>}> by position: the classification and the transactions it rests on
      */
-    public static function classify(array $lines, array $transactions, array $imported): array
+    public static function classify(array $lines, array $transactions, array $imported, array $repeating = []): array
     {
         if ($lines === []) {
             return [];
         }
         usort($lines, fn (array $a, array $b) => $a['position'] <=> $b['position']);
-        usort($transactions, fn (array $a, array $b) => [$a['deleted'], $a['id']] <=> [$b['deleted'], $b['id']]);   // live ones first
-        $known = array_column($transactions, null, 'id');
-        $rank = array_flip(array_column($transactions, 'id'));
         // The days the statement covers: an operation imported earlier and dated within them should be in it.
         $first = min(array_column($lines, 'booked_on'));
         $last = max(array_column($lines, 'booked_on'));
@@ -56,7 +58,7 @@ final class Matcher
         // A reference names one operation. One that comes back on several lines of the statement, or
         // that earlier statements gave to several transactions, is something else (a card number, a
         // mandate): it proves nothing, and the lines that carry it are compared as if they had none.
-        $uses = $owners = $carried = [];
+        $uses = $owners = $carried = $past = [];
         foreach ($lines as $line) {
             if ($line['reference'] !== null) {
                 $uses[$line['reference']] = ($uses[$line['reference']] ?? 0) + 1;
@@ -70,8 +72,25 @@ final class Matcher
                 $owners[$seen][$earlier['transaction_id']] = true;
                 $carried[$earlier['transaction_id']][$seen] = true;
             }
+            $past[$earlier['transaction_id']][] = self::print($earlier).'|'.$earlier['reference'].'|'.$seen;
         }
-        $reliable = fn (?string $reference): bool => $reference !== null && ($uses[$reference] ?? 0) <= 1 && count($owners[$reference] ?? []) <= 1;
+
+        // Transactions are taken live ones first, then by what is known of them — what they hold and
+        // the lines they were tied to — and by identifier last: the order of identifiers, which is
+        // random, only ever decides between transactions that nothing tells apart.
+        $face = [];
+        foreach ($transactions as $transaction) {
+            $rows = $past[$transaction['id']] ?? [];
+            sort($rows);
+            $face[$transaction['id']] = self::print($transaction).'#'.implode('#', $rows);
+        }
+        unset($past);
+        usort($transactions, fn (array $a, array $b) => [$a['deleted'], $face[$a['id']], $a['id']] <=> [$b['deleted'], $face[$b['id']], $b['id']]);
+        $known = array_column($transactions, null, 'id');
+        $rank = array_flip(array_column($transactions, 'id'));
+        $repeating = array_flip($repeating);
+        $reliable = fn (?string $reference): bool => $reference !== null && ! isset($repeating[$reference])
+            && ($uses[$reference] ?? 0) <= 1 && count($owners[$reference] ?? []) <= 1;
         foreach ($lines as $index => $line) {
             if (! $reliable($line['reference'])) {
                 $lines[$index]['reference'] = null;
@@ -104,47 +123,93 @@ final class Matcher
         $namedOtherwise = fn (array $line, string $id): bool => $line['reference'] !== null
             && isset($references[$id]) && ! isset($references[$id][$line['reference']]);
 
-        $result = $claimed = [];
-        // Takes the first of these transactions not tied yet, live ones first. With $ownOnly, only a
-        // live transaction whose line already carried the same reference text: between twins that
-        // nothing else tells apart (same day, amount and label), each line first finds its own.
-        $claim = function (array $ids, array $line, bool $ownOnly) use (&$claimed, $rank, $namedOtherwise, $carried, $known): ?string {
-            $ids = array_map(strval(...), array_keys($ids));
-            usort($ids, fn (string $a, string $b) => $rank[$a] <=> $rank[$b]);
-            $text = $line['seen_reference'] ?? $line['reference'];
-            foreach ($ids as $id) {
-                $own = $text !== null && isset($carried[$id][$text]) && ! $known[$id]['deleted'];
-                if (! isset($claimed[$id]) && ! $namedOtherwise($line, $id) && ($own || ! $ownOnly)) {
-                    $claimed[$id] = true;
+        // What the passes look at in a transaction, its identifier apart: two transactions alike in
+        // all of it stand for one another, and which of them a line takes changes nothing. (Its
+        // references are looked at only for a line that has one.)
+        $kind = function (string $id) use ($known, $tied, $tiedInPeriod, $references, $uses): string {
+            $named = $uses === [] ? [] : array_map(strval(...), array_keys($references[$id] ?? []));
+            sort($named);
 
-                    return $id;
-                }
-            }
-
-            return null;
+            return self::print($known[$id]).'|'.isset($tied[$id]).'|'.isset($tiedInPeriod[$id]).'|'.json_encode($named);
         };
 
+        $result = $claimed = $contested = [];
         $passes = [
-            [RowMatch::Certain, fn (array $line) => $line['reference'] === null ? [] : ($byReference[self::identity($line)] ?? [])],
-            [RowMatch::Probable, fn (array $line) => $byBankPrint[self::print($line)] ?? []],
-            [RowMatch::Probable, fn (array $line) => $byPrint[self::print($line)] ?? []],
+            [RowMatch::Certain, fn (array $line) => $line['reference'] === null ? null : self::identity($line), $byReference],
+            [RowMatch::Probable, self::print(...), $byBankPrint],
+            [RowMatch::Probable, self::print(...), $byPrint],
         ];
-        // Lines with a reference choose first, then by content: a line that may take fewer
-        // transactions is served before one that may take any, whatever their order in the file.
+        // Lines with a reference choose first, then by content: their order in the file only ever
+        // decides between lines that say the same.
+        $turn = fn (array $line): array => [$line['reference'] === null, (string) $line['reference'], self::print($line), (string) ($line['seen_reference'] ?? ''), $line['position']];
         $inTurn = $lines;
-        usort($inTurn, fn (array $a, array $b) => [$a['reference'] === null, (string) $a['reference'], self::print($a), $a['position']]
-            <=> [$b['reference'] === null, (string) $b['reference'], self::print($b), $b['position']]);
-        foreach ($passes as [$match, $candidates]) {
-            // Two rounds: the lines that find their own transaction, then the others — so that no
-            // line takes the twin another line is about to recognise, whatever the identifiers are.
-            foreach ([true, false] as $ownOnly) {
-                foreach ($inTurn as $line) {
-                    if (isset($result[$line['position']])) {
-                        continue;
+        usort($inTurn, fn (array $a, array $b) => $turn($a) <=> $turn($b));
+        foreach ($passes as [$match, $key, $index]) {
+            // The lines left, grouped by what this pass looks them up with, each with the transactions
+            // it may still take (live ones first), and who wants each transaction.
+            $groups = $unclaimed = $wanted = [];
+            foreach ($inTurn as $line) {
+                if (isset($result[$line['position']]) || ($sought = $key($line)) === null) {
+                    continue;
+                }
+                if (! isset($unclaimed[$sought])) {
+                    $ids = array_filter(array_map(strval(...), array_keys($index[$sought] ?? [])), fn (string $id) => ! isset($claimed[$id]));
+                    usort($ids, fn (string $a, string $b) => $rank[$a] <=> $rank[$b]);
+                    $unclaimed[$sought] = $ids;
+                }
+                $free = $line['reference'] === null ? $unclaimed[$sought]
+                    : array_values(array_filter($unclaimed[$sought], fn (string $id) => ! $namedOtherwise($line, $id)));
+                if ($free !== []) {
+                    $groups[$sought][] = [$line, $free];
+                    foreach ($free as $id) {
+                        $wanted[$id][$sought] = true;
                     }
-                    $id = $claim($candidates($line), $line, $ownOnly);
-                    if ($id !== null) {
-                        $result[$line['position']] = [$known[$id]['deleted'] ? RowMatch::Deleted : $match, [$id]];
+                }
+            }
+            foreach ($groups as $sought => $members) {
+                $all = array_values(array_filter($unclaimed[$sought], fn (string $id) => isset($wanted[$id][$sought])));
+                $live = array_values(array_filter($all, fn (string $id) => ! $known[$id]['deleted']));
+                // The transactions of which the lines would take some and leave others: live ones are taken first.
+                $split = match (true) {
+                    count($members) < count($live) => $live,
+                    count($members) > count($live) && count($members) < count($all) => array_values(array_diff($all, $live)),
+                    default => [],
+                };
+                // The answer is sure when nobody else may take these transactions, every line of the
+                // group may take any of them, and those left behind are like those taken. Otherwise
+                // which line gets which transaction would decide what is created, matched or skipped,
+                // and nothing in the data settles it: the user decides (docs/FINANCE.md R-15).
+                $sure = count(array_unique(array_map($kind, $split))) <= 1;
+                foreach ($all as $id) {
+                    $sure = $sure && ! isset($contested[$id]) && count($wanted[$id]) === 1;
+                }
+                foreach ($members as [, $free]) {
+                    $sure = $sure && count($free) === count($all);   // a part of them otherwise
+                }
+                if (! $sure) {
+                    foreach ($members as [$line, $free]) {
+                        $result[$line['position']] = [RowMatch::Ambiguous, $free];
+                    }
+                    $contested += array_fill_keys($all, true);
+
+                    continue;
+                }
+                // Two rounds: the lines that find the live transaction that already carried their
+                // reference text, then the others — between twins, each line first finds its own.
+                foreach ([true, false] as $ownOnly) {
+                    foreach ($members as [$line]) {
+                        if (isset($result[$line['position']])) {
+                            continue;
+                        }
+                        $text = $line['seen_reference'] ?? $line['reference'];
+                        foreach ($all as $id) {
+                            $own = $text !== null && isset($carried[$id][$text]) && ! $known[$id]['deleted'];
+                            if (! isset($claimed[$id]) && ($own || ! $ownOnly)) {
+                                $claimed[$id] = true;
+                                $result[$line['position']] = [$known[$id]['deleted'] ? RowMatch::Deleted : $match, [$id]];
+                                break;
+                            }
+                        }
                     }
                 }
             }
@@ -160,7 +225,9 @@ final class Matcher
                 $open[$transaction['amount_cents']][] = $transaction;
             }
         }
-        $near = $lineCount = $left = [];
+        // A transaction left to the user by a line above is already wanted once: no line takes it unasked.
+        $lineCount = array_map(fn () => 1, $contested);
+        $near = $left = [];
         foreach ($lines as $line) {
             if (isset($result[$line['position']])) {
                 continue;
@@ -176,7 +243,7 @@ final class Matcher
             }
         }
         foreach ($near as $position => $candidates) {
-            asort($candidates);   // nearest date first; identifiers keep the order stable
+            asort($candidates);   // nearest date first, then in the order of the transactions above
             $ids = array_map(strval(...), array_keys($candidates));
             $result[$position] = match (true) {
                 $ids === [] => [RowMatch::New, []],

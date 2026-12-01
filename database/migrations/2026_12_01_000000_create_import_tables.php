@@ -44,6 +44,9 @@ return new class extends Migration
             $table->timestamp('confirmed_at')->nullable();
             $table->timestamp('cancelled_at')->nullable();
             $table->foreignId('cancelled_by')->nullable()->constrained('users');
+            // What a cancelled import still proves: those of its references that several transactions
+            // carried when it was cancelled. Nothing else of it counts any more.
+            $table->json('repeated_references')->nullable();
             $table->timestamps();
             $table->index(['account_id', 'status']);
         });

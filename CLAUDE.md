@@ -17,9 +17,10 @@ Laravel, PostgreSQL, Blade/Livewire. Repère de chargement du harnais : SB-7Q2.
 
 ## Règles permanentes
 1. **Simplicité** : la meilleure solution est la plus simple qui satisfait correctement les exigences.
-   Ordre : mécanisme natif Laravel → code upstream réutilisable → code minimal. Aucune abstraction, dépendance,
-   option ou document sans besoin concret. Jamais au détriment de l'exactitude financière, de la sécurité, de
-   la confidentialité, de la fiabilité des imports, de la restauration ou des licences.
+   Ordre : examiner les composants upstream → examiner les mécanismes natifs de Laravel → réutiliser lorsque
+   c'est pertinent → ne développer que ce qui manque. Aucune abstraction, dépendance, option ou document sans
+   besoin concret. Jamais au détriment de l'exactitude financière, de la sécurité, de la confidentialité, de
+   la fiabilité des imports, de la restauration ou des licences.
 2. **Décisions validées** : ne jamais modifier ni contourner une des 36 décisions sans accord explicite du porteur.
 3. **Argent** : centimes entiers ou décimal exact, jamais de flottant ; arrondis explicites ; attendus des
    tests financiers calculés indépendamment du code testé.

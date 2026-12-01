@@ -390,6 +390,43 @@ class ImportPagesTest extends TestCase
         $this->assertSame(2, DB::table('transactions')->count());
     }
 
+    public function test_another_reference_column_is_any_reference_until_the_user_says_otherwise(): void
+    {
+        // Two columns that could be taken for references: the identifier of the operation, and the mandate.
+        $statement = "Date;Libellé;Montant;Identifiant;Mandat\r\n05/02/2026;PRLV ABO A;-30,00;OP-0001;MANDAT-7\r\n05/03/2026;PRLV ABO A;-30,00;OP-0002;MANDAT-7\r\n";
+        $this->send($this->alice, $this->courant, 'a.csv', $statement);
+        $id = DB::table('imports')->value('id');
+        $stored = fn (): array => json_decode(DB::table('imports')->where('id', $id)->value('settings'), true);
+        $page = $this->page($this->alice, $id)
+            ->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.thousands_separator', ' ')
+            ->set('settings.reference_column', 'Identifiant')->set('settings.reference_is_unique', '1')->assertSet('settings.reference_is_unique', '1');
+
+        // Choosing the other column takes the nature back to "any reference", on the screen — the choice of a
+        // column is sent at once, so that the form shows it — and in what is read.
+        $page->assertSeeHtml('wire:model.live="settings.reference_column"');
+        $page->set('settings.reference_column', 'Mandat')->assertSet('settings.reference_is_unique', '0')
+            ->call('preview')->assertHasNoErrors();
+        $this->assertSame(['Mandat', false], [$stored()['reference_column'], $stored()['reference_is_unique']]);
+
+        // Whatever the same request says of the nature, before or after the column: said of another column, it does not count.
+        $page->call('remap')->set('settings.reference_is_unique', '1')->call('preview')->assertHasNoErrors();
+        $this->assertSame(['Mandat', true], [$stored()['reference_column'], $stored()['reference_is_unique']]);
+        $page->call('remap')->update(updates: ['settings.reference_is_unique' => '1', 'settings.reference_column' => 'Identifiant'])
+            ->assertSet('settings.reference_column', 'Identifiant')->assertSet('settings.reference_is_unique', '0');
+        $page->set('settings.reference_is_unique', '1')
+            ->update(updates: ['settings.reference_column' => 'Mandat', 'settings.reference_is_unique' => '1'])->assertSet('settings.reference_is_unique', '0')
+            ->call('preview')->assertHasNoErrors();
+        $this->assertSame(['Mandat', false], [$stored()['reference_column'], $stored()['reference_is_unique']]);
+
+        // Stated again for the column now chosen, it holds; and a saved profile keeps what was said of its own column.
+        $page->call('remap')->set('settings.reference_column', 'Identifiant')->set('settings.reference_is_unique', '1')
+            ->set('saveProfile', true)->set('profileName', 'Ma banque')->call('preview')->assertHasNoErrors();
+        $this->assertSame(['Identifiant', true], [$stored()['reference_column'], $stored()['reference_is_unique']]);
+        $page->call('remap')->set('settings.reference_column', 'Mandat')->assertSet('settings.reference_is_unique', '0')
+            ->set('profileId', (string) DB::table('import_profiles')->value('id'))
+            ->assertSet('settings.reference_column', 'Identifiant')->assertSet('settings.reference_is_unique', '1');
+    }
+
     public function test_a_choice_for_a_line_that_cannot_exist_is_refused_not_failed(): void
     {
         $this->send($this->alice, $this->courant, 'releve.csv', self::CSV);

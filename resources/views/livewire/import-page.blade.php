@@ -118,7 +118,7 @@
                     </div>
                     <div>
                         <label for="reference-column">Référence bancaire (facultatif)</label>
-                        <select id="reference-column" wire:model="settings.reference_column">
+                        <select id="reference-column" wire:model.live="settings.reference_column">
                             <option value="">Aucune</option>
                             @foreach ($columnOptions as $column)<option value="{{ $column }}">{{ $column }}</option>@endforeach
                         </select>
@@ -135,7 +135,8 @@
                 </div>
                 <p class="hint">Une référence est conservée avec chaque ligne. Elle ne fait reconnaître un doublon avec certitude que si vous
                     indiquez ici qu'elle identifie chaque opération de façon unique (et qu'elle est retrouvée avec le même jour et le même
-                    montant). Dans le doute, laissez « une référence quelconque » : les lignes déjà présentes vous seront proposées, jamais écartées d'office.</p>
+                    montant). Dans le doute, laissez « une référence quelconque » : les lignes déjà présentes vous seront proposées, jamais écartées d'office.
+                    Si vous choisissez une autre colonne, ce choix revient à « une référence quelconque » : il se confirme colonne par colonne.</p>
 
                 <h3>Montants</h3>
                 <div class="row">

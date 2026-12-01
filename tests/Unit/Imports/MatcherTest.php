@@ -5,6 +5,8 @@ namespace Tests\Unit\Imports;
 use App\Enums\RowMatch;
 use App\Imports\Matcher;
 use PHPUnit\Framework\TestCase;
+use Random\Engine\Mt19937;
+use Random\Randomizer;
 
 /**
  * The comparison of a statement with a register (docs/FINANCE.md R-15), on fixed identifiers:
@@ -18,6 +20,8 @@ class MatcherTest extends TestCase
     private const B = 'bbbbbbbb-0000-4000-8000-000000000000';
 
     private const C = 'cccccccc-0000-4000-8000-000000000000';
+
+    private const D = 'dddddddd-0000-4000-8000-000000000000';
 
     /**
      * A coffee of 1,20 on the 5th of February: every line and transaction of these tests is one.
@@ -121,5 +125,222 @@ class MatcherTest extends TestCase
         // And a text without the nature of an identifier never makes anything certain, however unique.
         $answers = self::plain(Matcher::classify([self::line(1, null, 'MANDAT')], [self::coffee(self::C)], [self::earlier(self::C, null, 'MANDAT')]));
         $this->assertSame([1 => ['probable', [self::C]]], $answers);
+    }
+
+    /**
+     * An operation of 1,20 in February: what a transaction holds, or a line of a statement — with its
+     * reference, an identifier when $identifies — or an earlier line, tied to $transaction.
+     *
+     * @return array<string, mixed>
+     */
+    private static function op(string $label, int $day = 5, ?string $text = null, bool $identifies = false, ?string $transaction = null, bool $deleted = false): array
+    {
+        return [
+            'booked_on' => sprintf('2026-02-%02d', $day), 'amount_cents' => -120, 'label' => $label, 'deleted' => $deleted,
+            'reference' => $identifies ? $text : null, 'seen_reference' => $text, 'transaction_id' => $transaction,
+        ];
+    }
+
+    /**
+     * What classify() says of each line, by what the line holds (day, label, reference), the
+     * transactions left to the user being named as the test names them — or only counted, where
+     * some cannot be told apart. $names gives the identifiers, in their order, to the transactions;
+     * $order is the order of the lines in the file.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     * @param  array<string, array<string, mixed>>  $transactions  by name
+     * @param  list<array<string, mixed>>  $imported  each naming its transaction
+     * @param  list<string>  $names
+     * @param  list<int>  $order
+     * @return list<string>
+     */
+    private static function said(array $lines, array $transactions, array $imported, array $names, array $order, bool $named = true): array
+    {
+        $ids = array_combine($names, array_slice([self::A, self::B, self::C, self::D], 0, count($names)));
+        $answers = Matcher::classify(
+            array_map(fn (int $index, int $at) => ['position' => $at + 1] + $lines[$index], $order, array_keys($order)),
+            array_map(fn (string $name) => ['id' => $ids[$name]] + $transactions[$name], $names),
+            array_map(fn (array $earlier) => ['transaction_id' => $ids[$earlier['transaction_id']]] + $earlier, $imported),
+        );
+        $said = [];
+        foreach ($order as $at => $index) {
+            [$match, $found] = $answers[$at + 1];
+            $found = array_map(fn (string $id) => array_search($id, $ids, true), $found);
+            sort($found);
+            $said[] = substr($lines[$index]['booked_on'], 8).' '.$lines[$index]['label'].' '.($lines[$index]['seen_reference'] ?? '-').': '.$match->value
+                .($match === RowMatch::Ambiguous ? ' ['.($named ? implode(', ', $found) : count($found)).']' : '');
+        }
+        sort($said);
+
+        return $said;
+    }
+
+    /**
+     * The same under every order of the lines and every way of giving the identifiers to the
+     * transactions: the answer must not change.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     * @param  array<string, array<string, mixed>>  $transactions
+     * @param  list<array<string, mixed>>  $imported
+     * @return list<string>
+     */
+    private function whatever(array $lines, array $transactions, array $imported): array
+    {
+        $first = null;
+        foreach (self::orders(array_keys($transactions)) as $names) {
+            foreach (self::orders(array_keys($lines)) as $order) {
+                $said = self::said($lines, $transactions, $imported, $names, $order);
+                $first ??= $said;
+                $this->assertSame($first, $said);
+            }
+        }
+
+        return $first ?? [];
+    }
+
+    /**
+     * @param  list<mixed>  $items
+     * @return list<list<mixed>> every order of these
+     */
+    private static function orders(array $items): array
+    {
+        if (count($items) <= 1) {
+            return [$items];
+        }
+        $orders = [];
+        foreach ($items as $at => $item) {
+            $rest = $items;
+            unset($rest[$at]);
+            foreach (self::orders(array_values($rest)) as $order) {
+                $orders[] = [$item, ...$order];
+            }
+        }
+
+        return $orders;
+    }
+
+    public function test_lines_that_differ_and_may_take_the_same_transaction_are_left_to_the_user(): void
+    {
+        // Found by replaying histories under other identifiers. Two coffees of the 10th and one
+        // subscription of the 6th; a statement once tied the first coffee to a subscription line, so
+        // that it stands under two contents. The statement now holds two coffees and two subscriptions:
+        // four lines for three transactions, one of them is new — a coffee if the first coffee is one
+        // of the subscriptions, a subscription otherwise. Nothing tells, and it used to depend on the
+        // order of identifiers.
+        $transactions = ['coffee' => self::op('CB CAFE', 10), 'twin' => self::op('CB CAFE', 10), 'subscription' => self::op('PRLV ABO', 6)];
+        $imported = [
+            self::op('CB CAFE', 10, 'ID2', transaction: 'coffee'), self::op('PRLV ABO', 6, 'ID4', transaction: 'coffee'),
+            self::op('CB CAFE', 10, 'ID3', transaction: 'twin'),
+            self::op('PRLV ABO', 6, 'ID1', transaction: 'subscription'), self::op('PRLV ABO', 6, 'ID4', transaction: 'subscription'),
+        ];
+        $lines = [self::op('PRLV ABO', 6, 'ID1'), self::op('CB CAFE', 10, 'ID2'), self::op('CB CAFE', 10, 'ID3'), self::op('PRLV ABO', 6, 'ID4')];
+
+        $this->assertSame([
+            '06 PRLV ABO ID1: ambiguous [coffee, subscription]', '06 PRLV ABO ID4: ambiguous [coffee, subscription]',
+            '10 CB CAFE ID2: ambiguous [coffee, twin]', '10 CB CAFE ID3: ambiguous [coffee, twin]',
+        ], $this->whatever($lines, $transactions, $imported));
+
+        // Without the stray line of the 6th, nothing is shared: every line finds its own transaction.
+        unset($imported[1]);
+        $this->assertSame(
+            ['06 PRLV ABO ID1: probable', '06 PRLV ABO ID4: new', '10 CB CAFE ID2: probable', '10 CB CAFE ID3: probable'],
+            $this->whatever($lines, $transactions, array_values($imported)),
+        );
+    }
+
+    public function test_a_line_does_not_choose_between_two_transactions_that_differ(): void
+    {
+        // Two coffees of the 5th came from one statement; the user then moved one to the 20th. A new
+        // statement holds one coffee of the 5th and one of the 20th. If the first line took the moved
+        // coffee, the second would find nothing and be created; if it took the other, both would be
+        // matched. Identifiers used to decide: now the user does.
+        $transactions = ['kept' => self::op('CB CAFE', 5), 'moved' => self::op('CB CAFE', 20)];
+        $imported = [self::op('CB CAFE', 5, transaction: 'kept'), self::op('CB CAFE', 5, transaction: 'moved')];
+        $this->assertSame(
+            ['05 CB CAFE -: ambiguous [kept, moved]', '20 CB CAFE -: ambiguous [moved]'],
+            $this->whatever([self::op('CB CAFE', 5), self::op('CB CAFE', 20)], $transactions, $imported),
+        );
+        // Two lines of the 5th take both, whichever takes which: nothing to choose.
+        $this->assertSame(
+            ['05 CB CAFE -: probable', '05 CB CAFE -: probable'],
+            $this->whatever([self::op('CB CAFE', 5), self::op('CB CAFE', 5)], $transactions, $imported),
+        );
+
+        // Between two coffees that nothing tells apart, one line takes either: the same answer, and the
+        // same register afterwards, whatever the identifiers.
+        $transactions = ['one' => self::op('CB CAFE', 5), 'other' => self::op('CB CAFE', 5)];
+        $imported = [self::op('CB CAFE', 5, transaction: 'one'), self::op('CB CAFE', 5, transaction: 'other')];
+        $this->assertSame(['05 CB CAFE -: probable'], $this->whatever([self::op('CB CAFE', 5)], $transactions, $imported));
+        // A live one is still taken before a removed one: that is a rule, not a draw.
+        $transactions['other']['deleted'] = true;
+        $this->assertSame(['05 CB CAFE -: probable'], $this->whatever([self::op('CB CAFE', 5)], $transactions, $imported));
+        $this->assertSame(
+            ['05 CB CAFE -: deleted', '05 CB CAFE -: probable'],
+            $this->whatever([self::op('CB CAFE', 5), self::op('CB CAFE', 5)], $transactions, $imported),
+        );
+    }
+
+    public function test_two_identifiers_of_one_transaction_in_one_statement_are_left_to_the_user(): void
+    {
+        // The user once said that the operations R1 and R2 were one transaction. A statement that
+        // holds both says they are two: dropping one as a certain duplicate and creating the other
+        // would be choosing between them.
+        $transactions = ['one' => self::op('CB CAFE')];
+        $imported = [self::op('CB CAFE', 5, 'R1', true, 'one'), self::op('CB CAFE', 5, 'R2', true, 'one')];
+        $this->assertSame(
+            ['05 CB CAFE R1: ambiguous [one]', '05 CB CAFE R2: ambiguous [one]'],
+            $this->whatever([self::op('CB CAFE', 5, 'R1', true), self::op('CB CAFE', 5, 'R2', true)], $transactions, $imported),
+        );
+        // Alone, each is the certain duplicate it was.
+        $this->assertSame(['05 CB CAFE R2: certain'], $this->whatever([self::op('CB CAFE', 5, 'R2', true)], $transactions, $imported));
+    }
+
+    public function test_a_transaction_left_to_the_user_is_not_taken_by_another_line(): void
+    {
+        // As above, the coffee of the 5th is left to the user by two lines. A third line of the same
+        // amount, two days later and under another label, would have been matched with it by the amount.
+        $transactions = ['one' => self::op('CB CAFE')];
+        $imported = [self::op('CB CAFE', 5, 'R1', true, 'one'), self::op('CB CAFE', 5, 'R2', true, 'one')];
+        $lines = [self::op('CB CAFE', 5, 'R1', true), self::op('CB CAFE', 5, 'R2', true), self::op('CARTE CAFE', 7)];
+        $this->assertSame(
+            ['05 CB CAFE R1: ambiguous [one]', '05 CB CAFE R2: ambiguous [one]', '07 CARTE CAFE -: ambiguous [one]'],
+            $this->whatever($lines, $transactions, $imported),
+        );
+    }
+
+    public function test_the_answer_never_depends_on_identifiers_nor_on_the_order_of_the_lines(): void
+    {
+        // Registers and statements drawn at random — the same ones at every run — where transactions
+        // were renamed, moved, removed or tied under another content, with and without identifiers.
+        $random = new Randomizer(new Mt19937(20261201));
+        $pick = fn (array $among) => $among[$random->getInt(0, count($among) - 1)];
+        $chance = fn (int $percent): bool => $random->getInt(1, 100) <= $percent;
+        $contents = [['CB CAFE', 5], ['PRLV ABO', 6], ['CB CAFE', 9]];
+        $text = fn (): ?string => $chance(25) ? null : $pick(['R1', 'R2', 'R3', 'R4']);
+        $ambiguous = 0;
+        for ($world = 0; $world < 600; $world++) {
+            $transactions = $imported = $lines = [];
+            foreach (array_slice(['t1', 't2', 't3', 't4'], 0, $random->getInt(0, 4)) as $name) {
+                $bank = $pick($contents);
+                $transactions[$name] = self::op(...($chance(15) ? $pick($contents) : $bank), deleted: $chance(15));
+                for ($rows = $random->getInt(0, 2); $rows > 0; $rows--) {
+                    $imported[] = self::op(...($chance(25) ? $pick($contents) : $bank), text: $text(), identifies: $chance(50), transaction: $name);
+                }
+            }
+            $identifies = $chance(50);
+            for ($count = $random->getInt(1, 4); $count > 0; $count--) {
+                $lines[] = self::op(...$pick($contents), text: $text(), identifies: $identifies);
+            }
+
+            $first = null;
+            for ($arrangement = 0; $arrangement < 8; $arrangement++) {
+                $said = self::said($lines, $transactions, $imported, $random->shuffleArray(array_keys($transactions)), $random->shuffleArray(array_keys($lines)), named: false);
+                $first ??= $said;
+                $this->assertSame($first, $said, 'world '.$world);
+            }
+            $ambiguous += count(array_filter($first ?? [], fn (string $answer) => str_contains($answer, 'ambiguous')));
+        }
+        // The worlds do hold what the rule is about.
+        $this->assertGreaterThan(50, $ambiguous);
     }
 }

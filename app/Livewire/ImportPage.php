@@ -91,6 +91,18 @@ class ImportPage extends Component
         $this->profileName = $profile->name;
     }
 
+    /**
+     * "An identifier unique to each operation" is said of one column. When another reference column
+     * is chosen, the nature goes back to "any reference" and has to be stated again, for that column.
+     * Whatever the same request says of the nature: Livewire calls this once every field is set.
+     */
+    public function updatedSettings(mixed $value, ?string $field = null): void
+    {
+        if ($field === 'reference_column') {
+            $this->settings['reference_is_unique'] = '0';
+        }
+    }
+
     /** Back to step 2, to read the same file otherwise. */
     public function remap(): void
     {

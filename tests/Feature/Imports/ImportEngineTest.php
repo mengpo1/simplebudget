@@ -536,6 +536,79 @@ class ImportEngineTest extends TestCase
         $this->assertSame([2, 89000], [DB::table('transactions')->whereNull('deleted_at')->count(), $this->balance()]);
     }
 
+    public function test_a_cancelled_import_still_proves_that_a_reference_repeats(): void
+    {
+        // The mandate of a subscription, in a column taken for identifiers: debited in February, then in March.
+        $this->preview([['05/02/2026', 'PRLV ABO A', '-30,00', 'MANDAT-7']])->confirm();
+        $march = $this->preview([['05/03/2026', 'PRLV ABO A', '-30,00', 'MANDAT-7']]);
+        $this->assertSame(['new' => 1], $this->classes($march));
+        $march->confirm();
+
+        // Another debit of the 5th of February under the same mandate is another operation: the mandate is
+        // known to come back, so it does not make this line a certain duplicate. It is shown as probably
+        // the debit of that day, for the user to accept or not.
+        $other = [['05/02/2026', 'PRLV ABO B', '-30,00', 'MANDAT-7']];
+        $while = $this->preview($other);
+        $this->assertSame(['probable' => 1], $this->classes($while));
+        $while->abandon();
+
+        // March is cancelled: its line no longer counts and its transaction is removed. But the mandate did
+        // come back, and cancelling does not make it an identifier again.
+        $march->cancel();
+        $this->assertSame(['MANDAT-7'], $march->refresh()->repeated_references);
+        $after = $this->preview($other);
+        $this->assertSame(['probable' => 1], $this->classes($after));
+        $after->abandon();
+
+        // Only what did repeat is remembered: a reference seen on one transaction stays an identifier when
+        // its import is cancelled and its statement imported again.
+        $once = [['10/02/2026', 'CB LIBRAIRIE', '-23,50', 'REF-1']];
+        $first = $this->preview($once);
+        $first->confirm();
+        $first->cancel();
+        $this->assertNull($first->refresh()->repeated_references);
+        $second = $this->preview($once);
+        $this->assertSame(['new' => 1], $this->classes($second));
+        $second->confirm();
+        $this->assertSame(['certain' => 1], $this->classes($this->preview($once)));
+        // 1 000,00 - 30,00 (February) - 23,50 (bookshop, once) = 946,50: March was removed with its import.
+        $this->assertSame(94650, $this->balance());
+
+        // And only on the account that saw it: elsewhere, for the same user or for another, the same text is
+        // judged on what that account knows.
+        $same = [['05/02/2026', 'PRLV ABO A', '-30,00', 'MANDAT-7']];
+        $this->preview($same, $this->livret)->confirm();
+        $this->assertSame(['certain' => 1], $this->classes($this->preview($same, $this->livret)));
+        $this->actingAs($this->bob);
+        $this->preview($same, $this->bobPrivate)->confirm();
+        $this->assertSame(['certain' => 1], $this->classes($this->preview($same, $this->bobPrivate)));
+    }
+
+    public function test_a_repetition_seen_on_lines_only_matched_outlives_the_cancellation_too(): void
+    {
+        // Two subscriptions entered by hand, found by a statement whose reference column had no stated
+        // nature: both lines carry the same mandate. That import is cancelled: the entries stay, untied.
+        $first = $this->manual(-3000, '2026-02-05', 'Abonnement A');
+        $this->manual(-1500, '2026-02-12', 'Abonnement B');
+        $statement = $this->preview([['05/02/2026', 'PRLV ABO A', '-30,00', 'MANDAT-7'], ['12/02/2026', 'PRLV ABO B', '-15,00', 'MANDAT-7']], referenceIsUnique: false);
+        $this->assertSame(['probable' => 2], $this->classes($statement));
+        $statement->confirm();
+        $statement->cancel();
+        $this->assertSame(['MANDAT-7'], $statement->refresh()->repeated_references);
+        $this->assertSame(2, DB::table('transactions')->whereNull('deleted_at')->count());
+
+        // The column is then said to hold identifiers, and the first debit is imported under that nature.
+        $stated = $this->preview([['05/02/2026', 'PRLV ABO A', '-30,00', 'MANDAT-7']]);
+        $this->assertSame([['probable', [$first->id]]], $stated->rows()->get()->map(fn ($row) => [$row->classification->value, $row->candidates])->all());
+        $stated->confirm();
+        // Another debit of that day under that mandate would now be a certain duplicate — same "identifier",
+        // same day, same amount — and be dropped unseen, had the cancelled statement not shown the mandate twice.
+        $other = $this->preview([['05/02/2026', 'PRLV ABO C', '-30,00', 'MANDAT-7']]);
+        $this->assertSame(['probable' => 1], $this->classes($other));
+        // Left as it is, nothing was created: 1 000,00 - 30,00 - 15,00 = 955,00.
+        $this->assertSame([2, 95500], [DB::table('transactions')->whereNull('deleted_at')->count(), $this->balance()]);
+    }
+
     public function test_a_transaction_already_tied_to_a_statement_is_not_taken_for_a_manual_entry(): void
     {
         // Entered by hand at the end of January, then found in the statement of January, a week earlier.
@@ -627,9 +700,45 @@ class ImportEngineTest extends TestCase
         }
         $this->assertSame($answers[0], $answers[1]);
         $this->assertSame($answers[0], $answers[2]);
-        // Three lines for two transactions: one is new for sure. The transaction named R2 is neither R1 nor R3,
-        // so the line without name takes it, a named line takes the other, and the last named line is the new one.
-        $this->assertSame(['R1' => 'probable', 'R3' => 'new', 'none' => 'probable'], $answers[0]);
+        // Three lines for two transactions: one is new for sure, and nothing says which. The transaction named R2
+        // is neither R1 nor R3; the other may be any of the three lines. Giving it to one of them would be
+        // choosing what is created: all three are left to the user, each with the transactions it may be.
+        $this->assertSame(['R1' => 'ambiguous', 'R3' => 'ambiguous', 'none' => 'ambiguous'], $answers[0]);
+        $candidates = Import::query()->where('status', 'draft')->latest('id')->firstOrFail()->rows()->get()
+            ->mapWithKeys(fn ($row) => [$row->reference ?? 'none' => count($row->candidates)])->sortKeys()->all();
+        $this->assertSame(['R1' => 1, 'R3' => 1, 'none' => 2], $candidates);
+    }
+
+    public function test_a_transaction_known_under_two_contents_is_not_given_to_one_of_two_lines_by_chance(): void
+    {
+        // The bank gave one coffee under two labels: in a first statement, then when it exported the same
+        // days again. The transaction stands under both.
+        $this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20']])->confirm();
+        $again = $this->preview([['05/02/2026', 'CARTE 04/02 CAFE GARE', '-1,20']]);
+        $this->assertSame(['probable' => 1], $this->classes($again));
+        $again->confirm();
+        $coffee = Transaction::query()->sole();
+
+        // A statement that holds both lines says they are two operations: one is that coffee, the other is new,
+        // and nothing tells which. Neither line takes it; the user decides, and the coffee is tied once.
+        foreach ([['CB CAFE DE LA GARE', 'CARTE 04/02 CAFE GARE'], ['CARTE 04/02 CAFE GARE', 'CB CAFE DE LA GARE']] as $labels) {
+            $both = $this->preview(array_map(fn (string $label) => ['05/02/2026', $label, '-1,20'], $labels));
+            $this->assertSame(['ambiguous' => 2], $this->classes($both));
+            $this->assertSame([[$coffee->id], [$coffee->id]], $both->rows()->get()->map(fn ($row) => $row->candidates)->all());
+            $this->assertSame(DomainException::class, $this->refusal(fn () => $both->confirm()), 'Nothing is decided in the place of the user.');
+            $both->abandon();
+        }
+
+        $both = $this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20'], ['05/02/2026', 'CARTE 04/02 CAFE GARE', '-1,20']]);
+        $both->decide(1, 'match', $coffee->id);
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $both->decide(2, 'match', $coffee->id)), 'One transaction, one line.');
+        $both->decide(2, 'create');
+        $both->confirm();
+
+        $this->assertSame(['created' => 1, 'matched' => 1], $this->outcomes($both));
+        $this->assertSame(2, DB::table('transactions')->count());
+        // 1 000,00 - 1,20 - 1,20 = 997,60.
+        $this->assertSame(99760, $this->balance());
     }
 
     public function test_the_limits_of_a_match_by_amount_and_by_content(): void

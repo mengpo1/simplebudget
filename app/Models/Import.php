@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -55,6 +56,7 @@ use LogicException;
  * @property CarbonImmutable|null $confirmed_at
  * @property CarbonImmutable|null $cancelled_at
  * @property int|null $cancelled_by
+ * @property list<string>|null $repeated_references
  * @property CarbonImmutable $created_at
  */
 #[ScopedBy(VisibleToCurrentUser::class)]
@@ -84,6 +86,7 @@ class Import extends Model
     {
         return [
             'settings' => 'array',
+            'repeated_references' => 'array',
             'statement_balance_cents' => 'integer',
             'statement_balance_on' => 'immutable_date',
             'previewed_at' => 'immutable_datetime',
@@ -133,7 +136,7 @@ class Import extends Model
     {
         $query->select(array_map($this->qualifyColumn(...), [
             'id', 'account_id', 'user_id', 'filename', 'format', 'source_hash', 'profile_name', 'settings', 'status', 'statement_balance_cents',
-            'statement_balance_on', 'previewed_at', 'confirmed_at', 'cancelled_at', 'cancelled_by', 'created_at', 'updated_at',
+            'statement_balance_on', 'previewed_at', 'confirmed_at', 'cancelled_at', 'cancelled_by', 'repeated_references', 'created_at', 'updated_at',
         ]));
     }
 
@@ -496,7 +499,9 @@ class Import extends Model
     /**
      * Cancels a confirmed import, at once or not at all: the transactions it created and that
      * nobody touched go to the removed operations (from where each can be restored); every other
-     * one stays. Its lines stop counting when later statements are compared with the register.
+     * one stays. Its lines stop counting when later statements are compared with the register —
+     * but for what they proved about references: one that several transactions carry at this
+     * moment is remembered as repeating, so that cancelling does not make it an identifier again.
      *
      * @return array{remove: list<string>, corrected: list<string>, transfer: list<string>, shared: list<string>, already_removed: int, untouched: int} what was done
      */
@@ -512,6 +517,10 @@ class Import extends Model
             Gate::authorize('update', $account);
 
             $fate = $this->cancellation();
+            $this->repeated_references = $this->standingRows()
+                ->whereIn('reference', $this->rows()->toBase()->reorder()->whereNotNull('transaction_id')->select('reference'))
+                ->groupBy('reference')->havingRaw('count(distinct transaction_id) > 1')
+                ->orderBy('reference')->pluck('reference')->all() ?: null;
             Transaction::removeMany($fate['remove']);
 
             $this->status = 'cancelled';
@@ -544,24 +553,18 @@ class Import extends Model
         $to = CarbonImmutable::parse(max($days))->addDays(Matcher::DAYS)->toDateString();
         $references = array_values(array_unique(array_filter(array_column($lines, 'reference'), fn (?string $reference) => $reference !== null)));
 
-        // Lines of the confirmed imports of this account. A cancelled import no longer counts, except
-        // for what it had created and its cancellation kept: such a transaction is still what its line
-        // became. What it had only matched is free again, as if that import had never been.
         $nearby = Transaction::withTrashed()->toBase()->where('account_id', $this->account_id)->whereBetween('booked_on', [$from, $to])->select('id');
-        $imported = ImportRow::query()->toBase()
-            ->whereNotNull('transaction_id')
-            ->where(fn ($earlier) => $earlier
-                ->whereIn('import_id', self::query()->where('account_id', $this->account_id)->where('status', 'confirmed')->whereKeyNot($this->id)->select('id'))
-                ->orWhere(fn ($kept) => $kept
-                    ->whereIn('import_id', self::query()->where('account_id', $this->account_id)->where('status', 'cancelled')->select('id'))
-                    ->where('outcome', RowOutcome::Created->value)
-                    ->whereIn('transaction_id', Transaction::query()->toBase()->select('id'))))
+        $imported = $this->standingRows()
+            ->where('import_id', '!=', $this->id)
             // By its own day, by its reference, or by the day of its transaction: every line that ties
             // a transaction looked at below must be known, or that transaction would pass for untied.
             ->where(fn ($earlier) => $earlier->whereBetween('booked_on', [$from, $to])->orWhereIn('reference', $references)->orWhereIn('transaction_id', $nearby))
             ->get(['import_id', 'transaction_id', 'booked_on', 'amount_cents', 'label', 'reference']);
         $identifying = self::query()->withoutFile()->whereKey($imported->pluck('import_id')->unique()->values())->get()
             ->filter(fn (self $earlier) => $earlier->identifiesOperations())->pluck('id')->flip();
+        // What the cancelled imports of this account still prove: references that named several transactions.
+        $repeating = self::query()->where('account_id', $this->account_id)->where('status', 'cancelled')
+            ->whereNotNull('repeated_references')->pluck('repeated_references')->flatten()->unique()->values()->all();
 
         // The transactions of the account around these days, and those the earlier lines became,
         // wherever they are now: one moved to another account is still the operation of this one.
@@ -585,7 +588,28 @@ class Import extends Model
                 // matched with it: enough to know that a text is carried by several transactions.
                 'seen_reference' => $earlier->reference,
             ])->all(),
+            $repeating,
         );
+    }
+
+    /**
+     * The lines that count when a statement is compared with the register of this account: those
+     * of its confirmed imports. A cancelled import no longer counts, except for what it had created
+     * and its cancellation kept: such a transaction is still what its line became. What it had only
+     * matched is free again, as if that import had never been.
+     */
+    private function standingRows(): QueryBuilder
+    {
+        $imports = fn (string $status) => self::query()->where('account_id', $this->account_id)->where('status', $status)->select('id');
+
+        return ImportRow::query()->toBase()
+            ->whereNotNull('transaction_id')
+            ->where(fn ($standing) => $standing
+                ->whereIn('import_id', $imports('confirmed'))
+                ->orWhere(fn ($kept) => $kept
+                    ->whereIn('import_id', $imports('cancelled'))
+                    ->where('outcome', RowOutcome::Created->value)
+                    ->whereIn('transaction_id', Transaction::query()->toBase()->select('id'))));
     }
 
     /**
