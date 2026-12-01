@@ -85,6 +85,16 @@
                 </select>
             </div>
             <div>
+                <label for="filter-category">Catégorie</label>
+                <select id="filter-category" wire:model.live="category">
+                    <option value="">Toutes</option>
+                    <option value="none">Non catégorisées</option>
+                    @foreach ($categories as $option)
+                        <option value="{{ $option->id }}">{{ $option->path() }}{{ $option->isArchived() ? ' (archivée)' : '' }}</option>
+                    @endforeach
+                </select>
+            </div>
+            <div>
                 <label for="filter-from">Du</label>
                 <input id="filter-from" type="date" wire:model.live="from">
             </div>
@@ -104,6 +114,13 @@
                 <label for="filter-search">Recherche dans le libellé</label>
                 <input id="filter-search" type="search" wire:model.live.debounce.300ms="search">
             </div>
+            <div>
+                <label for="filter-fixed">Charges fixes</label>
+                <select id="filter-fixed" wire:model.live="fixed">
+                    <option value="">Indifférent</option>
+                    <option value="1">Marquées charges fixes</option>
+                </select>
+            </div>
             <button type="button" class="secondary" wire:click="clearFilters">Effacer les filtres</button>
         </div>
         @error('min') <p class="error" role="alert">Montant minimal : {{ $message }}</p> @enderror
@@ -118,6 +135,31 @@
     @if ($lines->isEmpty())
         <p class="card">Aucune opération ne correspond.</p>
     @else
+        <section class="card bulk">
+            <div class="row">
+                <button type="button" class="secondary" wire:click="tickPage">Tout cocher / décocher sur cette page</button>
+                <div class="wide">
+                    <label for="bulk-category">Catégorie des opérations cochées ({{ count($selected) }})</label>
+                    <select id="bulk-category" wire:model="bulkCategory">
+                        <option value="">Automatique (rendre le choix aux règles)</option>
+                        @foreach (['expense' => 'Dépenses', 'income' => 'Revenus'] as $kind => $title)
+                            <optgroup label="{{ $title }}">
+                                @foreach ($choices[$kind] ?? [] as $option)
+                                    <option value="{{ $option->id }}">{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</option>
+                                @endforeach
+                            </optgroup>
+                        @endforeach
+                    </select>
+                </div>
+                <button type="button" wire:click="categoriseSelected">Appliquer aux cochées</button>
+                <button type="button" class="secondary" wire:click="markSelectedFixed(true)">Marquer charges fixes</button>
+                <button type="button" class="secondary" wire:click="markSelectedFixed(false)">Retirer la marque</button>
+                <button type="button" class="secondary" wire:click="recategorise" title="Applique de nouveau le dictionnaire et vos choix aux opérations que personne n'a classées à la main">Classer automatiquement</button>
+            </div>
+            <p class="hint">Classer une opération classe aussi les autres opérations de même libellé que personne n'a classées à la main.
+                Un choix fait à la main n'est jamais remplacé.</p>
+        </section>
+
         <table class="register">
             <thead>
                 <tr>
@@ -125,6 +167,7 @@
                         <th><button type="button" class="link" wire:click="sortBy('{{ $column }}')">{{ $title }}{{ $sort === $column ? ($direction === 'asc' ? ' ▲' : ' ▼') : '' }}</button></th>
                     @endforeach
                     <th>Compte</th>
+                    <th>Catégorie</th>
                     <th>Nature</th>
                     <th class="amount"><button type="button" class="link" wire:click="sortBy('amount')">Montant{{ $sort === 'amount' ? ($direction === 'asc' ? ' ▲' : ' ▼') : '' }}</button></th>
                     <th>Actions</th>
@@ -132,17 +175,50 @@
             </thead>
             <tbody>
                 @foreach ($lines as $line)
+                    @php($categorisable = ! $line->trashed() && in_array($line->nature()->value, ['income', 'expense', 'nil'], true))
                     <tr wire:key="line-{{ $line->id }}">
-                        <td>{{ $line->booked_on->format('d/m/Y') }}</td>
+                        <td>
+                            @if (! $line->trashed())
+                                <input type="checkbox" wire:model="selected" value="{{ $line->id }}" aria-label="Cocher l'opération du {{ $line->booked_on->format('d/m/Y') }}, {{ $line->label }}">
+                            @endif
+                            {{ $line->booked_on->format('d/m/Y') }}
+                        </td>
                         <td>{{ $line->label }}</td>
                         <td>{{ $line->account->name }}</td>
-                        <td>{{ $line->nature()->label() }}</td>
+                        <td class="category">
+                            @if (! $categorisable)
+                                <span class="unknown">—</span>
+                            @elseif ($categorisingId === $line->id)
+                                <select wire:change="categorise('{{ $line->id }}', $event.target.value)" aria-label="Catégorie de l'opération {{ $line->label }}">
+                                    <option value="" @selected($line->category === null)>Automatique</option>
+                                    @foreach (['expense' => 'Dépenses', 'income' => 'Revenus'] as $kind => $title)
+                                        <optgroup label="{{ $title }}">
+                                            {{-- On a joint account, only what every member sees. --}}
+                                            @foreach (($choices[$kind] ?? collect())->filter(fn ($option) => $option->isCommon() || ! $line->account->isJoint()) as $option)
+                                                <option value="{{ $option->id }}" @selected($line->category_id === $option->id)>{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</option>
+                                            @endforeach
+                                        </optgroup>
+                                    @endforeach
+                                </select>
+                                <button type="button" class="link" wire:click="$set('categorisingId', null)">Fermer</button>
+                            @else
+                                <button type="button" class="link" wire:click="$set('categorisingId', '{{ $line->id }}')" title="{{ $line->category ? 'Catégorie '.$line->category_source->label() : 'Choisir une catégorie' }}">{{ $line->category?->path() ?? 'Non catégorisée' }}</button>
+                                @if ($line->category && $line->category_source->value !== 'manual') <span class="hint">auto</span> @endif
+                            @endif
+                        </td>
+                        <td>
+                            {{ $line->nature()->value === 'expense' && $line->amount_cents > 0 ? 'Remboursement' : $line->nature()->label() }}
+                            @if ($line->fixed_charge && $line->nature()->value === 'expense') <span class="hint">· charge fixe</span> @endif
+                        </td>
                         <td class="amount">{{ Money::format($line->amount_cents) }}</td>
                         <td class="actions">
                             @if ($line->trashed())
                                 <button type="button" class="link" wire:click="restore('{{ $line->id }}')">Restaurer</button>
                             @else
                                 <button type="button" class="link" wire:click="startEditing('{{ $line->id }}')">{{ $line->nature()->value === 'adjustment' ? 'Historique' : 'Modifier' }}</button>
+                                @if ($line->nature()->value === 'expense')
+                                    <button type="button" class="link" wire:click="markFixed('{{ $line->id }}', {{ $line->fixed_charge ? 'false' : 'true' }})">{{ $line->fixed_charge ? 'N\'est plus une charge fixe' : 'Charge fixe' }}</button>
+                                @endif
                                 @if (in_array($line->nature()->value, ['income', 'expense', 'adjustment', 'nil'], true))
                                     <button type="button" class="link danger" wire:click="remove('{{ $line->id }}')" wire:confirm="Supprimer cette opération ? Elle pourra être restaurée.">Supprimer</button>
                                 @endif
@@ -151,7 +227,7 @@
                     </tr>
                     @if ($editing && $editing->id === $line->id)
                         <tr wire:key="edit-{{ $line->id }}">
-                            <td colspan="6">@include('livewire.partials.transaction-edit')</td>
+                            <td colspan="7">@include('livewire.partials.transaction-edit')</td>
                         </tr>
                     @endif
                 @endforeach

@@ -2,17 +2,21 @@
 
 namespace App\Livewire;
 
+use App\Categories\Categorizer;
+use App\Enums\CategoryKind;
 use App\Enums\TransactionKind;
 use App\Enums\TransactionNature;
 use App\Finance\Money;
 use App\Livewire\Concerns\ParsesAmounts;
 use App\Models\Account;
+use App\Models\Category;
 use App\Models\Transaction;
 use App\Models\Transfer;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -25,7 +29,8 @@ use Livewire\WithPagination;
 
 /**
  * The register: every line of the accounts the signed-in user may see, with quick entry, search,
- * sorting, filters and correction (docs/FINANCE.md R-10 to R-13).
+ * sorting, filters and correction (docs/FINANCE.md R-10 to R-13), and the category of each line,
+ * chosen line by line or for several lines at once (R-17, R-18).
  *
  * Every line and account is found through the visibility filter; what is not visible answers
  * "not found" and matches no filter. A line of a confirmed transfer shows the same thing and
@@ -39,7 +44,7 @@ class Transactions extends Component
 
     private const PER_PAGE = 50;
 
-    private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'search', 'sort', 'direction'];
+    private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'search', 'sort', 'direction'];
 
     #[Url(as: 'compte')]
     public string $account = '';
@@ -59,6 +64,14 @@ class Transactions extends Component
     /** '', expense, income, transfer, adjustment or deleted */
     #[Url(as: 'type')]
     public string $type = '';
+
+    /** '', none (uncategorised), or the identifier of a category (with its sub-categories) or of a sub-category */
+    #[Url(as: 'categorie')]
+    public string $category = '';
+
+    /** '1' for the lines marked as fixed charges only */
+    #[Url(as: 'fixe')]
+    public string $fixed = '';
 
     #[Url(as: 'q')]
     public string $search = '';
@@ -80,6 +93,15 @@ class Transactions extends Component
 
     /** @var array{type: string, on: string, account: string, amount: string, label: string} */
     public array $edit = ['type' => 'expense', 'on' => '', 'account' => '', 'amount' => '', 'label' => ''];
+
+    /** The line whose category is being chosen, one at a time. */
+    public ?string $categorisingId = null;
+
+    /** @var list<string> the lines ticked for an action on several lines */
+    public array $selected = [];
+
+    /** '' gives the choice back to the rules */
+    public string $bulkCategory = '';
 
     public ?string $notice = null;
 
@@ -245,6 +267,77 @@ class Transactions extends Component
         $this->notice = 'Virement dissocié : ses lignes sont de nouveau des opérations ordinaires.';
     }
 
+    /**
+     * A person chooses the category of a line, or gives the choice back to the rules ('').
+     */
+    public function categorise(string $id, string $categoryId): void
+    {
+        $this->begin();
+        $line = $this->line($id);
+        Gate::authorize('update', $line->account);
+        $category = $this->chosen($categoryId);
+        $followed = 0;
+        $this->attempt('register', function () use ($line, $category, &$followed) {
+            $followed = $line->categorise($category);
+        });
+
+        $this->categorisingId = null;
+        $this->notice = ($category === null ? 'Catégorie rendue aux règles automatiques.' : "Opération classée en « {$category->path()} ».")
+            .($followed > 0 ? " {$followed} autre(s) opération(s) de même libellé ont suivi." : '');
+    }
+
+    /**
+     * The same choice for every ticked line that may take it; the others are counted and left alone.
+     */
+    public function categoriseSelected(): void
+    {
+        $this->begin();
+        $category = $this->chosen($this->bulkCategory);
+        [$taking, $left] = $this->ticked()->partition(fn (Transaction $line) => $line->mayTake($category));
+        if ($taking->isEmpty()) {
+            throw ValidationException::withMessages(['register' => 'Cochez au moins une opération qui peut prendre cette catégorie.']);
+        }
+        $followed = Transaction::choose($taking, $category);
+
+        $this->selected = [];
+        $this->notice = $taking->count().' opération(s) '.($category === null ? 'rendue(s) aux règles automatiques' : "classée(s) en « {$category->path()} »").'.'
+            .($followed > 0 ? " {$followed} autre(s) de même libellé ont suivi." : '')
+            .($left->isNotEmpty() ? ' '.$left->count().' laissée(s) : cette catégorie n’y est pas utilisable.' : '');
+    }
+
+    /**
+     * Marks a line as a fixed charge, or not: by hand, line by line (R-20). Only what counts as an expense.
+     */
+    public function markFixed(string $id, bool $fixed): void
+    {
+        $this->begin();
+        $this->setFixed(new Collection([$this->line($id)]), $fixed);
+    }
+
+    public function markSelectedFixed(bool $fixed): void
+    {
+        $this->begin();
+        $this->setFixed($this->ticked(), $fixed);
+        $this->selected = [];
+    }
+
+    /** Ticks every line of the page shown, or none if they all are. */
+    public function tickPage(): void
+    {
+        $ids = $this->filtered()->paginate(self::PER_PAGE)->pluck('id')->all();
+        $this->selected = array_diff($ids, $this->selected) === [] ? [] : $ids;
+    }
+
+    /**
+     * Applies the rules again to every line the reader sees that nobody categorised by hand.
+     */
+    public function recategorise(): void
+    {
+        $this->begin();
+        $changed = Categorizer::recompute();
+        $this->notice = $changed === 0 ? 'Aucune opération à classer automatiquement.' : "{$changed} opération(s) classée(s) ou reclassée(s) automatiquement.";
+    }
+
     public function restore(string $id): void
     {
         $this->begin();
@@ -263,7 +356,7 @@ class Transactions extends Component
         $accounts = Account::query()->orderBy('name')->get();
         // Through the visibility filter, like every line: an identifier put there by the browser shows nothing.
         $editing = $this->editingId !== null && Str::isUuid($this->editingId)
-            ? Transaction::query()->withNature()->with(['account', 'versions.account'])->find($this->editingId)
+            ? Transaction::query()->withNature()->with(['account', 'versions.account', 'versions.category.parent'])->find($this->editingId)
             : null;
 
         $lines = $this->filtered()->paginate(self::PER_PAGE);
@@ -273,11 +366,16 @@ class Transactions extends Component
             $lines = $this->filtered()->paginate(self::PER_PAGE);
         }
 
+        $categories = Category::query()->with('parent')->get()->sortBy(fn (Category $category) => mb_strtolower($category->path()))->values();
+
         return view('livewire.transactions', [
             'lines' => $lines,
             'accounts' => $accounts,
             'inService' => $accounts->reject->isArchived(),
             'editing' => $editing,
+            'categories' => $categories,
+            // What a line may take: on a joint account, the common categories only (R-17).
+            'choices' => $categories->reject->isArchived()->groupBy(fn (Category $category) => $category->kind->value),
         ]);
     }
 
@@ -289,10 +387,12 @@ class Transactions extends Component
      */
     private function filtered(): Builder
     {
-        $query = ($this->type === 'deleted' ? Transaction::onlyTrashed() : Transaction::query())->withNature()->with('account');
+        $query = ($this->type === 'deleted' ? Transaction::onlyTrashed() : Transaction::query())->withNature()->with(['account', 'category.parent']);
 
         if ($this->account !== '') {
-            Str::isUuid($this->account) ? $query->where('transactions.account_id', $this->account) : $query->whereRaw('1 = 0');
+            // One account, or several separated by commas (the perimeter of an analysis).
+            $ids = explode(',', $this->account);
+            collect($ids)->every(fn (string $id) => Str::isUuid($id)) ? $query->whereIn('transactions.account_id', $ids) : $query->whereRaw('1 = 0');
         }
         if ($this->isDate($this->from)) {
             $query->where('booked_on', '>=', $this->from);
@@ -309,9 +409,21 @@ class Transactions extends Component
                 }
             }
         }
+        if ($this->category === 'none') {
+            // What the reader sees as uncategorised among the lines that may have a category.
+            $query->ordinary()->where(fn (Builder $line) => $line
+                ->whereNull('transactions.category_id')->orWhereNotIn('transactions.category_id', Category::query()->select('id')));
+        } elseif ($this->category !== '') {
+            Str::isUuid($this->category)
+                ? $query->whereIn('transactions.category_id', Category::query()->where(fn (Builder $set) => $set->whereKey($this->category)->orWhere('parent_id', $this->category))->select('id'))
+                : $query->whereRaw('1 = 0');
+        }
+        if ($this->fixed === '1') {
+            $query->where('transactions.fixed_charge', true);
+        }
         match ($this->type) {
-            'expense' => $query->ordinary()->where('amount_cents', '<', 0),
-            'income' => $query->ordinary()->where('amount_cents', '>', 0),
+            'expense' => $query->countedAs(CategoryKind::Expense),
+            'income' => $query->countedAs(CategoryKind::Income),
             'transfer' => $query->inConfirmedTransfer(),
             'adjustment' => $query->where('transactions.kind', TransactionKind::Adjustment),
             default => null,
@@ -345,6 +457,50 @@ class Transactions extends Component
         abort_if($line === null, 404);
 
         return $line;
+    }
+
+    /** The category chosen in a list: one in service that the current user sees, or none for ''. */
+    private function chosen(string $id): ?Category
+    {
+        if ($id === '') {
+            return null;
+        }
+        $category = Str::isUuid($id) ? Category::query()->inService()->with('parent')->find($id) : null;
+        abort_if($category === null, 404);
+
+        return $category;
+    }
+
+    /**
+     * The ticked lines the current user sees and may change.
+     *
+     * @return Collection<int, Transaction>
+     */
+    private function ticked(): Collection
+    {
+        $ids = array_filter($this->selected, fn (mixed $id) => is_string($id) && Str::isUuid($id));
+        $lines = Transaction::query()->withNature()->with('account')->whereKey($ids)->get();
+        $lines->each(fn (Transaction $line) => Gate::authorize('update', $line->account));
+
+        return $lines;
+    }
+
+    /**
+     * @param  Collection<int, Transaction>  $lines
+     */
+    private function setFixed(Collection $lines, bool $fixed): void
+    {
+        [$expenses, $others] = $lines->partition(fn (Transaction $line) => $line->nature() === TransactionNature::Expense);
+        if ($expenses->isEmpty()) {
+            throw ValidationException::withMessages(['register' => 'Seule une dépense se marque comme charge fixe.']);
+        }
+        $expenses->each(function (Transaction $line) use ($fixed) {
+            Gate::authorize('update', $line->account);
+            $line->fixed_charge = $fixed;
+            $this->attempt('register', fn () => $line->save());
+        });
+        $this->notice = $expenses->count().($fixed ? ' opération(s) marquée(s) charge fixe.' : ' opération(s) ne sont plus des charges fixes.')
+            .($others->isNotEmpty() ? ' '.$others->count().' laissée(s) : ce ne sont pas des dépenses.' : '');
     }
 
     /** An account in service on which the current user may record lines, or an error on the field. */

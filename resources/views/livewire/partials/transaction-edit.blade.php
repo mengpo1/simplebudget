@@ -86,6 +86,7 @@
                 <th>Date</th>
                 <th>Compte</th>
                 <th>Libellé</th>
+                <th>Catégorie</th>
                 <th class="amount">Montant</th>
             </tr>
         </thead>
@@ -98,6 +99,11 @@
                     <td>{{ $version->booked_on->format('d/m/Y') }}</td>
                     <td>{{ $version->account->name }}</td>
                     <td>{{ $version->label }}</td>
+                    <td>
+                        {{ $version->category?->path() ?? ($version->category_id ? 'Catégorie non visible' : '—') }}
+                        @if ($version->category_source) <span class="hint">({{ $version->category_source->label() }})</span> @endif
+                        @if ($version->fixed_charge) <span class="hint">· charge fixe</span> @endif
+                    </td>
                     <td class="amount">{{ Money::format($version->amount_cents) }}</td>
                 </tr>
             @endforeach

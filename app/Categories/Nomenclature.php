@@ -30,7 +30,7 @@ final class Nomenclature
             ['health', 'Santé', ['care' => 'Médecins et soins', 'pharmacy' => 'Pharmacie', 'insurance' => 'Mutuelle']],
             ['subscriptions', 'Abonnements et télécoms', ['telecom' => 'Téléphone et internet', 'media' => 'Vidéo, musique et presse']],
             ['leisure', 'Loisirs et vacances', ['outings' => 'Sorties et culture', 'sport' => 'Sport', 'holidays' => 'Vacances et voyages']],
-            ['shopping', 'Achats', ['clothing' => 'Habillement', 'equipment' => 'High-tech et équipement', 'gifts' => 'Cadeaux', 'personal' => 'Coiffure et soins']],
+            ['shopping', 'Shopping', ['clothing' => 'Habillement', 'equipment' => 'High-tech et équipement', 'gifts' => 'Cadeaux', 'personal' => 'Coiffure et soins']],
             ['family', 'Enfants et famille', ['childcare' => 'Garde et crèche', 'school' => 'Scolarité et activités']],
             ['taxes', 'Impôts et taxes', ['income' => 'Impôt sur le revenu', 'local' => 'Taxes locales', 'fines' => 'Amendes']],
             ['finance', 'Banque et assurances', ['fees' => 'Frais bancaires', 'insurance' => 'Autres assurances']],

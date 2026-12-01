@@ -254,30 +254,53 @@ class Transaction extends Model
     }
 
     /**
-     * A person chooses the category of this line, or gives the choice back to the rules (null).
-     * The category must be one that everyone who sees the account sees (R-17). Lines of the same
-     * label that nobody chose by hand follow (R-18).
+     * Whether a person may choose this category for this line — or give the choice back to the
+     * rules (null): the line is an ordinary one outside any confirmed transfer, and the category is
+     * in service and seen by everyone who sees the account (R-17).
+     */
+    public function mayTake(?Category $category): bool
+    {
+        if ($this->kind !== TransactionKind::Ordinary || self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)->inConfirmedTransfer()->exists()) {
+            return false;
+        }
+        if ($category === null) {
+            return true;
+        }
+        $account = Account::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($this->account_id);
+
+        return ! $category->isArchived() && Category::withoutGlobalScope(VisibleToCurrentUser::class)->usableOn($account)->whereKey($category->id)->exists();
+    }
+
+    /**
+     * A person chooses the category of these lines, or gives the choice back to the rules (null),
+     * for all of them or none. Lines of the same labels that nobody chose by hand follow (R-18).
      *
+     * @param  iterable<Transaction>  $lines
+     * @return int how many other lines followed
+     */
+    public static function choose(iterable $lines, ?Category $category): int
+    {
+        $lines = collect($lines);
+        if ($lines->contains(fn (Transaction $line) => ! $line->mayTake($category))) {
+            throw new DomainException('Cette catégorie n’est pas utilisable ici : une opération ordinaire prend une catégorie en service que voient tous ceux qui voient son compte ; un ajustement et une ligne de virement confirmé n’en ont pas.');
+        }
+
+        return DB::transaction(function () use ($lines, $category) {
+            self::categoriseMany($lines, $category?->id, $category === null ? null : CategorySource::Manual);
+
+            return $lines->pluck('label_key')->unique()->sum(fn (string $key) => Categorizer::recompute($key));
+        });
+    }
+
+    /**
      * @return int how many other lines followed
      */
     public function categorise(?Category $category): int
     {
-        if ($this->kind !== TransactionKind::Ordinary) {
-            throw new DomainException('Un ajustement n’a ni catégorie ni caractère de charge fixe.');
-        }
-        if ($category !== null) {
-            $account = Account::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($this->account_id);
-            if ($category->isArchived() || ! Category::withoutGlobalScope(VisibleToCurrentUser::class)->usableOn($account)->whereKey($category->id)->exists()) {
-                throw new DomainException('Cette catégorie n’est pas utilisable sur ce compte : choisissez une catégorie en service que voient tous ceux qui voient le compte.');
-            }
-        }
+        $followed = self::choose([$this], $category);
+        $this->refresh();
 
-        return DB::transaction(function () use ($category) {
-            self::categoriseMany([$this], $category?->id, $category === null ? null : CategorySource::Manual);
-            $this->refresh();
-
-            return Categorizer::recompute($this->label_key);
-        });
+        return $followed;
     }
 
     /**
