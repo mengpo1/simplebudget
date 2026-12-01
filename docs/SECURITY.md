@@ -134,10 +134,12 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     tenue par l'hypothèse d'un autre, cette hypothèse cède, et son auteur, la voyant disparaître, peut en
     déduire qu'une opération de ce montant existe ailleurs. Tant qu'une ligne ne porte qu'un lien, fermer
     cette déduction rouvrirait l'autre ; à réévaluer avec l'usage des comptes joints ;
-  - un relevé de 20 000 lignes se lit en 2 s et se confirme ou s'annule en 6 à 8 s ; sa mémoire monte jusqu'à
-    175 Mo au-dessus du socle de l'application quand le même relevé est relu (mesures en ligne de commande,
-    pas sous Apache). L'image Docker porte les limites de PHP à 512 Mo et 120 s ; un autre hébergement doit en
-    faire autant pour les très gros relevés ;
+  - un relevé de 20 000 lignes se lit en 2 à 3 s, se confirme en 4 à 8 s et s'annule en 1 à 2 s ; sa mémoire
+    monte jusqu'à 260 Mo au-dessus du socle de l'application (315 Mo en tout) quand le même relevé est relu,
+    dont 35 Mo viennent du rapprochement rendu indépendant des identifiants (AD-017) ; une contre-vérification
+    indépendante a relevé jusqu'à 400 Mo sur un historique plus chargé (mesures en ligne de commande, pas
+    sous Apache). L'image Docker porte les limites de PHP à 512 Mo et 120 s : la marge est réduite pour les
+    très gros relevés, et un autre hébergement doit prévoir au moins autant ;
   - un état de formulaire forgé d'un type inattendu (tableau à la place d'un texte) sur les champs typés des
     écrans peut encore donner une erreur 500, identique dans tous les cas et sans fuite, comme au LOT-02 ; les
     actions qui prennent un numéro de ligne ou un choix les refusent proprement ;
