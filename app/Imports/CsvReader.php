@@ -240,6 +240,14 @@ final class CsvReader
         // CR and CRLF line ends become LF (PHP no longer detects lone CR), then the preamble goes.
         $text = (string) preg_replace('/\r\n?/', "\n", self::utf8($content, $encoding));
         $text = explode("\n", $text, $skipLines + 1)[$skipLines] ?? '';
+        // Before anything is parsed: a line longer than the widest statement accepted is not read at all.
+        for ($start = 0, $length = strlen($text); $start < $length; $start = $end + 1) {
+            $next = strpos($text, "\n", $start);
+            $end = $next === false ? $length : $next;
+            if ($end - $start > self::MAX_COLUMNS * self::MAX_CELL_BYTES) {
+                throw new UnreadableStatement('Une ligne de ce fichier est trop longue pour un relevé : vérifiez le séparateur et les guillemets.');
+            }
+        }
 
         $columns = [];
         $rows = [];

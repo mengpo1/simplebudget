@@ -124,11 +124,20 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - un fichier envoyé mais jamais soumis (page quittée avant « Continuer ») reste dans le stockage privé
     temporaire de Livewire jusqu'à son nettoyage : au prochain envoi, passé vingt-quatre heures ;
   - une ligne placée sous le virement supposé d'un autre membre se comporte, pour qui ne voit pas cette
-    hypothèse, comme une ligne libre — proposée, rattachable, et l'hypothèse cède alors (R-06) : rien ne
-    signale qu'une contrepartie privée existe (`TransfersPageTest`, `ImportEngineTest`) ;
-  - un relevé de 20 000 lignes se lit en 2 s et se confirme en 8 s environ, avec un pic de 150 Mo de mémoire
-    (mesures en ligne de commande, pas sous Apache) : l'image Docker porte la limite de PHP à 256 Mo ; un autre
-    hébergement doit en faire autant pour les très gros relevés ;
+    hypothèse, comme une ligne libre : même écran, mêmes candidates, mêmes réponses (`TransfersPageTest`).
+    Une proposition automatique après un import ne prend jamais une ligne d'un compte joint, qu'elle soit
+    tenue ou non : elle ne révèle donc rien, et ne déplace l'hypothèse de personne (`ImportEngineTest`).
+    Reste la règle validée au LOT-01 (R-06, `FINANCE.md` §5) : si un membre rattache lui-même une ligne jointe
+    tenue par l'hypothèse d'un autre, cette hypothèse cède, et son auteur, la voyant disparaître, peut en
+    déduire qu'une opération de ce montant existe ailleurs. Tant qu'une ligne ne porte qu'un lien, fermer
+    cette déduction rouvrirait l'autre ; à réévaluer avec l'usage des comptes joints ;
+  - un relevé de 20 000 lignes se lit en 2 s et se confirme ou s'annule en 6 à 8 s ; sa mémoire monte jusqu'à
+    175 Mo au-dessus du socle de l'application quand le même relevé est relu (mesures en ligne de commande,
+    pas sous Apache). L'image Docker porte les limites de PHP à 512 Mo et 120 s ; un autre hébergement doit en
+    faire autant pour les très gros relevés ;
+  - un état de formulaire forgé d'un type inattendu (tableau à la place d'un texte) sur les champs typés des
+    écrans peut encore donner une erreur 500, identique dans tous les cas et sans fuite, comme au LOT-02 ; les
+    actions qui prennent un numéro de ligne ou un choix les refusent proprement ;
   - le fichier d'un import en attente est en base, en clair comme le reste des données : il relève de la
     protection de la base et de ses sauvegardes. Un import abandonné sans retour de quiconque sur l'écran des
     imports n'est effacé qu'à la prochaine ouverture de cet écran, par n'importe quel utilisateur, passé sept jours ;
@@ -146,7 +155,8 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   de fonds déclarée par quelqu'un d'autre, ce qui est la règle voulue, mais pas d'où viennent les fonds.
   **Identifiants** : comptes, transactions et virements ont des identifiants aléatoires (AD-009), qui ne disent
   plus rien du nombre ni de l'ordre des autres. Les tables techniques (utilisateurs, foyers, journal, historique
-  des lignes) gardent des numéros qui se suivent ; aucun écran ne les montre. Un identifiant n'est pas un
+  des lignes) gardent des numéros qui se suivent ; aucun écran ne les montre, sauf le numéro de ses propres profils d'import
+  dans le formulaire de celui qui les a créés. Un identifiant n'est pas un
   secret : il figure dans les adresses et l'historique du navigateur, et ne donne aucun droit. L'identifiant du
   virement d'une ligne, masqué à l'affichage et à la sérialisation, reste lisible par le code.
   **Registre** : le nom de l'auteur d'une modification est visible de qui voit la ligne ; l'historique d'un

@@ -326,7 +326,7 @@
             <tbody>
                 @foreach ($rows as $row)
                     @php($candidates = collect($row->candidates ?? [])->map(fn ($id) => $lines->get($id))->filter())
-                    <tr wire:key="row-{{ $row->id }}">
+                    <tr wire:key="row-{{ $row->position }}">
                         <td>{{ $row->position }}</td>
                         <td>{{ $row->booked_on?->format('d/m/Y') ?? '—' }}</td>
                         <td>{{ $row->label }}@if ($row->reference) <span class="hint">(réf. {{ $row->reference }})</span>@endif</td>

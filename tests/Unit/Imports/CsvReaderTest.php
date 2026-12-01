@@ -322,6 +322,10 @@ class CsvReaderTest extends TestCase
         $this->assertStringContainsString('trop longue', $message("Date;Libellé;Montant\n05/01/2026;".str_repeat('X', 2001).";1,00\n"));
         $this->assertStringContainsString('nom de colonne', $message('Date;'.str_repeat('L', 81).";Montant\n05/01/2026;X;1,00\n"));
         $this->assertSame('accepted', $message("Date;Libellé;Montant\n05/01/2026;".str_repeat('X', 2000).";1,00\n"));
+        // A line of a million separators is refused before it is parsed: no memory is spent on it.
+        $before = memory_get_peak_usage();
+        $this->assertStringContainsString('trop longue', $message("Date;Libellé;Montant\n05/01/2026;X;1,00".str_repeat(';', 1_000_000)."\n"));
+        $this->assertLessThan(20 * 1024 * 1024, memory_get_peak_usage() - $before);
         // An amount or a date far too long is not matched at all: read at once as unreadable.
         $started = hrtime(true);
         $this->assertNull(CsvReader::cents('1'.str_repeat(' ', 100000).'x', ',', ' '));

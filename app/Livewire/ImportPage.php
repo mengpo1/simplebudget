@@ -153,14 +153,15 @@ class ImportPage extends Component
      * One line of the preview: "default" (what its classification proposes), "create", "skip",
      * "match" or "match:<transaction>".
      */
-    public function decide(int $position, string $choice): void
+    public function decide(mixed $position = null, mixed $choice = null): void
     {
         $this->begin();
-        [$decision, $transaction] = array_pad(explode(':', $choice, 2), 2, null);
         try {
-            if ($position < 1 || $position > CsvReader::MAX_LINES) {
+            // Whatever the browser sends: a line number of this statement and a text, or a refusal.
+            if (! is_int($position) || $position < 1 || $position > CsvReader::MAX_LINES || ! is_string($choice)) {
                 throw new DomainException('Ce choix n’est pas possible pour cette ligne.');
             }
+            [$decision, $transaction] = array_pad(explode(':', $choice, 2), 2, null);
             $this->draft()->decide($position, $decision === 'default' ? null : $decision, $transaction);
         } catch (DomainException $refusal) {
             $this->addError('import', $refusal->getMessage());

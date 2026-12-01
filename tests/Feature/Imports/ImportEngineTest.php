@@ -333,6 +333,9 @@ class ImportEngineTest extends TestCase
 
         // From now on two transactions carry this reference: it names no operation, and proves nothing.
         // The same lines again are found by their content, as lines without reference would be.
+        // (Each line alone: the reference is seen once in the statement, but two transactions carry it.)
+        $this->assertSame(['probable' => 1], $this->classes($this->preview([$january])));
+        $this->assertSame(['probable' => 1], $this->classes($this->preview([$february])));
         $again = $this->preview([$february, $january]);
         $this->assertSame(['probable' => 2], $this->classes($again));
         $again->confirm();
@@ -362,6 +365,42 @@ class ImportEngineTest extends TestCase
         $later->confirm();
         // 1 000,00 - 1,20 - 45,90 - 23,50 - 1,20 - 15,00 = 913,20.
         $this->assertSame([5, 91320], [DB::table('transactions')->count(), $this->balance()]);
+    }
+
+    public function test_a_reference_seen_once_before_and_twice_in_a_statement_is_not_trusted_either(): void
+    {
+        // One card payment imported with the card number taken for a reference: nothing tells yet that it repeats.
+        $this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'CARTE-1234']])->confirm();
+
+        // The next statement shows it: two lines carry it. The coffee is found by its content, not by that text.
+        $next = $this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'CARTE-1234'], ['07/02/2026', 'CB FLEURISTE', '-15,00', 'CARTE-1234']]);
+        $this->assertSame(['probable', 'new'], $next->rows()->get()->map(fn ($row) => $row->classification->value)->all());
+        $next->decide(1, 'create');   // it was a second coffee: the user may say so, which a certain duplicate would forbid
+        $next->confirm();
+        $this->assertSame(3, DB::table('transactions')->count());
+    }
+
+    public function test_what_a_cancelled_import_had_only_matched_is_free_again(): void
+    {
+        // A manual entry matched by a statement, then that import is cancelled: the entry stays, untied.
+        $manual = $this->manual(-5500, '2026-03-30', 'Plein');
+        $first = $this->preview([['23/03/2026', 'CB STATION SERVICE', '-55,00', 'REF-77']]);
+        $this->assertSame([$manual->id], $first->rows()->first()->candidates);
+        $first->confirm();
+        $first->cancel();
+        $this->assertSame(1, DB::table('transactions')->whereNull('deleted_at')->count());
+
+        // The next statement finds it as the manual entry it is again: a probable match, not a new line.
+        $next = $this->preview([['02/04/2026', 'CB STATION SERVICE', '-55,00']]);
+        $this->assertSame([['probable', [$manual->id]]], $next->rows()->get()->map(fn ($row) => [$row->classification->value, $row->candidates])->all());
+        $next->abandon();
+        // And the same file again is no certain duplicate of a cancelled import: the user keeps the choice.
+        $again = $this->preview([['23/03/2026', 'CB STATION SERVICE', '-55,00', 'REF-77']]);
+        $this->assertSame(['probable' => 1], $this->classes($again));
+        $again->decide(1, 'create');
+        $again->confirm();
+        // 1 000,00 - 55,00 - 55,00 = 890,00.
+        $this->assertSame([2, 89000], [DB::table('transactions')->whereNull('deleted_at')->count(), $this->balance()]);
     }
 
     public function test_a_transaction_already_tied_to_a_statement_is_not_taken_for_a_manual_entry(): void
@@ -472,9 +511,9 @@ class ImportEngineTest extends TestCase
         // One line, two manual entries: ambiguous. Two lines, two identical entries of the same content: both found.
         $this->manual(-3000, '2026-04-02', 'Un');
         $this->manual(-3000, '2026-04-04', 'Deux');
-        $this->manual(-4000, '2026-04-10', 'Parking');
-        $this->manual(-4000, '2026-04-10', 'Parking');
-        $apart = $this->preview([['03/04/2026', 'CB MAGASIN', '-30,00'], ['10/04/2026', 'parking', '-40,00'], ['10/04/2026', '  PARKING ', '-40,00']]);
+        $this->manual(-4000, '2026-04-10', 'Parking  couvert');
+        $this->manual(-4000, '2026-04-10', 'PARKING couvert ');
+        $apart = $this->preview([['03/04/2026', 'CB MAGASIN', '-30,00'], ['10/04/2026', 'parking couvert', '-40,00'], ['10/04/2026', '  PARKING   COUVERT ', '-40,00']]);
         // Labels are compared without regard to case or spacing.
         $this->assertSame(['ambiguous', 'probable', 'probable'], $apart->rows()->get()->map(fn ($row) => $row->classification->value)->all());
         $this->assertSame(2, $apart->rows()->where('classification', 'probable')->get()->map->target()->unique()->count());
@@ -533,7 +572,7 @@ class ImportEngineTest extends TestCase
         $this->assertSame([null], DB::table('transfers')->pluck('confirmed_at')->all());
     }
 
-    public function test_a_line_held_by_the_hidden_guess_of_someone_else_is_proposed_like_a_free_one(): void
+    public function test_an_automatic_proposal_never_takes_a_line_of_a_joint_account_held_by_a_guess_or_not(): void
     {
         // Bob guessed that a line of the joint account is the other half of a line of his private account.
         $jointLine = $this->manual(80000, '2026-02-06', 'VIR RECU', $this->joint);
@@ -542,13 +581,21 @@ class ImportEngineTest extends TestCase
         Transfer::link($jointLine, $this->manual(-80000, '2026-02-05', 'Vers le joint', $this->bobPrivate), confirmed: false);
         $this->actingAs($this->alice);
 
-        // Alice imports the statement of her own account: both joint lines are proposed alike, guess or not.
+        // Alice imports the statement of her own account. No line of a joint account is ever taken by an
+        // automatic proposal, held or not: she learns nothing from what is proposed, and the guess of Bob
+        // is not displaced without anybody deciding it.
         $this->preview([['05/02/2026', 'VIR VERS JOINT', '-800,00'], ['05/02/2026', 'VIR VERS JOINT', '-450,00']])->confirm();
-        $mine = DB::table('transfers')->where('created_by', $this->alice->id)->pluck('id');
-        $this->assertCount(2, $mine);
-        $this->assertEqualsCanonicalizing([$jointLine->id, $control->id], DB::table('transactions')->whereIn('transfer_id', $mine)->where('account_id', $this->joint->id)->pluck('id')->all());
-        // The older guess gave way to the newer one, as any guess does (R-06); it locked nothing.
-        $this->assertSame(0, DB::table('transfers')->where('created_by', $this->bob->id)->count());
+        $this->assertSame(0, DB::table('transfers')->where('created_by', $this->alice->id)->count());
+        $this->assertSame([[$this->bob->id, $jointLine->id]], DB::table('transfers')->join('transactions', 'transactions.transfer_id', '=', 'transfers.id')
+            ->where('transactions.account_id', $this->joint->id)->get(['created_by', 'transactions.id'])->map(fn (object $t) => [$t->created_by, $t->id])->all());
+        $this->assertNull(DB::table('transactions')->where('id', $control->id)->value('transfer_id'));
+
+        // The other way round is proposed: a statement of the joint account against a line of her own private account.
+        $own = $this->manual(-12000, '2026-03-05', 'Vers le joint');
+        $this->preview([['06/03/2026', 'VIR RECU', '120,00']], $this->joint)->confirm();
+        $hers = DB::table('transfers')->where('created_by', $this->alice->id)->pluck('id');
+        $this->assertCount(1, $hers);
+        $this->assertContains($own->id, DB::table('transactions')->where('transfer_id', $hers[0])->pluck('id')->all());
     }
 
     public function test_two_lines_for_one_manual_entry_are_both_left_to_the_user(): void

@@ -68,6 +68,16 @@ class MigrationsPreserveDataTest extends TestCase
         }
         $this->assertSame($before, $after);
 
+        // What the new tables hold is constrained: a status that exists, a transaction that exists.
+        $import = ['id' => '99999999-9999-4999-8999-999999999999', 'account_id' => '11111111-1111-4111-8111-111111111111', 'user_id' => 1,
+            'filename' => 'releve.csv', 'format' => 'csv', 'source_hash' => str_repeat('0', 64), 'created_at' => now(), 'updated_at' => now()];
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('imports')->insert(['status' => 'unknown'] + $import)));
+        DB::table('imports')->insert(['status' => 'draft'] + $import);
+        $row = ['import_id' => $import['id'], 'position' => 1, 'raw' => '{}'];
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('import_rows')->insert(['transaction_id' => '88888888-8888-4888-8888-888888888888'] + $row)));
+        DB::table('import_rows')->insert(['transaction_id' => sprintf('00000000-0000-4000-8000-%012d', 1)] + $row);
+        DB::table('imports')->where('id', $import['id'])->delete();   // its line goes with it
+
         // The journal of administration actions is still protected by its trigger.
         try {
             DB::table('admin_actions')->delete();
@@ -85,6 +95,17 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame(30000 + 5000, Account::query()->findOrFail('22222222-2222-4222-8222-222222222222')->balanceOn(CarbonImmutable::parse('2026-12-31')));
         $this->assertSame(1, Transfer::query()->whereNotNull('confirmed_at')->count());
         $this->assertSame(1, Transaction::onlyTrashed()->count());
+    }
+
+    private function sqlState(callable $query): ?string
+    {
+        try {
+            $query();
+        } catch (QueryException $refusal) {
+            return (string) $refusal->getCode();
+        }
+
+        return null;
     }
 
     /**

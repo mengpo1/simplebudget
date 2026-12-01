@@ -528,7 +528,8 @@ class Import extends Model
         $references = array_values(array_unique(array_filter(array_column($lines, 'reference'), fn (?string $reference) => $reference !== null)));
 
         // Lines of the confirmed imports of this account. A cancelled import no longer counts, except
-        // for what its cancellation kept: a transaction still there is still what its line became.
+        // for what it had created and its cancellation kept: such a transaction is still what its line
+        // became. What it had only matched is free again, as if that import had never been.
         $nearby = Transaction::withTrashed()->toBase()->where('account_id', $this->account_id)->whereBetween('booked_on', [$from, $to])->select('id');
         $imported = ImportRow::query()->toBase()
             ->whereNotNull('transaction_id')
@@ -536,6 +537,7 @@ class Import extends Model
                 ->whereIn('import_id', self::query()->where('account_id', $this->account_id)->where('status', 'confirmed')->whereKeyNot($this->id)->select('id'))
                 ->orWhere(fn ($kept) => $kept
                     ->whereIn('import_id', self::query()->where('account_id', $this->account_id)->where('status', 'cancelled')->select('id'))
+                    ->where('outcome', RowOutcome::Created->value)
                     ->whereIn('transaction_id', Transaction::query()->toBase()->select('id'))))
             // By its own day, by its reference, or by the day of its transaction: every line that ties
             // a transaction looked at below must be known, or that transaction would pass for untied.
@@ -569,7 +571,10 @@ class Import extends Model
      * of a transfer: opposite amounts, a few days apart, and no other line that could take the
      * place of either. Such a pair becomes a suspected transfer of the person who imports: both
      * lines stay ordinary until that person confirms it, or says it is not one (R-06).
-     * Only lines this person sees are looked at.
+     * Only lines this person sees are looked at, and the other half is only ever taken in an
+     * account private to this person: a line of a joint account may be held by the guess of
+     * another member, which an automatic proposal must neither reveal (by avoiding it) nor
+     * displace (by taking it). Tying such lines stays a deliberate act, on the transfers screen.
      *
      * @param  list<string>  $created
      */
@@ -592,7 +597,7 @@ class Import extends Model
 
         // Every free line that could be the other half of one of them…
         $halves = $free()->where('account_id', '!=', $this->account_id)->whereBetween('booked_on', [$from, $to])
-            ->whereIn('amount_cents', $amounts->map(fn (int $cents) => -$cents))->get()->groupBy('amount_cents');
+            ->whereIn('amount_cents', $amounts->map(fn (int $cents) => -$cents))->with('account')->get()->groupBy('amount_cents');
         if ($halves->isEmpty()) {
             return;
         }
@@ -607,7 +612,8 @@ class Import extends Model
             $half = $possible->first();
             $others = ($rivals->get($line->amount_cents) ?? new Collection)
                 ->filter(fn (Transaction $rival) => $rival->account_id !== $half->account_id && $near($rival, $half));
-            if ($others->count() === 1) {
+            $mineAlone = $half->account->owner_id === Auth::id() && ! $half->account->isJoint();
+            if ($others->count() === 1 && $mineAlone) {
                 Transfer::link($line, $half, confirmed: false);
             }
         }

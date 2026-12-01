@@ -265,6 +265,11 @@ class ImportPagesTest extends TestCase
         $id = DB::table('imports')->value('id');
         $this->assertSame('<i>releve<b>.csv', DB::table('imports')->value('filename'));
 
+        // While it waits in the list of imports to finish, too.
+        $waiting = Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('Imports à terminer')->html();
+        $this->assertStringNotContainsString('<i>releve', $waiting);
+        $this->assertStringContainsString('&lt;i&gt;releve&lt;b&gt;.csv', $waiting);
+
         $page = $this->page($this->alice, $id);
         $read = fn () => $page->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.reference_column', 'Référence')->call('preview');
         foreach (['step 2' => fn () => $page, 'step 3' => $read, 'step 4' => fn () => $page->call('confirm')] as $step => $go) {
@@ -289,6 +294,12 @@ class ImportPagesTest extends TestCase
 
         // Two windows on the same draft. The first shows the statement as it is.
         $first = $read($this->page($this->alice, $id))->call('preview')->assertHasNoErrors();
+        // A mere choice made in another window is enough: the first one no longer shows what would be written.
+        $other = $this->page($this->alice, $id);
+        $other->call('decide', 4, 'skip')->assertHasNoErrors();
+        $first->call('confirm')->assertHasErrors('import');
+        $this->assertSame(0, DB::table('transactions')->count());
+        $other->call('decide', 4, 'default')->assertHasNoErrors();
         // The second reads it again with the signs reversed, and leaves a line out.
         $second = $read($this->page($this->alice, $id)->call('remap'))->set('settings.invert_sign', '1')->call('preview')->assertHasNoErrors();
         $second->call('decide', 1, 'skip')->assertHasNoErrors();
@@ -313,9 +324,11 @@ class ImportPagesTest extends TestCase
         $page = $this->page($this->alice, DB::table('imports')->value('id'))
             ->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.thousands_separator', ' ')->call('preview');
 
-        foreach ([0, -1, 5, 20001, PHP_INT_MAX] as $position) {
+        foreach ([0, -1, 5, 20001, PHP_INT_MAX, 1e30, 1.5, '1', 'x', null, true, [1]] as $position) {
             $page->call('decide', $position, 'skip')->assertOk()->assertHasErrors('import');
         }
+        $page->call('decide', 1, ['skip'])->assertOk()->assertHasErrors('import');
+        $page->call('decide', 1)->assertOk()->assertHasErrors('import');
         $page->call('decide', 1, 'match:'.Str::uuid())->assertHasErrors('import');
         $page->call('decide', 1, 'anything')->assertHasErrors('import');
         $this->assertSame(0, DB::table('import_rows')->whereNotNull('decision')->count());
