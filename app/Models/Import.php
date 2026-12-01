@@ -562,8 +562,10 @@ class Import extends Model
             // a transaction looked at below must be known, or that transaction would pass for untied.
             ->where(fn ($earlier) => $earlier->whereBetween('booked_on', [$from, $to])->orWhereIn('reference', $references)->orWhereIn('transaction_id', $nearby))
             ->orderBy('id')   // in the order they were imported: between transactions alike, the one tied first is taken first
-            ->get(['import_id', 'transaction_id', 'booked_on', 'amount_cents', 'label', 'reference']);
-        $identifying = self::query()->withoutFile()->whereKey($imported->pluck('import_id')->unique()->values())->get()
+            ->get(['import_id', 'transaction_id', 'booked_on', 'amount_cents', 'label', 'reference', 'outcome']);
+        $statements = $imported->pluck('import_id')->unique()->values();   // older ones first
+        $rank = $statements->flip();
+        $identifying = self::query()->withoutFile()->whereKey($statements)->get()
             ->filter(fn (self $earlier) => $earlier->identifiesOperations())->pluck('id')->flip();
         // What the imports of this account proved when they were confirmed, cancelled since or not:
         // references that named several transactions.
@@ -591,6 +593,7 @@ class Import extends Model
                 // The text itself, whatever its nature and whether the line created its transaction or was
                 // matched with it: enough to know that a text is carried by several transactions.
                 'seen_reference' => $earlier->reference,
+                'statement' => $rank[$earlier->import_id], 'created' => $earlier->outcome === RowOutcome::Created->value,
             ])->all(),
             $repeating,
         );

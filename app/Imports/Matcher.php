@@ -41,7 +41,7 @@ final class Matcher
     /**
      * @param  list<array{position: int, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string}>  $lines  the valid lines of the statement; "reference" when it identifies the operation, "seen_reference" its text whatever its nature
      * @param  list<array{id: string, booked_on: string, amount_cents: int, label: string, deleted: bool}>  $transactions  the ordinary transactions of the account, removed ones included
-     * @param  list<array{transaction_id: string, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string}>  $imported  the lines of earlier confirmed imports, in the order they were imported, with the transaction each was tied to; "reference" when it identified the operation, "seen_reference" whatever its nature (only to know that a reference repeats)
+     * @param  list<array{transaction_id: string, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string, statement?: int, created?: bool}>  $imported  the lines of earlier confirmed imports, in the order they were imported, with the transaction each was tied to; "reference" when it identified the operation, "seen_reference" whatever its nature (only to know that a reference repeats); "statement" the rank of its statement, older ones first (each line its own when absent), "created" when the line created its transaction
      * @param  list<string>  $repeating  references that an import saw on several transactions when it was confirmed: cancelled since, its lines no longer count, what it proved does
      * @return array<int, array{0: RowMatch, 1: list<string>}> by position: the classification and the transactions it rests on
      */
@@ -58,13 +58,13 @@ final class Matcher
         // A reference names one operation. One that comes back on several lines of the statement, or
         // that earlier statements gave to several transactions, is something else (a card number, a
         // mandate): it proves nothing, and the lines that carry it are compared as if they had none.
-        $uses = $owners = $carried = $past = $since = [];
+        $uses = $owners = $carried = $past = $origin = [];
         foreach ($lines as $line) {
             if ($line['reference'] !== null) {
                 $uses[$line['reference']] = ($uses[$line['reference']] ?? 0) + 1;
             }
         }
-        foreach ($imported as $earlier) {
+        foreach (array_values($imported) as $at => $earlier) {
             // Counted whatever the nature stated when that line was imported: a text that several
             // transactions carry repeats, even if nobody had called it an identifier yet.
             $seen = $earlier['seen_reference'] ?? $earlier['reference'];
@@ -73,20 +73,23 @@ final class Matcher
                 $carried[$earlier['transaction_id']][$seen] = true;
             }
             $past[$earlier['transaction_id']][] = self::print($earlier).'|'.$earlier['reference'].'|'.$seen;
-            $since[$earlier['transaction_id']] ??= count($since);
+            // The statement that tied it first, whether it had found it or created it, and that line.
+            $origin[$earlier['transaction_id']] ??= [$earlier['statement'] ?? $at, $earlier['created'] ?? false, $at];
         }
 
-        // Transactions are taken live ones first, then by what is known of them — what they hold and
-        // the lines they were tied to, one statement after the other — then the one tied first, and
-        // by identifier last: the order of identifiers, which is random, only ever decides between
-        // transactions that no statement ever tied and that nothing tells apart.
-        $face = [];
+        // Transactions are taken live ones first; then the one a statement tied first — the oldest
+        // statement and, of one statement, what it had found before what it created, so that
+        // cancelling a statement removes what it would have removed had no later one come; then by
+        // what the statements said of them. The order of identifiers, which is random, only ever
+        // decides between transactions that no statement tied and that nothing tells apart.
+        $order = [];
         foreach ($transactions as $transaction) {
-            $face[$transaction['id']] = self::print($transaction).'#'.implode('#', $past[$transaction['id']] ?? []);
+            [$statement, $created, $at] = $origin[$transaction['id']] ?? [PHP_INT_MAX, false, 0];
+            $face = self::print($transaction).'#'.implode('#', $past[$transaction['id']] ?? []);
+            $order[$transaction['id']] = [$transaction['deleted'], $statement, $created, $face, $at, $transaction['id']];
         }
         unset($past);
-        $order = fn (array $transaction): array => [$transaction['deleted'], $face[$transaction['id']], $since[$transaction['id']] ?? PHP_INT_MAX, $transaction['id']];
-        usort($transactions, fn (array $a, array $b) => $order($a) <=> $order($b));
+        usort($transactions, fn (array $a, array $b) => $order[$a['id']] <=> $order[$b['id']]);
         $known = array_column($transactions, null, 'id');
         $rank = array_flip(array_column($transactions, 'id'));
         $repeating = array_flip($repeating);

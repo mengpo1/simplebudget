@@ -266,24 +266,46 @@ class MatcherTest extends TestCase
 
     public function test_between_transactions_alike_the_one_tied_first_is_taken_whatever_the_identifiers(): void
     {
-        // Two coffees that the comparison cannot tell apart — one entered by hand and found by a statement,
-        // say, the other created by the same statement. Cancelling that statement would not treat them
-        // alike, so which one a later line takes must not be drawn: it is the one tied first.
-        foreach ([[self::A, self::B], [self::B, self::A]] as [$first, $second]) {
-            $answers = self::plain(Matcher::classify(
-                [self::line(1, null)],
-                [self::coffee($second), self::coffee($first)],
-                [self::earlier($first, null), self::earlier($second, null)],
-            ));
-            $this->assertSame([1 => ['probable', [$first]]], $answers);
+        // Two coffees that the comparison cannot tell apart. Cancelling a statement does not treat alike
+        // what it created and what it found, so which of them a later line takes must not be drawn, nor
+        // follow from how a reference is spelt. In each case the line has no reference of its own, and
+        // the answer is the same whichever of the two identifiers each coffee has.
+        $taken = fn (callable $imported): array => array_map(
+            fn (array $ids) => self::plain(Matcher::classify([self::line(1, null)], [self::coffee($ids[1]), self::coffee($ids[0])], $imported($ids[0], $ids[1])))[1],
+            [[self::A, self::B], [self::B, self::A]],
+        );
+
+        // Tied by two statements: the coffee of the older one, however the references are spelt.
+        $this->assertSame(
+            [['probable', [self::A]], ['probable', [self::B]]],
+            $taken(fn (string $old, string $new) => [self::earlier($old, null, 'R9'), self::earlier($new, null, 'R1')]),
+        );
+        // Tied by one statement, which found one and created the other: the one it found.
+        foreach ([['R1', 'R9'], ['R9', 'R1']] as [$ofFound, $ofCreated]) {
+            $this->assertSame(
+                [['probable', [self::A]], ['probable', [self::B]]],
+                $taken(fn (string $found, string $created) => [
+                    ['statement' => 1, 'created' => true] + self::earlier($created, null, $ofCreated),
+                    ['statement' => 1] + self::earlier($found, null, $ofFound),
+                ]),
+            );
         }
-        // When the statement said something else of each, that decides, and not the order its lines came in.
-        foreach ([[self::A, self::B], [self::B, self::A]] as [$one, $other]) {
-            foreach ([[self::earlier($one, null, 'R1'), self::earlier($other, null, 'R9')], [self::earlier($other, null, 'R9'), self::earlier($one, null, 'R1')]] as $imported) {
-                $answers = self::plain(Matcher::classify([self::line(1, null)], [self::coffee($one), self::coffee($other)], $imported));
-                $this->assertSame([1 => ['probable', [$one]]], $answers);
-            }
+        // Tied the same way by one statement: by what it said of each, not by the order its lines came in.
+        foreach ([false, true] as $reversed) {
+            $this->assertSame(
+                [['probable', [self::A]], ['probable', [self::B]]],
+                $taken(function (string $one, string $other) use ($reversed) {
+                    $rows = [['statement' => 1] + self::earlier($one, null, 'R1'), ['statement' => 1] + self::earlier($other, null, 'R9')];
+
+                    return $reversed ? array_reverse($rows) : $rows;
+                }),
+            );
         }
+        // And alike in all of that: the one its statement gave first.
+        $this->assertSame(
+            [['probable', [self::A]], ['probable', [self::B]]],
+            $taken(fn (string $first, string $second) => [['statement' => 1] + self::earlier($first, null), ['statement' => 1] + self::earlier($second, null)]),
+        );
     }
 
     public function test_what_the_later_passes_look_at_in_a_transaction_makes_two_transactions_differ(): void
@@ -296,6 +318,11 @@ class MatcherTest extends TestCase
             $this->whatever([self::op('CB CAFE')], $transactions, [self::op('CARTE CAFE', 2, transaction: 'tied')]),
         );
         $this->assertSame(['05 CB CAFE -: probable'], $this->whatever([self::op('CB CAFE')], $transactions, []));
+        // Both tied, one by a statement of the day the new statement covers: that one alone would be
+        // found again by its amount.
+        $transactions = ['inside' => self::op('CB CAFE'), 'outside' => self::op('CB CAFE')];
+        $imported = [self::op('CARTE CAFE', 5, transaction: 'inside'), self::op('CARTE CAFE', 2, transaction: 'outside')];
+        $this->assertSame(['05 CB CAFE -: ambiguous [inside, outside]'], $this->whatever([self::op('CB CAFE')], $transactions, $imported));
 
         // Known under an identifier or not: it matters when a line of the statement has one, which
         // could then be matched with one and not with the other; it does not when none has.

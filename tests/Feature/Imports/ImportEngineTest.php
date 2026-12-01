@@ -615,14 +615,18 @@ class ImportEngineTest extends TestCase
         $while = $this->preview($other);
         $this->assertSame(['probable' => 1], $this->classes($while));
         $while->abandon();
+        // An import remembers its own references only, not all those of the account.
+        $unrelated = $this->preview([['10/03/2026', 'CB LIBRAIRIE', '-23,50', 'REF-9']]);
+        $unrelated->confirm();
+        $this->assertNull($unrelated->refresh()->repeated_references);
 
         // The debit of February is removed: the cancelled import ties nothing any more, and only one
         // transaction carries the mandate. It did repeat: another debit of the 5th of March under it
         // is still no certain duplicate.
         $kept->delete();
         $this->assertSame(['probable' => 1], $this->classes($this->preview($other)));
-        // 1 000,00 - 30,00 (March): February is among the removed operations.
-        $this->assertSame(97000, $this->balance());
+        // 1 000,00 - 30,00 (March) - 23,50 (bookshop) = 946,50: February is among the removed operations.
+        $this->assertSame(94650, $this->balance());
     }
 
     public function test_a_repetition_seen_on_lines_only_matched_outlives_the_cancellation_too(): void
@@ -842,6 +846,74 @@ class ImportEngineTest extends TestCase
         // had created, which nothing else speaks for: 1 000,00 - 1,20 = 998,80. The two coffees
         // again: the one that is there is found, the other is created: 1 000,00 - 2,40 = 997,60.
         $this->assertSame([['new' => 1, 'probable' => 1], ['probable' => 1], 1, 99880, ['new' => 1, 'probable' => 1], 99760], $told);
+    }
+
+    public function test_what_a_cancellation_leaves_does_not_depend_on_how_references_are_spelt(): void
+    {
+        $coffee = fn (?string $reference) => ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', ...($reference === null ? [] : [$reference])];
+        $told = [];
+        foreach ([[null, null], ['AAA', 'BBB'], ['BBB', 'AAA']] as [$first, $second]) {
+            $told[] = $this->whateverTheIdentifiers(function (Account $account, callable $inOrder) use ($coffee, $first, $second) {
+                // A statement with one coffee; a second with that coffee and another; a third with one
+                // coffee, without reference. None of the reference columns is said to hold identifiers.
+                $this->preview([$coffee($first)], $account, 'a.csv', false)->confirm();
+                $two = $this->preview($inOrder([$coffee($first), $coffee($second)]), $account, 'b.csv', false);
+                $two->confirm();
+                $one = $this->preview([$coffee(null)], $account, 'c.csv', false);
+                $classes = $this->classes($one);
+                $one->confirm();
+
+                // The second statement is cancelled.
+                return [$classes, count($two->cancel()['remove']), $this->balance($account)];
+            });
+        }
+
+        // The coffee of the third statement is the one of the oldest statement, however the references
+        // are spelt: the second statement leaves with the coffee it had created, as if the third had
+        // come without it. One coffee remains: 1 000,00 - 1,20 = 998,80.
+        $this->assertSame(array_fill(0, 3, [['probable' => 1], 1, 99880]), $told);
+
+        // Two coffees created by one statement, one coffee again without reference, and that statement
+        // cancelled: the coffee that stays is the same in whatever order the lines of the statement came.
+        $stays = $this->whateverTheIdentifiers(function (Account $account, callable $inOrder) use ($coffee) {
+            $two = $this->preview($inOrder([$coffee('BBB'), $coffee('AAA')]), $account, 'b.csv', false);
+            $two->confirm();
+            $this->preview([$coffee(null)], $account, 'c.csv', false)->confirm();
+            $two->cancel();
+
+            return $two->rows()->whereIn('transaction_id', Transaction::query()->where('account_id', $account->id)->select('id'))->pluck('reference')->all();
+        });
+        $this->assertCount(1, $stays);
+    }
+
+    public function test_of_one_statement_what_it_found_is_taken_before_what_it_created(): void
+    {
+        $told = $this->whateverTheIdentifiers(function (Account $account, callable $inOrder) {
+            $coffee = fn (?string $reference) => ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', ...($reference === null ? [] : [$reference])];
+            // A coffee entered by hand under another label; a statement with two coffees: either may be it.
+            $byHand = $this->manual(-120, '2026-02-05', 'Café', $account);
+            $two = $this->preview($inOrder([$coffee('AAA'), $coffee('BBB')]), $account, 'b.csv', false);
+            $told = [$this->classes($two)];
+            // The user says: the second is the one I entered, the first is another. Then gives the entry the label of the bank.
+            foreach ($two->rows()->get() as $row) {
+                $two->decide($row->position, $row->reference === 'BBB' ? 'match' : 'create', $row->reference === 'BBB' ? $byHand->id : null);
+            }
+            $two->confirm();
+            $byHand->update(['label' => 'CB CAFE DE LA GARE']);
+            // One coffee again, without reference; then the statement of the two is cancelled.
+            $one = $this->preview([$coffee(null)], $account, 'c.csv', false);
+            $told[] = $this->classes($one);
+            $one->confirm();
+            $told[] = count($two->cancel()['remove']);
+            $told[] = $this->balance($account);
+
+            return $told;
+        });
+
+        // The coffee of the last statement is the one the statement of the two had found — however its
+        // references are spelt, "AAA" being on the one it created — so that statement leaves with the
+        // coffee it created: 1 000,00 - 1,20 = 998,80.
+        $this->assertSame([['ambiguous' => 2], ['probable' => 1], 1, 99880], $told);
     }
 
     public function test_histories_with_cancellations_tell_the_same_whatever_the_identifiers(): void
