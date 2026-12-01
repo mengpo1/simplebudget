@@ -31,9 +31,8 @@ class ConcurrentImportsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        if (! function_exists('pcntl_fork')) {
-            $this->markTestSkipped('Needs the pcntl extension to run two processes.');
-        }
+        // Without it these tests fail: a test that did not run is never shown as passed.
+        $this->assertTrue(function_exists('pcntl_fork') && function_exists('posix_kill'), 'These tests need the pcntl and posix extensions to run two processes.');
 
         $this->artisan('migrate')->assertSuccessful();   // brings the test database up to date; destroys nothing
         $this->clean();

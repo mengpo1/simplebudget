@@ -56,14 +56,15 @@ final class CsvReader
 
     /**
      * The names of the columns (headers, or "1", "2"… without a header line) and the first data
-     * lines as they are in the file, for the screen where the user chooses the columns.
+     * lines as they are in the file, for the screen where the user chooses the columns. The settings
+     * come from a form: like an unreadable file, unknown ones are refused with UnreadableStatement.
      *
      * @return array{columns: list<string>, rows: list<list<string>>}
      */
     public static function sample(string $content, string $delimiter, string $encoding, bool $hasHeader, int $skipLines, int $rows = 5): array
     {
         if (! in_array($delimiter, CsvProfile::DELIMITERS, true) || ! in_array($encoding, CsvProfile::ENCODINGS, true) || $skipLines < 0 || $rows < 1) {
-            throw new InvalidArgumentException('Réglages de lecture invalides.');
+            throw new UnreadableStatement('Ces réglages ne permettent pas de lire le fichier.');
         }
 
         return self::table($content, $delimiter, $encoding, $hasHeader, $skipLines, $rows);
@@ -112,7 +113,7 @@ final class CsvReader
             'ISO-8859-1' => $mark === null && preg_match('/[\x80-\x9F]/', $body) !== 1,
             default => throw new InvalidArgumentException('Encodage inconnu.'),
         };
-        $text = $compatible ? mb_convert_encoding($body, 'UTF-8', $source) : '';
+        $text = $compatible ? (string) mb_convert_encoding($body, 'UTF-8', $source) : '';
 
         if (! $compatible || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $text) === 1) {
             throw new UnreadableStatement("Le fichier n’est pas un texte encodé en {$encoding} : choisissez un autre encodage ou vérifiez le fichier.");
@@ -203,6 +204,7 @@ final class CsvReader
         $columns = [];
         $rows = [];
         foreach (Reader::fromString($text)->setDelimiter($delimiter)->setEscape('') as $record) {
+            $record = array_map('strval', array_values($record));
             if (trim(implode('', $record)) === '') {
                 continue;
             }
@@ -319,7 +321,7 @@ final class CsvReader
             (int) $debit !== 0 && (int) $credit !== 0 => 'Débit et crédit renseignés tous les deux.',
             (int) $credit < 0 => 'Crédit négatif.',
             // Money out is negative however the bank writes it in its debit column ("12,00" or "-12,00").
-            default => (int) $credit - abs((int) $debit),
+            default => (int) $credit + min((int) $debit, -(int) $debit),
         };
     }
 }

@@ -40,7 +40,11 @@ class Imports extends Component
         Import::purgeStaleDrafts();
     }
 
-    public function upload(): void
+    /**
+     * Named "receive": "upload" is a function of Livewire in the browser, which a form calling an
+     * action of that name would run instead of this one.
+     */
+    public function receive(): void
     {
         $this->resetErrorBag();
         $this->notice = null;

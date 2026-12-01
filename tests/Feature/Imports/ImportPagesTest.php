@@ -55,7 +55,7 @@ class ImportPagesTest extends TestCase
         return Livewire::actingAs($user)->test(Imports::class)
             ->set('account', $account instanceof Account ? $account->id : $account)
             ->set('files', [UploadedFile::fake()->createWithContent($name, $content)])
-            ->call('upload');
+            ->call('receive');
     }
 
     private function page(User $user, string $id): Testable
@@ -157,9 +157,9 @@ class ImportPagesTest extends TestCase
         $this->assertCount(1, array_unique(array_filter($answers)));
 
         // No file; a file too big; a file that is not text: refused, each with its reason.
-        Livewire::actingAs($this->alice)->test(Imports::class)->set('account', $this->courant->id)->call('upload')->assertHasErrors('files');
+        Livewire::actingAs($this->alice)->test(Imports::class)->set('account', $this->courant->id)->call('receive')->assertHasErrors('files');
         Livewire::actingAs($this->alice)->test(Imports::class)->set('account', $this->courant->id)
-            ->set('files', [UploadedFile::fake()->create('gros.csv', 6000)])->call('upload')->assertHasErrors();
+            ->set('files', [UploadedFile::fake()->create('gros.csv', 6000)])->call('receive')->assertHasErrors();
         $this->send($this->alice, $this->courant, 'photo.csv', "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x01\x00")->assertHasErrors('files')->assertSee('photo.csv');
 
         $this->assertSame(0, DB::table('imports')->count());
@@ -171,7 +171,7 @@ class ImportPagesTest extends TestCase
         $other = "Date;Libellé;Montant\r\n20/02/2026;REMBOURSEMENT TROP PERCU;12,00\r\n";
         $page = Livewire::actingAs($this->alice)->test(Imports::class)->set('account', $this->courant->id)
             ->set('files', [UploadedFile::fake()->createWithContent('a.csv', self::CSV), UploadedFile::fake()->createWithContent('b.csv', $other)])
-            ->call('upload')->assertHasNoErrors()->assertNoRedirect();
+            ->call('receive')->assertHasNoErrors()->assertNoRedirect();
 
         $this->assertSame(['a.csv', 'b.csv'], DB::table('imports')->where('status', 'draft')->orderBy('filename')->pluck('filename')->all());
         $page->assertSee('Imports à terminer')->assertSee('a.csv')->assertSee('b.csv');

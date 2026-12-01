@@ -8,7 +8,7 @@
     @if ($accounts->isEmpty())
         <p class="card">Pour importer un relevé, <a href="{{ route('accounts') }}">créez d'abord un compte</a>.</p>
     @else
-        <form wire:submit="upload" class="card">
+        <form wire:submit="receive" class="card">
             <h2>Importer des relevés</h2>
             <p class="hint">Étape 1 sur 4. Fichiers CSV ou OFX exportés depuis votre banque, 5 Mo au plus chacun.
                 Rien n'est écrit dans le registre avant votre confirmation, après prévisualisation.</p>
@@ -26,7 +26,7 @@
                     <label for="import-files">Fichiers du relevé</label>
                     <input id="import-files" type="file" wire:model="files" multiple accept=".csv,.txt,.tsv,.ofx,text/csv,text/plain">
                 </div>
-                <button type="submit" wire:loading.attr="disabled" wire:target="files, upload">Continuer</button>
+                <button type="submit" wire:loading.attr="disabled" wire:target="files, receive">Continuer</button>
             </div>
             <p class="hint" wire:loading wire:target="files">Envoi du fichier…</p>
             @foreach (['account', 'files', 'files.*'] as $field)

@@ -37,7 +37,7 @@ final class OfxReader
         if ($statements > 1) {
             throw new UnreadableStatement('Ce fichier contient plusieurs comptes : exportez un compte à la fois.');
         }
-        $operations = array_slice((array) preg_split('/<STMTTRN>/i', $text), 1);
+        $operations = array_slice(preg_split('/<STMTTRN>/i', $text) ?: [], 1);
         if ($operations === [] && $statements === 0) {
             throw new UnreadableStatement('Ce fichier OFX ne contient aucun relevé de compte.');
         }
@@ -48,7 +48,7 @@ final class OfxReader
         $lines = [];
         foreach ($operations as $index => $operation) {
             // The block ends at its closing tag, or at the end of the list when that tag is missing.
-            $tags = self::tags((string) preg_split('/<\/STMTTRN>|<\/BANKTRANLIST>/i', $operation)[0]);
+            $tags = self::tags(self::before('/<\/STMTTRN>|<\/BANKTRANLIST>/i', $operation));
             $bookedOn = self::date($tags['DTPOSTED'] ?? '');
             $amountCents = self::cents($tags['TRNAMT'] ?? '');
             $name = $tags['NAME'] ?? '';
@@ -70,14 +70,22 @@ final class OfxReader
         }
 
         // The balance of the statement is given with its day or not at all.
-        $ledger = preg_split('/<LEDGERBAL>/i', $text, 2)[1] ?? '';
-        $balance = self::tags((string) preg_split('/<\/LEDGERBAL>|<AVAILBAL>/i', $ledger, 2)[0]);
+        $ledger = (preg_split('/<LEDGERBAL>/i', $text, 2) ?: [])[1] ?? '';
+        $balance = self::tags(self::before('/<\/LEDGERBAL>|<AVAILBAL>/i', $ledger));
         $balanceCents = self::cents($balance['BALAMT'] ?? '');
         $balanceOn = self::date($balance['DTASOF'] ?? '');
 
         return $balanceCents === null || $balanceOn === null
             ? new Statement($lines)
             : new Statement($lines, $balanceCents, $balanceOn);
+    }
+
+    /**
+     * The text that comes before the first match of the pattern: a block up to its closing tag.
+     */
+    private static function before(string $pattern, string $text): string
+    {
+        return (preg_split($pattern, $text, 2) ?: [''])[0];
     }
 
     /**
