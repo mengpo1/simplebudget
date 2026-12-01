@@ -873,6 +873,23 @@ class ImportEngineTest extends TestCase
         // come without it. One coffee remains: 1 000,00 - 1,20 = 998,80.
         $this->assertSame(array_fill(0, 3, [['probable' => 1], 1, 99880]), $told);
 
+        // A statement with two coffees; a second that gives one of them again; a third with one coffee,
+        // without reference; and the first is cancelled. The coffee of the third is the one the second
+        // had already found, however the references are spelt: the first statement leaves with the
+        // other, as it would have had the third not come. 1 000,00 - 1,20 = 998,80.
+        $told = [];
+        foreach ([[null, null], ['AAA', 'BBB'], ['BBB', 'AAA']] as [$first, $second]) {
+            $told[] = $this->whateverTheIdentifiers(function (Account $account, callable $inOrder) use ($coffee, $first, $second) {
+                $two = $this->preview($inOrder([$coffee($first), $coffee($second)]), $account, 'a.csv', false);
+                $two->confirm();
+                $this->preview([$coffee($second)], $account, 'b.csv', false)->confirm();
+                $this->preview([$coffee(null)], $account, 'c.csv', false)->confirm();
+
+                return [count($two->cancel()['remove']), $this->balance($account)];
+            });
+        }
+        $this->assertSame(array_fill(0, 3, [1, 99880]), $told);
+
         // Two coffees created by one statement, one coffee again without reference, and that statement
         // cancelled: the coffee that stays is the same in whatever order the lines of the statement came.
         $stays = $this->whateverTheIdentifiers(function (Account $account, callable $inOrder) use ($coffee) {

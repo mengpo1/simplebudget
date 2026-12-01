@@ -275,7 +275,19 @@ class MatcherTest extends TestCase
             [[self::A, self::B], [self::B, self::A]],
         );
 
-        // Tied by two statements: the coffee of the older one, however the references are spelt.
+        // Created by one statement, and one of them found again since: the one statements agree on,
+        // however the references are spelt.
+        foreach ([['R1', 'R9'], ['R9', 'R1']] as [$ofMore, $ofLess]) {
+            $this->assertSame(
+                [['probable', [self::A]], ['probable', [self::B]]],
+                $taken(fn (string $more, string $less) => [
+                    ['statement' => 1, 'created' => true] + self::earlier($less, null, $ofLess),
+                    ['statement' => 1, 'created' => true] + self::earlier($more, null, $ofMore),
+                    ['statement' => 2] + self::earlier($more, null, $ofMore),
+                ]),
+            );
+        }
+        // Tied once each, by two statements: the coffee of the older one, however the references are spelt.
         $this->assertSame(
             [['probable', [self::A]], ['probable', [self::B]]],
             $taken(fn (string $old, string $new) => [self::earlier($old, null, 'R9'), self::earlier($new, null, 'R1')]),

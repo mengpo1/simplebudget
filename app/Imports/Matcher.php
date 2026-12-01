@@ -77,16 +77,19 @@ final class Matcher
             $origin[$earlier['transaction_id']] ??= [$earlier['statement'] ?? $at, $earlier['created'] ?? false, $at];
         }
 
-        // Transactions are taken live ones first; then the one a statement tied first — the oldest
-        // statement and, of one statement, what it had found before what it created, so that
-        // cancelling a statement removes what it would have removed had no later one come; then by
-        // what the statements said of them. The order of identifiers, which is random, only ever
-        // decides between transactions that no statement tied and that nothing tells apart.
+        // Transactions are taken live ones first; then the one most statements tied — a line seen
+        // again is the operation the statements already agree on; then the one a statement tied
+        // first — the oldest statement and, of one statement, what it had found before what it
+        // created. Cancelling a statement then removes what it would have removed had no later one
+        // come, in the cases this order can settle. Only then by what the statements said of them.
+        // The order of identifiers, which is random, only ever decides between transactions that
+        // no statement tied and that nothing tells apart.
         $order = [];
         foreach ($transactions as $transaction) {
             [$statement, $created, $at] = $origin[$transaction['id']] ?? [PHP_INT_MAX, false, 0];
-            $face = self::print($transaction).'#'.implode('#', $past[$transaction['id']] ?? []);
-            $order[$transaction['id']] = [$transaction['deleted'], $statement, $created, $face, $at, $transaction['id']];
+            $rows = $past[$transaction['id']] ?? [];
+            $face = self::print($transaction).'#'.implode('#', $rows);
+            $order[$transaction['id']] = [$transaction['deleted'], -count($rows), $statement, $created, $face, $at, $transaction['id']];
         }
         unset($past);
         usort($transactions, fn (array $a, array $b) => $order[$a['id']] <=> $order[$b['id']]);
