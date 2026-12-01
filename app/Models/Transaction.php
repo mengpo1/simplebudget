@@ -117,9 +117,21 @@ class Transaction extends Model
         return DB::transaction(fn () => parent::delete());
     }
 
+    /**
+     * A line removed with its transfer does not come back alone: the transfer comes back whole,
+     * by its author (Transfer::restoreRemoved()), or not at all. The refusal is the same for
+     * everybody and says nothing about the other line.
+     */
     public function restore(): bool
     {
-        return DB::transaction(fn () => (bool) $this->restoreSoftDeleted());
+        return DB::transaction(function () {
+            $transferId = self::withoutGlobalScope(VisibleToCurrentUser::class)->withTrashed()->whereKey($this->id)->lockForUpdate()->value('transfer_id');
+            if ($transferId !== null && Transfer::isRemoved($transferId)) {
+                throw new DomainException('Cette ligne a été supprimée avec son virement : seule la personne qui a déclaré le virement peut le restaurer, en entier.');
+            }
+
+            return (bool) $this->restoreSoftDeleted();
+        });
     }
 
     /**
@@ -152,7 +164,8 @@ class Transaction extends Model
     {
         $transferId = self::withoutGlobalScope(VisibleToCurrentUser::class)->withTrashed()->whereKey($this->id)->lockForUpdate()->value('transfer_id');
 
-        if ($transferId === null) {
+        if ($transferId === null || Transfer::isRemoved($transferId)) {
+            // A transfer being removed takes its lines with it, still tied: it may come back whole.
             return;
         }
         if (! Transfer::dropHypotheses([$transferId])) {

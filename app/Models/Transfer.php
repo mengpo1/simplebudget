@@ -34,6 +34,7 @@ use Illuminate\Support\Facades\Gate;
  * @property string $id
  * @property int $created_by
  * @property CarbonImmutable|null $confirmed_at
+ * @property CarbonImmutable|null $removed_at
  */
 #[ScopedBy(VisibleToCurrentUser::class)]
 class Transfer extends Model
@@ -45,7 +46,7 @@ class Transfer extends Model
      */
     protected function casts(): array
     {
-        return ['confirmed_at' => 'immutable_datetime'];
+        return ['confirmed_at' => 'immutable_datetime', 'removed_at' => 'immutable_datetime'];
     }
 
     /**
@@ -204,16 +205,72 @@ class Transfer extends Model
     }
 
     /**
-     * The author removes a transfer: the link goes and its lines are removed together, or nothing
-     * changes. The lines can be restored later, as ordinary lines.
+     * The author adds the missing line to a transfer that had only one: the line of the other
+     * account, once it is known (imported, for instance). The transfer record is replaced by a
+     * new one, certain or suspected like the first.
+     */
+    public function complete(Transaction $other): self
+    {
+        return DB::transaction(function () use ($other) {
+            $legs = $this->authorizeManaging();
+            if ($legs->count() !== 1) {
+                throw new DomainException('Ce virement a déjà ses deux lignes.');
+            }
+            $confirmed = $this->isConfirmed();
+            $this->unlink();
+
+            return self::link($legs[0]->refresh(), $other, $confirmed);
+        });
+    }
+
+    /**
+     * The author removes a transfer: its lines are removed together, or nothing changes. A
+     * confirmed transfer stays on record, marked as removed, with its lines still tied to it:
+     * restoreRemoved() brings back the transfer whole. A hypothesis is simply dropped.
      */
     public function remove(): void
     {
         DB::transaction(function () {
             $legs = $this->authorizeManaging();
-            $this->unlink();
+            if ($this->isConfirmed()) {
+                self::query()->whereKey($this->id)->toBase()->update(['removed_at' => CarbonImmutable::now()]);
+            } else {
+                $this->unlink();
+            }
             $legs->each(fn (Transaction $leg) => $leg->refresh()->delete());
         });
+    }
+
+    /**
+     * The author brings back a transfer they removed: both lines return together, still tied and
+     * still certain, or nothing changes. A line of a removed transfer never comes back alone.
+     */
+    public function restoreRemoved(): void
+    {
+        DB::transaction(function () {
+            $everyLeg = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->onlyTrashed()->where('transfer_id', $this->id)->orderBy('id')->lockForUpdate()->pluck('id');
+            $own = self::query()->whereKey($this->id)->whereNotNull('removed_at')->lockForUpdate()->first();
+            $visibleLegs = Transaction::onlyTrashed()->where('transfer_id', $this->id)->with('account')->orderBy('id')->get();
+
+            if ($own === null || $visibleLegs->isEmpty() || $visibleLegs->count() !== $everyLeg->count()) {
+                throw new DomainException('Ce virement n’existe pas ou ne peut pas être modifié.');
+            }
+            $visibleLegs->each(fn (Transaction $leg) => Gate::authorize('update', $leg->account));
+
+            self::query()->whereKey($this->id)->toBase()->update(['removed_at' => null]);
+            $visibleLegs->each(fn (Transaction $leg) => $leg->restore());
+        });
+    }
+
+    /**
+     * Whether this transfer was removed with its lines. Like dropHypotheses(), not an entry point:
+     * Transaction asks it about the link of a line the current user is changing.
+     *
+     * @internal
+     */
+    public static function isRemoved(string $transferId): bool
+    {
+        return self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($transferId)->whereNotNull('removed_at')->exists();
     }
 
     /**
@@ -298,7 +355,7 @@ class Transfer extends Model
         // wait for each other instead of blocking each other.
         $everyLeg = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transfer_id', $this->id)->orderBy('id')->lockForUpdate()->pluck('id');
         // Scoped read under lock: for anyone but its author, the transfer does not exist.
-        $own = self::query()->whereKey($this->id)->lockForUpdate()->first();
+        $own = self::query()->whereKey($this->id)->whereNull('removed_at')->lockForUpdate()->first();
         $visibleLegs = $this->transactions()->with('account')->orderBy('id')->get();
 
         if ($own === null || $visibleLegs->count() !== $everyLeg->count()) {

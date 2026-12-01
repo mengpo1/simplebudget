@@ -1,0 +1,158 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Account;
+use App\Models\Transaction;
+use App\Models\Transfer;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+/**
+ * AD-014: from LOT-03 on, an installation is updated by `php artisan migrate` and keeps its data.
+ * The database is built as LOT-02 left it, filled with synthetic data, then migrated: every row
+ * that existed is still there, unchanged, and the application still computes on it.
+ *
+ * No testing trait here: the test drives the schema itself, on the dedicated test database that
+ * Tests\TestCase has checked.
+ */
+class MigrationsPreserveDataTest extends TestCase
+{
+    /** The migrations of the installation merged at the end of LOT-02 (commit 887bcb0). */
+    private const LOT_02 = [
+        '0001_01_01_000000_create_users_table.php',
+        '0001_01_01_000001_create_cache_table.php',
+        '0001_01_01_000002_create_jobs_table.php',
+        '2026_11_30_000000_create_finance_tables.php',
+        '2026_11_30_000001_create_admin_actions_table.php',
+    ];
+
+    private const TABLES = ['households', 'users', 'accounts', 'transfers', 'transactions', 'transaction_versions', 'admin_actions'];
+
+    protected function tearDown(): void
+    {
+        // The following test classes start again from a database rebuilt by their own trait.
+        RefreshDatabaseState::$migrated = false;
+
+        parent::tearDown();
+    }
+
+    public function test_an_installation_of_lot_02_keeps_its_data_through_the_later_migrations(): void
+    {
+        $this->artisan('db:wipe')->assertSuccessful();
+        foreach (self::LOT_02 as $file) {
+            $this->artisan('migrate', ['--path' => "database/migrations/{$file}"])->assertSuccessful();
+        }
+        $this->assertFalse(Schema::hasTable('imports'), 'The starting point is LOT-02, without the tables of LOT-03.');
+        $this->assertFalse(Schema::hasColumn('transfers', 'removed_at'));
+
+        $this->fillAsLot02();
+        $before = $this->snapshot();
+        $this->assertSame([1, 2, 4, 2, 7, 8, 1], array_map(count(...), array_values($before)));
+
+        $this->artisan('migrate')->assertSuccessful();
+
+        $this->assertTrue(Schema::hasTable('imports'));
+        $after = $this->snapshot();
+        // The only difference allowed: a new column, empty on every row that existed.
+        foreach ($after['transfers'] as &$transfer) {
+            $this->assertNull($transfer['removed_at']);
+            unset($transfer['removed_at']);
+        }
+        $this->assertSame($before, $after);
+
+        // The journal of administration actions is still protected by its trigger.
+        try {
+            DB::table('admin_actions')->delete();
+            $this->fail('The journal accepted a deletion.');
+        } catch (QueryException) {
+            $this->assertSame(1, DB::table('admin_actions')->count());
+        }
+
+        // And the application computes on the migrated data what LOT-02 computed.
+        $this->actingAs(User::query()->findOrFail(1));
+        $courant = Account::query()->findOrFail('11111111-1111-4111-8111-111111111111');
+        // 1 000,00 at the end of 2026-01-01, then - 45,90 + 2 500,00 - 300,00 (transfer) + 12,34 (adjustment);
+        // the removed line of - 80,00 does not count.
+        $this->assertSame(100000 - 4590 + 250000 - 30000 + 1234, $courant->balanceOn(CarbonImmutable::parse('2026-12-31')));
+        $this->assertSame(30000 + 5000, Account::query()->findOrFail('22222222-2222-4222-8222-222222222222')->balanceOn(CarbonImmutable::parse('2026-12-31')));
+        $this->assertSame(1, Transfer::query()->whereNotNull('confirmed_at')->count());
+        $this->assertSame(1, Transaction::onlyTrashed()->count());
+    }
+
+    /**
+     * Synthetic rows written the way LOT-02 stored them, without any model of the current code.
+     */
+    private function fillAsLot02(): void
+    {
+        $at = '2026-11-30 10:00:00';
+        $stamps = ['created_at' => $at, 'updated_at' => $at];
+        [$courant, $livret, $joint, $ancien] = [
+            '11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222',
+            '33333333-3333-4333-8333-333333333333', '44444444-4444-4444-8444-444444444444',
+        ];
+        [$confirmed, $supposed] = ['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'];
+
+        DB::table('households')->insert(['id' => 1, 'name' => 'Foyer synthétique'] + $stamps);
+        DB::table('users')->insert([
+            ['id' => 1, 'name' => 'Alice Exemple', 'username' => 'alice', 'password' => 'not-a-real-hash', 'household_id' => 1, 'is_admin' => true] + $stamps,
+            ['id' => 2, 'name' => 'Bob Exemple', 'username' => 'bob', 'password' => 'not-a-real-hash', 'household_id' => 1, 'is_admin' => false] + $stamps,
+        ]);
+        $account = fn (string $id, string $name, string $type, ?int $household, ?int $opening, ?string $archivedAt) => [
+            'id' => $id, 'owner_id' => 1, 'household_id' => $household, 'name' => $name, 'type' => $type,
+            'opening_balance_cents' => $opening, 'opening_balance_on' => $opening === null ? null : '2026-01-01', 'archived_at' => $archivedAt,
+        ] + $stamps;
+        DB::table('accounts')->insert([
+            $account($courant, 'Courant', 'checking', null, 100000, null),
+            $account($livret, 'Livret', 'savings', null, 5000, null),
+            $account($joint, 'Compte joint', 'checking', 1, null, null),
+            $account($ancien, 'Ancien compte', 'checking', null, 0, $at),
+        ]);
+        DB::table('transfers')->insert([
+            ['id' => $confirmed, 'created_by' => 1, 'confirmed_at' => $at] + $stamps,
+            ['id' => $supposed, 'created_by' => 1, 'confirmed_at' => null] + $stamps,
+        ]);
+        $line = fn (int $n, string $accountId, int $cents, string $on, string $label, ?string $transfer = null, string $kind = 'ordinary', ?string $deletedAt = null) => [
+            'id' => sprintf('00000000-0000-4000-8000-%012d', $n), 'account_id' => $accountId, 'transfer_id' => $transfer, 'kind' => $kind,
+            'amount_cents' => $cents, 'booked_on' => $on, 'label' => $label, 'deleted_at' => $deletedAt,
+        ] + $stamps;
+        DB::table('transactions')->insert([
+            $line(1, $courant, -4590, '2026-02-03', 'Courses « Bio » 100 %'),
+            $line(2, $courant, 250000, '2026-02-04', 'Salaire'),
+            $line(3, $courant, -30000, '2026-02-05', 'Épargne', $confirmed),
+            $line(4, $livret, 30000, '2026-02-05', 'Épargne', $confirmed),
+            $line(5, $courant, 1234, '2026-02-10', 'Ajustement : solde constaté 3 166,44 €', null, 'adjustment'),
+            $line(6, $courant, -8000, '2026-02-11', 'Saisie par erreur', null, 'ordinary', $at),
+            $line(7, $joint, -1500, '2026-02-12', 'Boulangerie', $supposed),
+        ]);
+        foreach (DB::table('transactions')->orderBy('id')->get() as $n => $stored) {
+            DB::table('transaction_versions')->insert([
+                'transaction_id' => $stored->id, 'user_id' => 1, 'action' => 'created', 'account_id' => $stored->account_id,
+                'amount_cents' => $stored->amount_cents, 'booked_on' => $stored->booked_on, 'label' => $stored->label, 'created_at' => $at,
+            ]);
+        }
+        DB::table('transaction_versions')->insert([
+            'transaction_id' => sprintf('00000000-0000-4000-8000-%012d', 6), 'user_id' => 1, 'action' => 'deleted', 'account_id' => $courant,
+            'amount_cents' => -8000, 'booked_on' => '2026-02-11', 'label' => 'Saisie par erreur', 'created_at' => $at,
+        ]);
+        DB::table('admin_actions')->insert(['actor_id' => 1, 'subject_id' => 2, 'action' => 'password_reset', 'details' => null, 'created_at' => $at]);
+    }
+
+    /**
+     * @return array<string, list<array<string, mixed>>>
+     */
+    private function snapshot(): array
+    {
+        $tables = [];
+        foreach (self::TABLES as $table) {
+            $tables[$table] = DB::table($table)->orderBy('id')->get()->map(fn (object $row) => (array) $row)->all();
+        }
+
+        return $tables;
+    }
+}

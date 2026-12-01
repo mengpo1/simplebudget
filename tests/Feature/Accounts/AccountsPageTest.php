@@ -92,8 +92,37 @@ class AccountsPageTest extends TestCase
         $page->set('new.opening_balance', '100')->set('new.opening_on', '01/01/2026')->call('create')->assertHasErrors('new.opening_on');
         // Without a household there is nobody to share a joint account with.
         $this->page($this->carol)->set('new.name', 'Compte')->set('new.joint', true)->call('create')->assertHasErrors('new.joint');
+        // A name is a text: a browser sending a list instead gets a refusal, not a failure.
+        $this->page($this->alice)->set('new.name', ['Compte'])->call('create')->assertHasErrors('new.name');
 
         $this->assertSame(0, DB::table('accounts')->count());
+
+        $account = Account::factory()->ownedBy($this->alice)->create(['name' => 'Courant']);
+        $this->page($this->alice)->call('startEditing', $account->id)->set('edit.name', ['Autre'])->call('update')->assertHasErrors('edit.name');
+        $this->assertSame('Courant', DB::table('accounts')->value('name'));
+    }
+
+    public function test_two_accounts_share_their_audience_only_when_the_same_people_see_both(): void
+    {
+        $household = $this->alice->household_id;
+        $alicePrivate = Account::factory()->ownedBy($this->alice)->create();
+        $aliceSavings = Account::factory()->ownedBy($this->alice)->create();
+        $bobPrivate = Account::factory()->ownedBy($this->bob)->create();
+        $carolPrivate = Account::factory()->ownedBy($this->carol)->create();
+        $joint = Account::factory()->ownedBy($this->alice)->joint()->create();
+        $otherJoint = Account::factory()->ownedBy($this->bob)->joint()->create();
+
+        $this->assertSame([null, null, null, null, $household, $household],
+            array_map(fn (Account $account) => $account->household_id, [$alicePrivate, $aliceSavings, $bobPrivate, $carolPrivate, $joint, $otherJoint]));
+
+        $this->assertTrue($alicePrivate->sharesAudienceWith($aliceSavings), 'Two private accounts of one owner.');
+        $this->assertTrue($joint->sharesAudienceWith($otherJoint), 'Two joint accounts of one household, whoever opened them.');
+        // Private accounts carry no household: only their owner tells them apart.
+        $this->assertFalse($alicePrivate->sharesAudienceWith($bobPrivate), 'Two private accounts of two members of one household.');
+        $this->assertFalse($alicePrivate->sharesAudienceWith($carolPrivate), 'Two private accounts of strangers.');
+        $this->assertFalse($bobPrivate->sharesAudienceWith($alicePrivate));
+        $this->assertFalse($alicePrivate->sharesAudienceWith($joint), 'A private account and a joint one.');
+        $this->assertFalse($joint->sharesAudienceWith($alicePrivate));
     }
 
     public function test_only_the_owner_changes_archives_and_brings_back_an_account(): void
