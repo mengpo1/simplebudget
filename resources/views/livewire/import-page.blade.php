@@ -1,0 +1,383 @@
+@use('App\Finance\Money')
+@use('App\Enums\RowMatch')
+@use('App\Enums\RowOutcome')
+@use('App\Imports\CsvProfile')
+
+<div>
+    <h1>Import de « {{ $import->filename }} »</h1>
+    <p class="hint">
+        Compte « {{ $import->account->name }} » · fichier {{ strtoupper($import->format) }} reçu le {{ $import->created_at->format('d/m/Y à H:i') }}
+        de {{ $import->user->name }}{{ $import->profile_name ? ' · profil « '.$import->profile_name.' »' : '' }}
+        · <a href="{{ route('imports') }}">Tous les imports</a>
+    </p>
+
+    @if ($notice)
+        <p class="notice" role="status">{{ $notice }}</p>
+    @endif
+    @error('import') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+    @if ($import->isDraft() && $mapping)
+        {{-- Step 2: how to read the CSV file --}}
+        <form wire:submit="preview" class="card">
+            <h2>Étape 2 sur 4 — Lecture du fichier</h2>
+            <p class="hint">Indiquez comment lire ce fichier. Les valeurs proposées viennent de son contenu : vérifiez-les.
+                Une date ou un montant qui ne se lit pas exactement ainsi sera signalé, jamais deviné.</p>
+
+            <div class="row">
+                <div>
+                    <label for="profile">Profil enregistré</label>
+                    <select id="profile" wire:model.live="profileId">
+                        <option value="">Aucun (réglages ci-dessous)</option>
+                        @foreach ($profiles as $profile)
+                            <option value="{{ $profile->id }}">{{ $profile->name }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                @if ($profileId !== '')
+                    <button type="button" class="secondary" wire:click="deleteProfile" wire:confirm="Supprimer ce profil ?">Supprimer ce profil</button>
+                @endif
+            </div>
+
+            <h3>Format</h3>
+            <div class="row">
+                <div>
+                    <label for="delimiter">Séparateur de colonnes</label>
+                    <select id="delimiter" wire:model.live="settings.delimiter">
+                        <option value=";">Point-virgule</option>
+                        <option value=",">Virgule</option>
+                        <option value="{{ "\t" }}">Tabulation</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="encoding">Encodage</label>
+                    <select id="encoding" wire:model.live="settings.encoding">
+                        @foreach (CsvProfile::ENCODINGS as $encoding)
+                            <option value="{{ $encoding }}">{{ $encoding }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="skip-lines">Lignes à ignorer au début</label>
+                    <input id="skip-lines" type="text" inputmode="numeric" wire:model.live.debounce.400ms="settings.skip_lines">
+                </div>
+                <div>
+                    <label for="has-header">Première ligne</label>
+                    <select id="has-header" wire:model.live="settings.has_header">
+                        <option value="1">Noms des colonnes</option>
+                        <option value="0">Déjà une opération</option>
+                    </select>
+                </div>
+            </div>
+            @error('sample') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+            @if ($sample)
+                <h3>Début du fichier, lu ainsi</h3>
+                <table>
+                    <thead>
+                        <tr>@foreach ($sample['columns'] as $column)<th>{{ $column }}</th>@endforeach</tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($sample['rows'] as $cells)
+                            <tr>@foreach ($cells as $cell)<td>{{ $cell }}</td>@endforeach</tr>
+                        @endforeach
+                    </tbody>
+                </table>
+
+                @php($columnOptions = $sample['columns'])
+                <h3>Colonnes</h3>
+                <div class="row">
+                    <div>
+                        <label for="date-column">Date de l'opération</label>
+                        <select id="date-column" wire:model="settings.date_column" required>
+                            <option value="">Choisir…</option>
+                            @foreach ($columnOptions as $column)<option value="{{ $column }}">{{ $column }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="date-format">Format des dates</label>
+                        <select id="date-format" wire:model="settings.date_format" required>
+                            <option value="">Choisir…</option>
+                            @foreach (['d/m/Y' => 'JJ/MM/AAAA', 'd/m/y' => 'JJ/MM/AA', 'd-m-Y' => 'JJ-MM-AAAA', 'd.m.Y' => 'JJ.MM.AAAA', 'Y-m-d' => 'AAAA-MM-JJ', 'Ymd' => 'AAAAMMJJ', 'm/d/Y' => 'MM/JJ/AAAA'] as $format => $shown)
+                                <option value="{{ $format }}">{{ $shown }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="label-column">Libellé</label>
+                        <select id="label-column" wire:model="settings.label_column" required>
+                            <option value="">Choisir…</option>
+                            @foreach ($columnOptions as $column)<option value="{{ $column }}">{{ $column }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="label-column-2">Suite du libellé (facultatif)</label>
+                        <select id="label-column-2" wire:model="settings.label_column_2">
+                            <option value="">Aucune</option>
+                            @foreach ($columnOptions as $column)<option value="{{ $column }}">{{ $column }}</option>@endforeach
+                        </select>
+                    </div>
+                    <div>
+                        <label for="reference-column">Référence bancaire (facultatif)</label>
+                        <select id="reference-column" wire:model="settings.reference_column">
+                            <option value="">Aucune</option>
+                            @foreach ($columnOptions as $column)<option value="{{ $column }}">{{ $column }}</option>@endforeach
+                        </select>
+                    </div>
+                </div>
+                <p class="hint">La référence est l'identifiant que la banque donne à chaque opération, quand son export en contient un :
+                    elle seule permet de reconnaître un doublon avec certitude.</p>
+
+                <h3>Montants</h3>
+                <div class="row">
+                    <div>
+                        <label for="amounts">Présentation</label>
+                        <select id="amounts" wire:model.live="settings.amounts">
+                            <option value="one">Une colonne, avec un signe</option>
+                            <option value="two">Deux colonnes : débit et crédit</option>
+                        </select>
+                    </div>
+                    @if (($settings['amounts'] ?? 'one') === 'two')
+                        <div>
+                            <label for="debit-column">Débit (sorties)</label>
+                            <select id="debit-column" wire:model="settings.debit_column" required>
+                                <option value="">Choisir…</option>
+                                @foreach ($columnOptions as $column)<option value="{{ $column }}">{{ $column }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label for="credit-column">Crédit (entrées)</label>
+                            <select id="credit-column" wire:model="settings.credit_column" required>
+                                <option value="">Choisir…</option>
+                                @foreach ($columnOptions as $column)<option value="{{ $column }}">{{ $column }}</option>@endforeach
+                            </select>
+                        </div>
+                    @else
+                        <div>
+                            <label for="amount-column">Montant</label>
+                            <select id="amount-column" wire:model="settings.amount_column" required>
+                                <option value="">Choisir…</option>
+                                @foreach ($columnOptions as $column)<option value="{{ $column }}">{{ $column }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label for="invert-sign">Signe</label>
+                            <select id="invert-sign" wire:model="settings.invert_sign">
+                                <option value="0">Les sorties sont négatives</option>
+                                <option value="1">Les sorties sont positives</option>
+                            </select>
+                        </div>
+                    @endif
+                    <div>
+                        <label for="decimal-separator">Séparateur décimal</label>
+                        <select id="decimal-separator" wire:model="settings.decimal_separator" required>
+                            <option value="">Choisir…</option>
+                            <option value=",">Virgule (12,50)</option>
+                            <option value=".">Point (12.50)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="thousands-separator">Séparateur de milliers</label>
+                        <select id="thousands-separator" wire:model="settings.thousands_separator">
+                            <option value="">Aucun (1234)</option>
+                            <option value=" ">Espace (1 234)</option>
+                            <option value=".">Point (1.234)</option>
+                            <option value=",">Virgule (1,234)</option>
+                            <option value="'">Apostrophe (1'234)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <h3>Profil</h3>
+                <label class="inline"><input type="checkbox" wire:model.live="saveProfile"> Enregistrer ces réglages comme profil, pour les prochains relevés de cette banque</label>
+                @if ($saveProfile)
+                    <label for="profile-name">Nom du profil</label>
+                    <input id="profile-name" type="text" wire:model="profileName" maxlength="80" placeholder="Ma banque — compte courant">
+                    <p class="hint">Un profil du même nom est remplacé.</p>
+                @endif
+                @error('profileName') <p class="error" role="alert">{{ $message }}</p> @enderror
+            @endif
+
+            @error('settings') <p class="error" role="alert">{{ $message }}</p> @enderror
+            <div class="actions">
+                <button type="submit">Prévisualiser</button>
+                <button type="button" class="secondary" wire:click="abandon" wire:confirm="Abandonner cet import ? Son fichier sera effacé.">Abandonner</button>
+            </div>
+        </form>
+    @else
+        @php($classes = $summary['classes'])
+        @php($outcomes = $summary['outcomes'])
+        <div class="card">
+            @if ($import->isDraft())
+                <h2>Étape 3 sur 4 — Prévisualisation</h2>
+                <p class="hint">Rien n'est encore écrit dans le registre. Chaque ligne peut être décidée une à une ci-dessous.</p>
+                @if ($import->repeatsAnEarlierFile())
+                    <p class="notice">Ce fichier a déjà été importé dans ce compte. Ses lignes sont comparées au registre comme celles de tout relevé.</p>
+                @endif
+            @else
+                <h2>Étape 4 sur 4 — Rapport</h2>
+                <p>
+                    Import confirmé le {{ $import->confirmed_at?->format('d/m/Y à H:i') }} par {{ $import->user->name }}.
+                    @if (! $import->isConfirmed())
+                        <strong>Annulé le {{ $import->cancelled_at?->format('d/m/Y à H:i') }} par {{ $import->canceller?->name }}.</strong>
+                    @endif
+                </p>
+            @endif
+
+            <table class="summary">
+                <tbody>
+                    <tr><th>Lignes du fichier</th><td class="amount">{{ $summary['lines'] }}</td>
+                        <th>Période couverte</th><td>{{ $summary['from'] ? 'du '.$summary['from']->format('d/m/Y').' au '.$summary['to']->format('d/m/Y') : '—' }}</td></tr>
+                    <tr><th>Nouvelles transactions</th><td class="amount">{{ $classes[RowMatch::New->value] ?? 0 }}</td>
+                        <th>Total des entrées du fichier</th><td class="amount">{{ Money::format($summary['in']) }}</td></tr>
+                    <tr><th>Doublons certains (référence bancaire)</th><td class="amount">{{ $classes[RowMatch::Certain->value] ?? 0 }}</td>
+                        <th>Total des sorties du fichier</th><td class="amount">{{ Money::format($summary['out']) }}</td></tr>
+                    <tr><th>Correspondances probables</th><td class="amount">{{ $classes[RowMatch::Probable->value] ?? 0 }}</td>
+                        <th>{{ $import->isDraft() ? 'Entrées qui seront créées' : 'Entrées créées' }}</th><td class="amount">{{ Money::format($summary['created_in']) }}</td></tr>
+                    <tr><th>Correspondances ambiguës, à trancher</th><td class="amount">{{ $classes[RowMatch::Ambiguous->value] ?? 0 }}</td>
+                        <th>{{ $import->isDraft() ? 'Sorties qui seront créées' : 'Sorties créées' }}</th><td class="amount">{{ Money::format($summary['created_out']) }}</td></tr>
+                    <tr><th>Supprimées précédemment</th><td class="amount">{{ $classes[RowMatch::Deleted->value] ?? 0 }}</td>
+                        <th>Lignes invalides</th><td class="amount">{{ $classes[RowMatch::Invalid->value] ?? 0 }}</td></tr>
+                </tbody>
+            </table>
+
+            <p>
+                <strong>{{ $import->isDraft() ? 'En confirmant' : 'Résultat' }} :</strong>
+                {{ $outcomes[RowOutcome::Created->value] ?? 0 }} transaction(s) {{ $import->isDraft() ? 'à créer' : 'créée(s)' }},
+                {{ ($outcomes[RowOutcome::Matched->value] ?? 0) + ($outcomes[RowOutcome::Duplicate->value] ?? 0) }} déjà présente(s) dans le registre,
+                {{ ($outcomes[RowOutcome::Skipped->value] ?? 0) + ($outcomes[RowOutcome::Invalid->value] ?? 0) }} écartée(s)@if (($outcomes['undecided'] ?? 0) > 0), <strong>{{ $outcomes['undecided'] }} à trancher</strong>@endif.
+            </p>
+
+            @if ($import->statement_balance_on !== null)
+                <p>
+                    Solde indiqué par le relevé au {{ $import->statement_balance_on->format('d/m/Y') }} : <strong>{{ Money::format($import->statement_balance_cents) }}</strong>.
+                    @if ($import->isDraft())
+                        Il sera comparé au solde calculé une fois l'import confirmé.
+                    @elseif ($computed === null)
+                        Le solde calculé de ce compte est inconnu à cette date (solde initial absent ou postérieur) : aucune comparaison.
+                    @elseif ($computed === $import->statement_balance_cents)
+                        Le solde calculé aujourd'hui à cette date est identique.
+                    @else
+                        Solde calculé aujourd'hui à cette date : {{ Money::format($computed) }}, soit un écart de <strong>{{ Money::format($import->statement_balance_cents - $computed) }}</strong>.
+                        Rien n'est ajusté automatiquement : le <a href="{{ route('accounts') }}">rapprochement du compte</a> permet d'enregistrer un ajustement motivé.
+                    @endif
+                </p>
+            @endif
+
+            @if ($suspected > 0)
+                <p class="notice">{{ $suspected }} opération(s) créée(s) par cet import ressemble(nt) à la moitié d'un virement entre vos comptes.
+                    Elles restent des opérations ordinaires tant que vous ne l'avez pas confirmé : <a href="{{ route('transfers') }}">voir les virements supposés</a>.</p>
+            @endif
+
+            @if ($import->isDraft())
+                <div class="actions">
+                    <button type="button" wire:click="confirm" wire:loading.attr="disabled" wire:target="confirm" @disabled(($outcomes['undecided'] ?? 0) > 0)>Confirmer l'import</button>
+                    @if ($import->format === 'csv')
+                        <button type="button" class="secondary" wire:click="remap">Modifier la lecture du fichier</button>
+                    @endif
+                    <button type="button" class="secondary" wire:click="abandon" wire:confirm="Abandonner cet import ? Son fichier sera effacé.">Abandonner</button>
+                </div>
+                @if (($outcomes['undecided'] ?? 0) > 0)
+                    <p class="hint">Tranchez d'abord les lignes « à trancher » : aucune n'est rapprochée à votre place.</p>
+                @endif
+            @elseif ($import->isConfirmed())
+                @if ($fate === null)
+                    <div class="actions">
+                        <button type="button" class="secondary" wire:click="$set('confirmingCancellation', true)">Annuler cet import…</button>
+                    </div>
+                @else
+                    <div class="card">
+                        <h3>Annuler cet import : conséquences</h3>
+                        <ul>
+                            <li><strong>{{ count($fate['remove']) }}</strong> opération(s) créée(s) par cet import iront dans les opérations supprimées, d'où chacune peut être restaurée.</li>
+                            <li>{{ $fate['untouched'] }} opération(s) qui existaient avant l'import ne changent pas.</li>
+                            <li>{{ count($fate['corrected']) }} opération(s) corrigée(s) à la main depuis l'import sont conservées.</li>
+                            <li>{{ count($fate['transfer']) }} opération(s) faisant partie d'un virement confirmé sont conservées.</li>
+                            <li>{{ count($fate['shared']) }} opération(s) retrouvée(s) par un autre import sont conservées.</li>
+                            <li>{{ $fate['already_removed'] }} opération(s) déjà supprimée(s) le restent.</li>
+                        </ul>
+                        <div class="actions">
+                            <button type="button" class="danger" wire:click="cancel">Confirmer l'annulation</button>
+                            <button type="button" class="secondary" wire:click="$set('confirmingCancellation', false)">Ne pas annuler</button>
+                        </div>
+                    </div>
+                @endif
+            @endif
+        </div>
+
+        <div class="row">
+            <div>
+                <label for="show">Lignes affichées</label>
+                <select id="show" wire:model.live="show">
+                    <option value="">Toutes ({{ $summary['lines'] }})</option>
+                    @foreach (RowMatch::cases() as $class)
+                        @if (($classes[$class->value] ?? 0) > 0)
+                            <option value="{{ $class->value }}">{{ $class->label() }} ({{ $classes[$class->value] }})</option>
+                        @endif
+                    @endforeach
+                </select>
+            </div>
+        </div>
+
+        <table>
+            <thead>
+                <tr><th>Nº</th><th>Date</th><th>Libellé du relevé</th><th class="amount">Montant</th><th>Comparaison avec le registre</th><th>{{ $import->isDraft() ? 'Décision' : 'Résultat' }}</th></tr>
+            </thead>
+            <tbody>
+                @foreach ($rows as $row)
+                    @php($candidates = collect($row->candidates ?? [])->map(fn ($id) => $lines->get($id))->filter())
+                    <tr wire:key="row-{{ $row->id }}">
+                        <td>{{ $row->position }}</td>
+                        <td>{{ $row->booked_on?->format('d/m/Y') ?? '—' }}</td>
+                        <td>{{ $row->label }}@if ($row->reference) <span class="hint">(réf. {{ $row->reference }})</span>@endif</td>
+                        <td class="amount">{{ $row->amount_cents === null ? '—' : Money::format($row->amount_cents) }}</td>
+                        <td>
+                            {{ $row->classification?->label() }}
+                            @if ($row->error) <span class="error">{{ $row->error }}</span> @endif
+                            @if ($row->classification !== RowMatch::Ambiguous)
+                                @foreach ($candidates as $candidate)
+                                    <div class="hint">↔ {{ $candidate->booked_on->format('d/m/Y') }} · {{ $candidate->label }} · {{ Money::format($candidate->amount_cents) }}{{ $candidate->trashed() ? ' (supprimée)' : '' }}</div>
+                                @endforeach
+                            @endif
+                        </td>
+                        <td>
+                            @if (! $import->isDraft())
+                                {{ $row->outcome?->label() }}
+                                @php($tied = $row->transaction_id ? $lines->get($row->transaction_id) : null)
+                                @if ($tied && $row->outcome !== RowOutcome::Created)
+                                    <div class="hint">↔ {{ $tied->booked_on->format('d/m/Y') }} · {{ $tied->label }}</div>
+                                @elseif ($tied && $tied->trashed())
+                                    <div class="hint">(supprimée depuis)</div>
+                                @endif
+                            @elseif (in_array($row->classification, [RowMatch::Invalid, RowMatch::Certain], true))
+                                {{ $row->planned()?->label() }}
+                            @else
+                                @php($current = $row->decision === null ? 'default' : ($row->decision === 'match' && $row->transaction_id ? 'match:'.$row->transaction_id : $row->decision))
+                                <select aria-label="Décision pour la ligne {{ $row->position }}" wire:change="decide({{ $row->position }}, $event.target.value)">
+                                    @if ($row->classification === RowMatch::New)
+                                        <option value="default" @selected($current === 'default')>Créer</option>
+                                        <option value="skip" @selected($current === 'skip')>Ignorer</option>
+                                    @elseif ($row->classification === RowMatch::Deleted)
+                                        <option value="default" @selected($current === 'default')>Ne pas recréer</option>
+                                        <option value="create" @selected($current === 'create')>Recréer</option>
+                                    @elseif ($row->classification === RowMatch::Probable)
+                                        <option value="default" @selected($current === 'default')>Déjà présente : ne rien créer</option>
+                                        <option value="create" @selected($current === 'create')>C'est une autre opération : créer</option>
+                                        <option value="skip" @selected($current === 'skip')>Ignorer</option>
+                                    @else
+                                        <option value="default" @selected($current === 'default')>Choisir…</option>
+                                        @foreach ($candidates as $candidate)
+                                            <option value="match:{{ $candidate->id }}" @selected($current === 'match:'.$candidate->id)>C'est : {{ $candidate->booked_on->format('d/m/Y') }} · {{ $candidate->label }}</option>
+                                        @endforeach
+                                        <option value="create" @selected($current === 'create')>C'est une autre opération : créer</option>
+                                        <option value="skip" @selected($current === 'skip')>Ignorer</option>
+                                    @endif
+                                </select>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+        @include('livewire.partials.pages', ['pages' => $rows, 'what' => 'ligne(s)'])
+    @endif
+</div>

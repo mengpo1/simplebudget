@@ -1,0 +1,691 @@
+<?php
+
+namespace Tests\Feature\Imports;
+
+use App\Enums\RowMatch;
+use App\Finance\Flows;
+use App\Imports\CsvProfile;
+use App\Imports\UnreadableStatement;
+use App\Models\Account;
+use App\Models\Household;
+use App\Models\Import;
+use App\Models\ImportProfile;
+use App\Models\ImportRow;
+use App\Models\Transaction;
+use App\Models\Transfer;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
+
+/**
+ * The import engine (AD-015; docs/FINANCE.md R-14 to R-16) on PostgreSQL, with synthetic statements:
+ * nothing before confirmation, no double counting, multiplicity kept, corrections kept, controlled
+ * cancellation. Every expected amount and count is worked out by hand in the comments.
+ */
+class ImportEngineTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $alice;
+
+    private User $bob;
+
+    private Account $courant;
+
+    private Account $livret;
+
+    private Account $joint;
+
+    private Account $bobPrivate;
+
+    /** Nine operations of February 2026; the two coffees of the 5th are strictly identical. */
+    private const FEBRUARY = [
+        ['02/02/2026', 'PRLV LOYER FEVRIER', '-700,00'],
+        ['03/02/2026', 'CB SUPERMARCHE DUPONT', '-45,90'],
+        ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20'],
+        ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20'],
+        ['06/02/2026', 'VIR SALAIRE EXEMPLE SA', '2 500,00'],
+        ['10/02/2026', 'CB LIBRAIRIE MARTIN', '-23,50'],
+        ['12/02/2026', 'PRLV ELECTRICITE', '-61,37'],
+        ['20/02/2026', 'REMBOURSEMENT TROP PERCU', '12,00'],
+        ['27/02/2026', 'CB SUPERMARCHE DUPONT', '-88,03'],
+    ];
+
+    // -700,00 - 45,90 - 1,20 - 1,20 - 23,50 - 61,37 - 88,03 = -921,20 ; 2 500,00 + 12,00 = 2 512,00.
+    private const FEBRUARY_EXPENSE = -92120;
+
+    private const FEBRUARY_INCOME = 251200;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $household = Household::factory()->create();
+        $this->alice = User::factory()->inHousehold($household)->create(['name' => 'Alice Martin']);
+        $this->bob = User::factory()->inHousehold($household)->create(['name' => 'Bob Martin']);
+        $this->courant = Account::factory()->ownedBy($this->alice)->opening(100000, '2026-01-01')->create(['name' => 'Courant Alice']);
+        $this->livret = Account::factory()->ownedBy($this->alice)->opening(0, '2026-01-01')->create(['name' => 'Livret Alice']);
+        $this->joint = Account::factory()->ownedBy($this->alice)->joint()->opening(0, '2026-01-01')->create(['name' => 'Compte joint']);
+        $this->bobPrivate = Account::factory()->ownedBy($this->bob)->opening(0, '2026-01-01')->create(['name' => 'Courant Bob']);
+        $this->actingAs($this->alice);
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string, 2: string, 3?: string}>  $operations  date, label, amount, bank reference
+     */
+    private function csv(array $operations): string
+    {
+        $lines = ['Date;Libellé;Montant;Référence'];
+        foreach ($operations as $operation) {
+            $lines[] = implode(';', [$operation[0], $operation[1], $operation[2], $operation[3] ?? '']);
+        }
+
+        return implode("\r\n", $lines)."\r\n";
+    }
+
+    private function profile(): CsvProfile
+    {
+        return new CsvProfile(
+            delimiter: ';', encoding: 'UTF-8', hasHeader: true, skipLines: 0, dateFormat: 'd/m/Y', decimalSeparator: ',', thousandsSeparator: ' ',
+            dateColumn: 'Date', labelColumns: ['Libellé'], amountColumn: 'Montant', referenceColumn: 'Référence',
+        );
+    }
+
+    /**
+     * @param  list<array{0: string, 1: string, 2: string, 3?: string}>  $operations
+     */
+    private function preview(array $operations, ?Account $account = null, string $name = 'releve.csv'): Import
+    {
+        $import = Import::start($account ?? $this->courant, $name, $this->csv($operations));
+        $import->read($this->profile());
+
+        return $import;
+    }
+
+    /**
+     * @return array<string, int> how many lines of each classification
+     */
+    private function classes(Import $import): array
+    {
+        return $import->rows()->get()->countBy(fn ($row) => $row->classification->value)->sortKeys()->all();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function outcomes(Import $import): array
+    {
+        return $import->rows()->get()->countBy(fn ($row) => $row->outcome->value)->sortKeys()->all();
+    }
+
+    /**
+     * @return list<array{0: string, 1: int, 2: string}> the live lines of the account
+     */
+    private function register(?Account $account = null): array
+    {
+        return DB::table('transactions')->where('account_id', ($account ?? $this->courant)->id)->whereNull('deleted_at')
+            ->orderBy('booked_on')->orderBy('amount_cents')->orderBy('label')->get()
+            ->map(fn (object $line) => [$line->booked_on, $line->amount_cents, $line->label])->all();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function flows(?User $reader = null): array
+    {
+        $this->actingAs($reader ?? $this->alice);
+        $flows = Flows::between(CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-12-31'));
+        $this->actingAs($this->alice);
+
+        return $flows;
+    }
+
+    private function balance(?Account $account = null): ?int
+    {
+        return ($account ?? $this->courant)->balanceOn(CarbonImmutable::parse('2026-12-31'));
+    }
+
+    private function manual(int $cents, string $on, string $label, ?Account $account = null): Transaction
+    {
+        return Transaction::factory()->on($account ?? $this->courant)->create(['amount_cents' => $cents, 'booked_on' => $on, 'label' => $label]);
+    }
+
+    public function test_nothing_is_written_before_confirmation_and_everything_at_once_after(): void
+    {
+        $import = $this->preview(self::FEBRUARY);
+
+        $this->assertSame(['new' => 9], $this->classes($import));
+        $this->assertSame(0, DB::table('transactions')->count(), 'A preview writes nothing in the register.');
+        $this->assertSame(0, DB::table('transaction_versions')->count());
+        $this->assertSame(100000, $this->balance());
+        $this->assertNotNull(DB::table('imports')->value('source'), 'The file is kept while the import is a draft.');
+
+        $import->confirm();
+
+        $this->assertSame([
+            ['2026-02-02', -70000, 'PRLV LOYER FEVRIER'],
+            ['2026-02-03', -4590, 'CB SUPERMARCHE DUPONT'],
+            ['2026-02-05', -120, 'CB CAFE DE LA GARE'],
+            ['2026-02-05', -120, 'CB CAFE DE LA GARE'],
+            ['2026-02-06', 250000, 'VIR SALAIRE EXEMPLE SA'],
+            ['2026-02-10', -2350, 'CB LIBRAIRIE MARTIN'],
+            ['2026-02-12', -6137, 'PRLV ELECTRICITE'],
+            ['2026-02-20', 1200, 'REMBOURSEMENT TROP PERCU'],
+            ['2026-02-27', -8803, 'CB SUPERMARCHE DUPONT'],
+        ], $this->register());
+        // 1 000,00 - 921,20 + 2 512,00 = 2 590,80.
+        $this->assertSame(259080, $this->balance());
+        $this->assertSame(['income' => self::FEBRUARY_INCOME, 'expense' => self::FEBRUARY_EXPENSE, 'funds_in' => 0, 'funds_out' => 0, 'adjustments' => 0], $this->flows());
+
+        $stored = DB::table('imports')->first();
+        $this->assertSame(['confirmed', null, $this->alice->id, 'releve.csv', 'csv'], [$stored->status, $stored->source, $stored->user_id, $stored->filename, $stored->format]);
+        $this->assertSame(['created' => 9], $this->outcomes($import));
+        // Every line created has its history, signed by the person who imported.
+        $this->assertSame([['created', $this->alice->id, 9]], DB::table('transaction_versions')->groupBy('action', 'user_id')
+            ->get(['action', 'user_id', DB::raw('count(*) as n')])->map(fn (object $v) => [$v->action, $v->user_id, $v->n])->all());
+        // What the bank said stays as it was, line by line.
+        $this->assertSame(['Date' => '06/02/2026', 'Libellé' => 'VIR SALAIRE EXEMPLE SA', 'Montant' => '2 500,00', 'Référence' => ''],
+            json_decode(DB::table('import_rows')->where('position', 5)->value('raw'), true));
+    }
+
+    public function test_importing_the_same_statement_twice_doubles_nothing(): void
+    {
+        $this->preview(self::FEBRUARY)->confirm();
+        $again = $this->preview(self::FEBRUARY, name: 'releve (1).csv');
+
+        // No bank reference: an equal date, amount and label is a probable match, never a certain one.
+        $this->assertSame(['probable' => 9], $this->classes($again));
+        $this->assertTrue($again->repeatsAnEarlierFile());
+        $again->confirm();
+
+        $this->assertSame(['matched' => 9], $this->outcomes($again));
+        $this->assertSame(9, DB::table('transactions')->count());
+        $this->assertSame(259080, $this->balance());
+        $this->assertSame([self::FEBRUARY_INCOME, self::FEBRUARY_EXPENSE], [$this->flows()['income'], $this->flows()['expense']]);
+        // Each transaction is tied to one line of the second statement, and one only.
+        $this->assertSame(9, DB::table('import_rows')->where('import_id', $again->id)->distinct()->count('transaction_id'));
+    }
+
+    public function test_strictly_identical_operations_keep_their_number(): void
+    {
+        $coffee = ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20'];
+
+        // Three identical lines in a first statement: three transactions.
+        $this->preview([$coffee, $coffee, $coffee])->confirm();
+        $this->assertSame(3, DB::table('transactions')->count());
+
+        // The same three again: three matches, nothing new, each transaction tied once.
+        $same = $this->preview([$coffee, $coffee, $coffee]);
+        $this->assertSame(['probable' => 3], $this->classes($same));
+        $this->assertSame(3, $same->rows()->get()->map->target()->unique()->count());
+
+        // Four of them in a longer statement: three exist, the fourth is a new operation.
+        $four = $this->preview([$coffee, $coffee, $coffee, $coffee]);
+        $this->assertSame(['new' => 1, 'probable' => 3], $this->classes($four));
+        $four->confirm();
+        $this->assertSame(4, DB::table('transactions')->count());
+        // 1 000,00 - 4 × 1,20 = 995,20.
+        $this->assertSame(99520, $this->balance());
+
+        // Two only: both match, and nothing happens to the other two.
+        $two = $this->preview([$coffee, $coffee]);
+        $this->assertSame(['probable' => 2], $this->classes($two));
+        $two->confirm();
+        $this->assertSame(4, DB::table('transactions')->whereNull('deleted_at')->count());
+    }
+
+    public function test_the_order_of_the_lines_changes_nothing(): void
+    {
+        $firstHalf = array_slice(self::FEBRUARY, 0, 5);   // up to the salary, both coffees included
+        $this->preview($firstHalf)->confirm();
+        $this->manual(-2350, '2026-02-09', 'Livres');      // entered by hand the day before the bank dated it
+
+        $inOrder = $this->preview(self::FEBRUARY);
+        $reversed = $this->preview(array_reverse(self::FEBRUARY));
+        $shuffled = $this->preview([self::FEBRUARY[3], self::FEBRUARY[8], self::FEBRUARY[0], self::FEBRUARY[5], self::FEBRUARY[2], self::FEBRUARY[7], self::FEBRUARY[4], self::FEBRUARY[1], self::FEBRUARY[6]]);
+
+        // Five lines exist as imported, the bookshop corresponds to the manual entry, three are new.
+        foreach ([$inOrder, $reversed, $shuffled] as $import) {
+            $this->assertSame(['new' => 3, 'probable' => 6], $this->classes($import));
+            // The same operations get the same answer wherever they stand in the file.
+            $this->assertSame(
+                ['CB CAFE DE LA GARE' => 'probable', 'CB LIBRAIRIE MARTIN' => 'probable', 'CB SUPERMARCHE DUPONT' => 'new,probable', 'PRLV ELECTRICITE' => 'new',
+                    'PRLV LOYER FEVRIER' => 'probable', 'REMBOURSEMENT TROP PERCU' => 'new', 'VIR SALAIRE EXEMPLE SA' => 'probable'],
+                $import->rows()->get()->groupBy('label')->map(fn ($rows) => $rows->map(fn ($row) => $row->classification->value)->unique()->sort()->implode(','))->sortKeys()->all(),
+            );
+        }
+
+        $reversed->confirm();
+        $this->assertSame(9, DB::table('transactions')->count());   // 5 + the manual one + 3 new
+        // 1 000,00 - 921,20 + 2 512,00 = 2 590,80: exactly the month, once.
+        $this->assertSame(259080, $this->balance());
+    }
+
+    public function test_statements_that_overlap_are_merged_without_double_counting(): void
+    {
+        $this->preview(array_slice(self::FEBRUARY, 0, 6))->confirm();       // 02/02 → 10/02
+        $second = $this->preview(array_slice(self::FEBRUARY, 3));           // second coffee → 27/02
+
+        // The second coffee, the salary and the bookshop are there already; three lines are new.
+        $this->assertSame(['new' => 3, 'probable' => 3], $this->classes($second));
+        $second->confirm();
+
+        $this->assertSame(9, DB::table('transactions')->count());
+        $this->assertSame(259080, $this->balance());
+        $this->assertSame([self::FEBRUARY_INCOME, self::FEBRUARY_EXPENSE], [$this->flows()['income'], $this->flows()['expense']]);
+        $this->assertSame(2, DB::table('transactions')->where('label', 'CB CAFE DE LA GARE')->count(), 'Both coffees, not one, not three.');
+    }
+
+    public function test_only_a_bank_reference_makes_a_duplicate_certain(): void
+    {
+        $withReferences = [
+            ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-0001'],
+            ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-0002'],   // same day, amount and label: another operation
+            ['06/02/2026', 'VIR SALAIRE EXEMPLE SA', '2 500,00', 'REF-0003'],
+        ];
+        $first = $this->preview($withReferences);
+        $this->assertSame(['new' => 3], $this->classes($first));
+        $first->confirm();
+        $this->assertSame(3, DB::table('transactions')->count());
+
+        // Same references, in another order, with a label the bank rewrote and one more operation.
+        $second = $this->preview([
+            ['06/02/2026', 'VIREMENT RECU EXEMPLE SA', '2 500,00', 'REF-0003'],
+            ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-0002'],
+            ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-0001'],
+            ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-0004'],
+        ]);
+        $this->assertSame(['certain' => 3, 'new' => 1], $this->classes($second));
+        // A certain duplicate is not negotiable; a probable one would be.
+        $this->assertThrows(fn () => $second->decide(1, 'create'), DomainException::class);
+        $second->confirm();
+        $this->assertSame(['created' => 1, 'duplicate' => 3], $this->outcomes($second));
+        $this->assertSame(4, DB::table('transactions')->count());
+        // 1 000,00 - 3 × 1,20 + 2 500,00 = 3 496,40.
+        $this->assertSame(349640, $this->balance());
+        $this->assertSame('VIR SALAIRE EXEMPLE SA', DB::table('transactions')->where('amount_cents', 250000)->value('label'), 'The transaction is left as it was.');
+
+        // Without a reference, the very same lines are never more than probable.
+        $noReference = $this->preview(array_map(fn (array $line) => array_slice($line, 0, 3), $withReferences));
+        $this->assertSame(['probable' => 3], $this->classes($noReference));
+        $this->assertSame(0, DB::table('import_rows')->whereNull('reference')->where('classification', 'certain')->count());
+    }
+
+    public function test_a_transaction_entered_by_hand_is_matched_and_left_as_the_user_wrote_it(): void
+    {
+        $rent = $this->manual(-70000, '2026-02-01', 'Loyer');   // the bank dates it the 2nd
+        $import = $this->preview(self::FEBRUARY);
+
+        $this->assertSame(['new' => 8, 'probable' => 1], $this->classes($import));
+        $this->assertSame([$rent->id], $import->rows()->where('position', 1)->first()->candidates);
+        $import->confirm();
+
+        $this->assertSame(9, DB::table('transactions')->count());
+        $this->assertSame(['2026-02-01', -70000, 'Loyer'], $this->register()[0], 'Date and label of the user are kept.');
+        $row = DB::table('import_rows')->where('position', 1)->first();
+        $this->assertSame(['matched', $rent->id, 'PRLV LOYER FEVRIER', '2026-02-02'], [$row->outcome, $row->transaction_id, $row->label, $row->booked_on]);
+        $this->assertSame(259080, $this->balance());
+        $this->assertSame(1, DB::table('transaction_versions')->where('transaction_id', $rent->id)->count(), 'Matching changes nothing on the transaction.');
+    }
+
+    public function test_the_user_may_overrule_a_probable_match(): void
+    {
+        $this->manual(-70000, '2026-02-01', 'Loyer du garage');   // same amount, another operation
+        $import = $this->preview(self::FEBRUARY);
+        $this->assertSame(RowMatch::Probable, $import->rows()->where('position', 1)->first()->classification);
+
+        $import->decide(1, 'create');
+        $import->decide(9, 'skip');
+        $import->confirm();
+
+        $this->assertSame(['created' => 8, 'skipped' => 1], $this->outcomes($import));
+        $this->assertSame(9, DB::table('transactions')->count());   // the manual one + 8 created
+        // 1 000,00 - 700,00 (garage) - 921,20 + 88,03 (skipped) + 2 512,00 = 1 978,83.
+        $this->assertSame(197883, $this->balance());
+    }
+
+    public function test_an_ambiguous_match_waits_for_the_user_and_ties_a_transaction_once(): void
+    {
+        $monday = $this->manual(-4000, '2026-02-02', 'Courses lundi');
+        $friday = $this->manual(-4000, '2026-02-06', 'Courses vendredi');
+        $import = $this->preview([
+            ['04/02/2026', 'CB EPICERIE DU COIN', '-40,00'],
+            ['05/02/2026', 'CB EPICERIE DU COIN', '-40,00'],
+            ['05/02/2026', 'CB PHARMACIE', '-40,00'],
+        ]);
+
+        // Three lines for two possible transactions: nobody can tell which is which.
+        $this->assertSame(['ambiguous' => 3], $this->classes($import));
+        $this->assertEqualsCanonicalizing([$monday->id, $friday->id], $import->rows()->where('position', 1)->first()->candidates);
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm()), 'Nothing is decided in the place of the user.');
+        $this->assertSame(2, DB::table('transactions')->count());
+
+        $import->decide(1, 'match', $monday->id);
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->decide(2, 'match', $monday->id)), 'One transaction, one line.');
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->decide(2, 'match', $this->manual(-4000, '2026-06-01', 'Ailleurs')->id)), 'Only a proposed transaction.');
+        $import->decide(2, 'match', $friday->id);
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm()), 'The third line still waits.');
+        $import->decide(3, 'create');
+        $import->confirm();
+
+        $this->assertSame(['created' => 1, 'matched' => 2], $this->outcomes($import));
+        $this->assertSame(4, DB::table('transactions')->count());   // two manual, one elsewhere in June, one created
+        // 1 000,00 - 40,00 - 40,00 - 40,00 (June) - 40,00 (pharmacy) = 840,00.
+        $this->assertSame(84000, $this->balance());
+    }
+
+    public function test_a_removed_transaction_is_not_recreated_silently(): void
+    {
+        $this->preview(self::FEBRUARY)->confirm();
+        Transaction::query()->where('label', 'REMBOURSEMENT TROP PERCU')->firstOrFail()->delete();
+        $this->assertSame(257880, $this->balance());   // 2 590,80 - 12,00
+
+        $again = $this->preview(self::FEBRUARY);
+        $this->assertSame(['deleted' => 1, 'probable' => 8], $this->classes($again));
+        $again->confirm();
+        $this->assertSame(['matched' => 8, 'skipped' => 1], $this->outcomes($again));
+        $this->assertSame(8, DB::table('transactions')->whereNull('deleted_at')->count());
+        $this->assertSame(257880, $this->balance());
+
+        // Recreated only when the user asks for it.
+        $third = $this->preview(self::FEBRUARY);
+        $third->decide(8, 'create');
+        $third->confirm();
+        $this->assertSame(9, DB::table('transactions')->whereNull('deleted_at')->count());
+        $this->assertSame(259080, $this->balance());
+        // And from then on the statement finds its nine operations again.
+        $this->assertSame(['probable' => 9], $this->classes($this->preview(self::FEBRUARY)));
+    }
+
+    public function test_corrections_made_by_the_user_survive_a_new_import(): void
+    {
+        $this->preview(self::FEBRUARY)->confirm();
+        $groceries = Transaction::query()->where('amount_cents', -4590)->firstOrFail();
+        $groceries->update(['label' => 'Courses de la semaine', 'booked_on' => '2026-02-04']);
+
+        $again = $this->preview(self::FEBRUARY);
+        // Recognised by what the bank said the first time, although the transaction no longer says it.
+        $this->assertSame(['probable' => 9], $this->classes($again));
+        $again->confirm();
+
+        $this->assertSame(9, DB::table('transactions')->count());
+        $this->assertSame(['2026-02-04', 'Courses de la semaine'], [$groceries->refresh()->booked_on->toDateString(), $groceries->label]);
+        $this->assertSame(['CB SUPERMARCHE DUPONT', 'CB SUPERMARCHE DUPONT'], DB::table('import_rows')->where('transaction_id', $groceries->id)->pluck('label')->all(), 'Both imports keep the label of the bank.');
+        $this->assertSame(259080, $this->balance());
+    }
+
+    public function test_invalid_lines_are_reported_and_left_out(): void
+    {
+        $import = $this->preview([
+            ['02/02/2026', 'PRLV LOYER FEVRIER', '-700,00'],
+            ['31/02/2026', 'DATE IMPOSSIBLE', '-10,00'],
+            ['03/02/2026', 'MONTANT ILLISIBLE', '12,345'],
+            ['04/02/2026', 'MONTANT NUL', '0,00'],
+        ]);
+
+        $this->assertSame(['invalid' => 2, 'new' => 2], $this->classes($import));
+        $this->assertSame([2, 3], DB::table('import_rows')->whereNotNull('error')->orderBy('position')->pluck('position')->all());
+        $this->assertSame(0, DB::table('import_rows')->whereNotNull('error')->where(fn ($row) => $row->whereNotNull('amount_cents')->orWhereNotNull('booked_on'))->count(), 'No half-read value is kept.');
+        $this->assertThrows(fn () => $import->decide(2, 'create'), DomainException::class);
+        $import->confirm();
+
+        $this->assertSame(['created' => 2, 'invalid' => 2], $this->outcomes($import));
+        $this->assertSame([['2026-02-02', -70000, 'PRLV LOYER FEVRIER'], ['2026-02-04', 0, 'MONTANT NUL']], $this->register());
+        $this->assertSame(30000, $this->balance());
+    }
+
+    public function test_a_preview_that_is_no_longer_true_is_not_confirmed(): void
+    {
+        // Two previews of the same statement, made before either is confirmed: both say "nine new lines".
+        $first = $this->preview(self::FEBRUARY);
+        $second = $this->preview(self::FEBRUARY);
+        $this->assertSame(['new' => 9], $this->classes($second));
+
+        $first->confirm();
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $second->confirm()));
+        $this->assertSame(9, DB::table('transactions')->count(), 'The second confirmation wrote nothing.');
+        $this->assertSame('draft', DB::table('imports')->where('id', $second->id)->value('status'));
+        // The refusal refreshed the preview: the user sees nine matches, and may confirm that.
+        $this->assertSame(['probable' => 9], $this->classes($second));
+        $second->confirm();
+        $this->assertSame(9, DB::table('transactions')->count());
+
+        // Confirming twice, or coming back to a confirmed import, does nothing.
+        foreach ([fn () => $first->confirm(), fn () => $second->confirm(), fn () => $first->read($this->profile()), fn () => $first->decide(1, 'skip'), fn () => $first->abandon()] as $attempt) {
+            $this->assertSame(DomainException::class, $this->refusal($attempt));
+        }
+        $this->assertSame(9, DB::table('transactions')->count());
+        $this->assertSame(259080, $this->balance());
+    }
+
+    public function test_a_failure_during_confirmation_leaves_nothing(): void
+    {
+        $import = $this->preview(self::FEBRUARY);
+        // The fifth line cannot be written: the whole import is given up, and can be confirmed later.
+        Transaction::creating(function (Transaction $line) {
+            if ($line->amount_cents === 250000) {
+                throw new DomainException('Simulated failure.');
+            }
+        });
+
+        try {
+            $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm()));
+            $this->assertSame(0, DB::table('transactions')->count());
+            $this->assertSame(0, DB::table('transaction_versions')->count());
+            $this->assertSame(['draft', 0], [DB::table('imports')->value('status'), DB::table('import_rows')->whereNotNull('outcome')->count()]);
+            $this->assertNotNull(DB::table('imports')->value('source'));
+        } finally {
+            Transaction::flushEventListeners();
+            Transaction::clearBootedModels();
+        }
+
+        $import->confirm();
+        $this->assertSame(9, DB::table('transactions')->count());
+    }
+
+    public function test_cancelling_an_import_removes_only_what_it_created_and_nobody_touched(): void
+    {
+        $rent = $this->manual(-70000, '2026-02-01', 'Loyer');
+        $first = $this->preview(self::FEBRUARY);
+        $first->confirm();   // matches the rent, creates eight lines
+        $ids = fn (string $label) => DB::table('transactions')->where('label', $label)->orderBy('id')->pluck('id')->all();
+
+        // Corrected by hand afterwards.
+        Transaction::query()->findOrFail($ids('CB LIBRAIRIE MARTIN')[0])->update(['label' => 'Livres pour l’école']);
+        // Half of a confirmed transfer.
+        $sent = $this->manual(-250000, '2026-02-06', 'Envoyé vers le compte courant', $this->livret);
+        Transfer::link(Transaction::query()->findOrFail($ids('VIR SALAIRE EXEMPLE SA')[0]), $sent, confirmed: true);
+        // Removed by the user since.
+        Transaction::query()->findOrFail($ids('PRLV ELECTRICITE')[0])->delete();
+        // Found again by a later statement.
+        $later = $this->preview([['20/02/2026', 'REMBOURSEMENT TROP PERCU', '12,00']]);
+        $later->confirm();
+
+        $fate = $first->cancellation();
+        $this->assertSame(
+            ['remove' => 4, 'corrected' => 1, 'transfer' => 1, 'shared' => 1, 'already_removed' => 1, 'untouched' => 1],
+            array_map(fn (array|int $part) => is_array($part) ? count($part) : $part, $fate),
+        );
+        // Nine in the current account less the electricity, and the line of the savings account.
+        $this->assertSame(9, DB::table('transactions')->whereNull('deleted_at')->count(), 'Looking at the consequences changes nothing.');
+
+        $first->cancel();
+
+        // Left: the manual rent, the corrected books, the transfer line, the refund the later import found.
+        $this->assertSame(
+            [['2026-02-01', -70000, 'Loyer'], ['2026-02-06', 250000, 'VIR SALAIRE EXEMPLE SA'], ['2026-02-10', -2350, 'Livres pour l’école'], ['2026-02-20', 1200, 'REMBOURSEMENT TROP PERCU']],
+            $this->register(),
+        );
+        $this->assertSame($rent->id, DB::table('transactions')->where('label', 'Loyer')->value('id'));
+        $stored = DB::table('imports')->where('id', $first->id)->first();
+        $this->assertSame(['cancelled', $this->alice->id], [$stored->status, $stored->cancelled_by]);
+        // The four removed lines are in the removed operations, each with its history, and can come back.
+        $this->assertSame(4, DB::table('transaction_versions')->where('action', 'deleted')->where('user_id', $this->alice->id)->whereIn('transaction_id', $fate['remove'])->count());
+        Transaction::onlyTrashed()->findOrFail($fate['remove'][0])->restore();
+        $this->assertSame(5, DB::table('transactions')->where('account_id', $this->courant->id)->whereNull('deleted_at')->count());
+
+        // Cancelled once: a second cancellation is refused and removes nothing more.
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $first->cancel()));
+        $this->assertSame(5, DB::table('transactions')->where('account_id', $this->courant->id)->whereNull('deleted_at')->count());
+    }
+
+    public function test_a_cancelled_import_no_longer_counts_and_its_statement_can_be_imported_again(): void
+    {
+        $first = $this->preview(self::FEBRUARY);
+        $first->confirm();
+        $first->cancel();
+        $this->assertSame([], $this->register());
+        $this->assertSame(100000, $this->balance());
+
+        $again = $this->preview(self::FEBRUARY);
+        $this->assertSame(['new' => 9], $this->classes($again), 'Neither a duplicate nor a removed line: the import was cancelled as a whole.');
+        $again->confirm();
+        $this->assertSame(9, DB::table('transactions')->whereNull('deleted_at')->count());
+        $this->assertSame(259080, $this->balance());
+    }
+
+    public function test_imports_drafts_and_profiles_stay_within_the_reach_of_their_account(): void
+    {
+        $private = $this->preview(self::FEBRUARY);
+        $private->confirm();
+        $draftOnJoint = $this->preview([['02/02/2026', 'PRLV ASSURANCE HABITATION', '-30,00']], $this->joint);
+        $confirmedOnJoint = $this->preview([['03/02/2026', 'CB BOULANGERIE', '-4,20']], $this->joint);
+        $confirmedOnJoint->confirm();
+        DB::table('import_profiles')->insert(['user_id' => $this->alice->id, 'name' => 'Ma banque', 'settings' => json_encode($this->profile()->toArray()), 'created_at' => now(), 'updated_at' => now()]);
+
+        $this->actingAs($this->bob);
+        // Bob sees the confirmed import of the joint account, and nothing else: neither the import of
+        // Alice's private account, nor her draft, nor her profiles, nor any of their lines.
+        $this->assertSame([$confirmedOnJoint->id], Import::query()->pluck('id')->all());
+        $this->assertSame([$confirmedOnJoint->id], ImportRow::query()->pluck('import_id')->all());
+        $this->assertSame(0, ImportProfile::query()->count());
+        foreach ([$private, $draftOnJoint] as $hidden) {
+            $this->assertNull(Import::query()->find($hidden->id));
+        }
+        // Whatever he tries on what he does not see is refused the same way, and changes nothing.
+        $attempts = [
+            fn () => $draftOnJoint->confirm(), fn () => $draftOnJoint->decide(1, 'skip'), fn () => $draftOnJoint->abandon(),
+            fn () => $draftOnJoint->read($this->profile()), fn () => $private->cancel(),
+        ];
+        foreach ($attempts as $attempt) {
+            $this->assertSame(DomainException::class, $this->refusal($attempt));
+        }
+        $this->assertSame(AuthorizationException::class, $this->refusal(fn () => Import::start($this->courant, 'x.csv', $this->csv(self::FEBRUARY))));
+        $this->assertSame(['draft', 'confirmed'], [DB::table('imports')->where('id', $draftOnJoint->id)->value('status'), DB::table('imports')->where('id', $private->id)->value('status')]);
+        $this->assertSame(10, DB::table('transactions')->whereNull('deleted_at')->count());
+
+        // His own statement of the joint account is compared with the lines of the joint account only.
+        $his = Import::start($this->joint, 'joint.csv', $this->csv([['03/02/2026', 'CB BOULANGERIE', '-4,20'], ['02/02/2026', 'PRLV LOYER FEVRIER', '-700,00']]));
+        $his->read($this->profile());
+        $this->assertSame(['new' => 1, 'probable' => 1], $this->classes($his));
+        // He may cancel an import of the joint account, made by Alice: it is part of the history of the account.
+        $confirmedOnJoint->cancel();
+        $this->assertSame([$this->bob->id, 0], [DB::table('imports')->where('id', $confirmedOnJoint->id)->value('cancelled_by'), DB::table('transactions')->where('account_id', $this->joint->id)->whereNull('deleted_at')->count()]);
+    }
+
+    public function test_an_archived_account_takes_no_import(): void
+    {
+        $draft = $this->preview(self::FEBRUARY);
+        $this->courant->forceFill(['archived_at' => now()])->save();
+
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $draft->confirm()));
+        $this->assertSame(DomainException::class, $this->refusal(fn () => Import::start($this->courant->refresh(), 'x.csv', $this->csv(self::FEBRUARY))));
+        $this->assertSame(0, DB::table('transactions')->count());
+    }
+
+    public function test_files_that_are_not_statements_are_refused(): void
+    {
+        $this->assertSame(UnreadableStatement::class, $this->refusal(fn () => Import::start($this->courant, 'vide.csv', '')));
+        $this->assertSame(UnreadableStatement::class, $this->refusal(fn () => Import::start($this->courant, 'gros.csv', str_repeat("01/01/2026;x;1,00\n", 300000))));
+        $this->assertSame(UnreadableStatement::class, $this->refusal(fn () => Import::start($this->courant, 'image.csv', "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00")));
+        $this->assertSame(UnreadableStatement::class, $this->refusal(fn () => Import::start($this->courant, 'releve.ofx', "OFXHEADER:100\n<OFX><BANKMSGSRSV1></BANKMSGSRSV1></OFX>")));
+        $this->assertSame(0, DB::table('imports')->count(), 'A refused file leaves no draft behind.');
+
+        // A name coming from the browser is kept as a name, nothing more.
+        $import = Import::start($this->courant, '..\\..\\C:\\Mes relevés/février "2026".csv', $this->csv(self::FEBRUARY));
+        $this->assertSame('février "2026".csv', $import->filename);
+    }
+
+    public function test_an_ofx_statement_is_read_at_once_with_its_references_and_its_balance(): void
+    {
+        $ofx = <<<'OFX'
+            OFXHEADER:100
+            DATA:OFXSGML
+            VERSION:102
+            CHARSET:1252
+
+            <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR
+            <BANKTRANLIST>
+            <STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260203<TRNAMT>-45.90<FITID>2026020300001<NAME>CB SUPERMARCHE DUPONT</STMTTRN>
+            <STMTTRN><TRNTYPE>CREDIT<DTPOSTED>20260206120000<TRNAMT>2500.00<FITID>2026020600001<NAME>VIR SALAIRE EXEMPLE SA</STMTTRN>
+            <STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260205<TRNAMT>-1.20<FITID>2026020500001<NAME>CB CAFE DE LA GARE</STMTTRN>
+            <STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260205<TRNAMT>-1.20<FITID>2026020500002<NAME>CB CAFE DE LA GARE</STMTTRN>
+            </BANKTRANLIST>
+            <LEDGERBAL><BALAMT>3451.70<DTASOF>20260206</LEDGERBAL>
+            </STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>
+            OFX;
+
+        $import = Import::start($this->courant, 'releve.ofx', $ofx);
+        $this->assertSame(['ofx', ['new' => 4]], [$import->format, $this->classes($import)]);
+        $import->confirm();
+        // 1 000,00 - 45,90 + 2 500,00 - 1,20 - 1,20 = 3 451,70: what the statement says too.
+        $this->assertSame(345170, $this->courant->balanceOn(CarbonImmutable::parse('2026-02-06')));
+        $stored = DB::table('imports')->first();
+        $this->assertSame([345170, '2026-02-06'], [$stored->statement_balance_cents, $stored->statement_balance_on]);
+
+        // The same file again: four certain duplicates, by reference.
+        $again = Import::start($this->courant, 'releve.ofx', $ofx);
+        $this->assertSame(['certain' => 4], $this->classes($again));
+        $again->confirm();
+        $this->assertSame(4, DB::table('transactions')->count());
+
+        // A balance read in a statement is only ever compared: no adjustment, and the opening balance stays.
+        $this->assertSame(0, DB::table('transactions')->where('kind', 'adjustment')->count());
+        $this->assertSame([100000, '2026-01-01'], [$this->courant->refresh()->opening_balance_cents, $this->courant->opening_balance_on->toDateString()]);
+    }
+
+    public function test_two_lines_that_may_be_one_transfer_become_a_suspected_transfer_and_nothing_more(): void
+    {
+        $received = $this->manual(30000, '2026-02-07', 'Versement reçu', $this->livret);        // two days after the bank debits it
+        $this->manual(4590, '2026-02-03', 'Remboursement courses', $this->livret);              // the opposite of the groceries…
+        $this->manual(4590, '2026-02-04', 'Autre remboursement', $this->joint);                 // …twice: nobody can tell
+        $this->actingAs($this->bob);
+        $this->manual(70000, '2026-02-02', 'Loyer reçu', $this->bobPrivate);                    // the opposite of the rent, where Alice sees nothing
+        $this->actingAs($this->alice);
+
+        $import = $this->preview([...self::FEBRUARY, ['05/02/2026', 'VIR VERS LIVRET', '-300,00']]);
+        $import->confirm();
+
+        // One suspected transfer, of Alice, between her two lines of 300,00: not the groceries, not the rent.
+        $transfers = DB::table('transfers')->get();
+        $this->assertSame([[$this->alice->id, null]], $transfers->map(fn (object $t) => [$t->created_by, $t->confirmed_at])->all());
+        $sent = DB::table('transactions')->where('label', 'VIR VERS LIVRET')->value('id');
+        $this->assertEqualsCanonicalizing([$sent, $received->id], DB::table('transactions')->where('transfer_id', $transfers[0]->id)->pluck('id')->all());
+        // Suspected only: both lines still count as an expense and an income (R-06).
+        // Expense: -921,20 - 300,00 ; income: 2 512,00 + 300,00 + 45,90 + 45,90.
+        $this->assertSame(['income' => 251200 + 30000 + 9180, 'expense' => -92120 - 30000, 'funds_in' => 0, 'funds_out' => 0, 'adjustments' => 0], $this->flows());
+        $this->assertSame(70000 + 4590, $this->flows($this->bob)['income'], 'Bob sees his own line and the joint one, as before.');
+
+        // Alice confirms: the two lines stop counting. She could as well have said it is not a transfer.
+        Transfer::query()->findOrFail($transfers[0]->id)->confirm();
+        $this->assertSame(['income' => 251200 + 9180, 'expense' => -92120, 'funds_in' => 0, 'funds_out' => 0, 'adjustments' => 0], $this->flows());
+    }
+
+    /**
+     * @return class-string|null the class of what the attempt threw
+     */
+    private function refusal(callable $attempt): ?string
+    {
+        try {
+            $attempt();
+        } catch (\Throwable $refusal) {
+            return $refusal::class;
+        }
+
+        return null;
+    }
+}

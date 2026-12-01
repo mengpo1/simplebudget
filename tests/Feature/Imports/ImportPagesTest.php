@@ -1,0 +1,278 @@
+<?php
+
+namespace Tests\Feature\Imports;
+
+use App\Livewire\ImportPage;
+use App\Livewire\Imports;
+use App\Models\Account;
+use App\Models\Household;
+use App\Models\Import;
+use App\Models\Transaction;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * The four steps of an import as the user goes through them (AD-015): account and files,
+ * reading of the file, preview, confirmation and report; then history and cancellation.
+ * Synthetic statements only.
+ */
+class ImportPagesTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $alice;
+
+    private User $bob;
+
+    private Account $courant;
+
+    private Account $joint;
+
+    private const CSV = "Date;Libellé;Montant\r\n02/02/2026;PRLV LOYER FEVRIER;-700,00\r\n13/02/2026;VIR SALAIRE EXEMPLE SA;2 500,00\r\n14/02/2026;CB CAFE DE LA GARE;-1,20\r\n14/02/2026;CB CAFE DE LA GARE;-1,20\r\n";
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake(config('livewire.temporary_file_upload.disk') ?? config('filesystems.default'));
+
+        $household = Household::factory()->create();
+        $this->alice = User::factory()->inHousehold($household)->create(['name' => 'Alice Martin']);
+        $this->bob = User::factory()->inHousehold($household)->create(['name' => 'Bob Martin']);
+        $this->courant = Account::factory()->ownedBy($this->alice)->opening(100000, '2026-01-01')->create(['name' => 'Courant Alice']);
+        $this->joint = Account::factory()->ownedBy($this->alice)->joint()->opening(0, '2026-01-01')->create(['name' => 'Compte joint']);
+    }
+
+    private function send(User $user, Account|string $account, string $name, string $content): Testable
+    {
+        return Livewire::actingAs($user)->test(Imports::class)
+            ->set('account', $account instanceof Account ? $account->id : $account)
+            ->set('files', [UploadedFile::fake()->createWithContent($name, $content)])
+            ->call('upload');
+    }
+
+    private function page(User $user, string $id): Testable
+    {
+        return Livewire::actingAs($user)->test(ImportPage::class, ['id' => $id]);
+    }
+
+    public function test_a_csv_statement_goes_through_the_four_steps(): void
+    {
+        // Step 1: account and file. A single file leads straight to its next step.
+        $draft = fn (string $name = 'releve-fevrier.csv') => DB::table('imports')->where('filename', $name)->first();
+        $this->send($this->alice, $this->courant, 'releve-fevrier.csv', self::CSV)->assertHasNoErrors()->assertRedirect(route('imports.show', ['id' => $draft()->id]));
+        $this->assertSame(['draft', 'csv', null], [$draft()->status, $draft()->format, $draft()->previewed_at]);
+        $this->assertSame(0, DB::table('import_rows')->count());
+
+        // Step 2: the form is filled from the file, for the user to check. A day above 12 settles the date format.
+        $page = $this->page($this->alice, $draft()->id)->assertSee('Étape 2 sur 4')
+            ->assertSet('settings.delimiter', ';')->assertSet('settings.date_column', 'Date')->assertSet('settings.label_column', 'Libellé')
+            ->assertSet('settings.amount_column', 'Montant')->assertSet('settings.date_format', 'd/m/Y')->assertSet('settings.decimal_separator', ',')
+            ->assertSee('PRLV LOYER FEVRIER');
+        // A wrong setting is said, and nothing is read.
+        $page->set('settings.date_format', 'Y-m-d')->set('settings.thousands_separator', ' ')->call('preview')->assertHasNoErrors()->assertSee('Étape 3 sur 4')->assertSee('Ligne invalide');
+        $this->assertSame(4, DB::table('import_rows')->whereNotNull('error')->count());
+        $page->call('remap')->assertSee('Étape 2 sur 4')->set('settings.decimal_separator', '')->call('preview')->assertHasErrors('settings');
+
+        // Read properly, and kept as a profile.
+        $page->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('saveProfile', true)->set('profileName', 'Banque Exemple')
+            ->call('preview')->assertHasNoErrors()->assertSee('Étape 3 sur 4');
+        $this->assertSame(['Banque Exemple'], DB::table('import_profiles')->where('user_id', $this->alice->id)->pluck('name')->all());
+
+        // Step 3: the preview announces everything, and nothing is written yet.
+        $summary = $page->viewData('summary');
+        $this->assertSame([4, ['new' => 4], ['created' => 4]], [$summary['lines'], $summary['classes'], $summary['outcomes']]);
+        // In: 2 500,00. Out: -700,00 - 1,20 - 1,20 = -702,40.
+        $this->assertSame([250000, -70240, 250000, -70240], [$summary['in'], $summary['out'], $summary['created_in'], $summary['created_out']]);
+        $this->assertSame(['2026-02-02', '2026-02-14'], [$summary['from']->toDateString(), $summary['to']->toDateString()]);
+        $page->assertSee('du 02/02/2026 au 14/02/2026')->assertSee('Rien n\'est encore écrit dans le registre', false);
+        $this->assertSame(0, DB::table('transactions')->count());
+
+        // One line is left out by choice.
+        $page->call('decide', 3, 'skip')->assertHasNoErrors();
+        $this->assertSame(['created' => 3, 'skipped' => 1], $page->viewData('summary')['outcomes']);
+
+        // Step 4: confirmation and report.
+        $page->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('3 transaction(s) créée(s)')->assertSee('Banque Exemple');
+        $this->assertSame(3, DB::table('transactions')->count());
+        // 1 000,00 - 700,00 + 2 500,00 - 1,20 = 2 798,80.
+        $this->assertSame(279880, $this->courant->balanceOn(CarbonImmutable::parse('2026-12-31')));
+        $this->assertNull($draft()->source);
+
+        // The history shows it, and the profile reads the next statement of the same bank without any setting.
+        Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('releve-fevrier.csv')->assertSee('3 créée(s), 0 déjà présente(s), 1 écartée(s)');
+        $this->send($this->alice, $this->courant, 'releve-fevrier-bis.csv', self::CSV);
+        $profileId = (string) DB::table('import_profiles')->value('id');
+        $next = $this->page($this->alice, $draft('releve-fevrier-bis.csv')->id)->set('profileId', $profileId)->assertSet('settings.date_format', 'd/m/Y')->assertSet('profileName', 'Banque Exemple')
+            ->call('preview')->assertHasNoErrors();
+        // Three lines are there already; the coffee left out the first time has one twin in the register, so one of the two is new.
+        $this->assertEquals(['new' => 1, 'probable' => 3], $next->viewData('summary')['classes']);
+        $next->assertSee('Ce fichier a déjà été importé dans ce compte');
+        $next->call('confirm')->assertHasNoErrors();
+        $this->assertSame(4, DB::table('transactions')->count());
+        $this->assertSame(279760, $this->courant->balanceOn(CarbonImmutable::parse('2026-12-31')));
+    }
+
+    public function test_an_ofx_statement_skips_the_reading_step_and_shows_its_balance(): void
+    {
+        $ofx = (string) file_get_contents(base_path('tests/Fixtures/statements/statement-sgml.ofx'));
+
+        $this->send($this->alice, $this->courant, 'releve.ofx', $ofx)->assertHasNoErrors();
+        $import = DB::table('imports')->first();
+        $this->assertSame(['ofx', 'draft'], [$import->format, $import->status]);
+        $this->assertNotNull($import->previewed_at);
+        $this->assertNotNull($import->statement_balance_on);
+
+        $page = $this->page($this->alice, $import->id)->assertSee('Étape 3 sur 4')->assertSee('Solde indiqué par le relevé')->assertDontSee('Modifier la lecture du fichier');
+        $lines = DB::table('import_rows')->count();
+        $page->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4');
+        $this->assertSame($lines, DB::table('transactions')->count());
+        $this->assertSame(0, DB::table('transactions')->where('kind', 'adjustment')->count());
+
+        // The balance of the statement is compared with the one computed, and nothing else happens.
+        $computed = $this->courant->balanceOn(CarbonImmutable::parse($import->statement_balance_on));
+        $page->assertSee($computed === $import->statement_balance_cents ? 'Le solde calculé aujourd\'hui à cette date est identique' : 'Rien n\'est ajusté automatiquement', false);
+        $this->assertSame(100000, DB::table('accounts')->where('id', $this->courant->id)->value('opening_balance_cents'));
+    }
+
+    public function test_what_is_not_a_statement_or_not_for_this_account_is_refused(): void
+    {
+        $bobPrivate = Account::factory()->ownedBy($this->bob)->create();
+        $archived = Account::factory()->ownedBy($this->alice)->create();
+        $archived->forceFill(['archived_at' => now()])->save();
+
+        // An account that is unknown, out of reach or archived: one and the same answer.
+        $answers = [];
+        foreach (['', 'x', (string) Str::uuid(), $bobPrivate->id, $archived->id] as $account) {
+            $page = $this->send($this->alice, $account, 'releve.csv', self::CSV)->assertHasErrors('account');
+            $answers[] = $account === '' ? null : $page->errors()->first('account');
+        }
+        $this->assertCount(1, array_unique(array_filter($answers)));
+
+        // No file; a file too big; a file that is not text: refused, each with its reason.
+        Livewire::actingAs($this->alice)->test(Imports::class)->set('account', $this->courant->id)->call('upload')->assertHasErrors('files');
+        Livewire::actingAs($this->alice)->test(Imports::class)->set('account', $this->courant->id)
+            ->set('files', [UploadedFile::fake()->create('gros.csv', 6000)])->call('upload')->assertHasErrors();
+        $this->send($this->alice, $this->courant, 'photo.csv', "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x01\x00")->assertHasErrors('files')->assertSee('photo.csv');
+
+        $this->assertSame(0, DB::table('imports')->count());
+        $this->assertSame(0, DB::table('transactions')->count());
+    }
+
+    public function test_several_files_become_several_drafts_and_the_uploaded_copies_are_erased(): void
+    {
+        $other = "Date;Libellé;Montant\r\n20/02/2026;REMBOURSEMENT TROP PERCU;12,00\r\n";
+        $page = Livewire::actingAs($this->alice)->test(Imports::class)->set('account', $this->courant->id)
+            ->set('files', [UploadedFile::fake()->createWithContent('a.csv', self::CSV), UploadedFile::fake()->createWithContent('b.csv', $other)])
+            ->call('upload')->assertHasNoErrors()->assertNoRedirect();
+
+        $this->assertSame(['a.csv', 'b.csv'], DB::table('imports')->where('status', 'draft')->orderBy('filename')->pluck('filename')->all());
+        $page->assertSee('Imports à terminer')->assertSee('a.csv')->assertSee('b.csv');
+        $disk = Storage::disk(config('livewire.temporary_file_upload.disk') ?? config('filesystems.default'));
+        $this->assertSame([], $disk->allFiles(), 'No uploaded copy outlives the request.');
+
+        // Giving one up erases it; the other goes on.
+        $page->call('abandon', DB::table('imports')->where('filename', 'a.csv')->value('id'))->assertHasNoErrors();
+        $this->assertSame(['b.csv'], DB::table('imports')->pluck('filename')->all());
+    }
+
+    public function test_a_draft_left_for_too_long_is_erased(): void
+    {
+        $this->actingAs($this->alice);
+        $old = Import::start($this->courant, 'ancien.csv', self::CSV);
+        $recent = Import::start($this->courant, 'recent.csv', self::CSV);
+        DB::table('imports')->where('id', $old->id)->update(['created_at' => now()->subDays(Import::DRAFT_DAYS)->subMinute()]);
+        DB::table('imports')->where('id', $recent->id)->update(['created_at' => now()->subDays(Import::DRAFT_DAYS)->addHour()]);
+
+        // Opening the page, by anybody, erases the drafts that are too old, and nothing else.
+        Livewire::actingAs($this->bob)->test(Imports::class);
+        $this->assertSame(['recent.csv'], DB::table('imports')->pluck('filename')->all());
+    }
+
+    public function test_imports_are_shown_only_to_those_who_see_the_account(): void
+    {
+        $this->actingAs($this->alice);
+        $private = Import::start($this->courant, 'prive-alice.csv', self::CSV);
+        $draftOnJoint = Import::start($this->joint, 'brouillon-joint.csv', self::CSV);
+        $jointContent = "Date;Libellé;Montant\r\n03/02/2026;CB BOULANGERIE;-4,20\r\n";
+        $this->send($this->alice, $this->joint, 'joint.csv', $jointContent);
+        $confirmed = DB::table('imports')->where('filename', 'joint.csv')->value('id');
+        $this->page($this->alice, $confirmed)->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->call('preview')->call('confirm')->assertHasNoErrors();
+
+        // Bob: the confirmed import of the joint account, with its author, and nothing of the rest.
+        Livewire::actingAs($this->bob)->test(Imports::class)
+            ->assertSee('joint.csv')->assertSee('Alice Martin')
+            ->assertDontSee('prive-alice.csv')->assertDontSee('brouillon-joint.csv')->assertDontSee('Courant Alice')->assertDontSee('Imports à terminer');
+        $this->page($this->bob, $confirmed)->assertOk()->assertSee('CB BOULANGERIE');
+        // A private import, a draft of somebody else, an unknown or malformed identifier: the same "not found".
+        foreach ([$private->id, $draftOnJoint->id, (string) Str::uuid(), 'x'] as $id) {
+            $this->actingAs($this->bob)->get('/imports/'.$id)->assertNotFound();
+        }
+        // Forged calls from a page he may open reach nothing else.
+        foreach ([$private->id, $draftOnJoint->id] as $id) {
+            $this->page($this->bob, $confirmed)->set('importId', $id)->assertNotFound();
+            Livewire::actingAs($this->bob)->test(Imports::class)->call('abandon', $id)->assertNotFound();
+        }
+        $this->assertSame(['brouillon-joint.csv' => 'draft', 'joint.csv' => 'confirmed', 'prive-alice.csv' => 'draft'], DB::table('imports')->orderBy('filename')->pluck('status', 'filename')->all());
+
+        // The profiles of Alice are hers: Bob's reading step offers none, and cannot load one by its number.
+        DB::table('import_profiles')->insert(['user_id' => $this->alice->id, 'name' => 'Profil secret', 'settings' => json_encode(['date_format' => 'Ymd']), 'created_at' => now(), 'updated_at' => now()]);
+        $this->send($this->bob, $this->joint, 'bob.csv', $jointContent);
+        $bobs = $this->page($this->bob, DB::table('imports')->where('filename', 'bob.csv')->value('id'))->assertDontSee('Profil secret');
+        $bobs->set('profileId', (string) DB::table('import_profiles')->value('id'))->assertSet('profileId', '')->assertSet('profileName', '');
+        $bobs->set('profileId', (string) DB::table('import_profiles')->value('id'))->call('deleteProfile');
+        $this->assertSame(1, DB::table('import_profiles')->count());
+    }
+
+    public function test_bank_labels_are_shown_as_text_never_as_markup(): void
+    {
+        $hostile = "Date;Libellé;Montant\r\n02/02/2026;<script>alert('x')</script><img src=x onerror=alert(1)>;-10,00\r\n";
+        $this->send($this->alice, $this->courant, '<b>releve</b>.csv', $hostile);
+        $id = DB::table('imports')->value('id');
+
+        $page = $this->page($this->alice, $id);
+        foreach (['step 2' => fn () => $page, 'step 3' => fn () => $page->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->call('preview'), 'step 4' => fn () => $page->call('confirm')] as $step => $go) {
+            $html = $go()->assertHasNoErrors()->html();
+            $this->assertStringNotContainsString('<script>alert', $html, $step);
+            $this->assertStringNotContainsString('<img src=x', $html, $step);
+            $this->assertStringNotContainsString('<b>releve</b>', $html, $step);
+            $this->assertStringContainsString('&lt;script&gt;alert', $html, $step);
+        }
+        $this->assertStringNotContainsString('<b>releve</b>', Livewire::actingAs($this->alice)->test(Imports::class)->html());
+    }
+
+    public function test_cancelling_shows_its_consequences_first(): void
+    {
+        $this->actingAs($this->alice);
+        $rent = Transaction::factory()->on($this->courant)->create(['amount_cents' => -70000, 'booked_on' => '2026-02-01', 'label' => 'Loyer']);
+        $this->send($this->alice, $this->courant, 'releve.csv', self::CSV);
+        $id = DB::table('imports')->value('id');
+        $page = $this->page($this->alice, $id)->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.thousands_separator', ' ')->call('preview')->call('confirm')->assertHasNoErrors();
+        $this->assertSame(4, DB::table('transactions')->count());   // the rent was there; three lines created
+        Transaction::query()->where('amount_cents', 250000)->firstOrFail()->update(['label' => 'Salaire de février']);
+
+        // Asking shows what would happen, and does nothing.
+        $page->set('confirmingCancellation', true)
+            ->assertSee('Annuler cet import : conséquences')
+            ->assertSeeHtml('<strong>2</strong> opération(s) créée(s) par cet import iront dans les opérations supprimées')
+            ->assertSee('1 opération(s) qui existaient avant')->assertSee('1 opération(s) corrigée(s) à la main')
+            ->assertSee('0 opération(s) faisant partie d\'un virement confirmé', false)->assertSee('0 opération(s) retrouvée(s) par un autre import');
+        $this->assertSame(4, DB::table('transactions')->whereNull('deleted_at')->count());
+
+        $page->call('cancel')->assertHasNoErrors()->assertSee('Annulé le')->assertSee('2 opération(s) placée(s) dans les opérations supprimées, 1 conservée(s)');
+        $this->assertSame(['Loyer', 'Salaire de février'], DB::table('transactions')->whereNull('deleted_at')->orderBy('label')->pluck('label')->all());
+        $this->assertSame($rent->id, DB::table('transactions')->where('label', 'Loyer')->value('id'));
+        // 1 000,00 - 700,00 + 2 500,00 = 2 800,00.
+        $this->assertSame(280000, $this->courant->balanceOn(CarbonImmutable::parse('2026-12-31')));
+        Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('Annulé le');
+        // Cancelled once.
+        $this->page($this->alice, $id)->call('cancel')->assertHasErrors('import');
+    }
+}

@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Imports\UnreadableStatement;
+use App\Models\Account;
+use App\Models\Import;
+use DomainException;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Layout;
+use Livewire\Component;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use Livewire\WithFileUploads;
+use Livewire\WithPagination;
+
+/**
+ * Step 1 of an import (AD-015): an account and one or several statement files. Each file becomes
+ * a draft, private to its author, that goes on at App\Livewire\ImportPage. Below: the drafts to
+ * finish and the history of the imports of the accounts the reader sees.
+ */
+#[Layout('components.layout')]
+class Imports extends Component
+{
+    use WithFileUploads, WithPagination;
+
+    private const MAX_FILES = 10;
+
+    public string $account = '';
+
+    /** @var array<int, TemporaryUploadedFile> */
+    public $files = [];
+
+    public ?string $notice = null;
+
+    public function mount(): void
+    {
+        Import::purgeStaleDrafts();
+    }
+
+    public function upload(): void
+    {
+        $this->resetErrorBag();
+        $this->notice = null;
+        $this->validate([
+            'account' => ['required', 'string'],
+            'files' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
+            'files.*' => ['file', 'max:'.intdiv(Import::MAX_BYTES, 1024)],
+        ], [
+            'files.required' => 'Choisissez au moins un fichier.',
+            'files.max' => 'Dix fichiers au plus à la fois.',
+            'files.*.max' => 'Un fichier dépasse la taille autorisée (5 Mo).',
+        ]);
+        $account = Str::isUuid($this->account) ? Account::query()->active()->find($this->account) : null;
+        if ($account === null) {
+            throw ValidationException::withMessages(['account' => 'Choisissez un compte en service.']);
+        }
+        Gate::authorize('update', $account);
+
+        $started = $refused = [];
+        foreach ($this->files as $file) {
+            $name = Str::limit(mb_scrub($file->getClientOriginalName(), 'UTF-8'), 80);
+            try {
+                $started[] = Import::start($account, $file->getClientOriginalName(), (string) $file->get());
+            } catch (UnreadableStatement|DomainException $refusal) {
+                $refused[] = "« {$name} » : {$refusal->getMessage()}";
+            } finally {
+                $file->delete();   // the uploaded copy has no use any more, whatever happened
+            }
+        }
+        $this->reset('files');
+
+        if ($refused !== []) {
+            $this->addError('files', implode(' ', $refused));
+        }
+        if (count($started) === 1 && $refused === []) {
+            $this->redirectRoute('imports.show', ['id' => $started[0]->id]);
+
+            return;
+        }
+        if ($started !== []) {
+            $this->notice = count($started).' fichiers reçus : traitez-les un par un ci-dessous. Rien n’est encore écrit dans le registre.';
+        }
+    }
+
+    public function abandon(string $id): void
+    {
+        $this->resetErrorBag();
+        $import = Import::findOrNotFound($id);
+        try {
+            $import->abandon();
+            $this->notice = 'Import abandonné : son fichier est effacé, le registre n’a pas changé.';
+        } catch (DomainException $refusal) {
+            $this->addError('drafts', $refusal->getMessage());
+        }
+    }
+
+    public function render(): View
+    {
+        return view('livewire.imports', [
+            'accounts' => Account::query()->active()->orderBy('name')->get(),
+            'drafts' => Import::query()->withoutFile()->where('status', 'draft')->with('account')->orderBy('created_at')->get(),
+            'history' => Import::query()->withoutFile()->where('status', '!=', 'draft')->with(['account', 'user'])
+                ->withCount([
+                    'rows as created_count' => fn ($rows) => $rows->where('outcome', 'created'),
+                    'rows as matched_count' => fn ($rows) => $rows->whereIn('outcome', ['matched', 'duplicate']),
+                    'rows as left_out_count' => fn ($rows) => $rows->whereIn('outcome', ['skipped', 'invalid']),
+                ])
+                ->orderByDesc('confirmed_at')->orderBy('id')->paginate(20),
+        ]);
+    }
+}

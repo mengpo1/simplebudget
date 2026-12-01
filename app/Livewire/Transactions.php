@@ -231,6 +231,20 @@ class Transactions extends Component
             : 'Opération supprimée. Elle reste dans les opérations supprimées, d’où elle peut être restaurée.';
     }
 
+    /**
+     * The author undoes the link of a transfer: both lines stay, as ordinary lines.
+     */
+    public function dissolve(): void
+    {
+        $this->begin();
+        $transfer = $this->line($this->editingId)->transfer;
+        abort_if($transfer === null, 404);
+        $this->attempt('register', fn () => $transfer->dissolve());
+
+        $this->reset('editingId', 'edit', 'editMode');
+        $this->notice = 'Virement dissocié : ses lignes sont de nouveau des opérations ordinaires.';
+    }
+
     public function restore(string $id): void
     {
         $this->begin();
