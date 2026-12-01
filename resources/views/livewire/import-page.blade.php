@@ -125,7 +125,8 @@
                     </div>
                 </div>
                 <p class="hint">La référence est l'identifiant que la banque donne à chaque opération, quand son export en contient un :
-                    elle seule permet de reconnaître un doublon avec certitude.</p>
+                    retrouvée avec le même jour et le même montant, elle seule fait reconnaître un doublon avec certitude.
+                    Ne choisissez pas une colonne qui se répète d'une opération à l'autre.</p>
 
                 <h3>Montants</h3>
                 <div class="row">
