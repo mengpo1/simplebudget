@@ -98,8 +98,8 @@
                                 <tr>
                                     <td>{{ $row['name'] }}</td>
                                     <td class="bars" aria-hidden="true">
-                                        <div class="bar soft" style="width: {{ intdiv($widths[0], 10) }}.{{ $widths[0] % 10 }}%"></div>
-                                        <div class="bar" style="width: {{ intdiv($widths[1], 10) }}.{{ $widths[1] % 10 }}%"></div>
+                                        <div @class(['bar', 'soft', 'empty' => $widths[0] === 0]) style="width: {{ intdiv($widths[0], 10) }}.{{ $widths[0] % 10 }}%"></div>
+                                        <div @class(['bar', 'empty' => $widths[1] === 0]) style="width: {{ intdiv($widths[1], 10) }}.{{ $widths[1] % 10 }}%"></div>
                                     </td>
                                     <td class="amount"><a href="{{ route('transactions', $filtersFirst + ['type' => $type, 'categorie' => $row['id']]) }}">{{ Money::format($row['first']) }}</a></td>
                                     <td class="amount"><a href="{{ route('transactions', $filtersSecond + ['type' => $type, 'categorie' => $row['id']]) }}">{{ Money::format($row['second']) }}</a></td>

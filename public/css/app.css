@@ -61,9 +61,11 @@ fieldset.perimeter { border: 0; padding: 0; margin: 1rem 0 0; display: flex; fle
 fieldset.perimeter legend { font-weight: 600; padding: 0; margin-bottom: 0.25rem; }
 fieldset.perimeter label { margin: 0; }
 /* Charts: thin marks in one hue, hairline grid, every figure also printed in a table. */
-td.bars { width: 38%; vertical-align: middle; }
+td.bars { width: 30%; vertical-align: middle; }
+table.ranked td:first-child, table.plain td:first-child { min-width: 12rem; }
 .bar { height: 12px; min-width: 1px; border-radius: 0 4px 4px 0; background: var(--series); }
 .bar.soft { background: var(--series-soft); }
+.bar.empty { min-width: 0; }
 .bar + .bar { margin-top: 2px; }
 table.ranked, table.plain { border: 0; }
 table.ranked tr:last-child td, table.plain tr:last-child td { border-bottom: 0; }

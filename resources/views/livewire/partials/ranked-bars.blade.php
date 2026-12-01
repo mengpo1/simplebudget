@@ -16,7 +16,7 @@
             @php($share = $whole > 0 && $row['amount'] >= 0 ? intdiv($row['amount'] * 2000 + $whole, 2 * $whole) : null)
             <tr>
                 <td><a href="{{ $row['href'] }}">{{ $row['name'] }}</a></td>
-                <td class="bars" aria-hidden="true"><div class="bar" style="width: {{ intdiv($width, 10) }}.{{ $width % 10 }}%"></div></td>
+                <td class="bars" aria-hidden="true"><div @class(['bar', 'empty' => $width === 0]) style="width: {{ intdiv($width, 10) }}.{{ $width % 10 }}%"></div></td>
                 <td class="amount">{{ Money::format($row['amount']) }}</td>
                 <td class="amount">@if ($share === null)—@else{{ intdiv($share, 10) }},{{ $share % 10 }}&nbsp;%@endif</td>
             </tr>
