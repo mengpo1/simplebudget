@@ -124,9 +124,18 @@
                         </select>
                     </div>
                 </div>
-                <p class="hint">La référence est l'identifiant que la banque donne à chaque opération, quand son export en contient un :
-                    retrouvée avec le même jour et le même montant, elle seule fait reconnaître un doublon avec certitude.
-                    Ne choisissez pas une colonne qui se répète d'une opération à l'autre.</p>
+                <div class="row">
+                    <div>
+                        <label for="reference-nature">Nature de cette référence</label>
+                        <select id="reference-nature" wire:model="settings.reference_is_unique">
+                            <option value="0">Une référence quelconque (mandat, numéro de carte, libellé court…)</option>
+                            <option value="1">Un identifiant unique par opération, jamais répété</option>
+                        </select>
+                    </div>
+                </div>
+                <p class="hint">Une référence est conservée avec chaque ligne. Elle ne fait reconnaître un doublon avec certitude que si vous
+                    indiquez ici qu'elle identifie chaque opération de façon unique (et qu'elle est retrouvée avec le même jour et le même
+                    montant). Dans le doute, laissez « une référence quelconque » : les lignes déjà présentes vous seront proposées, jamais écartées d'office.</p>
 
                 <h3>Montants</h3>
                 <div class="row">
@@ -150,6 +159,14 @@
                             <select id="credit-column" wire:model="settings.credit_column" required>
                                 <option value="">Choisir…</option>
                                 @foreach ($columnOptions as $column)<option value="{{ $column }}">{{ $column }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label for="debit-sign">Écriture des débits</label>
+                            <select id="debit-sign" wire:model="settings.debit_sign" required>
+                                <option value="">Choisir…</option>
+                                <option value="positive">Positifs : 12,00 est une sortie</option>
+                                <option value="negative">Négatifs : -12,00 est une sortie</option>
                             </select>
                         </div>
                     @else
@@ -230,7 +247,7 @@
                         <th>Période couverte</th><td>{{ $summary['from'] ? 'du '.$summary['from']->format('d/m/Y').' au '.$summary['to']->format('d/m/Y') : '—' }}</td></tr>
                     <tr><th>Nouvelles transactions</th><td class="amount">{{ $classes[RowMatch::New->value] ?? 0 }}</td>
                         <th>Total des entrées du fichier</th><td class="amount">{{ Money::format($summary['in']) }}</td></tr>
-                    <tr><th>Doublons certains (référence bancaire)</th><td class="amount">{{ $classes[RowMatch::Certain->value] ?? 0 }}</td>
+                    <tr><th>Doublons certains (identifiant d'opération)</th><td class="amount">{{ $classes[RowMatch::Certain->value] ?? 0 }}</td>
                         <th>Total des sorties du fichier</th><td class="amount">{{ Money::format($summary['out']) }}</td></tr>
                     <tr><th>Correspondances probables</th><td class="amount">{{ $classes[RowMatch::Probable->value] ?? 0 }}</td>
                         <th>{{ $import->isDraft() ? 'Entrées qui seront créées' : 'Entrées créées' }}</th><td class="amount">{{ Money::format($summary['created_in']) }}</td></tr>
@@ -262,6 +279,12 @@
                         Rien n'est ajusté automatiquement : le <a href="{{ route('accounts') }}">rapprochement du compte</a> permet d'enregistrer un ajustement motivé.
                     @endif
                 </p>
+            @endif
+
+            @if (($summary['sign_mismatches'] ?? 0) > 0)
+                <p class="notice"><strong>{{ $summary['sign_mismatches'] }} ligne(s) portent un débit de signe contraire à la convention du profil</strong>
+                    (débits {{ ($import->settings['debit_sign'] ?? '') === 'negative' ? 'négatifs' : 'positifs' }}). Elles ne sont pas importées, ni comme dépenses ni comme recettes.
+                    Si ce sont des contre-passations, saisissez-les à la main après vérification ; si la convention déclarée est fausse, {{ $import->isDraft() ? 'modifiez la lecture du fichier.' : 'annulez cet import et reprenez-le avec la bonne convention.' }}</p>
             @endif
 
             @if ($suspected > 0)

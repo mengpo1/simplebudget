@@ -23,6 +23,9 @@ final readonly class CsvProfile
     /** Empty string: no thousands separator. A space also stands for the non-breaking spaces. */
     public const THOUSANDS_SEPARATORS = ['', ' ', '.', ',', "'"];
 
+    /** How a bank writes money out in its debit column: "12,00" or "-12,00". Stated, never deduced from the file. */
+    public const DEBIT_SIGNS = ['positive', 'negative'];
+
     /**
      * @param  string  $delimiter  one of DELIMITERS
      * @param  string  $encoding  one of ENCODINGS
@@ -37,7 +40,10 @@ final readonly class CsvProfile
      * @param  string|null  $debitColumn  column of the amounts leaving the account
      * @param  string|null  $creditColumn  column of the amounts entering the account
      * @param  bool  $invertSign  with a single amount column: true when the bank writes money out as positive
-     * @param  string|null  $referenceColumn  column of the bank's own identifier of the operation, when there is one
+     * @param  string|null  $referenceColumn  column of a reference given by the bank, when there is one: kept with each line
+     * @param  string|null  $debitSign  with debit and credit columns: one of DEBIT_SIGNS, the way this bank writes its debits
+     * @param  bool  $referenceIsUnique  true only when the user states that the reference column holds an identifier
+     *                                   unique to each operation: only then may it make a duplicate certain (R-15)
      */
     public function __construct(
         public string $delimiter,
@@ -54,6 +60,8 @@ final readonly class CsvProfile
         public ?string $creditColumn = null,
         public bool $invertSign = false,
         public ?string $referenceColumn = null,
+        public ?string $debitSign = null,
+        public bool $referenceIsUnique = false,
     ) {
         $problem = match (true) {
             ! in_array($delimiter, self::DELIMITERS, true) => 'séparateur de colonnes inconnu',
@@ -67,6 +75,7 @@ final readonly class CsvProfile
             $labelColumns === [] => 'colonne de libellé absente',
             ($amountColumn === null) === ($debitColumn === null && $creditColumn === null) => 'il faut soit une colonne de montant, soit des colonnes débit et crédit',
             $amountColumn === null && ($debitColumn === null || $creditColumn === null) => 'les colonnes débit et crédit vont ensemble',
+            $amountColumn === null && ! in_array($debitSign, self::DEBIT_SIGNS, true) => 'indiquez si cette banque écrit ses débits en positif ou en négatif',
             default => null,
         };
         if ($problem !== null) {
@@ -94,6 +103,9 @@ final readonly class CsvProfile
             creditColumn: self::column($settings['credit_column'] ?? null),
             invertSign: (bool) ($settings['invert_sign'] ?? false),
             referenceColumn: self::column($settings['reference_column'] ?? null),
+            debitSign: self::column($settings['debit_sign'] ?? null),
+            // Without a reference column there is nothing to trust.
+            referenceIsUnique: self::column($settings['reference_column'] ?? null) !== null && (bool) ($settings['reference_is_unique'] ?? false),
         );
     }
 
@@ -117,6 +129,8 @@ final readonly class CsvProfile
             'credit_column' => $this->creditColumn,
             'invert_sign' => $this->invertSign,
             'reference_column' => $this->referenceColumn,
+            'debit_sign' => $this->debitSign,
+            'reference_is_unique' => $this->referenceIsUnique,
         ];
     }
 

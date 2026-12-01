@@ -6,6 +6,7 @@ use App\Imports\CsvProfile;
 use App\Imports\CsvReader;
 use App\Imports\StatementLine;
 use App\Imports\UnreadableStatement;
+use InvalidArgumentException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -146,7 +147,7 @@ class CsvReaderTest extends TestCase
         $content = (string) file_get_contents(self::FIXTURES.'debit-credit-preamble.csv');
         $settings = [
             'skip_lines' => 4, 'thousands_separator' => ' ',
-            'amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit',
+            'amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit', 'debit_sign' => 'positive',
         ];
         $lines = self::lines($content, $settings);
 
@@ -291,19 +292,46 @@ class CsvReaderTest extends TestCase
         $this->assertSame(['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-10'], self::days($lines));
     }
 
-    public function test_a_debit_column_is_read_whichever_way_the_bank_writes_it_but_one_way_per_file(): void
+    public function test_debits_are_read_as_the_profile_says_the_bank_writes_them_never_as_the_file_suggests(): void
     {
-        $settings = ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit'];
+        $columns = ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit'];
+        [$positive, $negative] = [$columns + ['debit_sign' => 'positive'], $columns + ['debit_sign' => 'negative']];
         $file = fn (string ...$debits) => "Date;Libellé;Débit;Crédit\n".implode('', array_map(fn (string $debit) => "05/01/2026;OPERATION;{$debit};\n", $debits))."05/01/2026;RECU;;7,00\n";
 
-        // All positive, or all negative: money out either way.
-        $this->assertSame([-1200, -350, 700], self::cents(self::lines($file('12,00', '3,50'), $settings)));
-        $this->assertSame([-1200, -350, 700], self::cents(self::lines($file('-12,00', '-3,50'), $settings)));
-        // Mixed: the rarer sign is doubtful, whichever it is; as many of each, none is read.
-        $this->assertSame([null, -350, -100, 700], self::cents(self::lines($file('12,00', '-3,50', '-1,00'), $settings)));
-        $mixed = self::lines($file('12,00', '-3,50'), $settings);
-        $this->assertSame([null, null, 700], self::cents($mixed));
-        $this->assertSame('Débit de signe inhabituel dans ce fichier : sens incertain.', self::errors($mixed)[0]);
+        // The convention stated in the profile is applied: money out, whichever way this bank writes it.
+        $this->assertSame([-1200, -350, 700], self::cents(self::lines($file('12,00', '3,50'), $positive)));
+        $this->assertSame([-1200, -350, 700], self::cents(self::lines($file('-12,00', '-3,50'), $negative)));
+
+        // A debit written the other way may be a reversal: it is read neither as an expense nor as an income,
+        // and said so. The most frequent sign of the file decides nothing: here two lines of three are refused.
+        $mixed = self::lines($file('12,00', '-3,50', '-1,00'), $positive);
+        $this->assertSame([-1200, null, null, 700], self::cents($mixed));
+        $this->assertSame([null, CsvReader::DEBIT_SIGN_MISMATCH, CsvReader::DEBIT_SIGN_MISMATCH, null], self::errors($mixed));
+        $this->assertSame([null, -350, -100, 700], self::cents(self::lines($file('12,00', '-3,50', '-1,00'), $negative)));
+
+        // A file wholly against the stated convention: every debit is refused, which shows at once that the profile is wrong.
+        $this->assertSame([null, null, 700], self::cents(self::lines($file('12,00', '3,50'), $negative)));
+        $this->assertSame([null, null, 700], self::cents(self::lines($file('-12,00', '-3,50'), $positive)));
+        // A debit of zero has no sign to contradict.
+        $this->assertSame([0, 700], self::cents(self::lines($file('0,00'), $negative)));
+    }
+
+    public function test_a_profile_with_a_debit_column_states_how_debits_are_written(): void
+    {
+        $columns = ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit'];
+
+        foreach ([[], ['debit_sign' => ''], ['debit_sign' => 'both'], ['debit_sign' => null]] as $missing) {
+            try {
+                self::profile($columns + $missing);
+                $this->fail('A profile without a stated sign for its debits was accepted.');
+            } catch (InvalidArgumentException $refusal) {
+                $this->assertStringContainsString('débits en positif ou en négatif', $refusal->getMessage());
+            }
+        }
+        $this->assertSame('negative', self::profile($columns + ['debit_sign' => 'negative'])->debitSign);
+        $this->assertSame('negative', self::profile($columns + ['debit_sign' => 'negative'])->toArray()['debit_sign']);
+        // With a single signed column the question does not arise.
+        $this->assertNull(self::profile()->debitSign);
     }
 
     public function test_a_file_too_wide_or_with_cells_too_long_is_not_a_statement(): void
@@ -349,14 +377,14 @@ class CsvReaderTest extends TestCase
             ."05/01/2026;CREDIT ILLISIBLE;;1,234\n"
             ."05/01/2026;CREDIT NEGATIF;;-5,00\n"
             ."05/01/2026;UN SEUL ZERO;0,00;\n",
-            ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit']
+            ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit', 'debit_sign' => 'positive']
         );
 
-        // This file writes its debits positive (three times): the one written negative may be a reversal,
+        // The profile says this bank writes its debits positive: the one written negative may be a reversal,
         // and is not read on a guess.
         $this->assertSame([-1200, null, 1200, 1200, 1200, -1200, null, null, 0, null, null, null, 0], self::cents($lines));
         $this->assertSame([
-            null, 'Débit de signe inhabituel dans ce fichier : sens incertain.', null, null, null, null,
+            null, CsvReader::DEBIT_SIGN_MISMATCH, null, null, null, null,
             'Débit et crédit renseignés tous les deux.',
             'Montant absent.',
             null,
@@ -668,8 +696,8 @@ class CsvReaderTest extends TestCase
             'date' => [['date_column' => 'Jour'], 'La colonne de date indiquée par le profil est absente du fichier.'],
             'label' => [['label_columns' => ['Libellé', 'Détail']], 'La colonne de libellé indiquée par le profil est absente du fichier.'],
             'amount' => [['amount_column' => 'Somme'], 'La colonne de montant indiquée par le profil est absente du fichier.'],
-            'debit' => [['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Montant'], 'La colonne de débit indiquée par le profil est absente du fichier.'],
-            'credit' => [['amount_column' => null, 'debit_column' => 'Montant', 'credit_column' => 'Crédit'], 'La colonne de crédit indiquée par le profil est absente du fichier.'],
+            'debit' => [['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Montant', 'debit_sign' => 'positive'], 'La colonne de débit indiquée par le profil est absente du fichier.'],
+            'credit' => [['amount_column' => null, 'debit_column' => 'Montant', 'credit_column' => 'Crédit', 'debit_sign' => 'positive'], 'La colonne de crédit indiquée par le profil est absente du fichier.'],
             'reference' => [['reference_column' => 'Référence'], 'La colonne de référence indiquée par le profil est absente du fichier.'],
             'rank beyond the columns' => [['has_header' => false, 'date_column' => '1', 'label_columns' => ['2'], 'amount_column' => '4'], 'La colonne de montant indiquée par le profil est absente du fichier.'],
             'name instead of rank' => [['has_header' => false], 'La colonne de date indiquée par le profil est absente du fichier.'],
@@ -871,7 +899,7 @@ class CsvReaderTest extends TestCase
 
         $debitCredit = self::lines(
             "Date;Libellé;Débit;Crédit\n05/01/2026;ZZLABEL;77,01;88,02\n05/01/2026;ZZLABEL;;-99,03\n",
-            ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit']
+            ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit', 'debit_sign' => 'positive']
         );
         $messages[] = $debitCredit[0]->error;
         $messages[] = $debitCredit[1]->error;

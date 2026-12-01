@@ -267,13 +267,15 @@ class ImportPage extends Component
     private function summary(Import $import): array
     {
         // Plain rows, a few columns: a statement may hold thousands of lines, and this runs at every display.
-        $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'from' => null, 'to' => null];
+        $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'from' => null, 'to' => null, 'sign_mismatches' => 0];
         foreach ($import->rows()->toBase()->reorder()->get(['booked_on', 'amount_cents', 'error', 'classification', 'decision', 'outcome']) as $row) {
             $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision)->value ?? 'undecided';
             $summary['lines']++;
             $summary['classes'][$row->classification] = ($summary['classes'][$row->classification] ?? 0) + 1;
             $summary['outcomes'][$outcome] = ($summary['outcomes'][$outcome] ?? 0) + 1;
             if ($row->error !== null) {
+                $summary['sign_mismatches'] += str_contains($row->error, CsvReader::DEBIT_SIGN_MISMATCH) ? 1 : 0;
+
                 continue;
             }
             $cents = (int) $row->amount_cents;
@@ -336,6 +338,8 @@ class ImportPage extends Component
             'credit_column' => (string) ($settings['credit_column'] ?? ''),
             'invert_sign' => ($settings['invert_sign'] ?? false) ? '1' : '0',
             'reference_column' => (string) ($settings['reference_column'] ?? ''),
+            'debit_sign' => (string) ($settings['debit_sign'] ?? ''),   // never proposed: stated by the user
+            'reference_is_unique' => ($settings['reference_is_unique'] ?? false) ? '1' : '0',
         ];
     }
 
@@ -362,6 +366,8 @@ class ImportPage extends Component
             'credit_column' => $two ? $text('credit_column') : null,
             'invert_sign' => ! $two && $text('invert_sign') === '1',
             'reference_column' => $text('reference_column'),
+            'debit_sign' => $two ? $text('debit_sign') : null,
+            'reference_is_unique' => $text('reference_is_unique') === '1',
         ];
     }
 }

@@ -28,6 +28,11 @@ banques prioritaires (BoursoBank, Crédit Mutuel, Crédit Municipal, Caisse d'É
 en-têtes sans données avant de proposer des profils prêts à l'emploi ; les formats QIF, QFX, XLSX et CAMT,
 à n'ajouter que sur besoin établi.
 
+Méthode demandée par le porteur à la clôture du LOT-03, pour les lots suivants : avant d'écrire un composant,
+examiner d'abord les composants existants (projets de référence, bibliothèques), puis les mécanismes natifs de
+Laravel ; réutiliser quand c'est pertinent ; ne développer que ce qui manque. Avant un commit de finalisation
+ou un push, `make ci` est lancé seul et son code de sortie lu ; le commit vient ensuite, dans une commande à part.
+
 ## Lots bancaires (hors chemin critique)
 
 | Lot | Contenu | Statut | Notes |

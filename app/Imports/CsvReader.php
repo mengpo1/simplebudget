@@ -23,6 +23,9 @@ final class CsvReader
 
     private const MAX_HEADER_BYTES = 80;
 
+    /** Said of a debit whose sign contradicts the convention stated in the profile; the preview counts these lines. */
+    public const DEBIT_SIGN_MISMATCH = 'Débit de signe contraire à la convention du profil : contre-passation possible, à vérifier.';
+
     private const FIRST_YEAR = 1900;
 
     private const LAST_YEAR = 2199;
@@ -53,42 +56,12 @@ final class CsvReader
             }
         }
 
-        $doubtfulDebit = self::doubtfulDebitSign($table, $profile);
         $lines = [];
         foreach ($table['rows'] as $index => $cells) {
-            $lines[] = self::line($index + 1, $cells, $table['columns'], $profile, $doubtfulDebit);
+            $lines[] = self::line($index + 1, $cells, $table['columns'], $profile);
         }
 
         return new Statement($lines);
-    }
-
-    /**
-     * A debit column holds amounts written all positive or all negative, depending on the bank.
-     * When a file mixes both, one of the two ways means the opposite (a reversal), and nothing
-     * says which: the rarer sign is doubtful (1 or -1), or both when they are as many (0).
-     * Null when the file writes its debits one way only.
-     *
-     * @param  array{columns: list<string>, rows: list<list<string>>}  $table
-     */
-    private static function doubtfulDebitSign(array $table, CsvProfile $profile): ?int
-    {
-        $index = $profile->debitColumn === null ? false : array_search($profile->debitColumn, $table['columns'], true);
-        if ($index === false) {
-            return null;
-        }
-        $signs = [1 => 0, -1 => 0];
-        foreach ($table['rows'] as $cells) {
-            $cents = self::cents($cells[$index] ?? '', $profile->decimalSeparator, $profile->thousandsSeparator);
-            if ($cents !== null && $cents !== 0) {
-                $signs[$cents <=> 0]++;
-            }
-        }
-
-        return match (true) {
-            $signs[1] === 0 || $signs[-1] === 0 => null,
-            $signs[1] === $signs[-1] => 0,
-            default => $signs[1] < $signs[-1] ? 1 : -1,
-        };
     }
 
     /**
@@ -308,7 +281,7 @@ final class CsvReader
      * @param  list<string>  $cells
      * @param  list<string>  $columns
      */
-    private static function line(int $position, array $cells, array $columns, CsvProfile $profile, ?int $doubtfulDebit = null): StatementLine
+    private static function line(int $position, array $cells, array $columns, CsvProfile $profile): StatementLine
     {
         $raw = [];
         $errors = [];
@@ -329,7 +302,7 @@ final class CsvReader
             $errors[] = $dateText === '' ? 'Date absente.' : 'Date illisible.';
         }
 
-        $amount = self::amount($cell, $profile, $doubtfulDebit);
+        $amount = self::amount($cell, $profile);
         if (is_string($amount)) {
             $errors[] = $amount;
         }
@@ -350,7 +323,7 @@ final class CsvReader
      *
      * @param  callable(?string): string  $cell
      */
-    private static function amount(callable $cell, CsvProfile $profile, ?int $doubtfulDebit = null): int|string
+    private static function amount(callable $cell, CsvProfile $profile): int|string
     {
         // Null: the cell is empty. False: it is not an amount.
         $read = function (?string $column) use ($cell, $profile): int|false|null {
@@ -377,9 +350,10 @@ final class CsvReader
             $debit === null && $credit === null => 'Montant absent.',
             (int) $debit !== 0 && (int) $credit !== 0 => 'Débit et crédit renseignés tous les deux.',
             (int) $credit < 0 => 'Crédit négatif.',
-            (int) $debit !== 0 && $doubtfulDebit !== null && ($doubtfulDebit === 0 || ((int) $debit <=> 0) === $doubtfulDebit) => 'Débit de signe inhabituel dans ce fichier : sens incertain.',
-            // Money out is negative whichever way the bank writes its debit column ("12,00" or "-12,00"),
-            // as long as the file writes it one way.
+            // The profile says how this bank writes a debit ("12,00" or "-12,00"). A debit written the
+            // other way may be a reversal, money coming back: it is neither read as an expense nor
+            // guessed to be an income, but shown as it is for the user to check.
+            (int) $debit !== 0 && ((int) $debit > 0) !== ($profile->debitSign === 'positive') => self::DEBIT_SIGN_MISMATCH,
             default => (int) $credit + min((int) $debit, -(int) $debit),
         };
     }

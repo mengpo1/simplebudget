@@ -318,6 +318,68 @@ class ImportPagesTest extends TestCase
         $this->assertSame(4, DB::table('transactions')->count());
     }
 
+    public function test_the_sign_of_debits_is_stated_in_the_profile_and_a_contrary_line_is_shown_not_imported(): void
+    {
+        $statement = "Date;Libellé;Débit;Crédit\r\n02/02/2026;PRLV LOYER FEVRIER;700,00;\r\n03/02/2026;ANNULATION FRAIS;-12,00;\r\n13/02/2026;VIR SALAIRE EXEMPLE SA;;2 500,00\r\n";
+        $this->send($this->alice, $this->courant, 'debit-credit.csv', $statement);
+        $page = $this->page($this->alice, DB::table('imports')->value('id'))
+            ->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.thousands_separator', ' ')
+            ->set('settings.amounts', 'two')->set('settings.debit_column', 'Débit')->set('settings.credit_column', 'Crédit');
+
+        // Nothing is proposed for the sign of debits, and nothing is read until the user states it.
+        $page->assertSet('settings.debit_sign', '')->assertSee('Écriture des débits')->call('preview')->assertHasErrors('settings');
+        $this->assertSame(0, DB::table('import_rows')->count());
+
+        // Stated positive: the rent is an expense; the debit written negative is shown, counted, and not imported.
+        $page->set('settings.debit_sign', 'positive')->set('saveProfile', true)->set('profileName', 'Banque à deux colonnes')->call('preview')->assertHasNoErrors();
+        $summary = $page->viewData('summary');
+        $this->assertSame([3, 1, ['new' => 2, 'invalid' => 1]], [$summary['lines'], $summary['sign_mismatches'], $summary['classes']]);
+        $this->assertSame([250000, -70000], [$summary['in'], $summary['out']]);
+        $page->assertSee('1 ligne(s) portent un débit de signe contraire à la convention du profil')->assertSee('contre-passation possible');
+        $page->call('decide', 2, 'create')->assertHasErrors('import');   // not importable by a click: checked and entered by hand
+        $page->call('confirm')->assertHasNoErrors();
+        $this->assertSame([-70000, 250000], DB::table('transactions')->orderBy('amount_cents')->pluck('amount_cents')->all());
+        // 1 000,00 - 700,00 + 2 500,00 = 2 800,00: the reversal of 12,00 is neither an expense nor an income.
+        $this->assertSame(280000, $this->courant->balanceOn(CarbonImmutable::parse('2026-12-31')));
+        $this->assertSame('positive', json_decode(DB::table('import_profiles')->value('settings'), true)['debit_sign']);
+        // The report still says it.
+        $page->assertSee('1 ligne(s) portent un débit de signe contraire à la convention du profil');
+
+        // Stated negative, the same file is read as stated — the line of -12,00 is then a debit — and the rent,
+        // written the other way, is refused rather than turned into an income: the user sees the profile disagrees with the file.
+        $this->send($this->alice, $this->courant, 'debit-credit-bis.csv', $statement);
+        $other = $this->page($this->alice, DB::table('imports')->where('filename', 'debit-credit-bis.csv')->value('id'))
+            ->set('profileId', (string) DB::table('import_profiles')->value('id'))->assertSet('settings.debit_sign', 'positive')
+            ->set('settings.debit_sign', 'negative')->call('preview')->assertHasNoErrors();
+        $this->assertSame(1, $other->viewData('summary')['sign_mismatches']);
+        $this->assertSame([null, -1200, 250000], DB::table('import_rows')->where('import_id', DB::table('imports')->where('filename', 'debit-credit-bis.csv')->value('id'))->orderBy('position')->pluck('amount_cents')->all());
+    }
+
+    public function test_a_reference_column_is_an_identifier_only_when_the_user_says_so(): void
+    {
+        $statement = "Date;Libellé;Montant;Référence\r\n05/02/2026;CB CAFE DE LA GARE;-1,20;OP-0001\r\n06/02/2026;VIR SALAIRE EXEMPLE SA;2 500,00;OP-0002\r\n";
+        $read = fn (string $name, string $nature) => $this->page($this->alice, DB::table('imports')->where('filename', $name)->value('id'))
+            ->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.thousands_separator', ' ')
+            ->set('settings.reference_column', 'Référence')->set('settings.reference_is_unique', $nature)->call('preview')->assertHasNoErrors();
+
+        // By default a reference column is a reference of some kind.
+        $this->send($this->alice, $this->courant, 'a.csv', $statement);
+        $this->page($this->alice, DB::table('imports')->value('id'))->assertSet('settings.reference_is_unique', '0')->assertSee('Nature de cette référence');
+        $read('a.csv', '0')->call('confirm')->assertHasNoErrors();
+        $this->assertSame(false, json_decode(DB::table('imports')->value('settings'), true)['reference_is_unique']);
+
+        // Read again the same way: probable, never certain.
+        $this->send($this->alice, $this->courant, 'b.csv', $statement);
+        $second = $read('b.csv', '0');
+        $this->assertEquals(['probable' => 2], $second->viewData('summary')['classes']);
+        // Stated as unique identifiers, and confirmed once: from then on the same statement is a certain duplicate.
+        $second->call('remap')->assertSet('settings.reference_column', 'Référence')->set('settings.reference_is_unique', '1')
+            ->call('preview')->assertHasNoErrors()->call('confirm')->assertHasNoErrors();
+        $this->send($this->alice, $this->courant, 'c.csv', $statement);
+        $this->assertEquals(['certain' => 2], $read('c.csv', '1')->viewData('summary')['classes']);
+        $this->assertSame(2, DB::table('transactions')->count());
+    }
+
     public function test_a_choice_for_a_line_that_cannot_exist_is_refused_not_failed(): void
     {
         $this->send($this->alice, $this->courant, 'releve.csv', self::CSV);

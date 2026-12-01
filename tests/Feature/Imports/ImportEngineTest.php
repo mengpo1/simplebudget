@@ -89,21 +89,25 @@ class ImportEngineTest extends TestCase
         return implode("\r\n", $lines)."\r\n";
     }
 
-    private function profile(): CsvProfile
+    /**
+     * The profile of these tests. Its reference column is stated to hold an identifier unique to each
+     * operation — what a bank export with real operation identifiers allows — unless said otherwise.
+     */
+    private function profile(bool $referenceIsUnique = true): CsvProfile
     {
         return new CsvProfile(
             delimiter: ';', encoding: 'UTF-8', hasHeader: true, skipLines: 0, dateFormat: 'd/m/Y', decimalSeparator: ',', thousandsSeparator: ' ',
-            dateColumn: 'Date', labelColumns: ['Libellé'], amountColumn: 'Montant', referenceColumn: 'Référence',
+            dateColumn: 'Date', labelColumns: ['Libellé'], amountColumn: 'Montant', referenceColumn: 'Référence', referenceIsUnique: $referenceIsUnique,
         );
     }
 
     /**
      * @param  list<array{0: string, 1: string, 2: string, 3?: string}>  $operations
      */
-    private function preview(array $operations, ?Account $account = null, string $name = 'releve.csv'): Import
+    private function preview(array $operations, ?Account $account = null, string $name = 'releve.csv', bool $referenceIsUnique = true): Import
     {
         $import = Import::start($account ?? $this->courant, $name, $this->csv($operations));
-        $import->read($this->profile());
+        $import->read($this->profile($referenceIsUnique));
 
         return $import;
     }
@@ -365,6 +369,57 @@ class ImportEngineTest extends TestCase
         $later->confirm();
         // 1 000,00 - 1,20 - 45,90 - 23,50 - 1,20 - 15,00 = 913,20.
         $this->assertSame([5, 91320], [DB::table('transactions')->count(), $this->balance()]);
+    }
+
+    public function test_a_reference_column_not_stated_as_unique_never_makes_a_duplicate_certain(): void
+    {
+        $lines = [
+            ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-0001'],
+            ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-0002'],
+            ['06/02/2026', 'VIR SALAIRE EXEMPLE SA', '2 500,00', 'REF-0003'],
+        ];
+        // Read with a reference column whose nature nobody stated: a reference of some kind, no more.
+        $this->preview($lines, referenceIsUnique: false)->confirm();
+        $this->assertSame(['REF-0001', 'REF-0002', 'REF-0003'], DB::table('import_rows')->orderBy('position')->pluck('reference')->all(), 'Kept with each line, as the bank gave it.');
+
+        // The same statement again: found by its content, proposed, and left to the user. Never certain.
+        $again = $this->preview($lines, referenceIsUnique: false);
+        $this->assertSame(['probable' => 3], $this->classes($again));
+        $again->decide(1, 'create');   // allowed: a certain duplicate would forbid it
+        $again->decide(1, null);
+        // A reference of unknown nature does not make two lines different either: no question is asked for it.
+        $this->assertSame(['probable' => 1], $this->classes($this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'AUTRE-REF']], referenceIsUnique: false)));
+        $again->confirm();
+        $this->assertSame(3, DB::table('transactions')->count());
+
+        // Stating it later does not make the earlier lines identified: they were read without that statement.
+        $stated = $this->preview($lines);
+        $this->assertSame(['probable' => 3], $this->classes($stated));
+        $stated->confirm();
+        // From then on the statement read with identifiers is certain; read without, it stays probable.
+        $this->assertSame(['certain' => 3], $this->classes($this->preview($lines)));
+        $this->assertSame(['probable' => 3], $this->classes($this->preview($lines, referenceIsUnique: false)));
+        // And with identifiers, another identifier on the same content is another operation for the bank: the user decides.
+        $this->assertSame(['ambiguous' => 1], $this->classes($this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'AUTRE-REF']])));
+        $this->assertSame([3, 349760], [DB::table('transactions')->count(), $this->balance()]);   // 1 000,00 - 2 × 1,20 + 2 500,00
+    }
+
+    public function test_labels_are_compared_whatever_their_spacing(): void
+    {
+        // Two pairs of identical manual entries: doubled spaces inside for one pair, spaces around for the other.
+        foreach (['Parking  couvert', 'Parking  couvert', ' Station service ', ' Station service '] as $index => $label) {
+            $this->manual($index < 2 ? -4000 : -5500, '2026-04-10', $label);
+        }
+        $import = $this->preview([
+            ['10/04/2026', 'PARKING COUVERT', '-40,00'], ['10/04/2026', 'parking   couvert', '-40,00'],
+            ['10/04/2026', 'STATION SERVICE', '-55,00'], ['10/04/2026', 'station service', '-55,00'],
+        ]);
+
+        // Found by their content, two by two: without it each line would have two candidates of the same amount, and be left to the user.
+        $this->assertSame(['probable' => 4], $this->classes($import));
+        $this->assertSame(4, $import->rows()->get()->map->target()->unique()->count());
+        $import->confirm();
+        $this->assertSame([4, 100000 - 8000 - 11000], [DB::table('transactions')->count(), $this->balance()]);
     }
 
     public function test_a_reference_seen_once_before_and_twice_in_a_statement_is_not_trusted_either(): void

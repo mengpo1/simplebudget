@@ -147,6 +147,17 @@ class Import extends Model
             ->where('created_at', '<', CarbonImmutable::now()->subDays(self::DRAFT_DAYS))->delete();
     }
 
+    /**
+     * Whether the references of this import name operations one by one. An OFX file does: its
+     * FITID is the identifier of the operation. A column of a CSV file does only when its profile
+     * says so: a reference of another kind (a mandate, a card number, a short label) is kept with
+     * each line but never makes a duplicate certain, nor two lines different (R-15).
+     */
+    public function identifiesOperations(): bool
+    {
+        return $this->format === 'ofx' || (bool) ($this->settings['reference_is_unique'] ?? false);
+    }
+
     public function isDraft(): bool
     {
         return $this->status === 'draft';
@@ -235,6 +246,8 @@ class Import extends Model
                 $profile !== null => CsvReader::read($this->content(), $profile),
                 default => throw new LogicException('A CSV file is read with a profile.'),
             };
+            // Known before the lines are compared: whether their references may be trusted depends on it.
+            $this->settings = $profile?->toArray();
 
             $lines = [];
             foreach ($statement->lines as $line) {
@@ -267,7 +280,6 @@ class Import extends Model
                 }, $chunk));
             }
 
-            $this->settings = $profile?->toArray();
             $this->profile_name = $profileName;
             $this->statement_balance_cents = $statement->balanceOn === null ? null : $statement->balanceCents;
             $this->statement_balance_on = $statement->balanceCents === null ? null : $statement->balanceOn;
@@ -522,6 +534,11 @@ class Import extends Model
         if ($lines === []) {
             return [];
         }
+        // A reference counts in the comparison only where it names one operation (identifiesOperations()).
+        // Elsewhere it is kept with the line, shown, and proves nothing.
+        if (! $this->identifiesOperations()) {
+            $lines = array_map(fn (array $line) => ['reference' => null] + $line, $lines);
+        }
         $days = array_column($lines, 'booked_on');
         $from = CarbonImmutable::parse(min($days))->subDays(Matcher::DAYS)->toDateString();
         $to = CarbonImmutable::parse(max($days))->addDays(Matcher::DAYS)->toDateString();
@@ -542,7 +559,9 @@ class Import extends Model
             // By its own day, by its reference, or by the day of its transaction: every line that ties
             // a transaction looked at below must be known, or that transaction would pass for untied.
             ->where(fn ($earlier) => $earlier->whereBetween('booked_on', [$from, $to])->orWhereIn('reference', $references)->orWhereIn('transaction_id', $nearby))
-            ->get(['transaction_id', 'booked_on', 'amount_cents', 'label', 'reference']);
+            ->get(['import_id', 'transaction_id', 'booked_on', 'amount_cents', 'label', 'reference']);
+        $identifying = self::query()->withoutFile()->whereKey($imported->pluck('import_id')->unique()->values())->get()
+            ->filter(fn (self $earlier) => $earlier->identifiesOperations())->pluck('id')->flip();
 
         // The transactions of the account around these days, and those the earlier lines became,
         // wherever they are now: one moved to another account is still the operation of this one.
@@ -561,7 +580,7 @@ class Import extends Model
             ])->all(),
             $imported->map(fn (object $earlier) => [
                 'transaction_id' => $earlier->transaction_id, 'booked_on' => (string) $earlier->booked_on, 'amount_cents' => (int) $earlier->amount_cents,
-                'label' => $earlier->label, 'reference' => $earlier->reference,
+                'label' => $earlier->label, 'reference' => $identifying->has($earlier->import_id) ? $earlier->reference : null,
             ])->all(),
         );
     }

@@ -76,7 +76,22 @@ class MigrationsPreserveDataTest extends TestCase
         $row = ['import_id' => $import['id'], 'position' => 1, 'raw' => '{}'];
         $this->assertSame('23503', $this->sqlState(fn () => DB::table('import_rows')->insert(['transaction_id' => '88888888-8888-4888-8888-888888888888'] + $row)));
         DB::table('import_rows')->insert(['transaction_id' => sprintf('00000000-0000-4000-8000-%012d', 1)] + $row);
-        DB::table('imports')->where('id', $import['id'])->delete();   // its line goes with it
+        // A statement has one line per position, an import belongs to an account that exists, and a user
+        // has one profile per name.
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('import_rows')->insert($row)), 'Two lines at the same position of one import.');
+        DB::table('import_rows')->insert(['position' => 2] + $row);
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('imports')->insert(
+            ['id' => '77777777-7777-4777-8777-777777777777', 'account_id' => '66666666-6666-4666-8666-666666666666', 'status' => 'draft'] + $import,
+        )), 'An import for an account that does not exist.');
+        $profile = ['user_id' => 1, 'name' => 'Ma banque', 'settings' => '{}', 'created_at' => now(), 'updated_at' => now()];
+        DB::table('import_profiles')->insert($profile);
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('import_profiles')->insert($profile)), 'Two profiles of one user under the same name.');
+        DB::table('import_profiles')->insert(['user_id' => 2] + $profile);   // another user may use the same name
+        $this->assertSame(2, DB::table('import_profiles')->count());
+        DB::table('import_profiles')->delete();
+
+        DB::table('imports')->where('id', $import['id'])->delete();   // its lines go with it
+        $this->assertSame(0, DB::table('import_rows')->count());
 
         // The journal of administration actions is still protected by its trigger.
         try {
