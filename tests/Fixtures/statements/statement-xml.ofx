@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<?OFX OFXHEADER="200" VERSION="211" SECURITY="NONE" OLDFILEUID="NONE" NEWFILEUID="NONE"?>
+<OFX>
+  <SIGNONMSGSRSV1>
+    <SONRS>
+      <STATUS>
+        <CODE>0</CODE>
+        <SEVERITY>INFO</SEVERITY>
+      </STATUS>
+      <DTSERVER>20260701090000</DTSERVER>
+      <LANGUAGE>FRA</LANGUAGE>
+    </SONRS>
+  </SIGNONMSGSRSV1>
+  <BANKMSGSRSV1>
+    <STMTTRNRS>
+      <TRNUID>1</TRNUID>
+      <STATUS>
+        <CODE>0</CODE>
+        <SEVERITY>INFO</SEVERITY>
+      </STATUS>
+      <STMTRS>
+        <CURDEF>EUR</CURDEF>
+        <BANKACCTFROM>
+          <BANKID>00000</BANKID>
+          <BRANCHID>00000</BRANCHID>
+          <ACCTID>COMPTEDEMO0002</ACCTID>
+          <ACCTTYPE>CHECKING</ACCTTYPE>
+        </BANKACCTFROM>
+        <BANKTRANLIST>
+          <DTSTART>20260601</DTSTART>
+          <DTEND>20260630</DTEND>
+          <STMTTRN>
+            <TRNTYPE>CREDIT</TRNTYPE>
+            <DTPOSTED>20260601</DTPOSTED>
+            <TRNAMT>2450.00</TRNAMT>
+            <FITID>XML-2026-0001</FITID>
+            <NAME>VIREMENT SALAIRE</NAME>
+            <MEMO>SOCIÉTÉ EXEMPLE JUIN</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260602</DTPOSTED>
+            <TRNAMT>-780.00</TRNAMT>
+            <FITID>XML-2026-0002</FITID>
+            <NAME>PRLV LOYER</NAME>
+            <MEMO>RÉSIDENCE DES TILLEULS</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260603</DTPOSTED>
+            <TRNAMT>-12.50</TRNAMT>
+            <FITID>XML-2026-0003</FITID>
+            <NAME>LIBRAIRIE PAGES &amp; PLUMES</NAME>
+            <MEMO>CARTE 03/06 VILLE FICTIVE</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260605</DTPOSTED>
+            <TRNAMT>-2.10</TRNAMT>
+            <FITID>XML-2026-0004</FITID>
+            <NAME>CARTE DISTRIBUTEUR GARE FICTIVE</NAME>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260605</DTPOSTED>
+            <TRNAMT>-2.10</TRNAMT>
+            <FITID>XML-2026-0005</FITID>
+            <NAME>CARTE DISTRIBUTEUR GARE FICTIVE</NAME>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260608120000.000[+2:CEST]</DTPOSTED>
+            <TRNAMT>-95.32</TRNAMT>
+            <FITID>XML-2026-0006</FITID>
+            <NAME>CARTE SUPERMARCHÉ EXEMPLE</NAME>
+            <MEMO>CARTE SUPERMARCHÉ EXEMPLE</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>CHECK</TRNTYPE>
+            <DTPOSTED>20260610</DTPOSTED>
+            <TRNAMT>-150.00</TRNAMT>
+            <FITID>XML-2026-0007</FITID>
+            <CHECKNUM>0000456</CHECKNUM>
+            <NAME>CHÈQUE 0000456</NAME>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>CREDIT</TRNTYPE>
+            <DTPOSTED>20260612</DTPOSTED>
+            <TRNAMT>23.80</TRNAMT>
+            <FITID>XML-2026-0008</FITID>
+            <NAME>REMBOURSEMENT SANTÉ</NAME>
+            <MEMO><![CDATA[CAISSE FICTIVE <dossier 12>]]></MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260616</DTPOSTED>
+            <TRNAMT>-49.99</TRNAMT>
+            <FITID>XML-2026-0009</FITID>
+            <NAME>PRLV ÉNERGIE</NAME>
+            <MEMO>FOURNISSEUR DÉMO &quot;OFFRE VERTE&quot;</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>DEBIT</TRNTYPE>
+            <DTPOSTED>20260619</DTPOSTED>
+            <TRNAMT>-31.00</TRNAMT>
+            <FITID>XML-2026-0010</FITID>
+            <NAME>CARTE RESTAURANT L&apos;EXEMPLE</NAME>
+            <MEMO>CARTE 18/06</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>ATM</TRNTYPE>
+            <DTPOSTED>20260623</DTPOSTED>
+            <TRNAMT>-60.00</TRNAMT>
+            <FITID>XML-2026-0011</FITID>
+            <NAME>RETRAIT DAB</NAME>
+            <MEMO>AGENCE FICTIVE</MEMO>
+          </STMTTRN>
+          <STMTTRN>
+            <TRNTYPE>XFER</TRNTYPE>
+            <DTPOSTED>20260629</DTPOSTED>
+            <TRNAMT>-300.00</TRNAMT>
+            <FITID>XML-2026-0012</FITID>
+            <NAME>VIR ÉPARGNE</NAME>
+            <MEMO>VERS LIVRET DÉMO</MEMO>
+          </STMTTRN>
+        </BANKTRANLIST>
+        <LEDGERBAL>
+          <BALAMT>2103.46</BALAMT>
+          <DTASOF>20260630</DTASOF>
+        </LEDGERBAL>
+        <AVAILBAL>
+          <BALAMT>2003.46</BALAMT>
+          <DTASOF>20260630</DTASOF>
+        </AVAILBAL>
+      </STMTRS>
+    </STMTTRNRS>
+  </BANKMSGSRSV1>
+</OFX>

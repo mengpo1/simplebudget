@@ -3,6 +3,9 @@
 namespace App\Models\Scopes;
 
 use App\Models\Account;
+use App\Models\Import;
+use App\Models\ImportProfile;
+use App\Models\ImportRow;
 use App\Models\Transaction;
 use App\Models\TransactionVersion;
 use App\Models\Transfer;
@@ -38,6 +41,14 @@ class VisibleToCurrentUser implements Scope
             // A line, and each earlier state of a line, follows the account it is (or was) on.
             $model instanceof Transaction, $model instanceof TransactionVersion => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
             $model instanceof Transfer => $builder->where($model->qualifyColumn('created_by'), $user->id),
+            // A confirmed or cancelled import is part of the history of its account. A draft holds a
+            // file and choices in progress: it is its author's alone.
+            $model instanceof Import => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id'))
+                ->where(fn (Builder $import) => $import
+                    ->where($model->qualifyColumn('status'), '!=', 'draft')
+                    ->orWhere($model->qualifyColumn('user_id'), $user->id)),
+            $model instanceof ImportRow => $builder->whereIn($model->qualifyColumn('import_id'), Import::query()->select('id')),
+            $model instanceof ImportProfile => $builder->where($model->qualifyColumn('user_id'), $user->id),
             default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
         };
     }

@@ -117,9 +117,85 @@ class Transaction extends Model
         return DB::transaction(fn () => parent::delete());
     }
 
+    /**
+     * A line removed with its transfer does not come back alone: the transfer comes back whole,
+     * by its author (Transfer::restoreRemoved()), or not at all. The refusal is the same for
+     * everybody and says nothing about the other line.
+     */
     public function restore(): bool
     {
-        return DB::transaction(fn () => (bool) $this->restoreSoftDeleted());
+        return DB::transaction(function () {
+            $transferId = self::withoutGlobalScope(VisibleToCurrentUser::class)->withTrashed()->whereKey($this->id)->lockForUpdate()->value('transfer_id');
+            if ($transferId !== null && Transfer::isRemoved($transferId)) {
+                throw new DomainException('Cette ligne a été supprimée avec son virement : seule la personne qui a déclaré le virement peut le restaurer, en entier.');
+            }
+
+            return (bool) $this->restoreSoftDeleted();
+        });
+    }
+
+    /**
+     * Writes many new ordinary lines of one account at once, each with its first version: exactly
+     * what save() writes line by line, for an import that may hold thousands of them (one database
+     * transaction, a few statements). None of these lines belongs to a transfer.
+     *
+     * @param  list<array{amount_cents: int, booked_on: string, label: string}>  $lines
+     * @return list<string> their identifiers, in the same order
+     */
+    public static function recordMany(Account $account, array $lines): array
+    {
+        return DB::transaction(function () use ($account, $lines) {
+            // The same refusal as arriveOn(), read under lock: the account must still take new lines.
+            $destination = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($account->id)->lockForUpdate()->first();
+            if ($destination === null || $destination->isArchived()) {
+                throw new DomainException('Un compte archivé ou inconnu ne reçoit pas de nouvelle opération.');
+            }
+            $author = Auth::user();
+            $now = CarbonImmutable::now();
+            $ids = [];
+
+            foreach (array_chunk($lines, 500) as $chunk) {
+                $rows = $versions = [];
+                foreach ($chunk as $line) {
+                    $ids[] = $id = (new self)->newUniqueId();
+                    $state = ['account_id' => $destination->id, 'amount_cents' => $line['amount_cents'], 'booked_on' => $line['booked_on'], 'label' => $line['label']];
+                    $rows[] = ['id' => $id, 'kind' => TransactionKind::Ordinary->value, 'created_at' => $now, 'updated_at' => $now] + $state;
+                    $versions[] = ['transaction_id' => $id, 'user_id' => $author instanceof User ? $author->id : null, 'action' => TransactionChange::Created->value, 'created_at' => $now] + $state;
+                }
+                DB::table('transactions')->insert($rows);
+                DB::table('transaction_versions')->insert($versions);
+            }
+
+            return $ids;
+        });
+    }
+
+    /**
+     * Removes many lines at once, each with its version: exactly what delete() does line by line.
+     * A hypothesis that held one of them is dropped; a line of a confirmed transfer refuses the
+     * whole removal, like delete().
+     *
+     * @param  list<string>  $ids  lines the current user sees
+     */
+    public static function removeMany(array $ids): void
+    {
+        DB::transaction(function () use ($ids) {
+            $author = Auth::user();
+            $now = CarbonImmutable::now();
+
+            foreach (array_chunk($ids, 500) as $chunk) {
+                $lines = self::query()->whereKey($chunk)->orderBy('id')->lockForUpdate()->get();
+                if (! Transfer::dropHypotheses($lines->pluck('transfer_id')->all())) {
+                    throw new DomainException('Cette ligne fait partie d’un virement confirmé : ni son montant ni son compte ne changent, et elle ne se supprime pas.');
+                }
+                self::query()->whereKey($lines->modelKeys())->toBase()->update(['deleted_at' => $now, 'updated_at' => $now]);
+                DB::table('transaction_versions')->insert($lines->map(fn (Transaction $line) => [
+                    'transaction_id' => $line->id, 'user_id' => $author instanceof User ? $author->id : null, 'action' => TransactionChange::Deleted->value,
+                    'account_id' => $line->account_id, 'amount_cents' => $line->amount_cents, 'booked_on' => $line->booked_on->toDateString(),
+                    'label' => $line->label, 'created_at' => $now,
+                ])->all());
+            }
+        });
     }
 
     /**
@@ -152,7 +228,8 @@ class Transaction extends Model
     {
         $transferId = self::withoutGlobalScope(VisibleToCurrentUser::class)->withTrashed()->whereKey($this->id)->lockForUpdate()->value('transfer_id');
 
-        if ($transferId === null) {
+        if ($transferId === null || Transfer::isRemoved($transferId)) {
+            // A transfer being removed takes its lines with it, still tied: it may come back whole.
             return;
         }
         if (! Transfer::dropHypotheses([$transferId])) {

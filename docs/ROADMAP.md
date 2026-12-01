@@ -8,8 +8,8 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 |---|---|---|---|
 | LOT-00 | Harnais, analyse upstream, choix architectural | terminé | Décisions AD-001 à AD-006 validées le 2026-11-30. Revue indépendante : constats N1 à N3 corrigés, N4 à N8 traités dans SECURITY.md §4. |
 | LOT-01 | Socle : Laravel, PostgreSQL, modèle financier, authentification, utilisateurs, foyers, permissions, invariants essentiels | terminé | Fusionné le 2026-11-30. Règles R-01 à R-10 dans FINANCE.md §2. Arbitrages AD-007 (journal et alerte d'administration) et AD-008 (virements relatifs au périmètre) ; constats I-1 à I-5 de la revue dans SECURITY.md §5. |
-| LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | terminé (PR en brouillon, fusion par le porteur) | Décisions AD-009 à AD-012 ; règles R-11 à R-13 dans FINANCE.md §2. Écrans « Comptes » (création, modification, archivage, rapprochement avec ajustement) et « Transactions » (saisie, recherche, tri, filtres, pagination, correction, suppression réversible, historique). Reporté au LOT-03 : rattachement de lignes existantes et virements supposés. |
-| LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | à faire | Rapprochement transposé d'Actual Budget. En-têtes des exports des banques prioritaires fournis ultérieurement par le porteur (sans données). |
+| LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | terminé, fusionné le 2026-12-01 | Décisions AD-009 à AD-013 ; règles R-11 à R-13 dans FINANCE.md §2. Écrans « Comptes » (création, modification, archivage, rapprochement avec ajustement) et « Transactions » (saisie, recherche, tri, filtres, pagination, correction, suppression réversible, historique). Reporté au LOT-03 : rattachement de lignes existantes et virements supposés. |
+| LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | terminé (PR en brouillon, fusion par le porteur) | Décisions AD-013 à AD-017 ; règles R-14 à R-16 dans FINANCE.md §2. Moteur commun (`App\Models\Import`), lecteurs CSV et OFX, écrans « Imports » (quatre étapes, historique, annulation) et « Virements » (supposés, rattachement, complétion). Rapprochement inspiré d'Actual Budget, sans code repris (UPSTREAM.md §6). Migrations incrémentales conservant les données. Aucun format bancaire n'est déclaré compatible : les en-têtes des exports des banques prioritaires restent à fournir par le porteur (sans données). |
 | LOT-04 | Catégorisation, tableau de bord, comparaisons, indicateurs, graphiques | à faire | |
 | LOT-05 | Charges fixes, abonnements, hausses tarifaires, dépenses inhabituelles et exceptionnelles, alertes | à faire | |
 | LOT-06 | Remboursements de santé, reste à charge, emprunts, tableaux d'amortissement | à faire | |
@@ -19,11 +19,19 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 Tests et sécurité sont intégrés à chaque lot. Une version avec imports de fichiers peut être livrée avant la
 synchronisation bancaire.
 
-### Prochain lot : LOT-03
+### Prochain lot : LOT-04
 
-Import de fichiers CSV et OFX : profils, prévisualisation, doublons, rapprochement, historique, annulation.
-Le registre, les virements (certains ou supposés) et l'historique des lignes du LOT-02 en sont la base ; les
-écrans pour rattacher deux lignes existantes et pour traiter les virements supposés y sont attendus (AD-012).
+Catégorisation, tableau de bord, comparaisons, indicateurs. Le registre est désormais alimenté par les
+imports (LOT-03) : chaque ligne importée garde le libellé d'origine de la banque, base de la catégorisation.
+Restent ouverts après le LOT-03 (`FINANCE.md` §5, `SECURITY.md` §3) : la structure réelle des exports des
+banques prioritaires (BoursoBank, Crédit Mutuel, Crédit Municipal, Caisse d'Épargne), à vérifier sur leurs
+en-têtes sans données avant de proposer des profils prêts à l'emploi ; les formats QIF, QFX, XLSX et CAMT,
+à n'ajouter que sur besoin établi.
+
+Méthode demandée par le porteur à la clôture du LOT-03, pour les lots suivants : avant d'écrire un composant,
+examiner d'abord les composants existants (projets de référence, bibliothèques), puis les mécanismes natifs de
+Laravel ; réutiliser quand c'est pertinent ; ne développer que ce qui manque. Avant un commit de finalisation
+ou un push, `make ci` est lancé seul et son code de sortie lu ; le commit vient ensuite, dans une commande à part.
 
 ## Lots bancaires (hors chemin critique)
 
@@ -43,6 +51,6 @@ synchronisation bancaire exige une décision du porteur.
 | Élément | Lot prévu | Raison |
 |---|---|---|
 | `make test-finance`, `make test-import`, `make test-security`, `make backup-test` | selon le besoin | `make test` suffit tant que la suite s'exécute en quelques secondes. |
-| Playwright dans le dépôt et la CI (parcours critiques) | selon le besoin | Les parcours du LOT-02 ont été vérifiés dans un navigateur par un script hors dépôt ; les tests Livewire couvrent les mêmes actions côté serveur. Une suite intégrée demanderait Node et un job de CI de plus. |
+| Playwright dans le dépôt et la CI (parcours critiques) | selon le besoin | Les parcours des LOT-02 et LOT-03 ont été vérifiés dans un navigateur par un script hors dépôt (au LOT-03, il a révélé un conflit de nom avec une fonction de Livewire que les tests côté serveur ne voient pas) ; les tests Livewire couvrent les mêmes actions côté serveur. Une suite intégrée demanderait Node et un job de CI de plus. |
 | Protection de branche GitHub, propriétaires de code | dès décision du porteur | Réglage du dépôt distant, non couvert par les autorisations données. |
 | Nix Flakes | non prévu | Aucun bénéfice concret identifié à ce stade. |

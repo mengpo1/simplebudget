@@ -124,9 +124,11 @@ class RegisterTest extends TestCase
         $archived->forceFill(['archived_at' => now()])->save();
         $page = $this->register($this->alice);
 
-        foreach (['0', '-5', '12,345', 'douze', ''] as $amount) {
+        foreach (['-5', '12,345', 'douze', ''] as $amount) {
             $this->enter($page, 'expense', $this->courant->id, $amount, 'Essai')->assertHasErrors('entry.amount');
         }
+        // A transfer of nothing is not a transfer.
+        $this->enter($page, 'transfer', $this->courant->id, '0', 'Essai', '2026-02-03', $this->livret->id)->assertHasErrors('entry.amount');
         // An account that is unknown, out of reach or archived gets the very same answer.
         $answers = [];
         foreach (['', (string) Str::uuid(), 'x', $this->bobPrivate->id, $archived->id] as $account) {
@@ -235,14 +237,71 @@ class RegisterTest extends TestCase
 
         // Alice removes the transfer: both lines go together, and the balances come back.
         $this->register($this->alice)->call('remove', $privateLeg)->assertHasNoErrors();
-        $this->assertSame(0, DB::table('transfers')->count());
-        $this->assertSame(2, DB::table('transactions')->whereNotNull('deleted_at')->count());
+        $this->assertSame(1, DB::table('transfers')->whereNotNull('removed_at')->count(), 'The removed transfer stays on record.');
+        $this->assertSame(2, DB::table('transactions')->whereNotNull('deleted_at')->whereNotNull('transfer_id')->count());
         $this->assertSame([100000, 20000], [$this->balance($this->courant), $this->balance($this->joint)]);
+        $this->assertSame(0, array_sum($this->flowsOf2026($this->alice)));
+        $this->assertSame(0, array_sum($this->flowsOf2026($this->bob)));
 
-        // A restored line comes back as an ordinary line: here, an income of 900,00 on the joint account.
+        // A line removed with its transfer never comes back alone, as an income nobody received:
+        // Bob, who sees only one of the two lines, is refused, and nothing changes.
+        $this->register($this->bob, ['type' => 'deleted'])->call('restore', $jointLeg)->assertHasErrors('register');
+        $this->assertSame(2, DB::table('transactions')->whereNotNull('deleted_at')->count());
+        $this->assertSame(0, array_sum($this->flowsOf2026($this->bob)));
+
+        // Alice restores from either line: the transfer comes back whole, still certain.
         $this->register($this->alice, ['type' => 'deleted'])->call('restore', $jointLeg)->assertHasNoErrors();
-        $this->assertSame(110000, $this->balance($this->joint));
-        $this->assertSame(90000, $this->flowsOf2026($this->bob)['income']);
+        $this->assertSame(0, DB::table('transactions')->whereNotNull('deleted_at')->count());
+        $this->assertSame(1, DB::table('transfers')->whereNotNull('confirmed_at')->whereNull('removed_at')->count());
+        $this->assertSame(2, DB::table('transactions')->whereNotNull('transfer_id')->count());
+        // 1 000,00 - 900,00 and 200,00 + 900,00 again; nobody's income or expense.
+        $this->assertSame([10000, 110000], [$this->balance($this->courant), $this->balance($this->joint)]);
+        $this->assertSame(0, array_sum($this->flowsOf2026($this->alice)), 'Internal for Alice again.');
+        $this->assertSame(['income' => 0, 'expense' => 0, 'funds_in' => 90000, 'funds_out' => 0, 'adjustments' => 0], $this->flowsOf2026($this->bob));
+        $this->assertSame(['restored', 'restored'], DB::table('transaction_versions')->orderByDesc('id')->limit(2)->pluck('action')->all());
+    }
+
+    public function test_a_date_out_of_the_calendar_the_application_handles_is_refused(): void
+    {
+        $page = $this->register($this->alice);
+
+        foreach (['1899-12-31', '1900-01-01', '2200-01-01', '9999-12-31', '2026-02-30', '03/02/2026'] as $day) {
+            $this->enter($page, 'expense', $this->courant->id, '10', 'Essai', $day)->assertHasErrors('entry.on');
+        }
+        $this->assertSame(0, DB::table('transactions')->count());
+
+        // The first and the last day accepted.
+        $this->enter($page, 'expense', $this->courant->id, '10', 'Premier jour', '1900-01-02')->assertHasNoErrors();
+        $this->enter($page, 'expense', $this->courant->id, '10', 'Dernier jour', '2199-12-31')->assertHasNoErrors();
+        $this->assertSame(['1900-01-02', '2199-12-31'], DB::table('transactions')->orderBy('booked_on')->pluck('booked_on')->all());
+
+        // The same bounds hold when a line is corrected.
+        $id = DB::table('transactions')->orderBy('booked_on')->value('id');
+        foreach (['1900-01-01', '2200-01-01'] as $day) {
+            $this->register($this->alice)->call('startEditing', $id)->set('edit.on', $day)->call('save')->assertHasErrors('edit.on');
+        }
+        $this->assertSame('1900-01-02', DB::table('transactions')->where('id', $id)->value('booked_on'));
+    }
+
+    public function test_a_line_of_zero_is_recorded_and_counts_for_nothing(): void
+    {
+        $page = $this->register($this->alice);
+        $this->enter($page, 'expense', $this->courant->id, '0', 'Frais offerts')->assertHasNoErrors();
+        $this->enter($page, 'income', $this->courant->id, '0,00', 'Intérêts nuls')->assertHasNoErrors();
+
+        $this->assertSame([0, 0], DB::table('transactions')->pluck('amount_cents')->all());
+        $this->assertSame(100000, $this->balance($this->courant));
+        $this->assertSame(0, array_sum(array_map(abs(...), $this->flowsOf2026($this->alice))));
+        $lines = collect($this->register($this->alice)->viewData('lines')->items());
+        $this->assertSame([TransactionNature::Nil, TransactionNature::Nil], $lines->map->nature()->all());
+
+        // It is corrected like any line, and cannot be half of a transfer.
+        $id = $lines[0]->id;
+        $this->register($this->alice)->call('startEditing', $id)->assertSet('editMode', 'line')->set('edit.amount', '0')->set('edit.label', 'Frais offerts (geste)')
+            ->call('save')->assertHasNoErrors();
+        $this->assertSame(0, DB::table('transactions')->where('id', $id)->value('amount_cents'));
+        $this->actingAs($this->alice);
+        $this->assertThrows(fn () => Transfer::ofSingleLeg(Transaction::query()->findOrFail($id), true), DomainException::class);
     }
 
     public function test_the_register_searches_sorts_filters_and_paginates(): void

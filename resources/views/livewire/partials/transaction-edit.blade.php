@@ -67,9 +67,13 @@
         <button type="submit">Enregistrer</button>
         <button type="button" class="secondary" wire:click="$set('editingId', null)">Annuler</button>
         @if ($editMode === 'transfer')
-            <button type="button" class="danger" wire:click="remove('{{ $editing->id }}')" wire:confirm="Supprimer ce virement ? Ses deux lignes seront supprimées ensemble. Restaurées, elles reviendraient comme deux opérations ordinaires.">Supprimer le virement</button>
+            <button type="button" class="secondary" wire:click="dissolve" wire:confirm="Dissocier ce virement ? Ses deux lignes restent, et redeviennent une dépense et un revenu ordinaires.">Dissocier les deux lignes</button>
+            <button type="button" class="danger" wire:click="remove('{{ $editing->id }}')" wire:confirm="Supprimer ce virement ? Ses deux lignes seront supprimées ensemble. Restaurer l'une d'elles restaurera le virement entier.">Supprimer le virement</button>
         @endif
     </form>
+    @if ($editMode === 'line' && $editing->amount_cents !== 0)
+        <p class="hint">Cette opération est la moitié d'un virement entre deux comptes ? <a href="{{ route('transfers', ['ligne' => $editing->id]) }}">La rattacher à un virement</a>.</p>
+    @endif
     @endif
 
     <h3>Historique</h3>

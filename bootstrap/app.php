@@ -1,10 +1,12 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountIsUsable;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Support\Facades\Log;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -22,5 +24,21 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: ['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // A database error is logged without the values of its query, nor the message of the
+        // database, which quotes them: they may be bank labels and amounts, and those never go
+        // to a technical log. This holds when the error comes wrapped in another one (a view, a job).
+        $exceptions->report(function (Throwable $failure): ?bool {
+            for ($cause = $failure; $cause !== null; $cause = $cause->getPrevious()) {
+                if ($cause instanceof QueryException) {
+                    Log::error('Database error', [
+                        'sqlstate' => $cause->getCode(), 'connection' => $cause->getConnectionName(), 'sql' => $cause->getSql(),
+                        'reported_as' => $failure::class,
+                    ]);
+
+                    return false;   // nothing else is logged for this error
+                }
+            }
+
+            return null;
+        });
     })->create();

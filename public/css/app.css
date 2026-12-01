@@ -44,4 +44,7 @@ td.actions button { margin-right: 0.9rem; }
 .qr svg { max-width: 12rem; height: auto; }
 .codes { columns: 2; list-style: none; padding: 0; }
 code { background: #eef2f6; padding: 0.1rem 0.35rem; border-radius: 4px; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+table.summary th { width: 30%; }
+input[type="file"] { width: 100%; padding: 0.35rem 0; font: inherit; }
 @media (max-width: 40rem) { table, thead, tbody, tr, th, td { display: block; } thead { display: none; } td { border: 0; padding: 0.2rem 0.75rem; } tr { border-bottom: 1px solid var(--line); padding: 0.5rem 0; } .amount { text-align: left; } }

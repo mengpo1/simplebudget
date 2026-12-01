@@ -3,7 +3,10 @@
 use App\Http\Controllers\HomeController;
 use App\Livewire\Accounts;
 use App\Livewire\Admin\Users;
+use App\Livewire\ImportPage;
+use App\Livewire\Imports;
 use App\Livewire\Transactions;
+use App\Livewire\Transfers;
 use Illuminate\Support\Facades\Route;
 
 // Sign-in, sign-out, password and two-factor routes are registered by Laravel Fortify (config/fortify.php).
@@ -13,6 +16,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/', HomeController::class)->name('home');
     Route::get('/comptes', Accounts::class)->name('accounts');
     Route::get('/transactions', Transactions::class)->name('transactions');
+    Route::get('/virements', Transfers::class)->name('transfers');
+    Route::get('/imports', Imports::class)->name('imports');
+    Route::get('/imports/{id}', ImportPage::class)->name('imports.show');
     Route::view('/profil/securite', 'profile.security')->name('profile.security');
 
     Route::get('/administration/utilisateurs', Users::class)->middleware('can:admin')->name('admin.users');

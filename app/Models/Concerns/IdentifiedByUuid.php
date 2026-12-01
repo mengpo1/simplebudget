@@ -14,6 +14,15 @@ trait IdentifiedByUuid
     use HasVersion4Uuids;
 
     /**
+     * A random version 4 identifier (AD-009): the one of the framework starts with the time of
+     * creation, which would tell the order and the moment of every account and operation.
+     */
+    public function newUniqueId(): string
+    {
+        return (string) Str::uuid();
+    }
+
+    /**
      * The model with this identifier among those the current user may see. Otherwise a "not
      * found" answer, the same whether the identifier is malformed, unknown or out of reach.
      */

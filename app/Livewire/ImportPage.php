@@ -1,0 +1,387 @@
+<?php
+
+namespace App\Livewire;
+
+use App\Enums\RowMatch;
+use App\Enums\RowOutcome;
+use App\Imports\CsvProfile;
+use App\Imports\CsvReader;
+use App\Imports\CsvSniffer;
+use App\Imports\UnreadableStatement;
+use App\Models\Import;
+use App\Models\ImportProfile;
+use App\Models\ImportRow;
+use App\Models\Transaction;
+use App\Models\Transfer;
+use Carbon\CarbonImmutable;
+use DomainException;
+use Illuminate\Contracts\View\View;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use InvalidArgumentException;
+use Livewire\Attributes\Layout;
+use Livewire\Attributes\Url;
+use Livewire\Component;
+use Livewire\WithPagination;
+
+/**
+ * Steps 2 to 4 of an import (AD-015): how to read the file (CSV only), the preview where each
+ * line can be decided, then the report of what was done, from where the import can be cancelled.
+ * Every rule is in App\Models\Import: this screen only shows and asks.
+ */
+#[Layout('components.layout')]
+class ImportPage extends Component
+{
+    use WithPagination;
+
+    private const PER_PAGE = 50;
+
+    public string $importId = '';
+
+    /** True while the user (re)defines how to read a CSV file. */
+    public bool $mapping = false;
+
+    /** Identifier of a saved profile, or '' for settings typed here. */
+    public string $profileId = '';
+
+    public bool $saveProfile = false;
+
+    public string $profileName = '';
+
+    /** @var array<string, mixed> the settings of App\Imports\CsvProfile, as form fields */
+    public array $settings = [];
+
+    /** Classification shown in the preview; '' for every line. */
+    #[Url(as: 'voir')]
+    public string $show = '';
+
+    public bool $confirmingCancellation = false;
+
+    /** The mark of the preview last shown (App\Models\Import::state()), given back when confirming. */
+    public string $seen = '';
+
+    public ?string $notice = null;
+
+    public function mount(string $id): void
+    {
+        $import = Import::findOrNotFound($id);
+        $this->importId = $import->id;
+
+        if ($import->isDraft() && $import->format === 'csv' && $import->previewed_at === null) {
+            $this->mapping = true;
+            $this->settings = $this->formOf(CsvSniffer::suggest($import->content()));
+        }
+    }
+
+    /** Fills the form with a saved profile, or with what the file suggests. */
+    public function updatedProfileId(): void
+    {
+        $this->resetErrorBag();
+        $profile = ctype_digit($this->profileId) ? ImportProfile::query()->find((int) $this->profileId) : null;
+        if ($profile === null) {
+            $this->profileId = '';
+            $this->settings = $this->formOf(CsvSniffer::suggest($this->draft()->content()));
+            $this->profileName = '';
+
+            return;
+        }
+        $this->settings = $this->formOf($profile->settings);
+        $this->profileName = $profile->name;
+    }
+
+    /**
+     * "An identifier unique to each operation" is said of one column of the file as it is read. When
+     * another reference column is chosen — or when the file is cut into columns otherwise, or the whole
+     * form comes at once, which may make every column another one — the nature goes back to "any
+     * reference" and has to be stated again. Whatever the same request says of the nature: Livewire
+     * calls this once every field is set.
+     */
+    public function updatedSettings(mixed $value, ?string $field = null): void
+    {
+        if (in_array($field, [null, 'reference_column', 'delimiter', 'has_header', 'skip_lines'], true)) {
+            $this->settings['reference_is_unique'] = '0';
+        }
+    }
+
+    /** Back to step 2, to read the same file otherwise. */
+    public function remap(): void
+    {
+        $import = $this->draft();
+        abort_unless($import->format === 'csv', 404);
+        $this->begin();
+        $this->mapping = true;
+        $this->settings = $this->formOf($import->settings ?? CsvSniffer::suggest($import->content()));
+        $this->profileName = (string) $import->profile_name;
+    }
+
+    /** Step 2 → 3: reads the file as the form says and compares it with the register. */
+    public function preview(): void
+    {
+        $this->begin();
+        $import = $this->draft();
+        abort_unless($import->format === 'csv', 404);
+        $this->validate([
+            'settings' => ['array'],
+            'settings.*' => ['nullable', 'string', 'max:255'],
+            'profileName' => [Rule::requiredIf($this->saveProfile), 'nullable', 'string', 'max:80'],
+        ], ['profileName.required' => 'Donnez un nom au profil à enregistrer.']);
+
+        try {
+            $profile = CsvProfile::fromArray($this->settingsFromForm());
+            $name = $this->saveProfile ? trim($this->profileName) : (ctype_digit($this->profileId) ? ImportProfile::query()->find((int) $this->profileId)?->name : null);
+            $import->read($profile, $name);
+        } catch (InvalidArgumentException|UnreadableStatement|DomainException $refusal) {
+            $this->addError('settings', $refusal->getMessage());
+
+            return;
+        }
+
+        if ($this->saveProfile) {
+            // Saving under a name that exists replaces that profile: this is how one is edited.
+            $saved = ImportProfile::query()->where('name', $name)->first() ?? new ImportProfile;
+            $saved->user_id = Auth::id();
+            $saved->name = $name;
+            $saved->settings = $profile->toArray();
+            $saved->save();
+            $this->profileId = (string) $saved->id;
+        }
+        $this->mapping = false;
+        $this->saveProfile = false;
+        $this->resetPage();
+    }
+
+    public function deleteProfile(): void
+    {
+        $this->begin();
+        if (ctype_digit($this->profileId)) {
+            ImportProfile::query()->whereKey((int) $this->profileId)->delete();
+        }
+        $this->profileId = '';
+        $this->profileName = '';
+        $this->notice = 'Profil supprimé. Les imports déjà faits avec lui ne changent pas.';
+    }
+
+    /**
+     * One line of the preview: "default" (what its classification proposes), "create", "skip",
+     * "match" or "match:<transaction>".
+     */
+    public function decide(mixed $position = null, mixed $choice = null): void
+    {
+        $this->begin();
+        try {
+            // Whatever the browser sends: a line number of this statement and a text, or a refusal.
+            if (! is_int($position) || $position < 1 || $position > CsvReader::MAX_LINES || ! is_string($choice)) {
+                throw new DomainException('Ce choix n’est pas possible pour cette ligne.');
+            }
+            [$decision, $transaction] = array_pad(explode(':', $choice, 2), 2, null);
+            $this->draft()->decide($position, $decision === 'default' ? null : $decision, $transaction);
+        } catch (DomainException $refusal) {
+            $this->addError('import', $refusal->getMessage());
+        }
+    }
+
+    /** Step 3 → 4. */
+    public function confirm(): void
+    {
+        $this->begin();
+        try {
+            // Confirmed already (a second click, another window): said, not answered by "not found".
+            Import::findOrNotFound($this->importId)->confirm($this->seen);
+        } catch (DomainException $refusal) {
+            $this->addError('import', $refusal->getMessage());
+
+            return;
+        }
+        $this->show = '';
+        $this->resetPage();
+        $this->notice = 'Import confirmé.';
+    }
+
+    public function abandon(): void
+    {
+        $this->begin();
+        try {
+            $this->draft()->abandon();
+        } catch (DomainException $refusal) {
+            $this->addError('import', $refusal->getMessage());
+
+            return;
+        }
+        session()->flash('status', 'Import abandonné : son fichier est effacé, le registre n’a pas changé.');
+        $this->redirectRoute('imports');
+    }
+
+    public function cancel(): void
+    {
+        $this->begin();
+        try {
+            $fate = $this->import()->cancel();
+        } catch (DomainException $refusal) {
+            $this->addError('import', $refusal->getMessage());
+
+            return;
+        }
+        $this->confirmingCancellation = false;
+        $kept = count($fate['corrected']) + count($fate['transfer']) + count($fate['shared']);
+        $this->notice = 'Import annulé : '.count($fate['remove']).' opération(s) placée(s) dans les opérations supprimées, '.$kept.' conservée(s).';
+    }
+
+    public function updatedShow(): void
+    {
+        $this->resetPage();
+    }
+
+    public function render(): View
+    {
+        $import = $this->import();
+        $data = ['import' => $import, 'profiles' => new Collection, 'sample' => null, 'summary' => null, 'rows' => null, 'lines' => new Collection, 'fate' => null, 'suspected' => 0, 'computed' => null];
+
+        if ($import->isDraft() && $this->mapping) {
+            $data['profiles'] = ImportProfile::query()->orderBy('name')->get();
+            try {
+                $form = $this->settingsFromForm();
+                $data['sample'] = CsvReader::sample(Import::findOrNotFound($import->id)->content(), (string) $form['delimiter'], (string) $form['encoding'], (bool) $form['has_header'], (int) $form['skip_lines']);
+            } catch (UnreadableStatement|DomainException $refusal) {
+                $this->addError('sample', $refusal->getMessage());
+            }
+        } else {
+            $data['summary'] = $this->summary($import);
+            $this->seen = $import->isDraft() ? $import->state() : '';
+            $data['rows'] = $import->rows()
+                ->when(RowMatch::tryFrom($this->show) !== null, fn ($rows) => $rows->where('classification', $this->show))
+                ->paginate(self::PER_PAGE);
+            // The transactions the lines of this page point to, among those the reader sees: in the
+            // account of the import, or moved since to another account of the same people.
+            $ids = collect($data['rows']->items())->flatMap(fn (ImportRow $row) => [...($row->candidates ?? []), $row->transaction_id])->filter()->unique()->values();
+            $data['lines'] = Transaction::withTrashed()->with('account')->whereKey($ids)->get()->keyBy('id');
+        }
+        if (! $import->isDraft()) {
+            if ($import->statement_balance_on !== null) {
+                $data['computed'] = $import->account->balanceOn($import->statement_balance_on);
+            }
+            if ($import->isConfirmed()) {
+                $data['fate'] = $this->confirmingCancellation ? $import->cancellation() : null;
+                $data['suspected'] = Transfer::query()->whereNull('confirmed_at')
+                    ->whereHas('transactions', fn ($line) => $line->whereIn('transactions.id', $import->rows()->toBase()->reorder()->where('outcome', RowOutcome::Created->value)->select('transaction_id')))
+                    ->count();
+            }
+        }
+
+        return view('livewire.import-page', $data);
+    }
+
+    /**
+     * What the preview announces, and what the report states: counts by classification and by
+     * what is (or will be) done, totals in and out, period covered.
+     *
+     * @return array<string, mixed>
+     */
+    private function summary(Import $import): array
+    {
+        // Plain rows, a few columns: a statement may hold thousands of lines, and this runs at every display.
+        $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'from' => null, 'to' => null, 'sign_mismatches' => 0];
+        foreach ($import->rows()->toBase()->reorder()->get(['booked_on', 'amount_cents', 'error', 'classification', 'decision', 'outcome']) as $row) {
+            $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision)->value ?? 'undecided';
+            $summary['lines']++;
+            $summary['classes'][$row->classification] = ($summary['classes'][$row->classification] ?? 0) + 1;
+            $summary['outcomes'][$outcome] = ($summary['outcomes'][$outcome] ?? 0) + 1;
+            if ($row->error !== null) {
+                $summary['sign_mismatches'] += str_contains($row->error, CsvReader::DEBIT_SIGN_MISMATCH) ? 1 : 0;
+
+                continue;
+            }
+            $cents = (int) $row->amount_cents;
+            $summary[$cents > 0 ? 'in' : 'out'] += $cents;
+            if ($outcome === RowOutcome::Created->value) {
+                $summary[$cents > 0 ? 'created_in' : 'created_out'] += $cents;
+            }
+            $summary['from'] = min($summary['from'] ?? $row->booked_on, $row->booked_on);
+            $summary['to'] = max($summary['to'] ?? $row->booked_on, $row->booked_on);
+        }
+        $summary['from'] = $summary['from'] === null ? null : CarbonImmutable::parse($summary['from']);
+        $summary['to'] = $summary['to'] === null ? null : CarbonImmutable::parse($summary['to']);
+
+        return $summary;
+    }
+
+    /** The import of this page, as the current user may see it; "not found" otherwise. */
+    private function import(): Import
+    {
+        $import = Str::isUuid($this->importId) ? Import::query()->withoutFile()->with(['account', 'user', 'canceller'])->find($this->importId) : null;
+        abort_if($import === null, 404);
+
+        return $import;
+    }
+
+    private function draft(): Import
+    {
+        $import = Import::findOrNotFound($this->importId);
+        abort_unless($import->isDraft(), 404);
+
+        return $import;
+    }
+
+    private function begin(): void
+    {
+        $this->resetErrorBag();
+        $this->notice = null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $settings  as App\Imports\CsvProfile::toArray(), possibly partial
+     * @return array<string, mixed> every field of the form, as text
+     */
+    private function formOf(array $settings): array
+    {
+        return [
+            'delimiter' => (string) ($settings['delimiter'] ?? ';'),
+            'encoding' => (string) ($settings['encoding'] ?? 'UTF-8'),
+            'has_header' => ($settings['has_header'] ?? true) ? '1' : '0',
+            'skip_lines' => (string) ($settings['skip_lines'] ?? 0),
+            'date_format' => (string) ($settings['date_format'] ?? ''),
+            'decimal_separator' => (string) ($settings['decimal_separator'] ?? ''),
+            'thousands_separator' => (string) ($settings['thousands_separator'] ?? ''),
+            'date_column' => (string) ($settings['date_column'] ?? ''),
+            'label_column' => (string) (($settings['label_columns'] ?? [])[0] ?? ''),
+            'label_column_2' => (string) (($settings['label_columns'] ?? [])[1] ?? ''),
+            'amounts' => isset($settings['debit_column']) ? 'two' : 'one',
+            'amount_column' => (string) ($settings['amount_column'] ?? ''),
+            'debit_column' => (string) ($settings['debit_column'] ?? ''),
+            'credit_column' => (string) ($settings['credit_column'] ?? ''),
+            'invert_sign' => ($settings['invert_sign'] ?? false) ? '1' : '0',
+            'reference_column' => (string) ($settings['reference_column'] ?? ''),
+            'debit_sign' => (string) ($settings['debit_sign'] ?? ''),   // never proposed: stated by the user
+            'reference_is_unique' => ($settings['reference_is_unique'] ?? false) ? '1' : '0',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed> the form, as App\Imports\CsvProfile::fromArray() reads it
+     */
+    private function settingsFromForm(): array
+    {
+        $text = fn (string $field): string => is_string($this->settings[$field] ?? null) ? $this->settings[$field] : '';
+        $two = $text('amounts') === 'two';
+
+        return [
+            'delimiter' => $text('delimiter'),
+            'encoding' => $text('encoding'),
+            'has_header' => $text('has_header') === '1',
+            'skip_lines' => ctype_digit($text('skip_lines')) ? min((int) $text('skip_lines'), 1000) : 0,
+            'date_format' => $text('date_format'),
+            'decimal_separator' => $text('decimal_separator'),
+            'thousands_separator' => $text('thousands_separator'),
+            'date_column' => $text('date_column'),
+            'label_columns' => array_values(array_filter([$text('label_column'), $text('label_column_2')], fn (string $column) => $column !== '')),
+            'amount_column' => $two ? null : $text('amount_column'),
+            'debit_column' => $two ? $text('debit_column') : null,
+            'credit_column' => $two ? $text('credit_column') : null,
+            'invert_sign' => ! $two && $text('invert_sign') === '1',
+            'reference_column' => $text('reference_column'),
+            'debit_sign' => $two ? $text('debit_sign') : null,
+            'reference_is_unique' => $text('reference_is_unique') === '1',
+        ];
+    }
+}

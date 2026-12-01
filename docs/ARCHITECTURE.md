@@ -55,9 +55,15 @@ PHPUnit sur PostgreSQL (colonne `bigint` relue comme entier PHP, composant Livew
 
 ## 4. Imports
 
-Moteur commun unique : adaptateur de source (fichier CSV/OFX, plus tard API bancaire) → lignes normalisées →
-validation → rapprochement (certain / probable / ambigu) → persistance atomique → catégorisation → traçabilité
-(lot d'import, ligne source, données brutes conservées). Le rapprochement transpose l'algorithme d'Actual.
+Moteur commun unique (AD-015 ; règles R-14 à R-16 de FINANCE.md). Une source — aujourd'hui un fichier CSV
+(`CsvReader`, lu selon un `CsvProfile` déclaré par l'utilisateur) ou OFX (`OfxReader`), demain une API
+bancaire — ne fait qu'une chose : produire un `Statement`, des lignes lues exactement ou déclarées invalides,
+et le solde du relevé s'il en donne un. Tout le reste est commun et tient dans le modèle `Import` : brouillon
+privé, comparaison avec le registre (`Matcher` : certain, probable, ambigu, nouveau, supprimé précédemment),
+décisions ligne par ligne, confirmation atomique sous verrou du compte, traçabilité (import, lignes, données
+d'origine conservées), annulation contrôlée, proposition de virements supposés. Il n'y a pas de cadre de
+connecteurs : une synchronisation bancaire fournira le même `Statement`. Les migrations sont incrémentales et
+conservent les données (AD-014). La catégorisation viendra au LOT-04.
 Les imports de fichiers sont sur le chemin critique ; la synchronisation bancaire ne l'est pas.
 
 ## 5. Déploiement
@@ -74,6 +80,8 @@ planificateur tant qu'aucune tâche ne l'exige. Sauvegarde, restauration et mise
 |---|---|---|---|
 | Registre | Comptes, transactions signées, virements, soldes ; identifiants UUID (AD-009), suppression réversible et historique des lignes (AD-011) | `app/Models/{Account,Transaction,TransactionVersion,Transfer}.php`, `app/Models/Concerns/IdentifiedByUuid.php`, `app/Enums/Transaction*.php`, migration `create_finance_tables` | `tests/Feature/Finance` |
 | Écrans de gestion | Comptes (création, modification, archivage, rapprochement) et registre des transactions (saisie, recherche, tri, filtres, pagination, correction), en Livewire | `app/Livewire/{Accounts,Transactions}.php`, `resources/views/livewire` | `tests/Feature/Accounts`, `tests/Feature/Transactions` |
+| Imports | Lecture des relevés CSV et OFX, comparaison avec le registre, brouillons, confirmation, historique, annulation, profils (AD-015) | `app/Imports/`, `app/Models/{Import,ImportRow,ImportProfile}.php`, `app/Enums/{RowMatch,RowOutcome}.php`, migration `create_import_tables` | `tests/Unit/Imports`, `tests/Feature/Imports`, `tests/Feature/MigrationsPreserveDataTest.php`, fichiers synthétiques de `tests/Fixtures/statements` |
+| Écrans d'import et de virements | Les quatre étapes d'un import, son rapport et son annulation ; virements supposés, rattachement de deux lignes, virement à une ligne complété ou défait | `app/Livewire/{Imports,ImportPage,Transfers}.php`, `resources/views/livewire` | `tests/Feature/Imports/ImportPagesTest.php`, `tests/Feature/Transactions/TransfersPageTest.php` |
 | Montants et flux | Conversion texte ↔ centimes ; revenus, dépenses, entrées et sorties de fonds d'un périmètre sur une période | `app/Finance/{Money,Flows}.php` | `tests/Unit/Finance`, `tests/Feature/Finance`, `tests/Feature/Privacy/TransferPrivacyTest.php` |
 | Accès | Filtrage unique par titulaire et foyer, autorisations | `app/Models/Scopes/VisibleToCurrentUser.php`, `app/Policies/AccountPolicy.php` | `tests/Feature/Privacy` |
 | Authentification | Connexion, double authentification, mot de passe (Fortify), compte désactivé ou mot de passe provisoire | `app/Providers/FortifyServiceProvider.php`, `app/Http/Middleware/EnsureAccountIsUsable.php`, `config/fortify.php` | `tests/Feature/Auth` |

@@ -120,3 +120,20 @@ Faisabilité initiale :
   analyse XML sans entités externes.
 - CAMT.053 : `genkgo/camt` (Data Importer) si le besoin se confirme. XLSX : non couvert en amont ; à étudier
   seulement si une banque prioritaire ne fournit rien d'autre.
+
+## 6. Ce que le LOT-03 a réellement repris
+
+Aucun code upstream n'a été copié (`THIRD_PARTY_NOTICES.md`). Ce qui vient de l'amont :
+
+| Source | Repris | Écarté, et pourquoi |
+|---|---|---|
+| `league/csv` 9.30 (MIT) | Bibliothèque de lecture des CSV, comme Firefly III et Data Importer | — |
+| Actual `accounts/sync.ts` | Les principes du rapprochement : identifiant bancaire d'abord ; puis le montant à sept jours près ; une transaction prise une seule fois ; deux identifiants différents jamais fusionnés d'office | La fusion automatique sur montant et date proches (ici proposée, jamais imposée), l'identifiant seul comme preuve (ici confirmé par le jour et le montant), la mise à jour de la transaction existante par les données importées (ici inchangée) |
+| Actual `transactions/import/` (OFX) | Référence de comportement : neuf des dix fichiers d'exemple OFX/QFX d'Actual sont lus à l'identique (dates, montants, identifiants) ; le dixième écrit ses montants avec trois décimales (`-30.000`), forme refusée ici ligne par ligne faute de pouvoir la distinguer d'un groupe de milliers. Le libellé n'est pas doublé quand NAME est le début de MEMO | La lecture des montants par nombre flottant, la fusion des comptes d'un fichier qui en contient plusieurs (refusé ici), `1,234.56` lu en devinant le séparateur |
+| Data Importer `config/csv.php` | Le vocabulaire des rôles de colonnes : date, libellé (une ou plusieurs colonnes), montant, débit, crédit, montant de signe inversé, identifiant externe | Le sens débit/crédit dans une colonne à part, le compte par ligne, les dates secondaires : sans besoin établi |
+| Data Importer `Converter/Amount.php` | Rien : il devine le séparateur décimal, lit `12,50-` comme 1250 et perd le signe d'un moins typographique | Remplacé par une lecture stricte selon les séparateurs déclarés par le profil |
+
+La comparaison a été faite sur pièces, aux commits épinglés (§1), après l'écriture des lecteurs, par des sondes hors dépôt : aucun test du dépôt ne la rejoue, les fichiers d'exemple d'Actual n'y étant pas copiés ; les écarts
+laissés ouverts sont dans `FINANCE.md` §5. La lecture d'`Amount.php` n'a pas été exécutée, seulement lue.
+L'extraction du commerçant depuis les libellés (Actual, `boursobank_bousfrppxxx.ts`) reste à faire avec la
+catégorisation (LOT-04).

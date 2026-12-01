@@ -24,7 +24,7 @@ Limite assumée : l'administrateur **du serveur** (accès à la base, aux fichie
 techniquement lire toutes les données. La confidentialité entre membres est garantie par l'application, pas
 contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08).
 
-## 1 bis. Mesures en place dans l'application (LOT-01, LOT-02)
+## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-03)
 
 | Mesure | Mise en œuvre | Tests |
 |---|---|---|
@@ -35,7 +35,7 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Alerte et consultation par la personne concernée | Page d'accueil : les actions la concernant, pendant 30 jours à compter de la première réponse de cette page à une session de la personne — le délai ne court donc pas tant qu'elle ne s'est pas connectée — et sans possibilité de les masquer. Page « Sécurité » : toutes ses lignes, avec l'auteur ; elle reste accessible quand un mot de passe provisoire doit être remplacé. Les membres d'un foyer sont avertis de l'arrivée d'un nouveau membre, qui verra leurs comptes joints. Seule la personne concernée lit une ligne : aucune page ne les présente à un tiers, administrateur compris | `AdminJournalTest` |
 | Pas d'auto-affectation à un foyer | `Admin\Users::assignHousehold` refuse qu'un administrateur modifie son propre foyer : un autre administrateur le fait, sous son nom. À l'installation, `app:create-admin --household=…` rattache le premier administrateur depuis le serveur ; l'action est journalisée avec pour auteur la ligne de commande | `AdminJournalTest` |
 | Isolation des comptes privés, agrégats compris | Filtre unique `VisibleToCurrentUser` sur comptes, transactions et virements ; rien n'est visible sans utilisateur authentifié ; un compte inaccessible répond comme un compte inexistant ; un périmètre d'analyse ne dépasse jamais ce que voit son lecteur ; dans le registre, un filtre ou une recherche visant le compte, le montant ou le libellé d'autrui ne trouve rien et ne signale rien | `AccountVisibilityTest`, `TransferTest`, `RegisterTest` |
-| Identifiants aléatoires, sans valeur d'autorisation (AD-009) | UUID v4 pour comptes, transactions et virements. Chaque écran retrouve ses objets à travers le filtre d'accès : un identifiant mal formé, inconnu ou hors d'atteinte reçoit la même réponse « introuvable » ; les droits (titulaire pour gérer un compte, membre pour y saisir, auteur pour un virement) sont vérifiés à chaque action, y compris quand le navigateur force un état du formulaire | `AccountsPageTest`, `RegisterTest` |
+| Identifiants aléatoires, sans valeur d'autorisation (AD-009) | UUID v4 tirés au hasard pour comptes, transactions, virements et imports (jusqu'au LOT-03 ils commençaient par l'instant de création, ce que le cadriciel fait par défaut : les identifiants créés avant restent ordonnés dans le temps). Chaque écran retrouve ses objets à travers le filtre d'accès : un identifiant mal formé, inconnu ou hors d'atteinte reçoit la même réponse « introuvable » ; les droits (titulaire pour gérer un compte, membre pour y saisir, auteur pour un virement) sont vérifiés à chaque action, y compris quand le navigateur force un état du formulaire | `TransfersPageTest`, `AccountsPageTest`, `RegisterTest` |
 | Corrections tracées (AD-011) | Suppression logique et réversible ; chaque création, modification, suppression et restauration d'une ligne laisse une version avec son auteur, écrite dans la même transaction. Une ligne ne se déplace qu'entre deux comptes vus par les mêmes personnes : son historique ne révèle donc jamais un compte privé, et elle ne quitte jamais le registre d'un membre sans y laisser de trace. Les règles qui protègent une ligne (virement confirmé, ajustement, compte archivé, déplacement) sont dans le modèle, pas dans les formulaires | `RegisterTest`, `TransferTest` |
 | Contrepartie privée d'un virement jamais révélée (AD-008) | L'enregistrement d'un virement n'est visible que de son auteur, seul à pouvoir le confirmer ou le défaire. Pour les autres, la ligne visible a le même classement, les mêmes réponses et les mêmes refus que l'autre ligne soit cachée, non suivie ou inconnue ; l'identifiant du virement n'est ni affiché ni sérialisé ; lier une ligne ne change pas ses dates ; aucun libellé n'est dérivé de l'autre compte ; une hypothèse de virement ne verrouille rien. Lignes d'un virement confirmé non modifiables, y compris par une copie de la ligne chargée avant le lien ; aucune ligne ne se crée déjà liée. Ce qui subsiste est en §3 | `TransferPrivacyTest`, `TransferTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
@@ -45,6 +45,11 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Base de test dédiée | Avant toute remise à zéro, `tests/TestCase.php` refuse une base dont le nom ne finit pas par `_test`, un autre moteur que PostgreSQL et une configuration mise en cache | `TestDatabaseGuardTest` |
 | Conteneur | Toujours en mode production sans page de débogage ; n'écoute que sur la machine (`127.0.0.1`) sauf réglage explicite ; refuse de démarrer sans clé d'application | job `docker` de la CI |
 | Dépendances | Versions verrouillées ; `composer audit` en CI ; licences vérifiées en revue (MIT, BSD, Apache-2.0) | job `checks` de la CI |
+| Fichiers importés (AD-015) | 5 Mo et 20 000 lignes au plus par fichier, dix fichiers par envoi ; seul un texte lisible dans un encodage connu, ou un relevé OFX, est accepté ; le nom du fichier n'est qu'un libellé, jamais un chemin. La copie envoyée, et la note que Livewire tient à côté (nom, taille), sont effacées à la soumission, que le fichier soit accepté, refusé ou arrêté par une validation. Un fichier trop large (plus de 50 colonnes) ou aux cellules démesurées n'est pas lu. Le fichier d'un import en attente est gardé en base, visible de son seul auteur, puis effacé : à la confirmation, à l'abandon, ou au bout de sept jours | `ImportPagesTest`, `ImportEngineTest` |
+| OFX lu sans analyseur XML | Lecture par balises, sans libxml : ni DTD, ni entité externe, ni inclusion ; seules les cinq entités prédéfinies et les références numériques sont décodées | `OfxReaderTest` |
+| Imports cloisonnés (INV-18) | Un import en attente n'existe que pour son auteur ; un import confirmé ou annulé, pour ceux qui voient le compte ; un profil, pour son auteur. Tout passe par le filtre d'accès ; la même réponse « introuvable » couvre l'inconnu, le mal formé et l'inaccessible. Les propositions de virement ne regardent que les lignes visibles de la personne qui importe. Ce qu'un import retient des références répétées, et garde une fois annulé, est lu par le même filtre et ne sert qu'aux imports du même compte | `ImportEngineTest`, `ImportPagesTest`, `TransfersPageTest` |
+| Libellés bancaires traités comme du texte | Échappés à l'affichage, partout ; jamais repris dans un message d'erreur de lecture | `ImportPagesTest`, `CsvReaderTest`, `OfxReaderTest` |
+| Aucune donnée bancaire dans les journaux techniques | L'application n'écrit aucune ligne de journal sur un import. Une erreur de base de données, même enveloppée dans une autre erreur (affichage d'une page), est journalisée avec le texte de la requête et son code, sans ses valeurs ni le message de la base, qui les cite | `NoBankDataInLogsTest` |
 
 ## 2. Protections du harnais
 
@@ -115,11 +120,48 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - le déclencheur protège le journal contre les requêtes de l'application, pas contre qui écrit du SQL à sa
     place : le rôle de base de données de l'application est propriétaire de la table et pourrait désactiver le
     déclencheur. Aucun écran ne le permet ; c'est la limite de l'administrateur du serveur (§1).
+- **Imports** (AD-015) :
+  - un fichier envoyé mais jamais soumis (page quittée avant « Continuer ») reste dans le stockage privé
+    temporaire de Livewire jusqu'à son nettoyage : au prochain envoi, passé vingt-quatre heures ;
+  - une ligne placée sous le virement supposé d'un autre membre se comporte, pour qui ne voit pas cette
+    hypothèse, comme une ligne libre : même écran, mêmes candidates, mêmes réponses (`TransfersPageTest`).
+    Une proposition automatique après un import ne prend jamais pour autre moitié une ligne d'un compte
+    joint, qu'elle soit tenue ou non — seulement une ligne d'un compte privé de la personne qui importe : elle
+    ne révèle donc rien, et ne déplace l'hypothèse de personne (`ImportEngineTest`). Conséquence : importer le
+    compte privé après le compte joint ne propose rien, l'ordre inverse si ; le rattachement reste possible à
+    la main.
+    Reste la règle validée au LOT-01 (R-06, `FINANCE.md` §5) : si un membre rattache lui-même une ligne jointe
+    tenue par l'hypothèse d'un autre, cette hypothèse cède, et son auteur, la voyant disparaître, peut en
+    déduire qu'une opération de ce montant existe ailleurs. Tant qu'une ligne ne porte qu'un lien, fermer
+    cette déduction rouvrirait l'autre ; à réévaluer avec l'usage des comptes joints ;
+  - un relevé de 20 000 lignes se lit en 2 à 3 s, se confirme en 4 à 8 s et s'annule en 1 à 2 s ; sa mémoire
+    monte jusqu'à 260 Mo au-dessus du socle de l'application (315 Mo en tout) quand le même relevé est relu,
+    dont 35 Mo viennent du rapprochement rendu indépendant des identifiants (AD-017) ; une contre-vérification
+    indépendante a relevé jusqu'à 400 Mo sur un historique plus chargé (mesures en ligne de commande, pas
+    sous Apache). L'image Docker porte les limites de PHP à 512 Mo et 120 s : la marge est réduite pour les
+    très gros relevés, et un autre hébergement doit prévoir au moins autant ;
+  - un état de formulaire forgé d'un type inattendu (tableau à la place d'un texte) sur les champs typés des
+    écrans peut encore donner une erreur 500, identique dans tous les cas et sans fuite, comme au LOT-02 ; les
+    actions qui prennent un numéro de ligne ou un choix les refusent proprement ;
+  - le fichier d'un import en attente est en base, en clair comme le reste des données : il relève de la
+    protection de la base et de ses sauvegardes. Un import abandonné sans retour de quiconque sur l'écran des
+    imports n'est effacé qu'à la prochaine ouverture de cet écran, par n'importe quel utilisateur, passé sept jours ;
+  - sur un compte joint, l'autre membre voit l'import confirmé — nom du fichier, nom du profil, auteur, lignes —
+    et peut l'annuler : c'est l'historique du compte. Il ne voit ni l'import en attente ni les profils de l'autre ;
+  - une ligne supprimée avec un virement dit, à qui tente de la restaurer seule, qu'elle appartenait à un
+    virement : il le savait déjà par sa nature (entrée ou sortie de fonds) ;
+  - les limites de taille reposent aussi sur la configuration de PHP (`upload_max_filesize`, `post_max_size`) :
+    l'image Docker fournie les règle à 6 Mo par fichier et 64 Mo par envoi, juste au-dessus des limites de
+    l'application (5 Mo, dix fichiers) ; un autre hébergement doit faire de même, sans quoi PHP refuse un
+    fichier avant que l'application ne puisse en donner la raison ;
+  - aucun format bancaire n'est déclaré compatible : les profils sont définis par l'utilisateur à partir de
+    son propre fichier, et les fichiers de test sont synthétiques.
 - **Virements** (AD-008) : un membre du foyer apprend qu'une ligne du compte joint est une entrée ou une sortie
   de fonds déclarée par quelqu'un d'autre, ce qui est la règle voulue, mais pas d'où viennent les fonds.
   **Identifiants** : comptes, transactions et virements ont des identifiants aléatoires (AD-009), qui ne disent
   plus rien du nombre ni de l'ordre des autres. Les tables techniques (utilisateurs, foyers, journal, historique
-  des lignes) gardent des numéros qui se suivent ; aucun écran ne les montre. Un identifiant n'est pas un
+  des lignes) gardent des numéros qui se suivent ; aucun écran ne les montre, sauf le numéro de ses propres profils d'import
+  dans le formulaire de celui qui les a créés. Un identifiant n'est pas un
   secret : il figure dans les adresses et l'historique du navigateur, et ne donne aucun droit. L'identifiant du
   virement d'une ligne, masqué à l'affichage et à la sérialisation, reste lisible par le code.
   **Registre** : le nom de l'auteur d'une modification est visible de qui voit la ligne ; l'historique d'un

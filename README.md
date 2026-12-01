@@ -42,12 +42,36 @@ archiver ou les rapprocher d'un solde constaté à la banque ; « Transactions �
 virements, les rechercher, les filtrer et les corriger. Une opération supprimée peut être restaurée, et chaque
 ligne garde son historique.
 
-Une base créée avant le LOT-02 n'est plus compatible (les identifiants des comptes et des opérations ont
-changé de forme) : recréez-la, ce qui efface ses données.
+« Imports » pour alimenter le registre depuis les relevés de votre banque, en quatre étapes : le compte et
+les fichiers (CSV ou OFX, 5 Mo au plus chacun) ; pour un CSV, la façon de le lire (séparateur, encodage,
+format des dates et des montants, colonnes), proposée à partir du fichier et enregistrable comme profil ; la
+prévisualisation, où chaque ligne est dite nouvelle, déjà présente ou à trancher, et se décide une à une ; la
+confirmation, puis le rapport. Rien n'est écrit dans le registre avant la confirmation ; importer deux fois le
+même relevé ne double rien ; un import confirmé peut être annulé depuis son rapport. « Virements » pour
+confirmer ou écarter les virements supposés après un import, et pour relier deux opérations déjà présentes.
+
+### Mettre à jour
+
+Depuis le LOT-03, une mise à jour conserve les données : les migrations s'ajoutent à la base existante.
 
 ```bash
-docker compose down -v
+git pull
 ```
+
+```bash
+docker compose up -d --build
+```
+
+Le conteneur applique les migrations en attente à son démarrage. Sur le poste, sans conteneur applicatif :
+
+```bash
+php artisan migrate
+```
+
+Sauvegardez la base avant une mise à jour (la sauvegarde intégrée viendra au LOT-08). Les commandes qui
+effacent la base (`docker compose down -v`, `php artisan migrate:fresh`) sont réservées aux essais sur des
+données jetables. Seule une base créée avant le LOT-02 reste incompatible (les identifiants des comptes et des
+opérations avaient changé de forme) et doit être recréée.
 
 Pour développer ou explorer avec des données synthétiques, lancez plutôt l'application sur le poste
 (`APP_ENV=local`), la base restant fournie par Docker Compose :

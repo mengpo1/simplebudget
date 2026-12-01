@@ -129,7 +129,7 @@ class Transactions extends Component
             'entry.amount' => ['required', 'string'],
             'entry.label' => ['required', 'string', 'max:255'],
         ]);
-        $amount = $this->positiveCents('entry.amount', $this->entry['amount']);
+        $amount = $this->unsignedCents('entry.amount', $this->entry['amount'], zeroAllowed: $this->entry['type'] !== 'transfer');
         $account = $this->recordable('entry.account', (string) $this->entry['account']);
         $label = trim($this->entry['label']);
 
@@ -189,7 +189,7 @@ class Transactions extends Component
         $changes = ['booked_on' => $this->edit['on'], 'label' => trim($this->edit['label'])];
 
         if ($this->editMode === 'transfer') {
-            $amount = $this->positiveCents('edit.amount', (string) $this->edit['amount']);
+            $amount = $this->unsignedCents('edit.amount', (string) $this->edit['amount'], zeroAllowed: false);
             $transfer = $line->transfer;
             abort_if($transfer === null, 404);
             // The date goes to both lines only when it was changed here: otherwise each keeps its own.
@@ -199,7 +199,7 @@ class Transactions extends Component
             $this->attempt('edit.label', fn () => $line->update($changes));
         } else {
             $this->validate(['edit.type' => ['required', 'in:expense,income']]);
-            $amount = $this->positiveCents('edit.amount', (string) $this->edit['amount']);
+            $amount = $this->unsignedCents('edit.amount', (string) $this->edit['amount'], zeroAllowed: true);
             $line->fill($changes + ['amount_cents' => $this->edit['type'] === 'income' ? $amount : -$amount]);
             $moving = $this->edit['account'] !== $line->account_id;
             if ($moving) {
@@ -227,8 +227,22 @@ class Transactions extends Component
 
         $this->reset('editingId', 'edit', 'editMode');
         $this->notice = $transfer !== null && $transfer->isConfirmed()
-            ? 'Virement supprimé : ses deux lignes sont dans les opérations supprimées. Restaurées, elles reviendraient comme deux opérations ordinaires.'
+            ? 'Virement supprimé : ses deux lignes sont dans les opérations supprimées. Restaurer l’une d’elles restaure le virement entier.'
             : 'Opération supprimée. Elle reste dans les opérations supprimées, d’où elle peut être restaurée.';
+    }
+
+    /**
+     * The author undoes the link of a transfer: both lines stay, as ordinary lines.
+     */
+    public function dissolve(): void
+    {
+        $this->begin();
+        $transfer = $this->line($this->editingId)->transfer;
+        abort_if($transfer === null, 404);
+        $this->attempt('register', fn () => $transfer->dissolve());
+
+        $this->reset('editingId', 'edit', 'editMode');
+        $this->notice = 'Virement dissocié : ses lignes sont de nouveau des opérations ordinaires.';
     }
 
     public function restore(string $id): void
@@ -238,8 +252,10 @@ class Transactions extends Component
         $line = Transaction::onlyTrashed()->with('account')->findOrFail($id);
         Gate::authorize('update', $line->account);
 
-        $line->restore();
-        $this->notice = 'Opération restaurée.';
+        // The transfer removed with this line, for its author only: it comes back whole.
+        $transfer = $line->transfer;
+        $this->attempt('register', fn () => $transfer !== null ? $transfer->restoreRemoved() : $line->restore());
+        $this->notice = $transfer !== null ? 'Virement restauré, avec ses deux lignes.' : 'Opération restaurée.';
     }
 
     public function render(): View
@@ -343,11 +359,14 @@ class Transactions extends Component
         return $account;
     }
 
-    private function positiveCents(string $field, string $text): int
+    /** An amount without sign: the direction comes from the type. Zero is a real bank line, but not a transfer. */
+    private function unsignedCents(string $field, string $text, bool $zeroAllowed): int
     {
         $cents = $this->cents($field, $text);
-        if ($cents <= 0) {
-            throw ValidationException::withMessages([$field => 'Saisissez un montant positif : le sens vient du type d’opération.']);
+        if ($cents < 0 || ($cents === 0 && ! $zeroAllowed)) {
+            throw ValidationException::withMessages([$field => $zeroAllowed
+                ? 'Saisissez un montant sans signe : le sens vient du type d’opération.'
+                : 'Saisissez un montant positif : le sens vient du type d’opération.']);
         }
 
         return $cents;
