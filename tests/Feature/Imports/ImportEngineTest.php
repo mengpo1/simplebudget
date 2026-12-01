@@ -427,6 +427,28 @@ class ImportEngineTest extends TestCase
         $this->assertSame([4, 96004], [DB::table('transactions')->count(), $this->balance()]);
     }
 
+    public function test_a_reference_repeats_even_on_lines_that_were_only_matched(): void
+    {
+        // Two monthly debits entered by hand, then found by a statement read without any stated nature:
+        // its two lines are matched with them, and create nothing.
+        $this->manual(-999, '2026-01-05', 'Abonnement janvier');
+        $this->manual(-999, '2026-02-05', 'Abonnement février');
+        $statement = $this->preview([['05/01/2026', 'PRLV ABO', '-9,99', 'MANDAT'], ['05/02/2026', 'PRLV ABO', '-9,99', 'MANDAT']], referenceIsUnique: false);
+        $this->assertSame(['probable' => 2], $this->classes($statement));
+        $statement->confirm();
+        $this->assertSame(['matched' => 2], $this->outcomes($statement));
+
+        // The column is then stated unique, wrongly. Another operation of the same day and amount as the one
+        // just imported is not a certain duplicate: that text is on three transactions.
+        $this->preview([['05/03/2026', 'PRLV ABO A', '-9,99', 'MANDAT']])->confirm();
+        $other = $this->preview([['05/03/2026', 'PRLV ABO B', '-9,99', 'MANDAT']]);
+        $this->assertSame(['probable' => 1], $this->classes($other));
+        $other->decide(1, 'create');
+        $other->confirm();
+        // 1 000,00 - 4 × 9,99 = 960,04.
+        $this->assertSame([4, 96004], [DB::table('transactions')->count(), $this->balance()]);
+    }
+
     public function test_references_of_unknown_nature_and_identifiers_of_an_ofx_statement_do_not_mix(): void
     {
         $operations = [['20260205', '-1.20', 'OP-1', 'CB CAFE DE LA GARE'], ['20260206', '2500.00', 'OP-2', 'VIR SALAIRE EXEMPLE SA']];
@@ -451,10 +473,12 @@ class ImportEngineTest extends TestCase
         $this->assertSame(['certain' => 2], $this->classes($this->preview($csv, $this->livret)));
         $this->assertSame(4, DB::table('transactions')->count());
 
-        // The order of two lines of unknown nature does not depend on their texts: content decides, then position.
+        // Two identical lines of unknown nature for one known coffee: one is found, one is new, whatever their
+        // order; and the one found is the line that carries the text the coffee was imported with.
         $coffee = fn (string $reference) => ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', $reference];
         foreach ([[$coffee('ZZ'), $coffee('OP-1')], [$coffee('OP-1'), $coffee('ZZ')]] as $order) {
-            $this->assertSame(['probable', 'new'], $this->preview($order, referenceIsUnique: false)->rows()->get()->map(fn ($row) => $row->classification->value)->all());
+            $answers = $this->preview($order, referenceIsUnique: false)->rows()->get()->mapWithKeys(fn ($row) => [$row->reference => $row->classification->value])->sortKeys()->all();
+            $this->assertSame(['OP-1' => 'probable', 'ZZ' => 'new'], $answers);
         }
     }
 

@@ -106,16 +106,16 @@ final class Matcher
 
         $result = $claimed = [];
         // Takes the first of these transactions not tied yet, live ones first.
-        // Between transactions that nothing else tells apart (twins of the same day, amount and
-        // label), the one whose line already carried the same reference text comes first: a line
-        // finds its own transaction rather than its twin, whatever the order of the identifiers.
-        $claim = function (array $ids, array $line) use (&$claimed, $rank, $namedOtherwise, $carried): ?string {
+        // Takes the first of these transactions not tied yet, live ones first. With $ownOnly, only a
+        // live transaction whose line already carried the same reference text: between twins that
+        // nothing else tells apart (same day, amount and label), each line first finds its own.
+        $claim = function (array $ids, array $line, bool $ownOnly) use (&$claimed, $rank, $namedOtherwise, $carried, $known): ?string {
             $ids = array_map(strval(...), array_keys($ids));
+            usort($ids, fn (string $a, string $b) => $rank[$a] <=> $rank[$b]);
             $text = $line['seen_reference'] ?? $line['reference'];
-            $own = fn (string $id): int => $text !== null && isset($carried[$id][$text]) ? 0 : 1;
-            usort($ids, fn (string $a, string $b) => [$own($a), $rank[$a]] <=> [$own($b), $rank[$b]]);
             foreach ($ids as $id) {
-                if (! isset($claimed[$id]) && ! $namedOtherwise($line, $id)) {
+                $own = $text !== null && isset($carried[$id][$text]) && ! $known[$id]['deleted'];
+                if (! isset($claimed[$id]) && ! $namedOtherwise($line, $id) && ($own || ! $ownOnly)) {
                     $claimed[$id] = true;
 
                     return $id;
@@ -136,13 +136,17 @@ final class Matcher
         usort($inTurn, fn (array $a, array $b) => [$a['reference'] === null, (string) $a['reference'], self::print($a), $a['position']]
             <=> [$b['reference'] === null, (string) $b['reference'], self::print($b), $b['position']]);
         foreach ($passes as [$match, $candidates]) {
-            foreach ($inTurn as $line) {
-                if (isset($result[$line['position']])) {
-                    continue;
-                }
-                $id = $claim($candidates($line), $line);
-                if ($id !== null) {
-                    $result[$line['position']] = [$known[$id]['deleted'] ? RowMatch::Deleted : $match, [$id]];
+            // Two rounds: the lines that find their own transaction, then the others — so that no
+            // line takes the twin another line is about to recognise, whatever the identifiers are.
+            foreach ([true, false] as $ownOnly) {
+                foreach ($inTurn as $line) {
+                    if (isset($result[$line['position']])) {
+                        continue;
+                    }
+                    $id = $claim($candidates($line), $line, $ownOnly);
+                    if ($id !== null) {
+                        $result[$line['position']] = [$known[$id]['deleted'] ? RowMatch::Deleted : $match, [$id]];
+                    }
                 }
             }
         }
