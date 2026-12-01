@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -287,8 +288,12 @@ class Transaction extends Model
 
         return DB::transaction(function () use ($lines, $category) {
             self::categoriseMany($lines, $category?->id, $category === null ? null : CategorySource::Manual);
+            $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($lines->pluck('account_id')->unique()->all())->get()->keyBy('id');
 
-            return $lines->pluck('label_key')->unique()->sum(fn (string $key) => Categorizer::recompute($key));
+            // Label by label, where the accounts these lines are on teach.
+            return $lines->groupBy('label_key')->sum(fn (Collection $sameLabel, string|int $key) => Categorizer::recompute(
+                (string) $key, $sameLabel->map(fn (Transaction $line) => $accounts->get($line->account_id))->filter()->unique('id'),
+            ));
         });
     }
 

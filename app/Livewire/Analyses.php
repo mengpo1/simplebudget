@@ -68,10 +68,18 @@ class Analyses extends Component
 
         // Twelve months to see where the period stands: those of the year, or those that end with the month.
         [$from, $to] = $byYear ? [$second->from, $second->to] : [$second->from->subMonthsNoOverflow(11), $second->to];
+        // A month is known only in part while it lasts, and before the data of an account of the perimeter start (R-21).
+        $starts = array_column(Analysis::dataStarts($accounts), 1);
+        $knownFrom = $starts === [] || in_array(null, $starts, true) ? null : max($starts);
         $months = [];
         foreach (Analysis::monthly($from, $to, $accounts) as $month => $sums) {
             $period = Period::month((int) substr($month, 0, 4), (int) substr($month, 5, 2));
-            $months[] = ['period' => $period, 'income' => $sums['income'], 'expense' => -$sums['expense'], 'unfinished' => $period->isUnfinished($today), 'filters' => $filters($period)];
+            $partial = match (true) {
+                $period->isUnfinished($today) => 'mois non terminé',
+                $knownFrom === null || $period->from->toDateString() < $knownFrom => 'données incomplètes',
+                default => null,
+            };
+            $months[] = ['period' => $period, 'income' => $sums['income'], 'expense' => -$sums['expense'], 'partial' => $partial, 'filters' => $filters($period)];
         }
 
         return view('livewire.analyses', [
@@ -88,8 +96,8 @@ class Analyses extends Component
             'totals' => [
                 ['Revenus encaissés', $totalsFirst['income'], $totalsSecond['income'], 'income'],
                 ['Dépenses effectuées', -$totalsFirst['expense'], -$totalsSecond['expense'], 'expense'],
-                ['Entrées de fonds', $totalsFirst['funds_in'], $totalsSecond['funds_in'], 'transfer'],
-                ['Sorties de fonds', -$totalsFirst['funds_out'], -$totalsSecond['funds_out'], 'transfer'],
+                ['Entrées de fonds', $totalsFirst['funds_in'], $totalsSecond['funds_in'], 'funds_in'],
+                ['Sorties de fonds', -$totalsFirst['funds_out'], -$totalsSecond['funds_out'], 'funds_out'],
                 ['Ajustements', $totalsFirst['adjustments'], $totalsSecond['adjustments'], 'adjustment'],
                 ['Solde des flux', $totalsFirst['flow_balance'], $totalsSecond['flow_balance'], null],
             ],
@@ -100,15 +108,14 @@ class Analyses extends Component
                 'amount' => -$row['total'],
                 'href' => route('transactions', $filters($second) + ['type' => 'expense', 'categorie' => $row['category']?->id ?? 'none']),
             ], $categoriesSecond['expense']),
-            'spent' => -$totalsSecond['expense'],
             'months' => $months,
             'columns' => fn (string $what, string $type): array => array_map(fn (array $month) => [
                 'label' => $month['period']->from->locale('fr')->translatedFormat('M'),
                 'year' => $month['period']->from->format('Y'),
                 'amount' => $month[$what],
-                'soft' => $month['unfinished'],
+                'soft' => $month['partial'] !== null,
                 'href' => route('transactions', $month['filters'] + ['type' => $type]),
-                'title' => Str::ucfirst($month['period']->label()).' : '.Money::format($month[$what]).($month['unfinished'] ? ' (mois non terminé)' : ''),
+                'title' => Str::ucfirst($month['period']->label()).' : '.Money::format($month[$what]).($month['partial'] === null ? '' : " ({$month['partial']})"),
             ], $months),
         ]);
     }

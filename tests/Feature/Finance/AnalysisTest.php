@@ -233,6 +233,25 @@ class AnalysisTest extends TestCase
         ], $this->named(Analysis::byCategory(Period::month(2026, 1), [$this->joint])['expense']));
     }
 
+    public function test_categories_of_equal_amounts_come_in_the_order_of_their_names(): void
+    {
+        // 60,00 of energy on the joint account in January; the same amount in two other categories.
+        $this->line($this->joint, '2026-01-09', -6000, 'Opx', 'transport.fuel');
+        $this->line($this->joint, '2026-01-09', -6000, 'Opy', 'health.pharmacy');
+        $this->line($this->joint, '2026-01-09', -3000, 'Opz', 'health.care');
+        $this->line($this->joint, '2026-01-09', -3000, 'Opzz', 'health.insurance');
+
+        $january = Analysis::byCategory(Period::month(2026, 1), [$this->joint])['expense'];
+        $this->assertSame(
+            [['Santé', -12000, [['Pharmacie', -6000], ['Médecins et soins', -3000], ['Mutuelle', -3000]]], ['Alimentation', -9000, [['Courses', -9000]]], ['Logement', -6000, [['Électricité et gaz', -6000]]], ['Transports', -6000, [['Carburant', -6000]]]],
+            array_map(fn (array $row) => [$row['category']->name, $row['total'], array_map(fn (array $sub) => [$sub['category']->name, $sub['total']], $row['subs'])], $january),
+        );
+        $this->assertSame(
+            ['Santé', 'Alimentation', 'Logement', 'Transports'],
+            array_map(fn (array $row) => $row['category']->name, Analysis::sideBySide($january, [])),
+        );
+    }
+
     public function test_income_and_expenses_month_by_month(): void
     {
         $this->assertSame([
@@ -308,6 +327,14 @@ class AnalysisTest extends TestCase
         // The year in progress is unfinished and nothing else; the year before is over, but older than the data of all three.
         $this->assertSame(['La période n’est pas terminée : elle va jusqu’au 31/12/2026.'], Analysis::gaps(Period::year(2026), [$this->checking], $today));
         $this->assertCount(1, Analysis::gaps(Period::year(2025), null, $today));
+
+        // A period that starts the very day the data start is complete; one day earlier, it is not.
+        $this->assertSame([], Analysis::gaps(Period::between('2025-12-31', '2026-01-31'), null, $today));
+        $this->assertCount(1, Analysis::gaps(Period::between('2025-12-30', '2026-01-31'), null, $today));
+        $this->assertSame(
+            [['Compte commun', '2025-12-31'], ['Courant Alice', '2025-12-31'], ['Livret Alice', '2025-12-31']],
+            Analysis::dataStarts(null),
+        );
 
         // An older line pushes the start of the data back; an account without anything is named.
         Transaction::factory()->on($this->joint)->create(['booked_on' => '2025-11-17', 'amount_cents' => -100, 'label' => 'Opw']);

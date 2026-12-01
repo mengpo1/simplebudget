@@ -3,6 +3,8 @@
 namespace Tests\Feature\Finance;
 
 use App\Enums\AccountType;
+use App\Finance\Analysis;
+use App\Finance\Period;
 use App\Livewire\Analyses;
 use App\Livewire\Dashboard;
 use App\Livewire\Transactions;
@@ -286,9 +288,13 @@ class SynthesisPagesTest extends TestCase
             ->assertSee('Février 2026 : '.$this->euros('810,50'))
             ->assertSee('Mars 2026 : '.$this->euros('725,75').' (mois non terminé)')
             ->assertSee('Février 2026 : '.$this->euros('2 000,00'))
-            ->assertSee('Avril 2025 : '.$this->euros('0,00'))
+            // Before the data of an account start, a month of nothing is not a month without expense: it is said so.
+            ->assertSee('Avril 2025 : '.$this->euros('0,00').' (données incomplètes)')
+            ->assertSee('Décembre 2025 : '.$this->euros('0,00').' (données incomplètes)')
+            ->assertSee('Janvier 2026 : '.$this->euros('0,00'))
+            ->assertDontSee('Janvier 2026 : '.$this->euros('0,00').' (')
             ->assertDontSee('Mars 2025 :')
-            ->assertSee('Mois non terminé : montant provisoire')
+            ->assertSee('Montant partiel : mois non terminé, ou antérieur aux premières données')
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=expense&amp;categorie='.$this->common('food')->id)
             ->assertSeeHtml('/transactions?du=2026-03-01&amp;au=2026-03-31&amp;type=expense&amp;categorie=none')
             ->assertDontSee('555,55')->assertDontSee('Courant Bob');
@@ -368,5 +374,142 @@ class SynthesisPagesTest extends TestCase
 
         $this->app['auth']->forgetGuards();
         $this->get('/analyses')->assertRedirect('/login');
+    }
+
+    public function test_an_amount_at_the_limit_of_what_is_entered_breaks_no_page(): void
+    {
+        // The largest amount a form accepts, entered by another member on the joint account.
+        $this->actingAs($this->bob);
+        Transaction::factory()->on($this->joint)->create(['booked_on' => '2026-03-02', 'amount_cents' => -99999999999999999, 'label' => 'Opx']);
+        Transaction::factory()->on($this->joint)->create(['booked_on' => '2026-02-02', 'amount_cents' => 99999999999999999, 'label' => 'Opy']);
+
+        foreach ([$this->alice, $this->bob] as $reader) {
+            // Whole numbers to the cent; no share, no change and no bar is made up from what cannot be computed exactly.
+            $this->actingAs($reader)->get('/')->assertOk()->assertSee('Tableau de bord')->assertSee('999'."\u{202F}".'999'."\u{202F}".'999');
+            $this->actingAs($reader)->get('/?periode=last-month')->assertOk()->assertSee('Février 2026');
+            $this->actingAs($reader)->get('/analyses')->assertOk()->assertSee('Mars 2026 comparé à février 2026');
+            $this->actingAs($reader)->get('/analyses?par=year')->assertOk()->assertSee('2026 comparé à 2025');
+        }
+        // February: 2 000,00 and 999 999 999 999 999,99 received; no change is worked out from such a gap.
+        $this->analyses($this->alice)->assertSeeInOrder(['Revenus encaissés', $this->euros('1 000 000 000 001 999,99'), $this->euros('2 100,00'), '—', 'Dépenses effectuées']);
+    }
+
+    public function test_each_figure_leads_to_exactly_the_lines_it_counts(): void
+    {
+        // February, more eventful: money sent to an account that is not tracked, money received from one,
+        // and two marks of fixed charge on lines that then stop being expenses.
+        $sent = $this->line($this->checking, '2026-02-21', -30000, 'Zversement', fixed: true);
+        Transfer::ofSingleLeg($sent, confirmed: true);
+        $received = $this->line($this->joint, '2026-02-22', 2000, 'Zrecu');
+        Transfer::ofSingleLeg($received, confirmed: true);
+        $givenBack = $this->line($this->checking, '2026-02-23', -5000, 'Zrendu', fixed: true);
+        $givenBack->categorise($this->common('other-income'));
+
+        $filters = ['du' => '2026-02-01', 'au' => '2026-02-28'];
+        $listed = fn (User $reader, array $more) => Livewire::actingAs($reader)->withQueryParams($filters + $more)->test(Transactions::class)->viewData('lines');
+        $sum = fn (User $reader, array $more) => [$listed($reader, $more)->count(), $listed($reader, $more)->sum('amount_cents')];
+
+        // Income 2 000,00 - 50,00 given back; the only fixed charge left is the rent; 300,00 went out, 20,00 came in.
+        $this->dashboard($this->alice, ['periode' => 'last-month'])
+            ->assertSeeInOrder(['Revenus encaissés', $this->euros('1 950,00'), 'Dépenses effectuées', $this->euros('810,50'), 'Entrées de fonds', $this->euros('20,00'), 'Sorties de fonds', $this->euros('300,00')])
+            ->assertSeeInOrder(['Reste à vivre après charges fixes', $this->euros('1 250,00'), '1 charge(s) fixe(s) marquée(s)', $this->euros('700,00')])
+            ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=funds_in')
+            ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=funds_out')
+            ->assertDontSee('Autres catégories');
+        $totals = Analysis::totals(Period::month(2026, 2));
+
+        // The register, asked through the links of the page, lists the lines of each figure and no other.
+        $this->assertSame([4, $totals['expense']], $sum($this->alice, ['type' => 'expense']));
+        $this->assertSame([2, $totals['income']], $sum($this->alice, ['type' => 'income']));
+        $this->assertSame([1, $totals['funds_in']], $sum($this->alice, ['type' => 'funds_in']));
+        $this->assertSame([1, $totals['funds_out']], $sum($this->alice, ['type' => 'funds_out']));
+        $this->assertSame([1, $totals['fixed_charges']], $sum($this->alice, ['fixe' => '1']));
+        $this->assertSame([[1, 2000], [1, -30000], [1, -70000]], [$sum($this->alice, ['type' => 'funds_in']), $sum($this->alice, ['type' => 'funds_out']), $sum($this->alice, ['fixe' => '1'])]);
+        $this->assertSame(4, $listed($this->alice, ['type' => 'transfer'])->count(), 'Both lines of the transfer to the savings, and the two transfers of one line.');
+        foreach (Analysis::byCategory(Period::month(2026, 2)) as $kind => $rows) {
+            foreach ($rows as $row) {
+                $this->assertSame([$row['count'], $row['total']], $sum($this->alice, ['type' => $kind, 'categorie' => $row['category']?->id ?? 'none']), $row['category']?->name ?? 'Non catégorisé');
+            }
+        }
+        $this->assertSame($totals['uncategorised'], $listed($this->alice, ['categorie' => 'none'])->count());
+
+        // With a narrower choice of accounts the same transfer changes side, on the page and in the register alike.
+        foreach ([[$this->checking], [$this->savings], [$this->joint], [$this->checking, $this->joint]] as $accounts) {
+            $ids = implode(',', array_map(fn (Account $account) => $account->id, $accounts));
+            $narrow = Analysis::totals(Period::month(2026, 2), $accounts);
+            $this->assertSame($narrow['funds_in'], $sum($this->alice, ['compte' => $ids, 'type' => 'funds_in'])[1]);
+            $this->assertSame($narrow['funds_out'], $sum($this->alice, ['compte' => $ids, 'type' => 'funds_out'])[1]);
+            $this->assertSame($narrow['expense'], $sum($this->alice, ['compte' => $ids, 'type' => 'expense'])[1]);
+        }
+        // The current account alone: 300,00 sent away and 100,00 to the savings.
+        $this->assertSame([2, -40000], $sum($this->alice, ['compte' => $this->checking->id, 'type' => 'funds_out']));
+        $this->assertSame([1, 10000], $sum($this->alice, ['compte' => $this->savings->id, 'type' => 'funds_in']));
+
+        // Bob finds the 20,00 received on the joint account, and nothing of the accounts of Alice — even named.
+        $this->assertSame([1, 2000], $sum($this->bob, ['type' => 'funds_in']));
+        $this->assertSame([0, 0], $sum($this->bob, ['type' => 'funds_out']));
+        $this->assertSame([0, 0], $sum($this->bob, ['compte' => $this->checking->id, 'type' => 'funds_out']));
+        $this->assertSame([0, 0], $sum($this->bob, ['compte' => $this->checking->id.','.$this->savings->id, 'type' => 'funds_in']));
+
+        // A mark that no longer counts comes off; a line that is no expense takes none.
+        $register = Livewire::actingAs($this->alice)->test(Transactions::class);
+        $register->call('markFixed', $sent->id, true)->assertHasErrors('register');
+        $register->call('markFixed', $sent->id, false)->assertHasNoErrors();
+        $register->set('selected', [$givenBack->id])->call('markSelectedFixed', false)->assertHasNoErrors();
+        $this->assertSame([false, false], [$sent->refresh()->fixed_charge, $givenBack->refresh()->fixed_charge]);
+        $register->call('markFixed', $sent->id, false)->assertHasErrors('register');
+        // A refund marked as a fixed charge lowers them: 700,00 - 10,00, and what is left grows by as much.
+        $refund = Transaction::query()->where('label', 'Ope')->sole();
+        $register->call('markFixed', $refund->id, true)->assertHasNoErrors();
+        $this->assertSame([-69000, 2, 126000], array_values(array_intersect_key(Analysis::totals(Period::month(2026, 2)), array_flip(['fixed_charges', 'fixed_count', 'left_after_fixed_charges']))));
+        $this->assertSame([2, -69000], $sum($this->alice, ['fixe' => '1']));
+    }
+
+    public function test_shares_are_parts_of_what_is_above_zero(): void
+    {
+        // March: 700,00 of rent, 25,75 without category, and a category that got more back than it spent.
+        $this->line($this->checking, '2026-03-06', 4000, 'Zavoir', 'food.groceries');
+
+        $this->dashboard($this->alice)
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('685,75')])
+            // 700,00 and 25,75 of 725,75: 96,5 % and 3,5 %. The category below zero has an amount and no share.
+            ->assertSeeInOrder(['Logement', $this->euros('700,00'), '96,5', 'Non catégorisé', $this->euros('25,75'), '3,5', 'Alimentation', '-'.$this->euros('40,00'), '—']);
+        $this->analyses($this->alice)
+            ->assertSeeInOrder(['Répartition des dépenses — mars 2026', 'Logement', '96,5', 'Non catégorisé', '3,5', 'Alimentation', '-'.$this->euros('40,00'), '—']);
+
+        // Nothing above zero: no share at all, and no error.
+        $this->dashboard($this->alice, ['periode' => 'custom', 'du' => '2026-03-06', 'au' => '2026-03-06'])
+            ->assertSeeInOrder(['Dépenses effectuées', '-'.$this->euros('40,00'), 'Alimentation', '-'.$this->euros('40,00'), '—']);
+    }
+
+    public function test_monthly_columns_draw_any_amounts(): void
+    {
+        $column = fn (string $label, int $amount) => ['label' => $label, 'year' => '2026', 'amount' => $amount, 'soft' => false, 'href' => '/transactions', 'title' => "{$label} : {$amount}"];
+        $draw = fn (array $columns) => view('livewire.partials.columns', ['columns' => $columns, 'name' => 'Essai'])->render();
+
+        // No column, and columns of nothing: an axis, no bar.
+        $this->assertStringNotContainsString('<path', $draw([]));
+        $this->assertStringNotContainsString('<path', $draw([$column('janv.', 0), $column('févr.', 0)]));
+        // Amounts on both sides of zero: one bar each, the axis of zero between them, and ticks that are whole euros.
+        $both = $draw([$column('janv.', 120000), $column('févr.', -30000), $column('mars', 0)]);
+        $this->assertSame(2, substr_count($both, '<path'));
+        $this->assertSame(1, substr_count($both, 'class="axis"'));
+        $this->assertStringContainsString('>-500'."\u{00A0}".'€<', $both);
+        $this->assertStringContainsString('>1'."\u{202F}".'500'."\u{00A0}".'€<', $both);
+        // Only amounts below zero, and amounts at the limit of what is entered.
+        $this->assertSame(2, substr_count($draw([$column('janv.', -100000), $column('févr.', -250000)]), '<path'));
+        // An amount too small to show at this scale draws nothing; its figure is in the title and in the table.
+        $this->assertSame(1, substr_count($draw([$column('janv.', -1), $column('févr.', -250000)]), '<path'));
+        $this->assertSame(2, substr_count($draw([$column('janv.', 99999999999999999), $column('févr.', -99999999999999999)]), '<path'));
+    }
+
+    public function test_today_is_the_day_of_the_calendar_of_the_installation(): void
+    {
+        // Half past midnight in Paris on the 1st of April — still the 31st of March in universal time.
+        $this->travelTo(CarbonImmutable::parse('2026-04-01 00:30', 'Europe/Paris'));
+        $this->dashboard($this->alice)->assertSee('Avril 2026')->assertSee('La période n’est pas terminée : elle va jusqu’au 30/04/2026.');
+        $this->dashboard($this->alice, ['periode' => 'last-month'])->assertSee('Mars 2026')->assertDontSee('Période incomplète')
+            ->assertSeeInOrder(['Liquidités disponibles au 31/03/2026', $this->euros('3 663,75')]);
+        $this->analyses($this->alice)->assertSee('Avril 2026 comparé à mars 2026')->assertDontSee('Mars 2026 : période incomplète.');
     }
 }

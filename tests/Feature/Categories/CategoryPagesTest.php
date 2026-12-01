@@ -3,6 +3,8 @@
 namespace Tests\Feature\Categories;
 
 use App\Enums\CategoryKind;
+use App\Finance\Analysis;
+use App\Finance\Period;
 use App\Livewire\Categories;
 use App\Livewire\Transactions;
 use App\Models\Account;
@@ -10,7 +12,9 @@ use App\Models\Category;
 use App\Models\Household;
 use App\Models\Scopes\VisibleToCurrentUser;
 use App\Models\Transaction;
+use App\Models\Transfer;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -253,5 +257,61 @@ class CategoryPagesTest extends TestCase
         // An administrator has no more access than anybody.
         $admin = User::factory()->admin()->create();
         $this->register($admin)->assertDontSee('Commerce')->call('categorise', $onJoint->id, '')->assertNotFound();
+    }
+
+    public function test_the_category_filter_lists_what_a_category_counts(): void
+    {
+        $this->actingAs($this->alice);
+        $savings = Account::factory()->ownedBy($this->alice)->opening(0, '2026-01-01')->create(['name' => 'Livret Alice']);
+        $rent = $this->line($this->courant, 'PRLV LOYER EXEMPLE', -70000);
+        // A transfer entered under a label the dictionary knows: its lines are no expense of housing.
+        Transfer::between($this->courant, $savings, 50000, CarbonImmutable::parse('2026-02-05'), 'Loyer du garage');
+        $housing = $this->common('housing');
+
+        $listed = $this->register($this->alice, ['categorie' => $housing->id])->assertSee('PRLV LOYER EXEMPLE')->assertDontSee('Loyer du garage')->viewData('lines');
+        $this->assertSame([$rent->id], $listed->pluck('id')->all());
+        $this->assertSame(Analysis::byCategory(Period::month(2026, 2))['expense'][0]['total'], $listed->sum('amount_cents'));
+        // Without the filter both lines of the transfer are there, as transfers, with no category to choose.
+        $transfers = $this->register($this->alice, ['type' => 'transfer'])->assertSee('Loyer du garage')->viewData('lines');
+        $this->assertSame([50000, -50000], $transfers->pluck('amount_cents')->sortDesc()->values()->all());
+
+        // The account filter may name several accounts, as the links of the syntheses do: quick entry then starts on none.
+        $this->register($this->alice, ['compte' => $this->courant->id.','.$savings->id])->assertSet('entry.account', '')
+            ->assertSee('PRLV LOYER EXEMPLE')->assertSee('Loyer du garage');
+        $this->register($this->alice, ['compte' => $this->courant->id])->assertSet('entry.account', $this->courant->id);
+        $this->register($this->bob, ['compte' => $this->courant->id.','.$this->joint->id])->assertDontSee('LOYER')->assertDontSee('garage');
+    }
+
+    public function test_what_a_browser_never_sends_is_answered_like_nothing(): void
+    {
+        $line = $this->line($this->courant, 'Commerce A');
+
+        // A tick that is no identifier, a form that lost its fields: no error page, no change.
+        $this->register($this->alice)->set('selected', [['x']])->call('tickPage')->assertOk()->assertSet('selected', [$line->id]);
+        $this->register($this->alice)->set('selected', [['x'], $line->id])->call('tickPage')->assertOk()->assertSet('selected', []);
+        $this->register($this->alice)->set('selected', [['x'], 7])->set('bulkCategory', $this->common('shopping.gifts')->id)->call('categoriseSelected')->assertHasErrors('register');
+        $this->assertSame([null, null, false], $this->stored($line));
+        $before = DB::table('categories')->count();
+        Livewire::actingAs($this->alice)->test(Categories::class)->set('entry', [])->assertOk()->call('add')->assertHasErrors('entry.name');
+        Livewire::actingAs($this->alice)->test(Categories::class)->set('entry', ['name' => 'Forgée', 'kind' => ['x'], 'sharing' => 'private'])->call('add')->assertHasErrors('entry.kind');
+        $this->assertSame($before, DB::table('categories')->count());
+    }
+
+    public function test_a_private_sub_category_stays_listed_when_someone_else_archives_its_category(): void
+    {
+        Livewire::actingAs($this->alice)->test(Categories::class)
+            ->set('entry.name', 'Jardin secret')->set('entry.parent', $this->common('leisure')->id)->set('entry.sharing', 'private')->call('add')->assertHasNoErrors();
+
+        // Bob archives the common category above it: he neither sees nor archives what is private to Alice.
+        Livewire::actingAs($this->bob)->test(Categories::class)->assertDontSee('Jardin secret')
+            ->call('archive', $this->common('leisure')->id)->assertHasNoErrors()->assertDontSee('Sorties et culture');
+        $this->assertNotNull($this->common('leisure')->archived_at);
+        $this->assertNull($this->named('Jardin secret')->archived_at);
+
+        // Alice still finds her sub-category, under its category shown as archived, and can still use it.
+        Livewire::actingAs($this->alice)->test(Categories::class)->assertSee('Jardin secret')->assertSee('Loisirs et vacances')->assertDontSee('Sorties et culture');
+        $line = $this->line($this->courant, 'Commerce A');
+        $this->register($this->alice)->call('categorise', $line->id, $this->named('Jardin secret')->id)->assertHasNoErrors();
+        $this->assertSame(['Jardin secret', 'manual', false], $this->stored($line));
     }
 }

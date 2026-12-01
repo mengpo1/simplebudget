@@ -10,7 +10,7 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 | LOT-01 | Socle : Laravel, PostgreSQL, modèle financier, authentification, utilisateurs, foyers, permissions, invariants essentiels | terminé | Fusionné le 2026-11-30. Règles R-01 à R-10 dans FINANCE.md §2. Arbitrages AD-007 (journal et alerte d'administration) et AD-008 (virements relatifs au périmètre) ; constats I-1 à I-5 de la revue dans SECURITY.md §5. |
 | LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | terminé, fusionné le 2026-12-01 | Décisions AD-009 à AD-013 ; règles R-11 à R-13 dans FINANCE.md §2. Écrans « Comptes » (création, modification, archivage, rapprochement avec ajustement) et « Transactions » (saisie, recherche, tri, filtres, pagination, correction, suppression réversible, historique). Reporté au LOT-03 : rattachement de lignes existantes et virements supposés. |
 | LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | terminé, fusionné le 2026-12-01 | Décisions AD-013 à AD-017 ; règles R-14 à R-16 dans FINANCE.md §2. Moteur commun (`App\Models\Import`), lecteurs CSV et OFX, écrans « Imports » (quatre étapes, historique, annulation) et « Virements » (supposés, rattachement, complétion). Rapprochement inspiré d'Actual Budget, sans code repris (UPSTREAM.md §6). Migrations incrémentales conservant les données. Aucun format bancaire n'est déclaré compatible : les en-têtes des exports des banques prioritaires restent à fournir par le porteur (sans données). |
-| LOT-04 | Catégorisation, tableau de bord, comparaisons, indicateurs, graphiques | en cours | Mandat du 2026-12-01. Branche `claude/lot-04-analyses`. |
+| LOT-04 | Catégorisation, tableau de bord, comparaisons, indicateurs, graphiques | terminé, PR nº 5 en attente de fusion par le porteur | Mandat du 2026-12-01, branche `claude/lot-04-analyses`. Décisions AD-018 (validée) et AD-019 (proposée) ; règles R-17 à R-21 dans FINANCE.md §2. Catégories à deux niveaux, communes ou privées ; catégorisation locale par clé de libellé (choix manuels, puis dictionnaire) ; registre complété (catégorie, correction directe et groupée, charges fixes marquées à la main) ; tableau de bord à l'accueil et page « Analyses » ; graphiques dessinés par le serveur, sans bibliothèque. Revues financière et qualité-sécurité : aucun défaut bloquant, défauts importants corrigés, points à arbitrer dans FINANCE.md §5. |
 | LOT-05 | Charges fixes, abonnements, hausses tarifaires, dépenses inhabituelles et exceptionnelles, alertes | à faire | |
 | LOT-06 | Remboursements de santé, reste à charge, emprunts, tableaux d'amortissement | à faire | |
 | LOT-07 | Épargne, placements, immobilier, valorisations, répartition des dépenses communes, consolidation | à faire | |
@@ -19,16 +19,24 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 Tests et sécurité sont intégrés à chaque lot. Une version avec imports de fichiers peut être livrée avant la
 synchronisation bancaire.
 
-### Lot en cours : LOT-04
+### Lot suivant : LOT-05 (non commencé)
 
-Comprendre les dépenses réellement effectuées : catégories et sous-catégories, catégorisation automatique
-locale et corrigeable, registre complété, tableau de bord, comparaisons et graphiques. Ni budget prévisionnel,
-ni enveloppes ; la détection automatique des charges fixes appartient au LOT-05.
-Restent ouverts après le LOT-03 (`FINANCE.md` §5, `SECURITY.md` §3) : la structure réelle des exports des
-banques prioritaires (BoursoBank, Crédit Mutuel, Crédit Municipal, Caisse d'Épargne), à vérifier sur leurs
-en-têtes sans données avant de proposer des profils prêts à l'emploi ; les formats QIF, QFX, XLSX et CAMT,
-à n'ajouter que sur besoin établi ; le départage des transactions identiques après deux annulations
-successives, dette technique à réexaminer lors des essais réels (AD-017).
+Le LOT-04 est terminé et attend la validation du porteur ; le LOT-05 ne commence qu'avec son mandat.
+Restent ouverts après le LOT-04 (`FINANCE.md` §5, `SECURITY.md` §3) :
+
+- à confirmer par le porteur : les choix manuels n'enseignent que les lignes de même sens, si bien qu'un
+  remboursement n'est jamais déduit seul d'un achat classé (R-18) ; les graphiques sans bibliothèque
+  (AD-019, point 5, là où REQ-02 proposait « Apache ECharts ou équivalent ») ;
+- à décider : le signalement d'une période postérieure aux dernières données d'un compte ; la comparaison
+  « à date égale » d'un mois en cours ;
+- reportés : détection automatique des charges fixes, abonnements, hausses et dépenses inhabituelles
+  (LOT-05) ; remboursements de santé et crédits dans les indicateurs (LOT-06) ; changement de foyer d'une
+  personne et catégories (LOT-07) ;
+- hérités du LOT-03 : la structure réelle des exports des banques prioritaires (BoursoBank, Crédit Mutuel,
+  Crédit Municipal, Caisse d'Épargne), à vérifier sur leurs en-têtes sans données avant de proposer des
+  profils prêts à l'emploi ; les formats QIF, QFX, XLSX et CAMT, à n'ajouter que sur besoin établi ; le
+  départage des transactions identiques après deux annulations successives, dette technique à réexaminer
+  lors des essais réels (AD-017).
 
 Méthode : avant d'écrire un composant, examiner d'abord les composants upstream, puis les mécanismes natifs de
 Laravel ; réutiliser quand c'est pertinent ; ne développer que ce qui manque (`CLAUDE.md`, règle 1). Avant un

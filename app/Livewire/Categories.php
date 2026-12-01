@@ -44,7 +44,8 @@ class Categories extends Component
         $this->begin();
         /** @var User $user */
         $user = Auth::user();
-        $this->entry['name'] = trim((string) $this->entry['name']);
+        // A form that lost its fields is refused like an empty one.
+        $this->entry = ['name' => trim((string) ($this->entry['name'] ?? '')), 'kind' => $this->entry['kind'] ?? '', 'parent' => (string) ($this->entry['parent'] ?? ''), 'sharing' => $this->entry['sharing'] ?? ''];
         $this->validate([
             'entry.name' => ['required', 'string', 'max:80'],
             'entry.kind' => ['required', Rule::enum(CategoryKind::class)],
@@ -128,13 +129,17 @@ class Categories extends Component
     {
         /** @var User $user */
         $user = Auth::user();
-        $categories = Category::query()->when(! $this->showArchived, fn ($query) => $query->inService())->orderBy('name')->get();
+        $all = Category::query()->orderBy('name')->get();
+        // Archived ones are hidden unless asked for — but not the category of a sub-category still in
+        // service: a private one stays in use when another member archives the common category above it.
+        $categories = $this->showArchived ? $all : $all->filter(fn (Category $category) => ! $category->isArchived()
+            || $all->contains(fn (Category $sub) => $sub->parent_id === $category->id && ! $sub->isArchived()));
 
         return view('livewire.categories', [
             'tree' => collect(CategoryKind::cases())->mapWithKeys(fn (CategoryKind $kind) => [$kind->value => $categories
                 ->where('kind', $kind)->whereNull('parent_id')->values()
                 ->map(fn (Category $top) => [$top, $categories->where('parent_id', $top->id)->values()])]),
-            'parents' => Category::query()->inService()->whereNull('parent_id')->where('kind', $this->entry['kind'])->orderBy('name')->get(),
+            'parents' => Category::query()->inService()->whereNull('parent_id')->where('kind', (is_string($this->entry['kind'] ?? null) ? CategoryKind::tryFrom($this->entry['kind']) : null) ?? CategoryKind::Expense)->orderBy('name')->get(),
             'hasHousehold' => $user->household_id !== null,
             'archivedCount' => Category::query()->whereNotNull('archived_at')->count(),
         ]);

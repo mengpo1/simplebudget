@@ -4,7 +4,6 @@ namespace App\Categories;
 
 use App\Enums\CategoryKind;
 use App\Enums\CategorySource;
-use App\Enums\TransactionKind;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Scopes\VisibleToCurrentUser;
@@ -18,11 +17,14 @@ use Illuminate\Support\Facades\DB;
  * The automatic category of a line: local, deterministic, and never certain where the facts are
  * not (docs/FINANCE.md R-18).
  *
- * (1) What people chose by hand for lines of the same label key, on accounts that every reader of
- *     this line's account sees: if those choices all name one category, that one; if they name
- *     several, none.
+ * (1) What people chose by hand for lines of the same label key going the same way — money out, or
+ *     money in —, on accounts that every reader of this line's account sees: if those choices all
+ *     name one category, that one; if they name several, none.
  * (2) Without any such choice, the category the local dictionary names, if it names one and the
  *     money goes the way of that category.
+ *
+ * Neither step ever decides alone that money received is a refund, nor that money paid is income
+ * given back: a person says so once, by hand, and the lines going the same way then follow.
  *
  * Nothing is stored about what was learned: it is read from the lines themselves, each time, on
  * accounts chosen from the account of the line alone — never from who asks. A choice made on a
@@ -39,14 +41,18 @@ final class Categorizer
         $keys = array_values(array_unique(array_filter(array_column($lines, 0), fn (string $key) => $key !== '')));
         $chosen = [];
         foreach (array_chunk($keys, 1000) as $chunk) {
+            // Choices that count: of lines still there, of an amount, and outside any confirmed transfer (R-17).
             $choices = DB::table('transactions')
                 ->whereNull('deleted_at')
                 ->where('category_source', CategorySource::Manual->value)
+                ->where('amount_cents', '!=', 0)
                 ->whereIn('label_key', $chunk)
                 ->whereIn('account_id', self::accountsTeaching($account))
-                ->distinct()->get(['label_key', 'category_id']);
+                ->where(fn (QueryBuilder $line) => $line->whereNull('transfer_id')
+                    ->orWhereNotIn('transfer_id', DB::table('transfers')->whereNotNull('confirmed_at')->select('id')))
+                ->distinct()->selectRaw('label_key, (amount_cents < 0) as going_out, category_id')->get();
             foreach ($choices as $choice) {
-                $chosen[$choice->label_key][] = $choice->category_id;
+                $chosen[$choice->label_key][$choice->going_out ? 'out' : 'in'][] = $choice->category_id;
             }
         }
 
@@ -59,9 +65,10 @@ final class Categorizer
         $named = [];
         $answers = [];
         foreach ($lines as [$key, $amountCents]) {
-            if (isset($chosen[$key])) {
-                $agreed = count($chosen[$key]) === 1 && $byId->has($chosen[$key][0]);
-                $answers[] = $agreed ? [$chosen[$key][0], CategorySource::Learned] : [null, null];
+            $way = $amountCents < 0 ? 'out' : 'in';
+            if ($amountCents !== 0 && isset($chosen[$key][$way])) {
+                $agreed = count($chosen[$key][$way]) === 1 && $byId->has($chosen[$key][$way][0]);
+                $answers[] = $agreed ? [$chosen[$key][$way][0], CategorySource::Learned] : [null, null];
 
                 continue;
             }
@@ -80,24 +87,37 @@ final class Categorizer
      * Works out again the category of the lines the current user sees and nobody chose by hand —
      * those of one label key, after a choice was made for it, or all of them on request.
      *
-     * Only what the current user sees is written: nobody changes the register of anybody else.
+     * Only what the current user sees is written: nobody changes the register of anybody else. And
+     * after a choice, only where that choice teaches: made on private accounts alone, it writes
+     * nothing on a joint account — not even a version that would tell its other members that
+     * something was chosen elsewhere. The lines of a confirmed transfer are left alone: a category
+     * there counts nowhere (R-17).
      *
+     * @param  iterable<Account>|null  $chosenOn  the accounts of the lines a person just chose a category for; null on request, for every account
      * @return int how many lines changed
      */
-    public static function recompute(?string $key = null): int
+    public static function recompute(?string $key = null, ?iterable $chosenOn = null): int
     {
+        $jointToo = $chosenOn === null || collect($chosenOn)->contains(fn (Account $account) => $account->isJoint());
         $changed = 0;
-        foreach (Account::query()->get() as $account) {
+        foreach (Account::query()->when(! $jointToo, fn ($accounts) => $accounts->whereNull('household_id'))->get() as $account) {
             Transaction::query()
                 ->where('account_id', $account->id)
-                ->where('kind', TransactionKind::Ordinary)
+                ->ordinary()
                 ->where(fn ($line) => $line->whereNull('category_source')->orWhere('category_source', '!=', CategorySource::Manual))
                 ->when($key !== null, fn ($line) => $line->where('label_key', $key))
                 ->chunkById(2000, function (Collection $lines) use ($account, &$changed) {
                     $wanted = self::forLines($account, $lines->map(fn (Transaction $line) => [$line->label_key, $line->amount_cents])->all());
+                    $archived = Category::withoutGlobalScope(VisibleToCurrentUser::class)->whereNotNull('archived_at')
+                        ->whereKey($lines->pluck('category_id')->filter()->unique()->all())->pluck('id')->flip();
                     $groups = [];
                     foreach ($lines->values() as $at => $line) {
                         [$category, $source] = $wanted[$at];
+                        // Archiving a category changes nothing to the lines that carry it (R-17): the
+                        // rules no longer give it to a line, and do not take it away from one.
+                        if ($category === null && $line->category_id !== null && $archived->has($line->category_id)) {
+                            continue;
+                        }
                         if ($line->category_id !== $category || $line->category_source !== $source) {
                             $groups[($category ?? '').'|'.($source?->value ?? '')][] = $line;
                         }

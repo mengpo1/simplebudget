@@ -101,7 +101,7 @@ class Accounts extends Component
             'edit.available' => ['boolean'],
         ]);
 
-        $account->update(['name' => trim($this->edit['name']), 'type' => $this->edit['type'], 'available' => (bool) $this->edit['available']] + $this->opening('edit'));
+        $account->update(['name' => trim($this->edit['name']), 'type' => $this->edit['type'], 'available' => (bool) ($this->edit['available'] ?? $account->available)] + $this->opening('edit'));
 
         $this->reset('editingId', 'edit');
         $this->notice = "Compte « {$account->name} » modifié.";

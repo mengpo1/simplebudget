@@ -56,7 +56,7 @@ class MigrationsPreserveDataTest extends TestCase
 
         $this->fillAsLot02();
         $before = $this->snapshot();
-        $this->assertSame([1, 2, 4, 2, 7, 8, 1, 1], array_map(count(...), array_values($before)));
+        $this->assertSame([1, 3, 4, 2, 7, 8, 1, 1], array_map(count(...), array_values($before)));
 
         $this->artisan('migrate')->assertSuccessful();
 
@@ -87,9 +87,12 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame($before, $after);
 
         // The household that existed received the initial categories, common to its members: sub-categories
-        // under categories of the same kind, each with its code, none archived, none private.
-        $this->assertSame([1], DB::table('categories')->distinct()->pluck('household_id')->all());
+        // under categories of the same kind, each with its code, none archived. A person without household
+        // received them in private; the members of a household received nothing of their own.
+        $this->assertSame([1], DB::table('categories')->whereNotNull('household_id')->distinct()->pluck('household_id')->all());
         $this->assertSame(count(Nomenclature::entries()), DB::table('categories')->whereNotNull('code')->whereNull('archived_at')->whereNull('user_id')->count());
+        $this->assertSame([3], DB::table('categories')->whereNotNull('user_id')->distinct()->pluck('user_id')->all());
+        $this->assertSame(count(Nomenclature::entries()), DB::table('categories')->whereNotNull('code')->whereNull('archived_at')->where('user_id', 3)->whereNull('household_id')->count());
         $this->assertSame(0, DB::table('categories as child')->join('categories as parent', 'parent.id', '=', 'child.parent_id')
             ->where(fn ($wrong) => $wrong->whereColumn('parent.kind', '!=', 'child.kind')->orWhereNotNull('parent.parent_id'))->count());
         // What the new columns hold is constrained too: a kind and a source that exist, one owner, a category with its source.
@@ -179,6 +182,7 @@ class MigrationsPreserveDataTest extends TestCase
         DB::table('users')->insert([
             ['id' => 1, 'name' => 'Alice Exemple', 'username' => 'alice', 'password' => 'not-a-real-hash', 'household_id' => 1, 'is_admin' => true] + $stamps,
             ['id' => 2, 'name' => 'Bob Exemple', 'username' => 'bob', 'password' => 'not-a-real-hash', 'household_id' => 1, 'is_admin' => false] + $stamps,
+            ['id' => 3, 'name' => 'Carol Exemple', 'username' => 'carol', 'password' => 'not-a-real-hash', 'household_id' => null, 'is_admin' => false] + $stamps,
         ]);
         $account = fn (string $id, string $name, string $type, ?int $household, ?int $opening, ?string $archivedAt) => [
             'id' => $id, 'owner_id' => 1, 'household_id' => $household, 'name' => $name, 'type' => $type,

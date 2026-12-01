@@ -38,18 +38,9 @@ final class Flows
     public static function between(DateTimeInterface $from, DateTimeInterface $to, ?iterable $accounts = null): array
     {
         $lines = self::lines($from, $to, $accounts);
-        $perimeter = self::perimeter($accounts);
         $ordinary = (clone $lines)->ordinary();
         [$countedAs, $bindings] = Transaction::countedAsSql();
-
-        $crossingThePerimeter = (clone $lines)
-            ->inConfirmedTransfer()
-            ->whereNotExists(fn (QueryBuilder $other) => $other
-                ->from('transactions as other')
-                ->whereColumn('other.transfer_id', 'transactions.transfer_id')
-                ->whereColumn('other.id', '!=', 'transactions.id')
-                ->whereNull('other.deleted_at')
-                ->whereIn('other.account_id', $perimeter));
+        $crossingThePerimeter = self::crossing(clone $lines, $accounts);
 
         // An ordinary line counts by the kind of its category when its reader sees one, by its sign otherwise (R-19).
         $counted = fn (CategoryKind $kind): int => (int) (clone $ordinary)->whereRaw($countedAs.' = ?', [...$bindings, $kind->value])->sum('amount_cents');
@@ -62,6 +53,26 @@ final class Flows
             'funds_out' => $sum($crossingThePerimeter, '<'),
             'adjustments' => (int) (clone $lines)->where('kind', TransactionKind::Adjustment)->sum('amount_cents'),
         ];
+    }
+
+    /**
+     * Narrows lines to those of a confirmed transfer whose other line is not in the perimeter: the
+     * funds entering it (positive) or leaving it (negative). The register lists them with the same rule.
+     *
+     * @param  Builder<Transaction>  $lines
+     * @param  iterable<Account>|null  $accounts
+     * @return Builder<Transaction>
+     */
+    public static function crossing(Builder $lines, ?iterable $accounts): Builder
+    {
+        $perimeter = self::perimeter($accounts);
+
+        return $lines->inConfirmedTransfer()->whereNotExists(fn (QueryBuilder $other) => $other
+            ->from('transactions as other')
+            ->whereColumn('other.transfer_id', 'transactions.transfer_id')
+            ->whereColumn('other.id', '!=', 'transactions.id')
+            ->whereNull('other.deleted_at')
+            ->whereIn('other.account_id', $perimeter));
     }
 
     /**

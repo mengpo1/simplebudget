@@ -72,8 +72,7 @@ class Dashboard extends Component
             'totals' => Analysis::totals($period, $accounts),
             'cash' => Analysis::liquidity($cashOn, $accounts),
             'cashOn' => $cashOn,
-            'expenses' => array_slice($expenses, 0, 5),
-            'otherExpenses' => array_sum(array_column(array_slice($expenses, 5), 'total')),
+            'expenses' => $expenses,
             // The register, on the same accounts and days: the lines behind a figure.
             'filters' => array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]),
         ]);

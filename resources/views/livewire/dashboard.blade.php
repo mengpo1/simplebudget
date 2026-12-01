@@ -58,12 +58,12 @@
                 <div class="tile">
                     <p class="label">Entrées de fonds</p>
                     <p class="value">{{ Money::format($totals['funds_in']) }}</p>
-                    <p class="hint">Virements reçus d'ailleurs : ni revenu, ni dépense.</p>
+                    <p class="hint">Virements reçus d'ailleurs : ni revenu, ni dépense. <a href="{{ route('transactions', $filters + ['type' => 'funds_in']) }}">Voir</a></p>
                 </div>
                 <div class="tile">
                     <p class="label">Sorties de fonds</p>
                     <p class="value">{{ Money::format(-$totals['funds_out']) }}</p>
-                    <p class="hint">Virements partis ailleurs. <a href="{{ route('transactions', $filters + ['type' => 'transfer']) }}">Voir les virements</a></p>
+                    <p class="hint">Virements partis ailleurs. <a href="{{ route('transactions', $filters + ['type' => 'funds_out']) }}">Voir</a></p>
                 </div>
                 <div class="tile">
                     <p class="label">Ajustements</p>
@@ -121,15 +121,11 @@
                 @else
                     @include('livewire.partials.ranked-bars', [
                         'heading' => 'Dépenses par catégorie',
-                        'whole' => -$totals['expense'],
-                        'rows' => [
-                            ...array_map(fn (array $row) => [
-                                'name' => $row['category']?->name ?? 'Non catégorisé',
-                                'amount' => -$row['total'],
-                                'href' => route('transactions', $filters + ['type' => 'expense', 'categorie' => $row['category']?->id ?? 'none']),
-                            ], $expenses),
-                            ...($otherExpenses === 0 ? [] : [['name' => 'Autres catégories', 'amount' => -$otherExpenses, 'href' => route('analyses', array_filter(['comptes' => $this->accounts]))]]),
-                        ],
+                        'rows' => array_map(fn (array $row) => [
+                            'name' => $row['category']?->name ?? 'Non catégorisé',
+                            'amount' => -$row['total'],
+                            'href' => route('transactions', $filters + ['type' => 'expense', 'categorie' => $row['category']?->id ?? 'none']),
+                        ], $expenses),
                     ])
                 @endif
                 @if ($totals['uncategorised'] > 0)

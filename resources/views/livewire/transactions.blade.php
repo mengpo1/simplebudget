@@ -80,6 +80,8 @@
                     <option value="expense">Dépenses</option>
                     <option value="income">Revenus</option>
                     <option value="transfer">Virements</option>
+                    <option value="funds_in">Entrées de fonds (virements venus d'ailleurs)</option>
+                    <option value="funds_out">Sorties de fonds (virements partis ailleurs)</option>
                     <option value="adjustment">Ajustements</option>
                     <option value="deleted">Opérations supprimées</option>
                 </select>
@@ -216,7 +218,7 @@
                                 <button type="button" class="link" wire:click="restore('{{ $line->id }}')">Restaurer</button>
                             @else
                                 <button type="button" class="link" wire:click="startEditing('{{ $line->id }}')">{{ $line->nature()->value === 'adjustment' ? 'Historique' : 'Modifier' }}</button>
-                                @if ($line->nature()->value === 'expense')
+                                @if ($line->nature()->value === 'expense' || $line->fixed_charge)
                                     <button type="button" class="link" wire:click="markFixed('{{ $line->id }}', {{ $line->fixed_charge ? 'false' : 'true' }})">{{ $line->fixed_charge ? 'N\'est plus une charge fixe' : 'Charge fixe' }}</button>
                                 @endif
                                 @if (in_array($line->nature()->value, ['income', 'expense', 'adjustment', 'nil'], true))

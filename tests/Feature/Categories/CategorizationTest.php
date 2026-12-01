@@ -6,12 +6,16 @@ use App\Categories\Categorizer;
 use App\Categories\Nomenclature;
 use App\Enums\CategoryKind;
 use App\Enums\TransactionKind;
+use App\Finance\Analysis;
+use App\Finance\Period;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Household;
 use App\Models\Scopes\VisibleToCurrentUser;
 use App\Models\Transaction;
+use App\Models\Transfer;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -258,10 +262,21 @@ class CategorizationTest extends TestCase
         $this->assertSame(['leisure.outings', 'manual'], $this->stored($first));
         $this->assertSame(['leisure.outings', 'learned'], $this->stored($second));
         $this->assertSame(['leisure.outings', 'learned'], $this->stored($this->line($this->alicePrivate, 'CARTE 12/02/26 LIBRAIRIE EXEMPLE')));
-        // A refund from that shop has its label key: what the person chose for it holds for money coming back too.
+        // Money coming back from that shop has the same label key, but goes the other way: nothing decides
+        // alone that it is a refund. Once a person says so, the next ones follow.
         $refund = $this->line($this->alicePrivate, 'AVOIR 13/02/26 LIBRAIRIE EXEMPLE CB*1234', 1500);
-        $this->assertSame(['leisure.outings', 'learned'], $this->stored($refund));
-        $refund->categorise(null);
+        $this->assertSame([null, null], $this->stored($refund));
+        $this->assertSame(0, $refund->categorise($books), 'No purchase follows a choice made for a refund.');
+        $nextRefund = $this->line($this->alicePrivate, 'AVOIR 20/02/26 LIBRAIRIE EXEMPLE', 800);
+        $this->assertSame(['leisure.outings', 'learned'], $this->stored($nextRefund));
+        $this->assertSame(1, $refund->categorise(null));
+        $this->assertSame([[null, null], [null, null]], [$this->stored($refund), $this->stored($nextRefund)]);
+        // The same for a person one pays and is paid by: what was received tells nothing of what is sent.
+        $this->line($this->alicePrivate, 'VIR SEPA RECU DE ZDUPONT', 50000)->categorise($this->common('other-income'));
+        $this->assertSame([null, null], $this->stored($this->line($this->alicePrivate, 'VIR SEPA EMIS VERS ZDUPONT', -30000)));
+        $this->assertSame(['other-income', 'learned'], $this->stored($this->line($this->alicePrivate, 'VIR SEPA RECU DE ZDUPONT', 2500)));
+        // A line of zero goes neither way: it follows nothing.
+        $this->assertSame([null, null], $this->stored($this->line($this->alicePrivate, 'VIR SEPA RECU DE ZDUPONT', 0)));
 
         // A second choice that says otherwise: nothing is sure any more, the lines nobody chose have no category.
         $second->categorise($this->common('shopping.gifts'));
@@ -356,5 +371,113 @@ class CategorizationTest extends TestCase
         // A line created with a category has it in its first version.
         $shop = $this->line($this->alicePrivate, 'CARREFOUR CITY');
         $this->assertSame([['created', $this->alice->id, $this->common('food.groceries')->id, 'dictionary', false]], $history($shop));
+    }
+
+    public function test_a_choice_made_on_a_private_account_writes_nothing_on_a_joint_account(): void
+    {
+        // On the joint account, a line follows a choice of Bob; he then removes the line he had chosen for.
+        // What followed keeps its category, and now follows nothing.
+        $this->actingAs($this->bob);
+        $chosen = $this->line($this->joint, 'CARTE 03/02/26 LIBRAIRIE EXEMPLE');
+        $followed = $this->line($this->joint, 'CARTE 09/02/26 LIBRAIRIE EXEMPLE');
+        $chosen->categorise($this->common('leisure.outings'));
+        $chosen->delete();
+        $this->assertSame(['leisure.outings', 'learned'], $this->stored($followed));
+        $bobsOwn = $this->line($this->bobPrivate, 'CARTE 10/02/26 LIBRAIRIE EXEMPLE');
+        $versions = fn (Transaction $line) => DB::table('transaction_versions')->where('transaction_id', $line->id)->orderBy('id')->pluck('user_id')->all();
+        $before = [$versions($followed), $versions($bobsOwn)];
+
+        // Alice chooses, on her private account, a private category for the same shop: her other private
+        // account follows; the joint account is not looked at — no category moves there, and no version
+        // tells Bob that she chose something somewhere.
+        $this->actingAs($this->alice);
+        $elsewhere = $this->line($this->aliceOther, 'CARTE 12/02/26 LIBRAIRIE EXEMPLE');
+        $this->assertSame(1, $this->line($this->alicePrivate, 'CARTE 11/02/26 LIBRAIRIE EXEMPLE')->categorise($this->privateCategory($this->alice, 'Projet secret')));
+        $this->assertSame(['Projet secret', 'learned'], $this->stored($elsewhere));
+        $this->assertSame(['leisure.outings', 'learned'], $this->stored($followed));
+        $this->assertSame($before, [$versions($followed), $versions($bobsOwn)]);
+        $this->assertSame(0, DB::table('transaction_versions')->where('user_id', $this->alice->id)
+            ->whereIn('transaction_id', DB::table('transactions')->whereIn('account_id', [$this->joint->id, $this->bobPrivate->id])->select('id'))->count());
+
+        // The same holds when she gives a choice back to the rules, and for several lines at once.
+        $this->assertSame(1, Transaction::query()->where('label', 'CARTE 11/02/26 LIBRAIRIE EXEMPLE')->sole()->categorise(null));
+        Transaction::choose([$this->line($this->alicePrivate, 'CARTE 13/02/26 LIBRAIRIE EXEMPLE'), $this->line($this->aliceOther, 'CARTE 14/02/26 PAPETERIE EXEMPLE')], $this->common('shopping.gifts'));
+        $this->assertSame(['leisure.outings', 'learned'], $this->stored($followed));
+        $this->assertSame($before, [$versions($followed), $versions($bobsOwn)]);
+
+        // A choice made on the joint account does reach it — the stale line follows the new choice — and
+        // her own private lines; never the private lines of Bob.
+        $this->line($this->joint, 'CARTE 15/02/26 LIBRAIRIE EXEMPLE')->categorise($this->common('shopping.gifts'));
+        $this->assertSame(['shopping.gifts', 'learned'], $this->stored($followed));
+        $this->assertSame($before[1], $versions($bobsOwn));
+        // Asked for by her, the rules run on every account she sees, the joint one included: that tells nothing private.
+        $this->actingAs($this->bob);
+        $this->line($this->joint, 'CARTE 16/02/26 CARREFOUR CITY');
+        DB::table('transactions')->where('label', 'CARTE 16/02/26 CARREFOUR CITY')->update(['category_id' => null, 'category_source' => null]);
+        $this->actingAs($this->alice);
+        $this->assertGreaterThanOrEqual(1, Categorizer::recompute());
+        $this->assertSame(['food.groceries', 'dictionary'], $this->stored(Transaction::query()->where('label', 'CARTE 16/02/26 CARREFOUR CITY')->sole()));
+    }
+
+    public function test_archiving_a_category_takes_it_away_from_no_line(): void
+    {
+        $shop = $this->line($this->alicePrivate, 'CARTE 02/02/26 CARREFOUR CITY', -4100);
+        $chosen = $this->line($this->alicePrivate, 'CARTE 03/02/26 LIBRAIRIE EXEMPLE', -2500);
+        $followed = $this->line($this->alicePrivate, 'CARTE 09/02/26 LIBRAIRIE EXEMPLE', -1500);
+        $chosen->categorise($this->common('leisure.outings'));
+        $state = fn () => [$this->stored($shop), $this->stored($chosen), $this->stored($followed)];
+        $this->assertSame([['food.groceries', 'dictionary'], ['leisure.outings', 'manual'], ['leisure.outings', 'learned']], $state());
+        $sums = fn () => collect(Analysis::byCategory(Period::month(2026, 2))['expense'])->mapWithKeys(fn (array $row) => [$row['category']?->name ?? '—' => $row['total']])->all();
+        $this->assertSame(['Alimentation' => -4100, 'Loisirs et vacances' => -4000], $sums());
+
+        // Both categories are archived; the rules run again, on request and after another choice of the same label.
+        foreach (['food.groceries', 'leisure.outings'] as $code) {
+            $this->common($code)->forceFill(['archived_at' => now()])->save();
+        }
+        $this->assertSame(0, Categorizer::recompute());
+        $this->assertSame([['food.groceries', 'dictionary'], ['leisure.outings', 'manual'], ['leisure.outings', 'learned']], $state());
+        $this->assertSame(['Alimentation' => -4100, 'Loisirs et vacances' => -4000], $sums());
+
+        // What is archived is no longer given: new lines of the same labels stay without category.
+        $newShop = $this->line($this->alicePrivate, 'CARTE 20/02/26 CARREFOUR CITY', -100);
+        $newBooks = $this->line($this->alicePrivate, 'CARTE 21/02/26 LIBRAIRIE EXEMPLE', -100);
+        $this->assertSame([[null, null], [null, null]], [$this->stored($newShop), $this->stored($newBooks)]);
+        $this->assertSame(0, Categorizer::recompute());
+        $this->assertSame([['food.groceries', 'dictionary'], ['leisure.outings', 'manual'], ['leisure.outings', 'learned']], $state());
+
+        // Another choice by hand for the same label, in a category in service: two answers now, and the
+        // lines that followed keep the archived category rather than lose it.
+        $newBooks->categorise($this->common('shopping.gifts'));
+        $this->assertSame(['leisure.outings', 'learned'], $this->stored($followed));
+        // Once every choice names the category in service, what followed follows it.
+        $chosen->refresh()->categorise($this->common('shopping.gifts'));
+        $this->assertSame(['shopping.gifts', 'learned'], $this->stored($followed));
+
+        // Brought back, a category is given again.
+        $this->common('food.groceries')->forceFill(['archived_at' => null])->save();
+        $this->assertSame(1, Categorizer::recompute());
+        $this->assertSame(['food.groceries', 'dictionary'], $this->stored($newShop));
+    }
+
+    public function test_the_lines_of_a_confirmed_transfer_have_no_category_that_counts(): void
+    {
+        // Entered as a transfer under a label the dictionary knows: neither line is an expense of housing.
+        Transfer::between($this->alicePrivate, $this->aliceOther, 50000, CarbonImmutable::parse('2026-02-05'), 'Loyer du garage');
+        $leg = Transaction::query()->where('account_id', $this->alicePrivate->id)->where('amount_cents', -50000)->sole();
+        $rent = $this->line($this->alicePrivate, 'PRLV LOYER EXEMPLE', -70000);
+
+        $this->assertSame(['housing.rent', 'dictionary'], $this->stored($rent));
+        $this->assertFalse($leg->mayTake($this->common('housing.rent')));
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $leg->categorise($this->common('food.groceries'))));
+        $housing = collect(Analysis::byCategory(Period::month(2026, 2))['expense'])->sole();
+        $this->assertSame(['Logement', -70000, 1], [$housing['category']->name, $housing['total'], $housing['count']]);
+        $this->assertSame([0, -70000, 0], [Analysis::totals(Period::month(2026, 2))['uncategorised'], Analysis::totals(Period::month(2026, 2))['expense'], Analysis::totals(Period::month(2026, 2))['funds_out']]);
+
+        // The rules leave these lines alone, whatever they held before the transfer.
+        $versions = DB::table('transaction_versions')->count();
+        DB::table('transactions')->where('id', $leg->id)->update(['category_id' => null, 'category_source' => null]);
+        $this->assertSame(0, Categorizer::recompute());
+        $this->assertSame([null, null], $this->stored($leg));
+        $this->assertSame($versions, DB::table('transaction_versions')->count());
     }
 }

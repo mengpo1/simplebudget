@@ -182,6 +182,11 @@ class AccountsPageTest extends TestCase
         $this->page($this->alice)->call('startEditing', $joint->id)->set('edit.type', 'savings')->call('update')->assertHasNoErrors();
         $this->assertSame([AccountType::Savings, false], [$joint->refresh()->type, $joint->available]);
 
+        // A form that lost the box leaves the choice as it was.
+        $this->page($this->alice)->call('startEditing', $savings->id)
+            ->set('edit', ['name' => 'Livret', 'type' => 'savings', 'opening_balance' => '', 'opening_on' => ''])->call('update')->assertHasNoErrors();
+        $this->assertTrue($savings->refresh()->available);
+
         // Another member sees the choice on the joint account and cannot change it.
         $this->page($this->bob)->assertSee('hors liquidités disponibles')
             ->call('startEditing', $joint->id)->assertForbidden();

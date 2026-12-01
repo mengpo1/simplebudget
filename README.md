@@ -64,7 +64,8 @@ vos comptes ou sur ceux que vous cochez : revenus encaissés, dépenses effectu�
 ajustements, et trois indicateurs distincts — solde des flux, liquidités disponibles, reste à vivre après
 charges fixes. « Analyses » compare deux mois ou deux années, catégorie par catégorie, et montre l'évolution
 mensuelle ; une période incomplète est toujours signalée, et chaque chiffre mène aux opérations qui le
-composent.
+composent. Un remboursement se classe dans la catégorie de la dépense qu'il rembourse : il la diminue alors,
+au lieu de compter comme un revenu ; c'est à vous de le dire une première fois, les suivants suivent.
 
 ### Mettre à jour
 

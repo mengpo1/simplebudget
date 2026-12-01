@@ -42,6 +42,11 @@ class VariationTest extends TestCase
             // 12 345,67 → 13 000,00: 654,33 / 12 345,67 = 5,3000…%.
             'ordinary amounts' => [1234567, 1300000, 53, "+5,3\u{00A0}%"],
             'large amounts stay exact' => [900000000000, 900000000001, 0, "0,0\u{00A0}%"],
+            // A gap of 46 000 billions of euros is still exact. Beyond what whole numbers hold exactly: no figure rather than a wrong one.
+            'the largest gap computed' => [1, 4611686018427388, 4611686018427387000, "+461168601842738700,0\u{00A0}%"],
+            'a gap too large to be exact' => [1, 10000000000000000, null, '—'],
+            'amounts at the limit of what is entered' => [-99999999999999999, 99999999999999999, null, '—'],
+            'huge amounts, small gap' => [99999999999999999, 99999999999999998, 0, "0,0\u{00A0}%"],
         ];
     }
 
@@ -50,5 +55,22 @@ class VariationTest extends TestCase
     {
         $this->assertSame($tenths, Analysis::variation($first, $second));
         $this->assertSame($text, Analysis::percent(Analysis::variation($first, $second)));
+    }
+
+    public function test_the_share_of_a_whole_and_the_length_of_a_bar(): void
+    {
+        // 1/3 = 33,3 %; 2/3 = 66,7 %; 1/2000 = 0,05 %, half a tenth, rounded up; the whole is 100,0 %.
+        $this->assertSame([333, 667, 1, 1000, 0], [Analysis::share(1, 3), Analysis::share(2, 3), Analysis::share(1, 2000), Analysis::share(7, 7), Analysis::share(0, 7)]);
+        // More than the whole is said as it is: 150,0 %.
+        $this->assertSame(1500, Analysis::share(3, 2));
+        // No whole, a whole or a part below zero: no share.
+        $this->assertSame([null, null, null], [Analysis::share(5, 0), Analysis::share(5, -10), Analysis::share(-1, 10)]);
+        // Too large to be exact: no share, rather than a wrong one or an error.
+        $this->assertNull(Analysis::share(50000000000000000, 99999999999999999));
+        $this->assertNull(Analysis::share(PHP_INT_MAX, PHP_INT_MAX));
+
+        // A bar is a drawing: thousandths of the longest, nothing below zero, never longer than the longest.
+        $this->assertSame([1000, 500, 333, 0, 0, 1000], [Analysis::length(10, 10), Analysis::length(5, 10), Analysis::length(1, 3), Analysis::length(0, 10), Analysis::length(-5, 10), Analysis::length(30, 10)]);
+        $this->assertSame([500, 1000, 0], [Analysis::length(50000000000000000, 99999999999999999), Analysis::length(PHP_INT_MAX, PHP_INT_MAX), Analysis::length(5, 0)]);
     }
 }

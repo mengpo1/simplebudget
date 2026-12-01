@@ -17,7 +17,9 @@
     }
     $ceiling = max($step, intdiv($highest + $step - 1, $step) * $step);
     $floor = -intdiv(-$lowest + $step - 1, $step) * $step;
-    $y = fn (int $cents): int => $top + intdiv(($ceiling - $cents) * $height, $ceiling - $floor);
+    // Amounts are brought down to a million steps at most before the product, so that no amount leaves the range of integers.
+    $grain = max(1, intdiv($ceiling - $floor, 1000000));
+    $y = fn (int $cents): int => $top + intdiv(intdiv($ceiling - $cents, $grain) * $height, intdiv($ceiling - $floor, $grain));
     $band = intdiv($width, max(1, count($columns)));
     $thick = min(24, $band - 2);
 @endphp

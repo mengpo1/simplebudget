@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Transaction;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Str;
 
 /**
  * What the dashboard and the analyses show: totals, indicators, sums by category and by month,
@@ -86,7 +87,9 @@ final class Analysis
 
         // Largest first: the most negative for expenses, the most positive for income.
         foreach ($tree as $kind => $rowsOfKind) {
-            $order = fn (array $a, array $b) => $kind === CategoryKind::Expense->value ? $a['total'] <=> $b['total'] : $b['total'] <=> $a['total'];
+            // Equal amounts are told apart by name, so that the order never depends on the database.
+            $order = fn (array $a, array $b) => ($kind === CategoryKind::Expense->value ? $a['total'] <=> $b['total'] : $b['total'] <=> $a['total'])
+                ?: self::byName($a, $b);
             $rowsOfKind = array_map(function (array $row) use ($order) {
                 usort($row['subs'], $order);
 
@@ -157,16 +160,12 @@ final class Analysis
         if ($period->isUnfinished($today)) {
             $gaps[] = 'La période n’est pas terminée : elle va jusqu’au '.$period->to->format('d/m/Y').'.';
         }
-        $perimeter = Account::query()->whereIn('accounts.id', Flows::perimeter($accounts))->orderBy('name')->get();
-        $oldest = Transaction::query()->whereIn('account_id', $perimeter->modelKeys())->toBase()
-            ->groupBy('account_id')->selectRaw('account_id, min(booked_on) as oldest')->pluck('oldest', 'account_id');
         [$late, $empty] = [[], []];
-        foreach ($perimeter as $account) {
-            $starts = array_filter([$account->opening_balance_on?->toDateString(), isset($oldest[$account->id]) ? substr((string) $oldest[$account->id], 0, 10) : null]);
-            if ($starts === []) {
-                $empty[] = $account->name;
-            } elseif ($period->from->toDateString() < min($starts)) {
-                $late[min($starts)][] = $account->name;
+        foreach (self::dataStarts($accounts) as [$name, $day]) {
+            if ($day === null) {
+                $empty[] = $name;
+            } elseif ($period->from->toDateString() < $day) {
+                $late[$day][] = $name;
             }
         }
         // Accounts that start on the same day are named together.
@@ -180,6 +179,26 @@ final class Analysis
         }
 
         return $gaps;
+    }
+
+    /**
+     * The day the data of each account of the perimeter start on: its opening balance or its oldest
+     * line, whichever comes first; none for an account that has neither (R-21).
+     *
+     * @param  iterable<Account>|null  $accounts
+     * @return list<array{0: string, 1: ?string}> name of the account and day as YYYY-MM-DD, in the order of the names
+     */
+    public static function dataStarts(?iterable $accounts): array
+    {
+        $perimeter = Account::query()->whereIn('accounts.id', Flows::perimeter($accounts))->orderBy('name')->get();
+        $oldest = Transaction::query()->whereIn('account_id', $perimeter->modelKeys())->toBase()
+            ->groupBy('account_id')->selectRaw('account_id, min(booked_on) as oldest')->pluck('oldest', 'account_id');
+
+        return $perimeter->map(function (Account $account) use ($oldest) {
+            $days = array_filter([$account->opening_balance_on?->toDateString(), isset($oldest[$account->id]) ? substr((string) $oldest[$account->id], 0, 10) : null]);
+
+            return [$account->name, $days === [] ? null : min($days)];
+        })->values()->all();
     }
 
     /**
@@ -206,13 +225,14 @@ final class Analysis
         }
         // By the larger of the two amounts, whatever its sign: what weighs most comes first.
         $weight = fn (array $row): int => max(abs($row['first']), abs($row['second']));
-        $rows = array_map(function (array $row) use ($weight) {
+        $order = fn (array $a, array $b) => $weight($b) <=> $weight($a) ?: self::byName($a, $b);
+        $rows = array_map(function (array $row) use ($order) {
             $row['subs'] = array_values($row['subs']);
-            usort($row['subs'], fn (array $a, array $b) => $weight($b) <=> $weight($a));
+            usort($row['subs'], $order);
 
             return $row;
         }, array_values($rows));
-        usort($rows, fn (array $a, array $b) => $weight($b) <=> $weight($a));
+        usort($rows, $order);
 
         return $rows;
     }
@@ -224,13 +244,36 @@ final class Analysis
      */
     public static function variation(int $first, int $second): ?int
     {
-        if ($first === 0) {
+        $tenths = self::share(abs($second - $first), abs($first));
+
+        return $tenths === null ? null : ($second < $first ? -$tenths : $tenths);
+    }
+
+    /**
+     * What a part is of a whole, in tenths of a percent, rounded half up — in whole numbers only.
+     * Not computed without a positive whole, for a negative part, nor for amounts so large that
+     * the exact computation would leave the range of integers: no figure is better than a wrong one.
+     */
+    public static function share(int $part, int $whole): ?int
+    {
+        if ($whole <= 0 || $part < 0 || $part > intdiv(PHP_INT_MAX - $whole, 2000)) {
             return null;
         }
-        $gap = ($second - $first) * 1000;
-        $tenths = intdiv(abs($gap) * 2 + abs($first), 2 * abs($first));
 
-        return $gap < 0 ? -$tenths : $tenths;
+        return intdiv($part * 2000 + $whole, 2 * $whole);
+    }
+
+    /**
+     * The length of a bar for an amount, in thousandths of the longest: a drawing, never a figure.
+     * What is not above zero draws nothing; amounts too large for the exact share are scaled down first.
+     */
+    public static function length(int $amount, int $longest): int
+    {
+        if ($amount <= 0 || $longest <= 0) {
+            return 0;
+        }
+
+        return min(1000, self::share($amount, $longest) ?? intdiv($amount, max(1, intdiv($longest, 1000))));
     }
 
     /**
@@ -243,6 +286,17 @@ final class Analysis
         }
 
         return ($tenths > 0 ? '+' : ($tenths < 0 ? '-' : '')).intdiv(abs($tenths), 10).','.(abs($tenths) % 10)."\u{00A0}%";
+    }
+
+    /**
+     * Alphabetical order of two rows by the name of their category, whatever the case and the accents.
+     *
+     * @param  array{category: ?Category}  $a
+     * @param  array{category: ?Category}  $b
+     */
+    private static function byName(array $a, array $b): int
+    {
+        return strcmp(Str::lower(Str::ascii($a['category']?->name ?? '')), Str::lower(Str::ascii($b['category']?->name ?? '')));
     }
 
     /**

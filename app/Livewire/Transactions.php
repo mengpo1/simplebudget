@@ -6,6 +6,7 @@ use App\Categories\Categorizer;
 use App\Enums\CategoryKind;
 use App\Enums\TransactionKind;
 use App\Enums\TransactionNature;
+use App\Finance\Flows;
 use App\Finance\Money;
 use App\Livewire\Concerns\ParsesAmounts;
 use App\Models\Account;
@@ -61,7 +62,7 @@ class Transactions extends Component
     #[Url(as: 'max')]
     public string $max = '';
 
-    /** '', expense, income, transfer, adjustment or deleted */
+    /** '', expense, income, transfer, funds_in, funds_out, adjustment or deleted */
     #[Url(as: 'type')]
     public string $type = '';
 
@@ -114,7 +115,8 @@ class Transactions extends Component
             }
         }
         $this->entry['on'] = now()->toDateString();
-        $this->entry['account'] = $this->account;
+        // The account filter may name several accounts (the perimeter of a synthesis): quick entry starts on one only.
+        $this->entry['account'] = Str::isUuid($this->account) ? $this->account : '';
     }
 
     public function updated(string $property): void
@@ -325,7 +327,7 @@ class Transactions extends Component
     public function tickPage(): void
     {
         $ids = $this->filtered()->paginate(self::PER_PAGE)->pluck('id')->all();
-        $this->selected = array_diff($ids, $this->selected) === [] ? [] : $ids;
+        $this->selected = array_diff($ids, array_filter($this->selected, is_string(...))) === [] ? [] : $ids;
     }
 
     /**
@@ -389,10 +391,12 @@ class Transactions extends Component
     {
         $query = ($this->type === 'deleted' ? Transaction::onlyTrashed() : Transaction::query())->withNature()->with(['account', 'category.parent']);
 
+        $perimeter = null;
         if ($this->account !== '') {
-            // One account, or several separated by commas (the perimeter of an analysis).
+            // One account, or several separated by commas (the perimeter of a synthesis).
             $ids = explode(',', $this->account);
             collect($ids)->every(fn (string $id) => Str::isUuid($id)) ? $query->whereIn('transactions.account_id', $ids) : $query->whereRaw('1 = 0');
+            $perimeter = Account::query()->whereKey(array_filter($ids, Str::isUuid(...)))->get();
         }
         if ($this->isDate($this->from)) {
             $query->where('booked_on', '>=', $this->from);
@@ -414,17 +418,22 @@ class Transactions extends Component
             $query->ordinary()->where(fn (Builder $line) => $line
                 ->whereNull('transactions.category_id')->orWhereNotIn('transactions.category_id', Category::query()->select('id')));
         } elseif ($this->category !== '') {
+            // Like the totals: the line of a confirmed transfer has no category that counts (R-17).
             Str::isUuid($this->category)
-                ? $query->whereIn('transactions.category_id', Category::query()->where(fn (Builder $set) => $set->whereKey($this->category)->orWhere('parent_id', $this->category))->select('id'))
+                ? $query->ordinary()->whereIn('transactions.category_id', Category::query()->where(fn (Builder $set) => $set->whereKey($this->category)->orWhere('parent_id', $this->category))->select('id'))
                 : $query->whereRaw('1 = 0');
         }
         if ($this->fixed === '1') {
-            $query->where('transactions.fixed_charge', true);
+            // What the indicator counts: a mark only holds while its line is an expense (R-20).
+            $query->where('transactions.fixed_charge', true)->countedAs(CategoryKind::Expense);
         }
         match ($this->type) {
             'expense' => $query->countedAs(CategoryKind::Expense),
             'income' => $query->countedAs(CategoryKind::Income),
             'transfer' => $query->inConfirmedTransfer(),
+            // Funds entering or leaving the accounts of the filter — all the reader sees when it names none (R-10).
+            'funds_in' => Flows::crossing($query, $perimeter)->where('transactions.amount_cents', '>', 0),
+            'funds_out' => Flows::crossing($query, $perimeter)->where('transactions.amount_cents', '<', 0),
             'adjustment' => $query->where('transactions.kind', TransactionKind::Adjustment),
             default => null,
         };
@@ -490,9 +499,10 @@ class Transactions extends Component
      */
     private function setFixed(Collection $lines, bool $fixed): void
     {
-        [$expenses, $others] = $lines->partition(fn (Transaction $line) => $line->nature() === TransactionNature::Expense);
+        // Only an expense is marked; a mark is taken off any line that has one, whatever it has become since.
+        [$expenses, $others] = $lines->partition(fn (Transaction $line) => $fixed ? $line->nature() === TransactionNature::Expense : $line->fixed_charge);
         if ($expenses->isEmpty()) {
-            throw ValidationException::withMessages(['register' => 'Seule une dépense se marque comme charge fixe.']);
+            throw ValidationException::withMessages(['register' => $fixed ? 'Seule une dépense se marque comme charge fixe.' : 'Aucune de ces opérations n’est marquée charge fixe.']);
         }
         $expenses->each(function (Transaction $line) use ($fixed) {
             Gate::authorize('update', $line->account);
@@ -500,7 +510,7 @@ class Transactions extends Component
             $this->attempt('register', fn () => $line->save());
         });
         $this->notice = $expenses->count().($fixed ? ' opération(s) marquée(s) charge fixe.' : ' opération(s) ne sont plus des charges fixes.')
-            .($others->isNotEmpty() ? ' '.$others->count().' laissée(s) : ce ne sont pas des dépenses.' : '');
+            .($fixed && $others->isNotEmpty() ? ' '.$others->count().' laissée(s) : ce ne sont pas des dépenses.' : '');
     }
 
     /** An account in service on which the current user may record lines, or an error on the field. */

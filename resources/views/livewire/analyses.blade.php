@@ -94,7 +94,7 @@
                         </thead>
                         <tbody>
                             @foreach ($rows as $row)
-                                @php($widths = array_map(fn (int $amount) => $amount > 0 ? intdiv($amount * 1000, $largest) : 0, [$row['first'], $row['second']]))
+                                @php($widths = [Analysis::length($row['first'], $largest), Analysis::length($row['second'], $largest)])
                                 <tr>
                                     <td>{{ $row['name'] }}</td>
                                     <td class="bars" aria-hidden="true">
@@ -128,7 +128,7 @@
             @if ($split === [])
                 <p class="hint">Aucune dépense sur cette période.</p>
             @else
-                @include('livewire.partials.ranked-bars', ['heading' => 'Catégorie', 'rows' => $split, 'whole' => $spent])
+                @include('livewire.partials.ranked-bars', ['heading' => 'Catégorie', 'rows' => $split])
             @endif
         </section>
 
@@ -137,8 +137,8 @@
             @include('livewire.partials.columns', ['columns' => $columns('expense', 'expense'), 'name' => 'Dépenses effectuées, mois par mois'])
             <h2>Revenus mois par mois</h2>
             @include('livewire.partials.columns', ['columns' => $columns('income', 'income'), 'name' => 'Revenus encaissés, mois par mois'])
-            @if (collect($months)->contains('unfinished', true))
-                <p class="legend"><span><span class="swatch soft"></span>Mois non terminé : montant provisoire</span></p>
+            @if (collect($months)->contains(fn (array $month) => $month['partial'] !== null))
+                <p class="legend"><span><span class="swatch soft"></span>Montant partiel : mois non terminé, ou antérieur aux premières données d'un compte</span></p>
             @endif
             <details>
                 <summary>Voir les chiffres</summary>
@@ -149,7 +149,7 @@
                     <tbody>
                         @foreach ($months as $month)
                             <tr>
-                                <td>{{ Str::ucfirst($month['period']->label()) }}@if ($month['unfinished']) (non terminé)@endif</td>
+                                <td>{{ Str::ucfirst($month['period']->label()) }}@if ($month['partial']) ({{ $month['partial'] }})@endif</td>
                                 <td class="amount"><a href="{{ route('transactions', $month['filters'] + ['type' => 'expense']) }}">{{ Money::format($month['expense']) }}</a></td>
                                 <td class="amount"><a href="{{ route('transactions', $month['filters'] + ['type' => 'income']) }}">{{ Money::format($month['income']) }}</a></td>
                             </tr>
