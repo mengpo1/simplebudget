@@ -24,7 +24,7 @@ Limite assumée : l'administrateur **du serveur** (accès à la base, aux fichie
 techniquement lire toutes les données. La confidentialité entre membres est garantie par l'application, pas
 contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08).
 
-## 1 bis. Mesures en place dans l'application (LOT-01, LOT-02)
+## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-03)
 
 | Mesure | Mise en œuvre | Tests |
 |---|---|---|
@@ -45,6 +45,11 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Base de test dédiée | Avant toute remise à zéro, `tests/TestCase.php` refuse une base dont le nom ne finit pas par `_test`, un autre moteur que PostgreSQL et une configuration mise en cache | `TestDatabaseGuardTest` |
 | Conteneur | Toujours en mode production sans page de débogage ; n'écoute que sur la machine (`127.0.0.1`) sauf réglage explicite ; refuse de démarrer sans clé d'application | job `docker` de la CI |
 | Dépendances | Versions verrouillées ; `composer audit` en CI ; licences vérifiées en revue (MIT, BSD, Apache-2.0) | job `checks` de la CI |
+| Fichiers importés (AD-015) | 5 Mo et 20 000 lignes au plus par fichier, dix fichiers par envoi ; seul un texte lisible dans un encodage connu, ou un relevé OFX, est accepté ; le nom du fichier n'est qu'un libellé, jamais un chemin. La copie envoyée est effacée dès sa lecture, quoi qu'il arrive. Le fichier d'un import en attente est gardé en base, visible de son seul auteur, puis effacé : à la confirmation, à l'abandon, ou au bout de sept jours | `ImportPagesTest`, `ImportEngineTest` |
+| OFX lu sans analyseur XML | Lecture par balises, sans libxml : ni DTD, ni entité externe, ni inclusion ; seules les cinq entités prédéfinies et les références numériques sont décodées | `OfxReaderTest` |
+| Imports cloisonnés (INV-18) | Un import en attente n'existe que pour son auteur ; un import confirmé ou annulé, pour ceux qui voient le compte ; un profil, pour son auteur. Tout passe par le filtre d'accès ; la même réponse « introuvable » couvre l'inconnu, le mal formé et l'inaccessible. Les propositions de virement ne regardent que les lignes visibles de la personne qui importe | `ImportEngineTest`, `ImportPagesTest`, `TransfersPageTest` |
+| Libellés bancaires traités comme du texte | Échappés à l'affichage, partout ; jamais repris dans un message d'erreur de lecture | `ImportPagesTest`, `CsvReaderTest`, `OfxReaderTest` |
+| Aucune donnée bancaire dans les journaux techniques | L'application n'écrit aucune ligne de journal sur un import. Une erreur de base de données est journalisée avec le texte de la requête et son code, sans ses valeurs ni le message de la base, qui les cite | `NoBankDataInLogsTest` |
 
 ## 2. Protections du harnais
 
@@ -115,6 +120,20 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - le déclencheur protège le journal contre les requêtes de l'application, pas contre qui écrit du SQL à sa
     place : le rôle de base de données de l'application est propriétaire de la table et pourrait désactiver le
     déclencheur. Aucun écran ne le permet ; c'est la limite de l'administrateur du serveur (§1).
+- **Imports** (AD-015) :
+  - le fichier d'un import en attente est en base, en clair comme le reste des données : il relève de la
+    protection de la base et de ses sauvegardes. Un import abandonné sans retour de quiconque sur l'écran des
+    imports n'est effacé qu'à la prochaine ouverture de cet écran, par n'importe quel utilisateur, passé sept jours ;
+  - sur un compte joint, l'autre membre voit l'import confirmé — nom du fichier, nom du profil, auteur, lignes —
+    et peut l'annuler : c'est l'historique du compte. Il ne voit ni l'import en attente ni les profils de l'autre ;
+  - une ligne supprimée avec un virement dit, à qui tente de la restaurer seule, qu'elle appartenait à un
+    virement : il le savait déjà par sa nature (entrée ou sortie de fonds) ;
+  - les limites de taille reposent aussi sur la configuration de PHP (`upload_max_filesize`, `post_max_size`) :
+    l'image Docker fournie les règle à 6 Mo par fichier et 64 Mo par envoi, juste au-dessus des limites de
+    l'application (5 Mo, dix fichiers) ; un autre hébergement doit faire de même, sans quoi PHP refuse un
+    fichier avant que l'application ne puisse en donner la raison ;
+  - aucun format bancaire n'est déclaré compatible : les profils sont définis par l'utilisateur à partir de
+    son propre fichier, et les fichiers de test sont synthétiques.
 - **Virements** (AD-008) : un membre du foyer apprend qu'une ligne du compte joint est une entrée ou une sortie
   de fonds déclarée par quelqu'un d'autre, ce qui est la règle voulue, mais pas d'où viennent les fonds.
   **Identifiants** : comptes, transactions et virements ont des identifiants aléatoires (AD-009), qui ne disent
