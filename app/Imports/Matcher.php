@@ -64,7 +64,7 @@ final class Matcher
                 $uses[$line['reference']] = ($uses[$line['reference']] ?? 0) + 1;
             }
         }
-        foreach (array_values($imported) as $at => $earlier) {
+        foreach ($imported as $at => $earlier) {
             // Counted whatever the nature stated when that line was imported: a text that several
             // transactions carry repeats, even if nobody had called it an identifier yet.
             $seen = $earlier['seen_reference'] ?? $earlier['reference'];
