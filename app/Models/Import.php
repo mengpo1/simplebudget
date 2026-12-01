@@ -71,6 +71,9 @@ class Import extends Model
 
     private const NO_LABEL = '(sans libellé)';
 
+    /** The columns of a line that the rules need: everything but the fields of origin, which may be large. */
+    private const LIGHT = ['id', 'import_id', 'position', 'booked_on', 'amount_cents', 'label', 'reference', 'error', 'classification', 'candidates', 'decision', 'outcome', 'transaction_id'];
+
     /** @var array<string, mixed> */
     protected $attributes = ['status' => 'draft'];
 
@@ -280,7 +283,7 @@ class Import extends Model
     public function classify(): int
     {
         return DB::transaction(function () {
-            $rows = $this->rows()->get();
+            $rows = $this->rows()->get(self::LIGHT);
             $matches = $this->matches($rows->filter(fn (ImportRow $row) => $row->error === null)->map(fn (ImportRow $row) => [
                 'position' => $row->position, 'booked_on' => $row->booked_on->toDateString(),
                 'amount_cents' => $row->amount_cents, 'label' => $row->label, 'reference' => $row->reference,
@@ -344,9 +347,9 @@ class Import extends Model
      * first wrote. If the register changed since the preview, nothing is written: the preview is
      * refreshed and the user looks at it again.
      */
-    public function confirm(): void
+    public function confirm(?string $seen = null): void
     {
-        $stale = DB::transaction(function () {
+        $stale = DB::transaction(function () use ($seen) {
             $account = Account::query()->whereKey($this->account_id)->lockForUpdate()->first();
             if ($account === null) {
                 throw new DomainException('Cet import n’existe pas, ou n’est plus un brouillon.');
@@ -359,12 +362,17 @@ class Import extends Model
             if ($account->isArchived()) {
                 throw new DomainException('Un compte archivé ne reçoit pas de nouvelle opération.');
             }
+            // What is confirmed is what the screen showed: read again elsewhere, or decided otherwise
+            // in another window, the draft must be looked at again.
+            if ($seen !== null && ! hash_equals($this->state(), $seen)) {
+                throw new DomainException('Cet import a changé depuis l’affichage de cette page : vérifiez la prévisualisation avant de confirmer.');
+            }
             if ($this->classify() > 0) {
                 return true;
             }
 
-            $plan = $tied = [];
-            foreach ($this->rows()->get() as $row) {
+            $plan = $tied = $new = [];
+            foreach ($this->rows()->get(self::LIGHT) as $index => $row) {
                 $outcome = $row->planned();
                 if ($outcome === null) {
                     throw new DomainException('Des lignes restent à trancher : rapprochez-les, créez-les ou ignorez-les.');
@@ -376,22 +384,22 @@ class Import extends Model
                     }
                     $tied[$target] = true;
                 }
-                $plan[] = [$row, $outcome, $target];
+                $plan[$index] = [$row, $outcome, $target];
+                if ($outcome === RowOutcome::Created) {
+                    $new[$index] = [
+                        'amount_cents' => $row->amount_cents,
+                        'booked_on' => $row->booked_on->toDateString(),
+                        'label' => $row->label !== '' ? $row->label : self::NO_LABEL,
+                    ];
+                }
             }
 
-            $created = $done = [];
-            foreach ($plan as [$row, $outcome, $target]) {
-                if ($outcome === RowOutcome::Created) {
-                    $line = new Transaction([
-                        'amount_cents' => $row->amount_cents,
-                        'booked_on' => $row->booked_on,
-                        'label' => $row->label !== '' ? $row->label : self::NO_LABEL,
-                    ]);
-                    $line->account_id = $account->id;
-                    $line->save();
-                    $created[] = $target = $line->id;
-                }
-                array_push($done, $row->id, $outcome->value, $target);
+            // Every new line and its history, written together (Transaction::recordMany).
+            $created = Transaction::recordMany($account, array_values($new));
+            $createdFor = array_combine(array_keys($new), $created);
+            $done = [];
+            foreach ($plan as $index => [$row, $outcome, $target]) {
+                array_push($done, $row->id, $outcome->value, $createdFor[$index] ?? $target);
             }
             foreach (array_chunk($done, 3 * 500) as $chunk) {
                 $values = implode(', ', array_fill(0, intdiv(count($chunk), 3), '(?::bigint, ?::varchar, ?::uuid)'));
@@ -410,6 +418,20 @@ class Import extends Model
         if ($stale) {
             throw new DomainException('Le registre de ce compte a changé depuis la prévisualisation : vérifiez-la de nouveau avant de confirmer.');
         }
+    }
+
+    /**
+     * A mark of what the preview shows — the lines as read, compared and decided. The screen keeps
+     * it and gives it back to confirm(): confirming what was not shown is refused.
+     */
+    public function state(): string
+    {
+        $mark = DB::selectOne(
+            "select md5(coalesce(string_agg(concat_ws('|', position, coalesce(booked_on::text, '-'), coalesce(amount_cents::text, '-'), label, classification, candidates::text, coalesce(decision, '-'), coalesce(transaction_id::text, '-')), ';' order by position), '')) as mark from import_rows where import_id = ?",
+            [$this->id],
+        );
+
+        return (string) $mark->mark;
     }
 
     /**
@@ -433,7 +455,7 @@ class Import extends Model
     public function cancellation(): array
     {
         $fate = ['remove' => [], 'corrected' => [], 'transfer' => [], 'shared' => [], 'already_removed' => 0, 'untouched' => 0];
-        $rows = $this->rows()->whereNotNull('transaction_id')->get();
+        $rows = $this->rows()->whereNotNull('transaction_id')->get(self::LIGHT);
         $fate['untouched'] = $rows->where('outcome', '!=', RowOutcome::Created)->count();
         $createdRows = $rows->where('outcome', RowOutcome::Created);
         $ids = $createdRows->pluck('transaction_id')->all();
@@ -478,7 +500,7 @@ class Import extends Model
             Gate::authorize('update', $account);
 
             $fate = $this->cancellation();
-            Transaction::query()->whereKey($fate['remove'])->get()->each(fn (Transaction $line) => $line->delete());
+            Transaction::removeMany($fate['remove']);
 
             $this->status = 'cancelled';
             $this->cancelled_at = CarbonImmutable::now();
@@ -505,16 +527,28 @@ class Import extends Model
         $to = CarbonImmutable::parse(max($days))->addDays(Matcher::DAYS)->toDateString();
         $references = array_values(array_unique(array_filter(array_column($lines, 'reference'), fn (?string $reference) => $reference !== null)));
 
-        // Lines of the confirmed imports of this account: a cancelled import no longer counts.
+        // Lines of the confirmed imports of this account. A cancelled import no longer counts, except
+        // for what its cancellation kept: a transaction still there is still what its line became.
+        $nearby = Transaction::withTrashed()->toBase()->where('account_id', $this->account_id)->whereBetween('booked_on', [$from, $to])->select('id');
         $imported = ImportRow::query()->toBase()
-            ->whereIn('import_id', self::query()->where('account_id', $this->account_id)->where('status', 'confirmed')->whereKeyNot($this->id)->select('id'))
             ->whereNotNull('transaction_id')
-            ->where(fn ($earlier) => $earlier->whereBetween('booked_on', [$from, $to])->orWhereIn('reference', $references))
+            ->where(fn ($earlier) => $earlier
+                ->whereIn('import_id', self::query()->where('account_id', $this->account_id)->where('status', 'confirmed')->whereKeyNot($this->id)->select('id'))
+                ->orWhere(fn ($kept) => $kept
+                    ->whereIn('import_id', self::query()->where('account_id', $this->account_id)->where('status', 'cancelled')->select('id'))
+                    ->whereIn('transaction_id', Transaction::query()->toBase()->select('id'))))
+            // By its own day, by its reference, or by the day of its transaction: every line that ties
+            // a transaction looked at below must be known, or that transaction would pass for untied.
+            ->where(fn ($earlier) => $earlier->whereBetween('booked_on', [$from, $to])->orWhereIn('reference', $references)->orWhereIn('transaction_id', $nearby))
             ->get(['transaction_id', 'booked_on', 'amount_cents', 'label', 'reference']);
 
+        // The transactions of the account around these days, and those the earlier lines became,
+        // wherever they are now: one moved to another account is still the operation of this one.
         $transactions = Transaction::withTrashed()->toBase()
-            ->where('account_id', $this->account_id)->where('kind', TransactionKind::Ordinary->value)
-            ->where(fn ($line) => $line->whereBetween('booked_on', [$from, $to])->orWhereIn('id', $imported->pluck('transaction_id')->unique()->values()))
+            ->where('kind', TransactionKind::Ordinary->value)
+            ->where(fn ($line) => $line
+                ->where(fn ($here) => $here->where('account_id', $this->account_id)->whereBetween('booked_on', [$from, $to]))
+                ->orWhereIn('id', $imported->pluck('transaction_id')->unique()->values()))
             ->get(['id', 'booked_on', 'amount_cents', 'label', 'deleted_at']);
 
         return Matcher::classify(
@@ -542,7 +576,7 @@ class Import extends Model
     private function proposeTransfers(array $created): void
     {
         /** @return Builder<Transaction> */
-        $free = fn (): Builder => Transaction::query()->where('kind', TransactionKind::Ordinary)->whereNull('transfer_id')->where('amount_cents', '!=', 0);
+        $free = fn (): Builder => Transaction::query()->ordinary()->where('amount_cents', '!=', 0);
         $near = fn (Transaction $a, Transaction $b): bool => Matcher::daysBetween($a->booked_on->toDateString(), $b->booked_on->toDateString()) <= self::TRANSFER_DAYS;
 
         $mine = new Collection;

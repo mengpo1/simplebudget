@@ -2,7 +2,6 @@
 
 namespace App\Livewire;
 
-use App\Enums\TransactionKind;
 use App\Models\Transaction;
 use App\Models\Transfer;
 use DomainException;
@@ -69,7 +68,7 @@ class Transfers extends Component
     {
         $mine = Transfer::query()->whereNull('removed_at')->with('transactions.account')->orderBy('created_at')->get();
         $chosen = Str::isUuid($this->line)
-            ? Transaction::query()->where('kind', TransactionKind::Ordinary)->whereNull('transfer_id')->where('amount_cents', '!=', 0)->with('account')->find($this->line)
+            ? Transaction::query()->ordinary()->where('amount_cents', '!=', 0)->with('account')->find($this->line)
             : null;
         $single = $mine->filter(fn (Transfer $transfer) => $transfer->isConfirmed() && $transfer->transactions->count() === 1)->values();
 
@@ -90,7 +89,7 @@ class Transfers extends Component
      */
     private function otherHalves(Transaction $line): Collection
     {
-        return Transaction::query()->where('kind', TransactionKind::Ordinary)->whereNull('transfer_id')
+        return Transaction::query()->ordinary()
             ->where('account_id', '!=', $line->account_id)->where('amount_cents', -$line->amount_cents)
             ->whereBetween('booked_on', [$line->booked_on->subDays(self::DAYS), $line->booked_on->addDays(self::DAYS)])
             ->with('account')->orderBy('booked_on')->orderBy('id')->limit(20)->get();

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Imports;
 
+use App\Imports\CsvProfile;
 use App\Livewire\ImportPage;
 use App\Livewire\Imports;
 use App\Models\Account;
@@ -15,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -41,7 +43,8 @@ class ImportPagesTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        Storage::fake(config('livewire.temporary_file_upload.disk') ?? config('filesystems.default'));
+        // The disk Livewire really uploads to during tests, emptied before each of them.
+        Storage::fake(FileUploadConfiguration::disk());
 
         $household = Household::factory()->create();
         $this->alice = User::factory()->inHousehold($household)->create(['name' => 'Alice Martin']);
@@ -136,9 +139,13 @@ class ImportPagesTest extends TestCase
         $this->assertSame($lines, DB::table('transactions')->count());
         $this->assertSame(0, DB::table('transactions')->where('kind', 'adjustment')->count());
 
-        // The balance of the statement is compared with the one computed, and nothing else happens.
-        $computed = $this->courant->balanceOn(CarbonImmutable::parse($import->statement_balance_on));
-        $page->assertSee($computed === $import->statement_balance_cents ? 'Le solde calculé aujourd\'hui à cette date est identique' : 'Rien n\'est ajusté automatiquement', false);
+        // The statement says 1 534,21 at the end of May. The register says 1 000,00 + 1 193,88 (the twelve
+        // operations of the file) = 2 193,88: a gap of 1 534,21 - 2 193,88 = -659,67, shown and nothing more.
+        $this->assertSame([153421, '2026-05-31', 12], [$import->statement_balance_cents, $import->statement_balance_on, $lines]);
+        $this->assertSame(219388, $this->courant->balanceOn(CarbonImmutable::parse('2026-05-31')));
+        $html = preg_replace('/[\x{00A0}\x{202F}]/u', ' ', $page->html());
+        $this->assertStringContainsString('Solde calculé aujourd\'hui à cette date : 2 193,88 €, soit un écart de <strong>-659,67 €</strong>', $html);
+        $this->assertStringContainsString('Rien n\'est ajusté automatiquement', $html);
         $this->assertSame(100000, DB::table('accounts')->where('id', $this->courant->id)->value('opening_balance_cents'));
     }
 
@@ -162,21 +169,29 @@ class ImportPagesTest extends TestCase
             ->set('files', [UploadedFile::fake()->create('gros.csv', 6000)])->call('receive')->assertHasErrors();
         $this->send($this->alice, $this->courant, 'photo.csv', "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x01\x00")->assertHasErrors('files')->assertSee('photo.csv');
 
+        // Eleven files at once: refused as a whole.
+        Livewire::actingAs($this->alice)->test(Imports::class)->set('account', $this->courant->id)
+            ->set('files', array_map(fn (int $n) => UploadedFile::fake()->createWithContent("r{$n}.csv", self::CSV), range(1, 11)))
+            ->call('receive')->assertHasErrors('files');
+
         $this->assertSame(0, DB::table('imports')->count());
         $this->assertSame(0, DB::table('transactions')->count());
+        // Refused for whatever reason, a statement does not stay on the disk.
+        $this->assertSame([], FileUploadConfiguration::storage()->allFiles());
     }
 
     public function test_several_files_become_several_drafts_and_the_uploaded_copies_are_erased(): void
     {
         $other = "Date;Libellé;Montant\r\n20/02/2026;REMBOURSEMENT TROP PERCU;12,00\r\n";
         $page = Livewire::actingAs($this->alice)->test(Imports::class)->set('account', $this->courant->id)
-            ->set('files', [UploadedFile::fake()->createWithContent('a.csv', self::CSV), UploadedFile::fake()->createWithContent('b.csv', $other)])
-            ->call('receive')->assertHasNoErrors()->assertNoRedirect();
+            ->set('files', [UploadedFile::fake()->createWithContent('a.csv', self::CSV), UploadedFile::fake()->createWithContent('b.csv', $other)]);
+        // Uploaded, not yet submitted: two files and the two notes Livewire keeps beside them.
+        $this->assertCount(4, FileUploadConfiguration::storage()->allFiles());
+        $page->call('receive')->assertHasNoErrors()->assertNoRedirect();
 
         $this->assertSame(['a.csv', 'b.csv'], DB::table('imports')->where('status', 'draft')->orderBy('filename')->pluck('filename')->all());
         $page->assertSee('Imports à terminer')->assertSee('a.csv')->assertSee('b.csv');
-        $disk = Storage::disk(config('livewire.temporary_file_upload.disk') ?? config('filesystems.default'));
-        $this->assertSame([], $disk->allFiles(), 'No uploaded copy outlives the request.');
+        $this->assertSame([], FileUploadConfiguration::storage()->allFiles(), 'No uploaded copy, and no note about it, outlives the request.');
 
         // Giving one up erases it; the other goes on.
         $page->call('abandon', DB::table('imports')->where('filename', 'a.csv')->value('id'))->assertHasNoErrors();
@@ -191,9 +206,20 @@ class ImportPagesTest extends TestCase
         DB::table('imports')->where('id', $old->id)->update(['created_at' => now()->subDays(Import::DRAFT_DAYS)->subMinute()]);
         DB::table('imports')->where('id', $recent->id)->update(['created_at' => now()->subDays(Import::DRAFT_DAYS)->addHour()]);
 
+        // An import confirmed long ago is the history of the account: it is not a draft, and stays.
+        $kept = Import::start($this->courant, 'confirme.csv', self::CSV);
+        $kept->read(new CsvProfile(delimiter: ';', encoding: 'UTF-8', hasHeader: true, skipLines: 0, dateFormat: 'd/m/Y', decimalSeparator: ',', thousandsSeparator: ' ', dateColumn: 'Date', labelColumns: ['Libellé'], amountColumn: 'Montant'));
+        $kept->confirm();
+        $cancelled = Import::start($this->courant, 'annule.csv', "Date;Libellé;Montant\r\n20/02/2026;X;1,00\r\n");
+        $cancelled->read(new CsvProfile(delimiter: ';', encoding: 'UTF-8', hasHeader: true, skipLines: 0, dateFormat: 'd/m/Y', decimalSeparator: ',', thousandsSeparator: ' ', dateColumn: 'Date', labelColumns: ['Libellé'], amountColumn: 'Montant'));
+        $cancelled->confirm();
+        $cancelled->cancel();
+        DB::table('imports')->whereIn('id', [$kept->id, $cancelled->id])->update(['created_at' => now()->subYear()]);
+
         // Opening the page, by anybody, erases the drafts that are too old, and nothing else.
         Livewire::actingAs($this->bob)->test(Imports::class);
-        $this->assertSame(['recent.csv'], DB::table('imports')->pluck('filename')->all());
+        $this->assertSame(['annule.csv', 'confirme.csv', 'recent.csv'], DB::table('imports')->orderBy('filename')->pluck('filename')->all());
+        $this->assertSame(5, DB::table('import_rows')->count());
     }
 
     public function test_imports_are_shown_only_to_those_who_see_the_account(): void
@@ -233,19 +259,66 @@ class ImportPagesTest extends TestCase
 
     public function test_bank_labels_are_shown_as_text_never_as_markup(): void
     {
-        $hostile = "Date;Libellé;Montant\r\n02/02/2026;<script>alert('x')</script><img src=x onerror=alert(1)>;-10,00\r\n";
-        $this->send($this->alice, $this->courant, '<b>releve</b>.csv', $hostile);
+        // In a label, in a bank reference, in the name of the file (no slash in it: it is kept whole).
+        $hostile = "Date;Libellé;Montant;Référence\r\n02/02/2026;<script>alert('x')</script><img src=x onerror=alert(1)>;-10,00;<u>REF</u>\r\n";
+        $this->send($this->alice, $this->courant, '<i>releve<b>.csv', $hostile);
         $id = DB::table('imports')->value('id');
+        $this->assertSame('<i>releve<b>.csv', DB::table('imports')->value('filename'));
 
         $page = $this->page($this->alice, $id);
-        foreach (['step 2' => fn () => $page, 'step 3' => fn () => $page->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->call('preview'), 'step 4' => fn () => $page->call('confirm')] as $step => $go) {
+        $read = fn () => $page->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.reference_column', 'Référence')->call('preview');
+        foreach (['step 2' => fn () => $page, 'step 3' => $read, 'step 4' => fn () => $page->call('confirm')] as $step => $go) {
             $html = $go()->assertHasNoErrors()->html();
-            $this->assertStringNotContainsString('<script>alert', $html, $step);
-            $this->assertStringNotContainsString('<img src=x', $html, $step);
-            $this->assertStringNotContainsString('<b>releve</b>', $html, $step);
+            foreach (['<script>alert', '<img src=x', '<i>releve', '<u>REF'] as $markup) {
+                $this->assertStringNotContainsString($markup, $html, $step);
+            }
             $this->assertStringContainsString('&lt;script&gt;alert', $html, $step);
+            $this->assertStringContainsString('&lt;i&gt;releve&lt;b&gt;.csv', $html, $step);
         }
-        $this->assertStringNotContainsString('<b>releve</b>', Livewire::actingAs($this->alice)->test(Imports::class)->html());
+        $this->assertStringContainsString('&lt;u&gt;REF&lt;/u&gt;', $page->html());
+        $list = Livewire::actingAs($this->alice)->test(Imports::class)->html();
+        $this->assertStringNotContainsString('<i>releve', $list);
+        $this->assertStringContainsString('&lt;i&gt;releve&lt;b&gt;.csv', $list);
+    }
+
+    public function test_what_is_confirmed_is_what_the_screen_showed(): void
+    {
+        $this->send($this->alice, $this->courant, 'releve.csv', self::CSV);
+        $id = DB::table('imports')->value('id');
+        $read = fn (Testable $page) => $page->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.thousands_separator', ' ');
+
+        // Two windows on the same draft. The first shows the statement as it is.
+        $first = $read($this->page($this->alice, $id))->call('preview')->assertHasNoErrors();
+        // The second reads it again with the signs reversed, and leaves a line out.
+        $second = $read($this->page($this->alice, $id)->call('remap'))->set('settings.invert_sign', '1')->call('preview')->assertHasNoErrors();
+        $second->call('decide', 1, 'skip')->assertHasNoErrors();
+
+        // The first window confirms what it shows, which is no longer the draft: refused, nothing written.
+        $first->call('confirm')->assertHasErrors('import');
+        $this->assertSame([0, 'draft'], [DB::table('transactions')->count(), DB::table('imports')->value('status')]);
+        // It now shows the draft as it is; the user sees the reversed signs, and puts things right before confirming.
+        $this->assertSame([70240, -250000], [$first->viewData('summary')['in'], $first->viewData('summary')['out']]);
+        $read($first->call('remap'))->set('settings.invert_sign', '0')->call('preview')->call('confirm')->assertHasNoErrors();
+        $this->assertSame([-70000, -120, -120, 250000], DB::table('transactions')->orderBy('amount_cents')->pluck('amount_cents')->all());
+
+        // A second click, or the other window: said plainly, nothing written twice, no "not found".
+        $second->call('confirm')->assertOk()->assertHasErrors('import');
+        $first->call('confirm')->assertOk()->assertHasErrors('import');
+        $this->assertSame(4, DB::table('transactions')->count());
+    }
+
+    public function test_a_choice_for_a_line_that_cannot_exist_is_refused_not_failed(): void
+    {
+        $this->send($this->alice, $this->courant, 'releve.csv', self::CSV);
+        $page = $this->page($this->alice, DB::table('imports')->value('id'))
+            ->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.thousands_separator', ' ')->call('preview');
+
+        foreach ([0, -1, 5, 20001, PHP_INT_MAX] as $position) {
+            $page->call('decide', $position, 'skip')->assertOk()->assertHasErrors('import');
+        }
+        $page->call('decide', 1, 'match:'.Str::uuid())->assertHasErrors('import');
+        $page->call('decide', 1, 'anything')->assertHasErrors('import');
+        $this->assertSame(0, DB::table('import_rows')->whereNotNull('decision')->count());
     }
 
     public function test_cancelling_shows_its_consequences_first(): void

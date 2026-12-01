@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -34,14 +35,22 @@ class NoBankDataInLogsTest extends TestCase
         } catch (QueryException $failure) {
             $this->assertStringContainsString('CB PHARMACIE DU SECRET', $failure->getMessage(), 'The exception itself carries the values: this is what must not be logged.');
             $this->app->make(ExceptionHandler::class)->report($failure);
+            // The same error met while a page is drawn comes wrapped in another one, message included.
+            $this->app->make(ExceptionHandler::class)->report(new RuntimeException($failure->getMessage().' (View: import-page.blade.php)', 0, $failure));
         }
 
-        $this->assertCount(1, $records->getRecords());
-        $logged = json_encode([$records->getRecords()[0]->message, $records->getRecords()[0]->context], JSON_THROW_ON_ERROR);
-        foreach (['CB PHARMACIE DU SECRET', 'A-SECRET', '123456', '2026-02-03'] as $value) {
-            $this->assertStringNotContainsString($value, $logged);
+        $this->assertCount(2, $records->getRecords());
+        foreach ($records->getRecords() as $record) {
+            $logged = json_encode([$record->message, $record->context], JSON_THROW_ON_ERROR);
+            foreach (['CB PHARMACIE DU SECRET', 'A-SECRET', '123456', '2026-02-03'] as $value) {
+                $this->assertStringNotContainsString($value, $logged);
+            }
+            $this->assertStringContainsString('insert into', $logged);
+            $this->assertStringContainsString('22P02', $logged);   // invalid text representation: enough to diagnose
         }
-        $this->assertStringContainsString('insert into', $logged);
-        $this->assertStringContainsString('22P02', $logged);   // invalid text representation: enough to diagnose
+        // Any other error is still logged as usual.
+        $this->app->make(ExceptionHandler::class)->report(new RuntimeException('Something else broke.'));
+        $this->assertCount(3, $records->getRecords());
+        $this->assertStringContainsString('Something else broke.', $records->getRecords()[2]->message);
     }
 }

@@ -66,23 +66,31 @@ class ImportRow extends Model
      */
     public function planned(): ?RowOutcome
     {
-        return match ($this->classification) {
+        return self::plan($this->classification, $this->decision);
+    }
+
+    /**
+     * The one rule behind planned(), usable on plain values (a summary over thousands of lines).
+     */
+    public static function plan(?RowMatch $classification, ?string $decision): ?RowOutcome
+    {
+        return match ($classification) {
             RowMatch::Invalid => RowOutcome::Invalid,
             RowMatch::Certain => RowOutcome::Duplicate,
             // Never recreated silently: only when asked.
-            RowMatch::Deleted => $this->decision === 'create' ? RowOutcome::Created : RowOutcome::Skipped,
-            RowMatch::Probable => match ($this->decision) {
+            RowMatch::Deleted => $decision === 'create' ? RowOutcome::Created : RowOutcome::Skipped,
+            RowMatch::Probable => match ($decision) {
                 'create' => RowOutcome::Created,
                 'skip' => RowOutcome::Skipped,
                 default => RowOutcome::Matched,
             },
-            RowMatch::Ambiguous => match ($this->decision) {
+            RowMatch::Ambiguous => match ($decision) {
                 'create' => RowOutcome::Created,
                 'skip' => RowOutcome::Skipped,
                 'match' => RowOutcome::Matched,
                 default => null,
             },
-            RowMatch::New => $this->decision === 'skip' ? RowOutcome::Skipped : RowOutcome::Created,
+            RowMatch::New => $decision === 'skip' ? RowOutcome::Skipped : RowOutcome::Created,
             null => null,
         };
     }

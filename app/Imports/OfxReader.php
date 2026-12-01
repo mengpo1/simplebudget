@@ -33,6 +33,10 @@ final class OfxReader
             throw new UnreadableStatement('Ce fichier n’est pas un relevé OFX lisible.');
         }
 
+        // One currency only (DF-014): a statement in another one is refused rather than read as euros.
+        if (preg_match('/<CURDEF>\s*([A-Za-z]{3})/i', $text, $currency) === 1 && strtoupper($currency[1]) !== 'EUR') {
+            throw new UnreadableStatement('Ce relevé n’est pas en euros : seul l’euro est pris en charge.');
+        }
         $statements = preg_match_all('/<(?:CC)?STMTRS>/i', $text);
         if ($statements > 1) {
             throw new UnreadableStatement('Ce fichier contient plusieurs comptes : exportez un compte à la fois.');
@@ -48,7 +52,10 @@ final class OfxReader
         $lines = [];
         foreach ($operations as $index => $operation) {
             // The block ends at its closing tag, or at the end of the list when that tag is missing.
-            $tags = self::tags(self::before('/<\/STMTTRN>|<\/BANKTRANLIST>/i', $operation));
+            $block = self::before('/<\/STMTTRN>|<\/BANKTRANLIST>/i', $operation);
+            $tags = self::tags($block);
+            // <CURRENCY> says the amount itself is in that currency (<ORIGCURRENCY> only recalls where it came from).
+            $foreign = preg_match('/<CURRENCY>(?:(?!<\/CURRENCY>).)*?<CURSYM>\s*([A-Za-z]{3})/is', $block, $currency) === 1 && strtoupper($currency[1]) !== 'EUR';
             $bookedOn = self::date($tags['DTPOSTED'] ?? '');
             $amountCents = self::cents($tags['TRNAMT'] ?? '');
             $name = $tags['NAME'] ?? '';
@@ -56,6 +63,7 @@ final class OfxReader
             $errors = [
                 ...($bookedOn === null ? [isset($tags['DTPOSTED']) ? 'Date illisible.' : 'Date absente.'] : []),
                 ...($amountCents === null ? [isset($tags['TRNAMT']) ? 'Montant illisible.' : 'Montant absent.'] : []),
+                ...($foreign ? ['Montant dans une autre devise que l’euro.'] : []),
             ];
 
             $lines[] = new StatementLine(
@@ -137,13 +145,14 @@ final class OfxReader
     }
 
     /**
-     * TRNAMT, BALAMT: a sign, digits, and two decimals after a dot or a comma (an OFX amount has
-     * no thousands separator). Some banks write more decimals: zeros beyond the second change
-     * nothing and are dropped; any other third decimal is refused, never rounded.
+     * TRNAMT, BALAMT: a sign, digits, and at most two decimals after a dot or a comma. With four
+     * decimals or more, zeros beyond the second change nothing and are dropped. Exactly three
+     * digits after the separator are refused: nothing tells three decimals ("1.500" = 1,50) from
+     * a group of thousands ("1.500" = 1 500), and an amount is never read one way on a guess.
      */
     private static function cents(string $value): ?int
     {
-        $value = (string) preg_replace('/^(\s*[+-]?[0-9]*[.,][0-9]{2})0+\s*$/', '$1', $value);
+        $value = strlen($value) > 40 ? '' : (string) preg_replace('/^(\s*[+-]?[0-9]*[.,][0-9]{2})0{2,}\s*$/', '$1', $value);
 
         return CsvReader::cents($value, '.', '') ?? CsvReader::cents($value, ',', '');
     }

@@ -13,6 +13,7 @@ use App\Models\ImportProfile;
 use App\Models\ImportRow;
 use App\Models\Transaction;
 use App\Models\Transfer;
+use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
@@ -57,6 +58,9 @@ class ImportPage extends Component
     public string $show = '';
 
     public bool $confirmingCancellation = false;
+
+    /** The mark of the preview last shown (App\Models\Import::state()), given back when confirming. */
+    public string $seen = '';
 
     public ?string $notice = null;
 
@@ -154,6 +158,9 @@ class ImportPage extends Component
         $this->begin();
         [$decision, $transaction] = array_pad(explode(':', $choice, 2), 2, null);
         try {
+            if ($position < 1 || $position > CsvReader::MAX_LINES) {
+                throw new DomainException('Ce choix n’est pas possible pour cette ligne.');
+            }
             $this->draft()->decide($position, $decision === 'default' ? null : $decision, $transaction);
         } catch (DomainException $refusal) {
             $this->addError('import', $refusal->getMessage());
@@ -165,7 +172,8 @@ class ImportPage extends Component
     {
         $this->begin();
         try {
-            $this->draft()->confirm();
+            // Confirmed already (a second click, another window): said, not answered by "not found".
+            Import::findOrNotFound($this->importId)->confirm($this->seen);
         } catch (DomainException $refusal) {
             $this->addError('import', $refusal->getMessage());
 
@@ -225,12 +233,14 @@ class ImportPage extends Component
             }
         } else {
             $data['summary'] = $this->summary($import);
+            $this->seen = $import->isDraft() ? $import->state() : '';
             $data['rows'] = $import->rows()
                 ->when(RowMatch::tryFrom($this->show) !== null, fn ($rows) => $rows->where('classification', $this->show))
                 ->paginate(self::PER_PAGE);
-            // The transactions the lines of this page point to: all in the account of the import.
+            // The transactions the lines of this page point to, among those the reader sees: in the
+            // account of the import, or moved since to another account of the same people.
             $ids = collect($data['rows']->items())->flatMap(fn (ImportRow $row) => [...($row->candidates ?? []), $row->transaction_id])->filter()->unique()->values();
-            $data['lines'] = Transaction::withTrashed()->whereKey($ids)->get()->keyBy('id');
+            $data['lines'] = Transaction::withTrashed()->with('account')->whereKey($ids)->get()->keyBy('id');
         }
         if (! $import->isDraft()) {
             if ($import->statement_balance_on !== null) {
@@ -255,22 +265,28 @@ class ImportPage extends Component
      */
     private function summary(Import $import): array
     {
-        $rows = $import->rows()->get(['id', 'import_id', 'position', 'booked_on', 'amount_cents', 'error', 'classification', 'candidates', 'decision', 'outcome', 'transaction_id']);
-        $valid = $rows->whereNull('error');
-        $planned = $rows->map(fn (ImportRow $row) => [$row, $row->outcome ?? $row->planned()]);
-        $created = $planned->filter(fn (array $pair) => $pair[1] === RowOutcome::Created)->map(fn (array $pair) => $pair[0]);
+        // Plain rows, a few columns: a statement may hold thousands of lines, and this runs at every display.
+        $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'from' => null, 'to' => null];
+        foreach ($import->rows()->toBase()->reorder()->get(['booked_on', 'amount_cents', 'error', 'classification', 'decision', 'outcome']) as $row) {
+            $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision)?->value ?? 'undecided';
+            $summary['lines']++;
+            $summary['classes'][$row->classification] = ($summary['classes'][$row->classification] ?? 0) + 1;
+            $summary['outcomes'][$outcome] = ($summary['outcomes'][$outcome] ?? 0) + 1;
+            if ($row->error !== null) {
+                continue;
+            }
+            $cents = (int) $row->amount_cents;
+            $summary[$cents > 0 ? 'in' : 'out'] += $cents;
+            if ($outcome === RowOutcome::Created->value) {
+                $summary[$cents > 0 ? 'created_in' : 'created_out'] += $cents;
+            }
+            $summary['from'] = min($summary['from'] ?? $row->booked_on, $row->booked_on);
+            $summary['to'] = max($summary['to'] ?? $row->booked_on, $row->booked_on);
+        }
+        $summary['from'] = $summary['from'] === null ? null : CarbonImmutable::parse($summary['from']);
+        $summary['to'] = $summary['to'] === null ? null : CarbonImmutable::parse($summary['to']);
 
-        return [
-            'lines' => $rows->count(),
-            'classes' => $rows->countBy(fn (ImportRow $row) => $row->classification->value ?? '')->all(),
-            'outcomes' => $planned->countBy(fn (array $pair) => $pair[1]->value ?? 'undecided')->all(),
-            'in' => $valid->where('amount_cents', '>', 0)->sum('amount_cents'),
-            'out' => $valid->where('amount_cents', '<', 0)->sum('amount_cents'),
-            'created_in' => $created->where('amount_cents', '>', 0)->sum('amount_cents'),
-            'created_out' => $created->where('amount_cents', '<', 0)->sum('amount_cents'),
-            'from' => $valid->min('booked_on'),
-            'to' => $valid->max('booked_on'),
-        ];
+        return $summary;
     }
 
     /** The import of this page, as the current user may see it; "not found" otherwise. */

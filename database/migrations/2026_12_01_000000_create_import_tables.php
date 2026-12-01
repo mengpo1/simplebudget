@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -46,6 +47,7 @@ return new class extends Migration
             $table->timestamps();
             $table->index(['account_id', 'status']);
         });
+        DB::statement("alter table imports add constraint imports_status_is_known check (status in ('draft', 'confirmed', 'cancelled'))");
 
         // One line of the file: what the bank said, how it compares with the register, what was decided.
         Schema::create('import_rows', function (Blueprint $table) {
@@ -62,7 +64,9 @@ return new class extends Migration
             $table->json('candidates')->nullable();          // identifiers of the transactions it may correspond to
             $table->string('decision')->nullable();          // create, match or skip, when the user chose
             $table->string('outcome')->nullable();           // App\Enums\RowOutcome, once the import is confirmed
-            $table->uuid('transaction_id')->nullable();      // the transaction chosen, then the one created or matched
+            // The transaction chosen, then the one created or matched. Transactions are never erased
+            // (AD-011): the line of a statement always finds what it became.
+            $table->foreignUuid('transaction_id')->nullable()->constrained();
             $table->unique(['import_id', 'position']);
             $table->index('transaction_id');
         });

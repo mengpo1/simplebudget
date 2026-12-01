@@ -53,6 +53,27 @@ final class Matcher
         $first = min(array_column($lines, 'booked_on'));
         $last = max(array_column($lines, 'booked_on'));
 
+        // A reference names one operation. One that comes back on several lines of the statement, or
+        // that earlier statements gave to several transactions, is something else (a card number, a
+        // mandate): it proves nothing, and the lines that carry it are compared as if they had none.
+        $uses = $owners = [];
+        foreach ($lines as $line) {
+            if ($line['reference'] !== null) {
+                $uses[$line['reference']] = ($uses[$line['reference']] ?? 0) + 1;
+            }
+        }
+        foreach ($imported as $earlier) {
+            if ($earlier['reference'] !== null) {
+                $owners[$earlier['reference']][$earlier['transaction_id']] = true;
+            }
+        }
+        $reliable = fn (?string $reference): bool => $reference !== null && ($uses[$reference] ?? 0) <= 1 && count($owners[$reference] ?? []) <= 1;
+        foreach ($lines as $index => $line) {
+            if (! $reliable($line['reference'])) {
+                $lines[$index]['reference'] = null;
+            }
+        }
+
         $byReference = $byBankPrint = $byPrint = $references = $tied = $tiedInPeriod = [];
         foreach ($imported as $earlier) {
             $id = $earlier['transaction_id'];
@@ -63,7 +84,7 @@ final class Matcher
             if ($earlier['booked_on'] >= $first && $earlier['booked_on'] <= $last) {
                 $tiedInPeriod[$id] = true;
             }
-            if ($earlier['reference'] !== null) {
+            if ($reliable($earlier['reference'])) {
                 $references[$id][$earlier['reference']] = true;
                 $byReference[self::identity($earlier)][$id] = true;
             }
@@ -100,8 +121,13 @@ final class Matcher
             [RowMatch::Probable, fn (array $line) => $byBankPrint[self::print($line)] ?? []],
             [RowMatch::Probable, fn (array $line) => $byPrint[self::print($line)] ?? []],
         ];
+        // Lines with a reference choose first, then by content: a line that may take fewer
+        // transactions is served before one that may take any, whatever their order in the file.
+        $inTurn = $lines;
+        usort($inTurn, fn (array $a, array $b) => [$a['reference'] === null, (string) $a['reference'], self::print($a), $a['position']]
+            <=> [$b['reference'] === null, (string) $b['reference'], self::print($b), $b['position']]);
         foreach ($passes as [$match, $candidates]) {
-            foreach ($lines as $line) {
+            foreach ($inTurn as $line) {
                 if (isset($result[$line['position']])) {
                     continue;
                 }
@@ -112,11 +138,13 @@ final class Matcher
             }
         }
 
-        // Pass 4: what is left, by amount and nearby date.
+        // Pass 4: what is left, by amount and nearby date. A removed transaction counts when it came
+        // from a statement of the same days: the bank giving it again must not bring it back unasked.
         $open = [];
         foreach ($transactions as $transaction) {
             $id = $transaction['id'];
-            if (! $transaction['deleted'] && ! isset($claimed[$id]) && (! isset($tied[$id]) || isset($tiedInPeriod[$id]))) {
+            $fromTheseDays = isset($tiedInPeriod[$id]);
+            if (! isset($claimed[$id]) && ($fromTheseDays || (! $transaction['deleted'] && ! isset($tied[$id])))) {
                 $open[$transaction['amount_cents']][] = $transaction;
             }
         }
@@ -140,7 +168,7 @@ final class Matcher
             $ids = array_map(strval(...), array_keys($candidates));
             $result[$position] = match (true) {
                 $ids === [] => [RowMatch::New, []],
-                count($ids) === 1 && $lineCount[$ids[0]] === 1 && ! $namedOtherwise($left[$position], $ids[0]) => [RowMatch::Probable, $ids],
+                count($ids) === 1 && $lineCount[$ids[0]] === 1 && ! $namedOtherwise($left[$position], $ids[0]) => [$known[$ids[0]]['deleted'] ? RowMatch::Deleted : RowMatch::Probable, $ids],
                 default => [RowMatch::Ambiguous, $ids],
             };
         }

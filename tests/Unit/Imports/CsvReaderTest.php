@@ -291,6 +291,43 @@ class CsvReaderTest extends TestCase
         $this->assertSame(['2026-01-05', '2026-01-06', '2026-01-07', '2026-01-08', '2026-01-09', '2026-01-10'], self::days($lines));
     }
 
+    public function test_a_debit_column_is_read_whichever_way_the_bank_writes_it_but_one_way_per_file(): void
+    {
+        $settings = ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit'];
+        $file = fn (string ...$debits) => "Date;Libellé;Débit;Crédit\n".implode('', array_map(fn (string $debit) => "05/01/2026;OPERATION;{$debit};\n", $debits))."05/01/2026;RECU;;7,00\n";
+
+        // All positive, or all negative: money out either way.
+        $this->assertSame([-1200, -350, 700], self::cents(self::lines($file('12,00', '3,50'), $settings)));
+        $this->assertSame([-1200, -350, 700], self::cents(self::lines($file('-12,00', '-3,50'), $settings)));
+        // Mixed: the rarer sign is doubtful, whichever it is; as many of each, none is read.
+        $this->assertSame([null, -350, -100, 700], self::cents(self::lines($file('12,00', '-3,50', '-1,00'), $settings)));
+        $mixed = self::lines($file('12,00', '-3,50'), $settings);
+        $this->assertSame([null, null, 700], self::cents($mixed));
+        $this->assertSame('Débit de signe inhabituel dans ce fichier : sens incertain.', self::errors($mixed)[0]);
+    }
+
+    public function test_a_file_too_wide_or_with_cells_too_long_is_not_a_statement(): void
+    {
+        $message = function (string $content): string {
+            try {
+                self::lines($content);
+            } catch (UnreadableStatement $refusal) {
+                return $refusal->getMessage();
+            }
+
+            return 'accepted';
+        };
+
+        $this->assertStringContainsString('trop de colonnes', $message("Date;Libellé;Montant\n05/01/2026;X;1,00".str_repeat(';', 60)."\n"));
+        $this->assertStringContainsString('trop longue', $message("Date;Libellé;Montant\n05/01/2026;".str_repeat('X', 2001).";1,00\n"));
+        $this->assertStringContainsString('nom de colonne', $message('Date;'.str_repeat('L', 81).";Montant\n05/01/2026;X;1,00\n"));
+        $this->assertSame('accepted', $message("Date;Libellé;Montant\n05/01/2026;".str_repeat('X', 2000).";1,00\n"));
+        // An amount or a date far too long is not matched at all: read at once as unreadable.
+        $started = hrtime(true);
+        $this->assertNull(CsvReader::cents('1'.str_repeat(' ', 100000).'x', ',', ' '));
+        $this->assertLessThan(200_000_000, hrtime(true) - $started);
+    }
+
     public function test_debit_and_credit_columns_give_a_signed_amount(): void
     {
         $lines = self::lines(
@@ -311,9 +348,11 @@ class CsvReaderTest extends TestCase
             ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit']
         );
 
-        $this->assertSame([-1200, -1200, 1200, 1200, 1200, -1200, null, null, 0, null, null, null, 0], self::cents($lines));
+        // This file writes its debits positive (three times): the one written negative may be a reversal,
+        // and is not read on a guess.
+        $this->assertSame([-1200, null, 1200, 1200, 1200, -1200, null, null, 0, null, null, null, 0], self::cents($lines));
         $this->assertSame([
-            null, null, null, null, null, null,
+            null, 'Débit de signe inhabituel dans ce fichier : sens incertain.', null, null, null, null,
             'Débit et crédit renseignés tous les deux.',
             'Montant absent.',
             null,

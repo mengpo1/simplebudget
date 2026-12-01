@@ -336,7 +336,7 @@
                             @if ($row->error) <span class="error">{{ $row->error }}</span> @endif
                             @if ($row->classification !== RowMatch::Ambiguous)
                                 @foreach ($candidates as $candidate)
-                                    <div class="hint">↔ {{ $candidate->booked_on->format('d/m/Y') }} · {{ $candidate->label }} · {{ Money::format($candidate->amount_cents) }}{{ $candidate->trashed() ? ' (supprimée)' : '' }}</div>
+                                    <div class="hint">↔ {{ $candidate->booked_on->format('d/m/Y') }} · {{ $candidate->label }} · {{ Money::format($candidate->amount_cents) }}{{ $candidate->trashed() ? ' (supprimée)' : '' }}{{ $candidate->account_id !== $import->account_id ? ' (déplacée vers « '.$candidate->account->name.' »)' : '' }}</div>
                                 @endforeach
                             @endif
                         </td>
@@ -367,7 +367,7 @@
                                     @else
                                         <option value="default" @selected($current === 'default')>Choisir…</option>
                                         @foreach ($candidates as $candidate)
-                                            <option value="match:{{ $candidate->id }}" @selected($current === 'match:'.$candidate->id)>C'est : {{ $candidate->booked_on->format('d/m/Y') }} · {{ $candidate->label }}</option>
+                                            <option value="match:{{ $candidate->id }}" @selected($current === 'match:'.$candidate->id)>C'est : {{ $candidate->booked_on->format('d/m/Y') }} · {{ $candidate->label }}{{ $candidate->trashed() ? ' (supprimée : ne pas recréer)' : '' }}</option>
                                         @endforeach
                                         <option value="create" @selected($current === 'create')>C'est une autre opération : créer</option>
                                         <option value="skip" @selected($current === 'skip')>Ignorer</option>

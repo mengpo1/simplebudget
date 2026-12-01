@@ -26,8 +26,19 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         // A database error is logged without the values of its query, nor the message of the
         // database, which quotes them: they may be bank labels and amounts, and those never go
-        // to a technical log.
-        $exceptions->report(function (QueryException $failure): void {
-            Log::error('Database error', ['sqlstate' => $failure->getCode(), 'connection' => $failure->getConnectionName(), 'sql' => $failure->getSql()]);
-        })->stop();
+        // to a technical log. This holds when the error comes wrapped in another one (a view, a job).
+        $exceptions->report(function (Throwable $failure): ?bool {
+            for ($cause = $failure; $cause !== null; $cause = $cause->getPrevious()) {
+                if ($cause instanceof QueryException) {
+                    Log::error('Database error', [
+                        'sqlstate' => $cause->getCode(), 'connection' => $cause->getConnectionName(), 'sql' => $cause->getSql(),
+                        'reported_as' => $failure::class,
+                    ]);
+
+                    return false;   // nothing else is logged for this error
+                }
+            }
+
+            return null;
+        });
     })->create();

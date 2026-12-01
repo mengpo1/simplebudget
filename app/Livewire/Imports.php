@@ -12,6 +12,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
@@ -48,6 +49,33 @@ class Imports extends Component
     {
         $this->resetErrorBag();
         $this->notice = null;
+        $started = $refused = [];
+        try {
+            $this->readUploads($started, $refused);
+        } finally {
+            // Accepted, refused, or stopped by a validation: no uploaded copy outlives this request.
+            $this->forgetUploads();
+        }
+
+        if ($refused !== []) {
+            $this->addError('files', implode(' ', $refused));
+        }
+        if (count($started) === 1 && $refused === []) {
+            $this->redirectRoute('imports.show', ['id' => $started[0]->id]);
+
+            return;
+        }
+        if ($started !== []) {
+            $this->notice = count($started).' fichiers reçus : traitez-les un par un ci-dessous. Rien n’est encore écrit dans le registre.';
+        }
+    }
+
+    /**
+     * @param  list<Import>  $started
+     * @param  list<string>  $refused
+     */
+    private function readUploads(array &$started, array &$refused): void
+    {
         $this->validate([
             'account' => ['required', 'string'],
             'files' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
@@ -63,30 +91,28 @@ class Imports extends Component
         }
         Gate::authorize('update', $account);
 
-        $started = $refused = [];
         foreach ($this->files as $file) {
             $name = Str::limit(mb_scrub($file->getClientOriginalName(), 'UTF-8'), 80);
             try {
                 $started[] = Import::start($account, $file->getClientOriginalName(), (string) $file->get());
             } catch (UnreadableStatement|DomainException $refusal) {
                 $refused[] = "« {$name} » : {$refusal->getMessage()}";
-            } finally {
-                $file->delete();   // the uploaded copy has no use any more, whatever happened
+            }
+        }
+    }
+
+    /**
+     * Erases every uploaded copy and the note Livewire keeps beside it (name, size).
+     */
+    private function forgetUploads(): void
+    {
+        foreach (is_array($this->files) ? $this->files : [$this->files] as $file) {
+            if ($file instanceof TemporaryUploadedFile) {
+                $file->delete();
+                FileUploadConfiguration::storage()->delete(FileUploadConfiguration::path($file->getFilename().'.json', false));
             }
         }
         $this->reset('files');
-
-        if ($refused !== []) {
-            $this->addError('files', implode(' ', $refused));
-        }
-        if (count($started) === 1 && $refused === []) {
-            $this->redirectRoute('imports.show', ['id' => $started[0]->id]);
-
-            return;
-        }
-        if ($started !== []) {
-            $this->notice = count($started).' fichiers reçus : traitez-les un par un ci-dessous. Rien n’est encore écrit dans le registre.';
-        }
     }
 
     public function abandon(string $id): void

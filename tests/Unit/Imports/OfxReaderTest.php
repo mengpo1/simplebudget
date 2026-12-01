@@ -305,25 +305,41 @@ class OfxReaderTest extends TestCase
         ], array_map(fn (StatementLine $line) => $line->label, $statement->lines));
     }
 
-    public function test_zeros_beyond_the_second_decimal_are_dropped_and_nothing_else_is(): void
+    public function test_four_decimals_or_more_are_read_when_only_zeros_follow_the_second_and_three_never(): void
     {
         $amount = fn (string $text): array => [
             ($line = OfxReader::read(self::sgml(self::operation("<DTPOSTED>20260105\n<TRNAMT>{$text}\n<NAME>X")))->lines[0])->amountCents,
             $line->error,
         ];
 
-        // Exactly thirty euros, however many zeros the bank writes.
-        $this->assertSame([-3000, null], $amount('-30.000'));
+        // Four decimals or more cannot be a group of thousands: zeros beyond the second change nothing.
+        $this->assertSame([-3000, null], $amount('-30.0000'));
         $this->assertSame([1250, null], $amount('12,5000'));
-        $this->assertSame([5, null], $amount('+0.0500'));
-        // A third decimal that is not zero is never rounded: the line is invalid.
-        $this->assertSame([null, 'Montant illisible.'], $amount('-30.001'));
+        $this->assertSame([5, null], $amount('+0.05000'));
         $this->assertSame([null, 'Montant illisible.'], $amount('12,3450'));
-        // An OFX amount has no thousands separator: "1.000" is one euro written with three decimals,
-        // and a separator of thousands is refused.
-        $this->assertSame([100, null], $amount('1.000'));
+        // Exactly three digits after the separator: 30,00 or 30 000? Never read on a guess.
+        $this->assertSame([null, 'Montant illisible.'], $amount('-30.000'));
+        $this->assertSame([null, 'Montant illisible.'], $amount('1,500'));
+        $this->assertSame([null, 'Montant illisible.'], $amount('-30.001'));
+        // A separator of thousands is refused too.
         $this->assertSame([null, 'Montant illisible.'], $amount('1,000.00'));
         $this->assertSame([null, 'Montant illisible.'], $amount('1 000.00'));
+    }
+
+    public function test_a_statement_or_an_operation_in_another_currency_is_not_read_as_euros(): void
+    {
+        $operation = self::operation("<DTPOSTED>20260105\n<TRNAMT>-45.90\n<NAME>ACHAT");
+        $inDollars = str_replace('<CURDEF>EUR', '<CURDEF>USD', self::sgml($operation));
+        $this->assertStringContainsString('euros', self::unreadable($inDollars));
+        $this->assertSame('', OfxReader::read(str_replace('<CURDEF>EUR', '<CURDEF>eur', self::sgml($operation)))->lines[0]->error ?? '');
+
+        // The amount of one operation given in another currency: that line only is refused.
+        $statement = OfxReader::read(self::sgml(
+            self::operation("<DTPOSTED>20260105\n<TRNAMT>-45.90\n<NAME>ACHAT A NEW YORK\n<CURRENCY><CURRATE>0.92<CURSYM>USD</CURRENCY>")
+            .self::operation("<DTPOSTED>20260105\n<TRNAMT>-42.23\n<NAME>ACHAT A NEW YORK\n<ORIGCURRENCY><CURRATE>0.92<CURSYM>USD</ORIGCURRENCY>")
+        ));
+        $this->assertSame(['Montant dans une autre devise que l’euro.', null], array_map(fn (StatementLine $line) => $line->error, $statement->lines));
+        $this->assertSame([false, true], array_map(fn (StatementLine $line) => $line->isValid(), $statement->lines));
     }
 
     public function test_the_reference_is_the_bank_identifier_of_the_operation(): void

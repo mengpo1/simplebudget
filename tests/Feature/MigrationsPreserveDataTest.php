@@ -32,11 +32,13 @@ class MigrationsPreserveDataTest extends TestCase
         '2026_11_30_000001_create_admin_actions_table.php',
     ];
 
-    private const TABLES = ['households', 'users', 'accounts', 'transfers', 'transactions', 'transaction_versions', 'admin_actions'];
+    private const TABLES = ['households', 'users', 'accounts', 'transfers', 'transactions', 'transaction_versions', 'admin_actions', 'sessions'];
 
     protected function tearDown(): void
     {
-        // The following test classes start again from a database rebuilt by their own trait.
+        // Nothing of this installation is left behind: the following test classes start again from
+        // an empty database, rebuilt by their own trait or by their own call to the migrations.
+        $this->artisan('db:wipe');
         RefreshDatabaseState::$migrated = false;
 
         parent::tearDown();
@@ -53,7 +55,7 @@ class MigrationsPreserveDataTest extends TestCase
 
         $this->fillAsLot02();
         $before = $this->snapshot();
-        $this->assertSame([1, 2, 4, 2, 7, 8, 1], array_map(count(...), array_values($before)));
+        $this->assertSame([1, 2, 4, 2, 7, 8, 1, 1], array_map(count(...), array_values($before)));
 
         $this->artisan('migrate')->assertSuccessful();
 
@@ -141,6 +143,8 @@ class MigrationsPreserveDataTest extends TestCase
             'amount_cents' => -8000, 'booked_on' => '2026-02-11', 'label' => 'Saisie par erreur', 'created_at' => $at,
         ]);
         DB::table('admin_actions')->insert(['actor_id' => 1, 'subject_id' => 2, 'action' => 'password_reset', 'details' => null, 'created_at' => $at]);
+        // A session open during the update: technical tables are part of the installation too.
+        DB::table('sessions')->insert(['id' => 'synthetic-session', 'user_id' => 1, 'ip_address' => '127.0.0.1', 'user_agent' => 'test', 'payload' => 'e30=', 'last_activity' => 1796000000]);
     }
 
     /**

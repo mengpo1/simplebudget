@@ -158,6 +158,62 @@ class TransfersPageTest extends TestCase
         $this->assertSame(['income' => 60000, 'expense' => -30000, 'funds_in' => 0, 'funds_out' => 0, 'adjustments' => 0], $this->flows($this->alice));
     }
 
+    public function test_the_hidden_guess_of_someone_else_changes_nothing_of_what_the_reader_sees(): void
+    {
+        // Alice guessed that a line of the joint account is the other half of a line of her private account.
+        $guessed = $this->line($this->alice, $this->joint, 80000, '2026-02-06', 'VIR RECU 800');
+        $control = $this->line($this->alice, $this->joint, 45000, '2026-02-06', 'VIR RECU 450');
+        Transfer::link($this->line($this->alice, $this->courant, -80000, '2026-02-05', 'Vers le joint'), $guessed, confirmed: false);
+        // Bob has, in his own account, a line that could be the other half of each.
+        $his800 = $this->line($this->bob, $this->bobPrivate, -80000, '2026-02-05', 'Sortie 800');
+        $his450 = $this->line($this->bob, $this->bobPrivate, -45000, '2026-02-05', 'Sortie 450');
+
+        // For Bob the two joint lines behave alike: same panel, same candidates, same register.
+        foreach ([[$guessed, $his800], [$control, $his450]] as [$jointLine, $own]) {
+            $panel = $this->page($this->bob, ['ligne' => $jointLine->id])->assertSee('Rattacher une opération à un virement');
+            $this->assertSame([$own->id], $panel->viewData('candidates')->modelKeys());
+            $this->assertSame([$jointLine->id], $this->page($this->bob, ['ligne' => $own->id])->viewData('candidates')->modelKeys());
+            Livewire::actingAs($this->bob)->test(Transactions::class)->call('startEditing', $jointLine->id)->assertSet('editMode', 'line')->assertSee('La rattacher à un virement');
+        }
+        $this->page($this->bob)->assertSee('Aucun virement supposé')->assertDontSee('Vers le joint')->assertDontSee('Courant Alice');
+
+        // He ties the guessed line to his own: the guess of Alice gives way, without a word (R-06).
+        $this->page($this->bob, ['ligne' => $his800->id])->call('link', $guessed->id)->assertHasNoErrors();
+        $this->assertSame([[$this->bob->id, true]], DB::table('transfers')->get()->map(fn (object $t) => [$t->created_by, $t->confirmed_at !== null])->all());
+        $this->page($this->alice)->assertSee('Aucun virement supposé');
+    }
+
+    public function test_a_removed_transfer_is_not_restored_by_someone_who_no_longer_sees_both_lines(): void
+    {
+        $this->actingAs($this->alice);
+        $transfer = Transfer::between($this->courant, $this->joint, 80000, CarbonImmutable::parse('2026-02-05'), 'Alimentation du compte joint');
+        $transfer->remove();
+        // The joint account leaves her reach (another household): she sees one line of two.
+        DB::table('accounts')->where('id', $this->joint->id)->update(['household_id' => Household::factory()->create()->id, 'owner_id' => User::factory()->create()->id]);
+
+        $this->assertThrows(fn () => Transfer::query()->findOrFail($transfer->id)->restoreRemoved(), \DomainException::class);
+        $this->assertSame(2, DB::table('transactions')->whereNotNull('deleted_at')->count());
+        $this->assertSame(1, DB::table('transfers')->whereNotNull('removed_at')->count());
+    }
+
+    public function test_identifiers_are_random_and_tell_neither_order_nor_time(): void
+    {
+        // AD-009: version 4, random. Created one after the other, they do not sort in that order
+        // (twenty in a row sorted by chance: one in 20!), and none starts like the current time.
+        $ids = [];
+        for ($n = 0; $n < 20; $n++) {
+            $ids[] = $this->line($this->alice, $this->courant, -100, '2026-02-05', 'X')->id;
+        }
+        $sorted = $ids;
+        sort($sorted);
+        $this->assertNotSame($sorted, $ids);
+        foreach ($ids as $id) {
+            $this->assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/', $id);
+        }
+        $this->assertGreaterThan(15, count(array_unique(array_map(fn (string $id) => substr($id, 0, 4), $ids))), 'No common prefix made of a timestamp.');
+        $this->assertMatchesRegularExpression('/^[0-9a-f-]{36}$/', Account::factory()->ownedBy($this->alice)->create()->id);
+    }
+
     public function test_only_the_author_undoes_a_transfer_from_the_register(): void
     {
         $this->actingAs($this->alice);

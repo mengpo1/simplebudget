@@ -16,6 +16,13 @@ final class CsvReader
 {
     public const MAX_LINES = 20000;
 
+    /** No bank statement comes near these: beyond them the file is something else, and costly to read. */
+    private const MAX_COLUMNS = 50;
+
+    private const MAX_CELL_BYTES = 2000;
+
+    private const MAX_HEADER_BYTES = 80;
+
     private const FIRST_YEAR = 1900;
 
     private const LAST_YEAR = 2199;
@@ -46,12 +53,42 @@ final class CsvReader
             }
         }
 
+        $doubtfulDebit = self::doubtfulDebitSign($table, $profile);
         $lines = [];
         foreach ($table['rows'] as $index => $cells) {
-            $lines[] = self::line($index + 1, $cells, $table['columns'], $profile);
+            $lines[] = self::line($index + 1, $cells, $table['columns'], $profile, $doubtfulDebit);
         }
 
         return new Statement($lines);
+    }
+
+    /**
+     * A debit column holds amounts written all positive or all negative, depending on the bank.
+     * When a file mixes both, one of the two ways means the opposite (a reversal), and nothing
+     * says which: the rarer sign is doubtful (1 or -1), or both when they are as many (0).
+     * Null when the file writes its debits one way only.
+     *
+     * @param  array{columns: list<string>, rows: list<list<string>>}  $table
+     */
+    private static function doubtfulDebitSign(array $table, CsvProfile $profile): ?int
+    {
+        $index = $profile->debitColumn === null ? false : array_search($profile->debitColumn, $table['columns'], true);
+        if ($index === false) {
+            return null;
+        }
+        $signs = [1 => 0, -1 => 0];
+        foreach ($table['rows'] as $cells) {
+            $cents = self::cents($cells[$index] ?? '', $profile->decimalSeparator, $profile->thousandsSeparator);
+            if ($cents !== null && $cents !== 0) {
+                $signs[$cents <=> 0]++;
+            }
+        }
+
+        return match (true) {
+            $signs[1] === 0 || $signs[-1] === 0 => null,
+            $signs[1] === $signs[-1] => 0,
+            default => $signs[1] < $signs[-1] ? 1 : -1,
+        };
     }
 
     /**
@@ -152,6 +189,9 @@ final class CsvReader
     public static function cents(string $text, string $decimalSeparator, string $thousandsSeparator): ?int
     {
         $text = trim(str_replace(["\u{00A0}", "\u{202F}", "\u{2212}"], [' ', ' ', '-'], $text));
+        if (strlen($text) > 40) {
+            return null;   // no amount is that long, and matching a very long text is costly
+        }
         $grouped = $thousandsSeparator === '' ? '' : '[0-9]{1,3}(?:'.preg_quote($thousandsSeparator, '/').'[0-9]{3})+|';
         $pattern = '/^([+-]?) *(?:€|EUR)? *([+-]?) *('.$grouped.'[0-9]+)(?:'.preg_quote($decimalSeparator, '/').'([0-9]{1,2}))? *([+-]?) *(?:€|EUR)?$/i';
         if (preg_match($pattern, $text, $parts) !== 1) {
@@ -205,10 +245,19 @@ final class CsvReader
         $rows = [];
         foreach (Reader::fromString($text)->setDelimiter($delimiter)->setEscape('') as $record) {
             $record = array_map('strval', array_values($record));
+            if (count($record) > self::MAX_COLUMNS) {
+                throw new UnreadableStatement('Ce fichier a trop de colonnes pour être un relevé.');
+            }
+            if ($record !== [] && max(array_map('strlen', $record)) > self::MAX_CELL_BYTES) {
+                throw new UnreadableStatement('Une cellule de ce fichier est trop longue pour un relevé : vérifiez le séparateur et les guillemets.');
+            }
             if (trim(implode('', $record)) === '') {
                 continue;
             }
             if ($columns === []) {
+                if ($hasHeader && max(array_map('strlen', $record)) > self::MAX_HEADER_BYTES) {
+                    throw new UnreadableStatement('Un nom de colonne de ce fichier est trop long : vérifiez le nombre de lignes à ignorer.');
+                }
                 $columns = self::columns($record, $hasHeader);
                 if ($hasHeader) {
                     continue;
@@ -251,7 +300,7 @@ final class CsvReader
      * @param  list<string>  $cells
      * @param  list<string>  $columns
      */
-    private static function line(int $position, array $cells, array $columns, CsvProfile $profile): StatementLine
+    private static function line(int $position, array $cells, array $columns, CsvProfile $profile, ?int $doubtfulDebit = null): StatementLine
     {
         $raw = [];
         $errors = [];
@@ -272,7 +321,7 @@ final class CsvReader
             $errors[] = $dateText === '' ? 'Date absente.' : 'Date illisible.';
         }
 
-        $amount = self::amount($cell, $profile);
+        $amount = self::amount($cell, $profile, $doubtfulDebit);
         if (is_string($amount)) {
             $errors[] = $amount;
         }
@@ -293,7 +342,7 @@ final class CsvReader
      *
      * @param  callable(?string): string  $cell
      */
-    private static function amount(callable $cell, CsvProfile $profile): int|string
+    private static function amount(callable $cell, CsvProfile $profile, ?int $doubtfulDebit = null): int|string
     {
         // Null: the cell is empty. False: it is not an amount.
         $read = function (?string $column) use ($cell, $profile): int|false|null {
@@ -320,7 +369,9 @@ final class CsvReader
             $debit === null && $credit === null => 'Montant absent.',
             (int) $debit !== 0 && (int) $credit !== 0 => 'Débit et crédit renseignés tous les deux.',
             (int) $credit < 0 => 'Crédit négatif.',
-            // Money out is negative however the bank writes it in its debit column ("12,00" or "-12,00").
+            (int) $debit !== 0 && $doubtfulDebit !== null && ($doubtfulDebit === 0 || ((int) $debit <=> 0) === $doubtfulDebit) => 'Débit de signe inhabituel dans ce fichier : sens incertain.',
+            // Money out is negative whichever way the bank writes its debit column ("12,00" or "-12,00"),
+            // as long as the file writes it one way.
             default => (int) $credit + min((int) $debit, -(int) $debit),
         };
     }
