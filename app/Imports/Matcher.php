@@ -105,7 +105,6 @@ final class Matcher
             && isset($references[$id]) && ! isset($references[$id][$line['reference']]);
 
         $result = $claimed = [];
-        // Takes the first of these transactions not tied yet, live ones first.
         // Takes the first of these transactions not tied yet, live ones first. With $ownOnly, only a
         // live transaction whose line already carried the same reference text: between twins that
         // nothing else tells apart (same day, amount and label), each line first finds its own.
