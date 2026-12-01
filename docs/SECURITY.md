@@ -125,8 +125,11 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     temporaire de Livewire jusqu'à son nettoyage : au prochain envoi, passé vingt-quatre heures ;
   - une ligne placée sous le virement supposé d'un autre membre se comporte, pour qui ne voit pas cette
     hypothèse, comme une ligne libre : même écran, mêmes candidates, mêmes réponses (`TransfersPageTest`).
-    Une proposition automatique après un import ne prend jamais une ligne d'un compte joint, qu'elle soit
-    tenue ou non : elle ne révèle donc rien, et ne déplace l'hypothèse de personne (`ImportEngineTest`).
+    Une proposition automatique après un import ne prend jamais pour autre moitié une ligne d'un compte
+    joint, qu'elle soit tenue ou non — seulement une ligne d'un compte privé de la personne qui importe : elle
+    ne révèle donc rien, et ne déplace l'hypothèse de personne (`ImportEngineTest`). Conséquence : importer le
+    compte privé après le compte joint ne propose rien, l'ordre inverse si ; le rattachement reste possible à
+    la main.
     Reste la règle validée au LOT-01 (R-06, `FINANCE.md` §5) : si un membre rattache lui-même une ligne jointe
     tenue par l'hypothèse d'un autre, cette hypothèse cède, et son auteur, la voyant disparaître, peut en
     déduire qu'une opération de ce montant existe ailleurs. Tant qu'une ligne ne porte qu'un lien, fermer
