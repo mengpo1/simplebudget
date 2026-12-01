@@ -4,9 +4,10 @@ Application libre et auto-hébergée pour observer, comprendre et analyser ses f
 revenus, dépenses ligne par ligne, charges fixes, abonnements, santé, crédits, patrimoine, foyer.
 Laravel et PostgreSQL ; utilisable avec de simples imports de fichiers bancaires.
 
-**État : socle applicatif (LOT-01).** On peut se connecter, administrer les utilisateurs et les foyers, activer
-la double authentification et consulter les comptes auxquels on a accès avec leur solde. La saisie des comptes et
-des transactions arrive au lot suivant — voir [docs/ROADMAP.md](docs/ROADMAP.md).
+**État : comptes, registre, imports, catégories et analyses (LOT-01 à LOT-04).** On peut se connecter,
+administrer les utilisateurs et les foyers, tenir ses comptes, importer ses relevés, classer ses opérations et
+comprendre ses dépenses réelles, mois par mois et année par année. Ce n'est pas un outil de budget
+prévisionnel ni d'enveloppes. Suite : [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Démarrer
 
@@ -50,6 +51,21 @@ confirmation, puis le rapport. Rien n'est écrit dans le registre avant la confi
 même relevé ne double rien ; un import confirmé peut être annulé depuis son rapport. « Virements » pour
 confirmer ou écarter les virements supposés après un import, et pour relier deux opérations déjà présentes.
 
+« Catégories » pour adapter la nomenclature fournie (catégories et sous-catégories de dépenses et de revenus,
+communes au foyer ou privées), en créer, les renommer, les archiver. Chaque opération reçoit une catégorie
+automatiquement quand son libellé est reconnu — par vos choix précédents pour le même libellé, sinon par un
+dictionnaire local — et reste « non catégorisée » dans le doute ; tout se passe sur votre installation, sans
+service externe. Dans « Transactions », la catégorie se corrige d'un clic, pour une ligne ou pour plusieurs
+lignes cochées ; un choix fait à la main n'est jamais remplacé, pas même par un nouvel import. Les charges
+fixes se marquent de la même façon, ligne par ligne.
+
+Le « Tableau de bord » résume une période (mois ou année en cours ou précédents, ou dates libres) sur tous
+vos comptes ou sur ceux que vous cochez : revenus encaissés, dépenses effectuées, entrées et sorties de fonds,
+ajustements, et trois indicateurs distincts — solde des flux, liquidités disponibles, reste à vivre après
+charges fixes. « Analyses » compare deux mois ou deux années, catégorie par catégorie, et montre l'évolution
+mensuelle ; une période incomplète est toujours signalée, et chaque chiffre mène aux opérations qui le
+composent.
+
 ### Mettre à jour
 
 Depuis le LOT-03, une mise à jour conserve les données : les migrations s'ajoutent à la base existante.
@@ -67,6 +83,11 @@ Le conteneur applique les migrations en attente à son démarrage. Sur le poste,
 ```bash
 php artisan migrate
 ```
+
+Après la mise à jour vers le LOT-04, chaque foyer reçoit la nomenclature de catégories, et les comptes
+d'épargne sortent des liquidités disponibles (réglable dans « Comptes »). Les opérations déjà présentes
+ne sont pas classées d'office : dans « Transactions », le bouton « Classer automatiquement » le fait pour
+toutes celles que personne n'a classées à la main.
 
 Sauvegardez la base avant une mise à jour (la sauvegarde intégrée viendra au LOT-08). Les commandes qui
 effacent la base (`docker compose down -v`, `php artisan migrate:fresh`) sont réservées aux essais sur des

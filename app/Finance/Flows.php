@@ -2,6 +2,7 @@
 
 namespace App\Finance;
 
+use App\Enums\CategoryKind;
 use App\Enums\TransactionKind;
 use App\Models\Account;
 use App\Models\Transaction;
@@ -13,7 +14,9 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * What entered and left a perimeter — a set of accounts — over a period (docs/FINANCE.md R-06, R-07, R-10, R-12).
  *
  * Each line of the perimeter falls into exactly one case:
- * - ordinary line, including a leg of a transfer that is only suspected: income or expense;
+ * - ordinary line, including a leg of a transfer that is only suspected: income or expense — by
+ *   the kind of its category when the reader sees one, by its sign otherwise, so that a refund
+ *   lowers expenses instead of passing for income (R-19);
  * - leg of a confirmed transfer whose other leg is in the perimeter too: internal, counted nowhere,
  *   so moving money inside the perimeter changes no total;
  * - leg of a confirmed transfer whose other leg is elsewhere (outside the perimeter, in an account
@@ -30,22 +33,14 @@ final class Flows
 {
     /**
      * @param  iterable<Account>|null  $accounts  the perimeter; null means every account the current user may see
-     * @return array{income: int, expense: int, funds_in: int, funds_out: int, adjustments: int} cents;
-     *                                                                                           expense and funds_out are zero or negative, adjustments is a signed net
+     * @return array{income: int, expense: int, funds_in: int, funds_out: int, adjustments: int} cents, signed: expenses and funds going out are negative, a refund is a positive part of expenses
      */
     public static function between(DateTimeInterface $from, DateTimeInterface $to, ?iterable $accounts = null): array
     {
-        // Through the visibility filter: a perimeter is never wider than what the reader may see.
-        $perimeter = Account::query()->select('id');
-        if ($accounts !== null) {
-            $perimeter->whereKey(collect($accounts)->map(fn (Account $account) => $account->id)->all());
-        }
-
-        $lines = Transaction::query()
-            ->whereIn('account_id', clone $perimeter)
-            ->whereBetween('booked_on', [$from->format('Y-m-d'), $to->format('Y-m-d')]);
-
+        $lines = self::lines($from, $to, $accounts);
+        $perimeter = self::perimeter($accounts);
         $ordinary = (clone $lines)->ordinary();
+        [$countedAs, $bindings] = Transaction::countedAsSql();
 
         $crossingThePerimeter = (clone $lines)
             ->inConfirmedTransfer()
@@ -54,16 +49,46 @@ final class Flows
                 ->whereColumn('other.transfer_id', 'transactions.transfer_id')
                 ->whereColumn('other.id', '!=', 'transactions.id')
                 ->whereNull('other.deleted_at')
-                ->whereIn('other.account_id', clone $perimeter));
+                ->whereIn('other.account_id', $perimeter));
 
+        // An ordinary line counts by the kind of its category when its reader sees one, by its sign otherwise (R-19).
+        $counted = fn (CategoryKind $kind): int => (int) (clone $ordinary)->whereRaw($countedAs.' = ?', [...$bindings, $kind->value])->sum('amount_cents');
         $sum = fn (Builder $query, string $sign): int => (int) (clone $query)->where('amount_cents', $sign, 0)->sum('amount_cents');
 
         return [
-            'income' => $sum($ordinary, '>'),
-            'expense' => $sum($ordinary, '<'),
+            'income' => $counted(CategoryKind::Income),
+            'expense' => $counted(CategoryKind::Expense),
             'funds_in' => $sum($crossingThePerimeter, '>'),
             'funds_out' => $sum($crossingThePerimeter, '<'),
             'adjustments' => (int) (clone $lines)->where('kind', TransactionKind::Adjustment)->sum('amount_cents'),
         ];
+    }
+
+    /**
+     * The lines of a perimeter over a period, removed ones left out, through the visibility filter:
+     * a perimeter is never wider than what the reader may see.
+     *
+     * @param  iterable<Account>|null  $accounts
+     * @return Builder<Transaction>
+     */
+    public static function lines(DateTimeInterface $from, DateTimeInterface $to, ?iterable $accounts = null): Builder
+    {
+        return Transaction::query()
+            ->whereIn('transactions.account_id', self::perimeter($accounts))
+            ->whereBetween('transactions.booked_on', [$from->format('Y-m-d'), $to->format('Y-m-d')]);
+    }
+
+    /**
+     * @param  iterable<Account>|null  $accounts  null means every account the current user may see
+     * @return Builder<Account> the identifiers of the accounts of the perimeter the reader sees
+     */
+    public static function perimeter(?iterable $accounts): Builder
+    {
+        $perimeter = Account::query()->select('accounts.id');
+        if ($accounts !== null) {
+            $perimeter->whereKey(collect($accounts)->map(fn (Account $account) => $account->id)->all());
+        }
+
+        return $perimeter;
     }
 }

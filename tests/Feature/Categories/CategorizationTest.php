@@ -246,8 +246,9 @@ class CategorizationTest extends TestCase
         $this->assertSame(['work.salary', 'dictionary'], $this->stored($this->line($this->alicePrivate, 'VIR SEPA SALAIRE EXEMPLE SA', 250000)));
         $this->assertSame([null, null], $this->stored($this->line($this->alicePrivate, 'VIR SEPA SALAIRE EXEMPLE SA', -250000)));
         $this->assertSame([null, null], $this->stored($this->line($this->alicePrivate, 'CARTE 02/02/26 LIBRAIRIE EXEMPLE')));
-        // A refund of a card payment has the category of the payment, though the money comes in.
-        $this->assertSame(['food.groceries', 'dictionary'], $this->stored($this->line($this->alicePrivate, 'AVOIR 05/02/26 CARREFOUR CITY CB*1234', 1500)));
+        // The dictionary never decides that money coming in is a refund: the word of an expense names nothing for it.
+        $this->assertSame([null, null], $this->stored($this->line($this->alicePrivate, 'AVOIR 05/02/26 CARREFOUR CITY CB*1234', 1500)));
+        $this->assertSame([null, null], $this->stored($this->line($this->alicePrivate, 'VIR SEPA LOYER RECU M EXEMPLE', 70000)));
 
         // A choice made by hand: the other lines of that label nobody chose follow, and so do new ones.
         $first = $this->line($this->alicePrivate, 'CARTE 03/02/26 LIBRAIRIE EXEMPLE CB*1234');
@@ -257,6 +258,10 @@ class CategorizationTest extends TestCase
         $this->assertSame(['leisure.outings', 'manual'], $this->stored($first));
         $this->assertSame(['leisure.outings', 'learned'], $this->stored($second));
         $this->assertSame(['leisure.outings', 'learned'], $this->stored($this->line($this->alicePrivate, 'CARTE 12/02/26 LIBRAIRIE EXEMPLE')));
+        // A refund from that shop has its label key: what the person chose for it holds for money coming back too.
+        $refund = $this->line($this->alicePrivate, 'AVOIR 13/02/26 LIBRAIRIE EXEMPLE CB*1234', 1500);
+        $this->assertSame(['leisure.outings', 'learned'], $this->stored($refund));
+        $refund->categorise(null);
 
         // A second choice that says otherwise: nothing is sure any more, the lines nobody chose have no category.
         $second->categorise($this->common('shopping.gifts'));

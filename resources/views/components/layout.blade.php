@@ -18,6 +18,7 @@
                 <a href="{{ route('imports') }}" @class(['current' => request()->routeIs('imports', 'imports.show')])>Imports</a>
                 <a href="{{ route('transfers') }}" @class(['current' => request()->routeIs('transfers')])>Virements</a>
                 <a href="{{ route('categories') }}" @class(['current' => request()->routeIs('categories')])>Catégories</a>
+                <a href="{{ route('analyses') }}" @class(['current' => request()->routeIs('analyses')])>Analyses</a>
                 @can('admin')
                     <a href="{{ route('admin.users') }}" @class(['current' => request()->routeIs('admin.users')])>Administration</a>
                 @endcan

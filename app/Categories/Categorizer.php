@@ -21,7 +21,8 @@ use Illuminate\Support\Facades\DB;
  * (1) What people chose by hand for lines of the same label key, on accounts that every reader of
  *     this line's account sees: if those choices all name one category, that one; if they name
  *     several, none.
- * (2) Without any such choice, the category the local dictionary names, if it names one.
+ * (2) Without any such choice, the category the local dictionary names, if it names one and the
+ *     money goes the way of that category.
  *
  * Nothing is stored about what was learned: it is read from the lines themselves, each time, on
  * accounts chosen from the account of the line alone — never from who asks. A choice made on a
@@ -66,8 +67,9 @@ final class Categorizer
             }
             $named[$key] ??= $key === '' ? false : (Dictionary::codeFor($key) ?? false);
             $category = $named[$key] === false ? null : $byCode->get($named[$key]);
-            // A word that names income says nothing of money going out.
-            $fits = $category !== null && ($category->kind === CategoryKind::Expense || $amountCents > 0);
+            // A word names an expense for money going out, income for money coming in: the dictionary
+            // never decides by itself that money received is a refund, nor the reverse.
+            $fits = $category !== null && ($category->kind === CategoryKind::Expense ? $amountCents < 0 : $amountCents > 0);
             $answers[] = $fits ? [$category->id, CategorySource::Dictionary] : [null, null];
         }
 
