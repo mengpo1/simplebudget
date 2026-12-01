@@ -62,7 +62,7 @@ Devise initiale proposée : l'euro.
 
 ## 3. Décisions d'architecture et de projet
 
-Validées par le porteur le 2026-11-30 (AD-007 et AD-008 : arbitrages rendus à la clôture du LOT-01 ; AD-009 à AD-012 : au lancement du LOT-02). Une ligne par décision structurante ; le raisonnement est dans le
+Validées par le porteur le 2026-11-30 (AD-007 et AD-008 : arbitrages rendus à la clôture du LOT-01 ; AD-009 à AD-012 : au lancement du LOT-02) et le 2026-12-01 (AD-013 à AD-015 : validation du LOT-02 et lancement du LOT-03). Une ligne par décision structurante ; le raisonnement est dans le
 document cité. Toute nouvelle décision structurante entre ici avec le statut `proposée` jusqu'à sa validation.
 
 | ID | Décision | Statut | Référence |
@@ -80,6 +80,10 @@ document cité. Toute nouvelle décision structurante entre ici avec le statut `
 | AD-010 | Comptes : création, modification, archivage et réactivation réservés au titulaire. Le caractère privé ou joint est défini à la création et ne change plus. Un compte archivé conserve tout son historique. | validée, appliquée | FINANCE.md §2 (R-11) |
 | AD-011 | Transactions : suppression logique et réversible ; historique consultable des créations, modifications, suppressions et restaurations ; permissions existantes respectées ; soldes exacts après chaque opération. Ni moteur générique d'audit, ni Event Sourcing. | validée, appliquée | FINANCE.md §2 (R-13) |
 | AD-012 | Virements : création, correction et suppression selon les règles et permissions du LOT-01, réservées à leur auteur, atomiques sur les deux lignes. Rattachement de transactions existantes et gestion des virements supposés : écrans reportés au LOT-03. | validée, appliquée | FINANCE.md §2 (R-05, R-06) |
+
+| AD-013 | Règles complémentaires du LOT-02 : une transaction ne se déplace qu'entre des comptes ayant le même périmètre de visibilité ; un ajustement ne se modifie pas, il se supprime puis se recalcule ; les deux lignes d'un virement gardent leurs dates d'origine tant qu'elles ne sont pas explicitement modifiées. | validée, appliquée | FINANCE.md §2 (R-05, R-12, R-13) |
+| AD-014 | À partir du LOT-03, les migrations préservent les données existantes : migrations incrémentales, plus de recréation de la base ; les commandes destructives sont réservées aux environnements de test ou de développement jetables. | validée, appliquée | README.md, `MigrationsPreserveDataTest` |
+| AD-015 | Import de relevés (CSV et OFX) par un moteur commun, réutilisable par la future synchronisation bancaire. Quatre étapes : compte et fichier, profil ou colonnes, prévisualisation, confirmation et rapport ; rien n'est créé avant confirmation. Doublons : seule une référence bancaire fiable fait un doublon certain ; une égalité de date, de montant et de libellé reste une correspondance probable, validée dans la prévisualisation ; la multiplicité des opérations identiques est préservée et une transaction existante n'est rapprochée qu'une fois par import ; une correspondance ambiguë est tranchée par l'utilisateur ; un réimport ne recrée pas en silence une transaction supprimée. Aucune date ni aucun montant ambigu n'est deviné. Annulation contrôlée d'un import, conséquences présentées avant confirmation. Aucun ajustement automatique ; le solde initial n'est jamais remplacé en silence. | validée, appliquée | FINANCE.md §2 (R-14 à R-16) |
 
 Droits vérifiés pour AD-005 : avant ce changement, le dépôt ne contenait que le fichier `LICENSE` (MIT) du commit
 initial du porteur ; tout le reste a été écrit pour lui pendant le LOT-00 et aucun code tiers n'a été repris.
