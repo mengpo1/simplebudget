@@ -315,6 +315,92 @@ class ImportEngineTest extends TestCase
         $this->assertSame(0, DB::table('import_rows')->whereNull('reference')->where('classification', 'certain')->count());
     }
 
+    public function test_a_reference_that_repeats_never_drops_another_operation(): void
+    {
+        // A column taken for a bank reference may hold a mandate: the same text every month.
+        $this->preview([['05/01/2026', 'PRLV ABONNEMENT EXEMPLE', '-9,99', 'MANDAT-0042']])->confirm();
+
+        $february = $this->preview([
+            ['05/02/2026', 'PRLV ABONNEMENT EXEMPLE', '-9,99', 'MANDAT-0042'],   // same reference and amount, another day
+            ['05/01/2026', 'PRLV ABONNEMENT EXEMPLE', '-19,98', 'MANDAT-0042'],  // same reference and day, another amount
+            ['05/01/2026', 'PRLV ABONNEMENT EXEMPLE', '-9,99', 'MANDAT-0042'],   // the very same operation
+        ]);
+        $classes = $february->rows()->get()->map(fn ($row) => $row->classification->value)->all();
+        $this->assertSame(['new', 'new', 'certain'], $classes, 'Certain only when reference, day and amount all agree.');
+        $february->confirm();
+
+        // 1 000,00 - 9,99 - 9,99 - 19,98 = 960,04: three operations, none dropped, none doubled.
+        $this->assertSame([3, 96004], [DB::table('transactions')->count(), $this->balance()]);
+    }
+
+    public function test_the_same_operations_under_other_labels_or_dates_are_not_new_in_silence(): void
+    {
+        $this->preview(array_slice(self::FEBRUARY, 0, 6))->confirm();   // 02/02 → 10/02, six lines
+        // 1 000,00 - 700,00 - 45,90 - 1,20 - 1,20 + 2 500,00 - 23,50 = 2 728,20.
+        $this->assertSame(272820, $this->balance());
+
+        // The same days exported again by the bank in another format: other labels, one date moved by a day,
+        // and one operation more.
+        $otherFormat = $this->preview([
+            ['02/02/2026', 'PRELEVEMENT SEPA LOYER', '-700,00'],
+            ['04/02/2026', 'CARTE 03/02 SUPERMARCHE DUPONT PARIS', '-45,90'],   // dated the 3rd the first time
+            ['05/02/2026', 'CARTE 04/02 CAFE GARE', '-1,20'],
+            ['05/02/2026', 'CARTE 04/02 CAFE GARE', '-1,20'],
+            ['06/02/2026', 'VIREMENT RECU SALAIRE', '2 500,00'],
+            ['10/02/2026', 'CARTE 09/02 LIBRAIRIE MARTIN', '-23,50'],
+            ['10/02/2026', 'CARTE 09/02 FLEURISTE', '-15,00'],
+        ]);
+
+        // Rent, groceries, salary and bookshop: one transaction each could be it. The two coffees: two each,
+        // nobody can tell which. Only the florist is new.
+        $this->assertSame(
+            ['probable', 'probable', 'ambiguous', 'ambiguous', 'probable', 'probable', 'new'],
+            $otherFormat->rows()->get()->map(fn ($row) => $row->classification->value)->all(),
+        );
+        $coffees = Transaction::query()->where('amount_cents', -120)->orderBy('id')->pluck('id')->all();
+        $otherFormat->decide(3, 'match', $coffees[0]);
+        $otherFormat->decide(4, 'match', $coffees[1]);
+        $otherFormat->confirm();
+
+        $this->assertSame(['created' => 1, 'matched' => 6], $this->outcomes($otherFormat));
+        $this->assertSame(7, DB::table('transactions')->count());
+        // 2 728,20 - 15,00 = 2 713,20.
+        $this->assertSame(271320, $this->balance());
+        $this->assertSame('CB SUPERMARCHE DUPONT', DB::table('transactions')->where('amount_cents', -4590)->value('label'), 'The transaction stays as it was.');
+    }
+
+    public function test_the_next_statement_is_not_questioned_about_last_week(): void
+    {
+        // One coffee a day at the same price: the usual case, which must stay without questions.
+        $this->preview([['02/02/2026', 'CB CAFE DE LA GARE', '-1,20'], ['04/02/2026', 'CB CAFE DE LA GARE', '-1,20'], ['06/02/2026', 'CB CAFE DE LA GARE', '-1,20']])->confirm();
+
+        $nextWeek = $this->preview([['09/02/2026', 'CB CAFE DE LA GARE', '-1,20'], ['10/02/2026', 'CB CAFE DU PORT', '-1,20'], ['11/02/2026', 'CB CAFE DE LA GARE', '-1,20']]);
+
+        // Same amount, a few days apart, but the earlier statement stops before this one starts: new operations.
+        $this->assertSame(['new' => 3], $this->classes($nextWeek));
+        $nextWeek->confirm();
+        $this->assertSame([6, 99280], [DB::table('transactions')->count(), $this->balance()]);   // 1 000,00 - 6 × 1,20
+    }
+
+    public function test_two_different_bank_references_are_never_merged_by_default(): void
+    {
+        // Two coffees the same day; the bank names them A and B. The first download holds A only.
+        $this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-A']])->confirm();
+        $second = $this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-B']]);
+
+        // Same day, amount and label, but the bank says it is another operation: the user decides.
+        $this->assertSame(['ambiguous' => 1], $this->classes($second));
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $second->confirm()));
+        $second->decide(1, 'create');
+        $second->confirm();
+        $this->assertSame([2, 99760], [DB::table('transactions')->count(), $this->balance()]);
+
+        // Both are known now: each reference finds its own transaction, with certainty.
+        $both = $this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-B'], ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'REF-A']]);
+        $this->assertSame(['certain' => 2], $this->classes($both));
+        $this->assertSame(2, $both->rows()->get()->map->target()->unique()->count());
+    }
+
     public function test_a_transaction_entered_by_hand_is_matched_and_left_as_the_user_wrote_it(): void
     {
         $rent = $this->manual(-70000, '2026-02-01', 'Loyer');   // the bank dates it the 2nd

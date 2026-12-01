@@ -62,7 +62,7 @@ final class OfxReader
                 position: $index + 1,
                 bookedOn: $bookedOn,
                 amountCents: $amountCents,
-                label: CsvReader::label($memo === $name ? $name : $name.' '.$memo),
+                label: CsvReader::label(self::label($name, $memo)),
                 reference: CsvReader::reference($tags['FITID'] ?? ''),
                 raw: $tags,
                 error: $errors === [] ? null : implode(' ', $errors),
@@ -137,10 +137,30 @@ final class OfxReader
     }
 
     /**
-     * TRNAMT, BALAMT: a sign, digits, and at most two decimals after a dot or a comma.
+     * TRNAMT, BALAMT: a sign, digits, and two decimals after a dot or a comma (an OFX amount has
+     * no thousands separator). Some banks write more decimals: zeros beyond the second change
+     * nothing and are dropped; any other third decimal is refused, never rounded.
      */
     private static function cents(string $value): ?int
     {
+        $value = (string) preg_replace('/^(\s*[+-]?[0-9]*[.,][0-9]{2})0+\s*$/', '$1', $value);
+
         return CsvReader::cents($value, '.', '') ?? CsvReader::cents($value, ',', '');
+    }
+
+    /**
+     * NAME then MEMO. Many banks cut NAME at 32 characters and give the whole text in MEMO: when
+     * one begins with the other, the longer one is the label, once.
+     */
+    private static function label(string $name, string $memo): string
+    {
+        [$name, $memo] = [trim($name), trim($memo)];
+        [$lowName, $lowMemo] = [mb_strtolower($name), mb_strtolower($memo)];
+
+        return match (true) {
+            $name === '' || str_starts_with($lowMemo, $lowName) => $memo,
+            $memo === '' || str_starts_with($lowName, $lowMemo) => $name,
+            default => $name.' '.$memo,
+        };
     }
 }

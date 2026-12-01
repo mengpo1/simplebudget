@@ -287,6 +287,45 @@ class OfxReaderTest extends TestCase
         $this->assertTrue($statement->lines[4]->isValid());
     }
 
+    public function test_a_name_that_is_the_beginning_of_the_memo_is_not_said_twice(): void
+    {
+        // Many banks cut NAME at 32 characters and give the whole text in MEMO.
+        $statement = OfxReader::read(self::sgml(
+            self::operation("<DTPOSTED>20260105\n<TRNAMT>-1.00\n<NAME>CARTE 04/01 SUPERMARCHE FICTIF D\n<MEMO>CARTE 04/01 SUPERMARCHE FICTIF DU PONT PARIS")
+            .self::operation("<DTPOSTED>20260105\n<TRNAMT>-1.00\n<NAME>Carte 04/01 Café\n<MEMO>CARTE 04/01 CAFÉ DE LA GARE")
+            .self::operation("<DTPOSTED>20260105\n<TRNAMT>-1.00\n<NAME>PRLV SEPA ASSURANCE FICTIVE\n<MEMO>PRLV SEPA")
+            .self::operation("<DTPOSTED>20260105\n<TRNAMT>-1.00\n<NAME>VIR SEPA\n<MEMO>LOYER JANVIER")
+        ));
+
+        $this->assertSame([
+            'CARTE 04/01 SUPERMARCHE FICTIF DU PONT PARIS',
+            'CARTE 04/01 CAFÉ DE LA GARE',
+            'PRLV SEPA ASSURANCE FICTIVE',
+            'VIR SEPA LOYER JANVIER',
+        ], array_map(fn (StatementLine $line) => $line->label, $statement->lines));
+    }
+
+    public function test_zeros_beyond_the_second_decimal_are_dropped_and_nothing_else_is(): void
+    {
+        $amount = fn (string $text): array => [
+            ($line = OfxReader::read(self::sgml(self::operation("<DTPOSTED>20260105\n<TRNAMT>{$text}\n<NAME>X")))->lines[0])->amountCents,
+            $line->error,
+        ];
+
+        // Exactly thirty euros, however many zeros the bank writes.
+        $this->assertSame([-3000, null], $amount('-30.000'));
+        $this->assertSame([1250, null], $amount('12,5000'));
+        $this->assertSame([5, null], $amount('+0.0500'));
+        // A third decimal that is not zero is never rounded: the line is invalid.
+        $this->assertSame([null, 'Montant illisible.'], $amount('-30.001'));
+        $this->assertSame([null, 'Montant illisible.'], $amount('12,3450'));
+        // An OFX amount has no thousands separator: "1.000" is one euro written with three decimals,
+        // and a separator of thousands is refused.
+        $this->assertSame([100, null], $amount('1.000'));
+        $this->assertSame([null, 'Montant illisible.'], $amount('1,000.00'));
+        $this->assertSame([null, 'Montant illisible.'], $amount('1 000.00'));
+    }
+
     public function test_the_reference_is_the_bank_identifier_of_the_operation(): void
     {
         $statement = OfxReader::read(self::sgml(

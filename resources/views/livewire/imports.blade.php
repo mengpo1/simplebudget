@@ -11,6 +11,7 @@
         <form wire:submit="receive" class="card">
             <h2>Importer des relevés</h2>
             <p class="hint">Étape 1 sur 4. Fichiers CSV ou OFX exportés depuis votre banque, 5 Mo au plus chacun.
+                Chaque fichier ne doit contenir que les opérations du compte choisi : exportez un compte à la fois.
                 Rien n'est écrit dans le registre avant votre confirmation, après prévisualisation.</p>
             <div class="row">
                 <div>

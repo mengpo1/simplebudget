@@ -8,7 +8,14 @@ les dépendances installées par Composer ou npm sont décrites par leurs fichie
 | Squelette d'application | laravel/laravel — © Taylor Otwell | 13.x (novembre 2026) | MIT | `artisan`, `bootstrap/`, `config/`, `public/index.php`, `public/.htaccess`, `phpunit.xml`, migrations `0001_01_01_*`, `tests/TestCase.php` | adaptés au projet (PostgreSQL, identifiant sans courriel, fichiers inutiles retirés) |
 | Gabarits d'authentification | laravel/fortify — © Taylor Otwell | 1.44.0 | MIT | `config/fortify.php`, `app/Providers/FortifyServiceProvider.php`, `app/Actions/Fortify/UpdateUserPassword.php` | fonctions réduites au mot de passe et à la double authentification ; refus des comptes désactivés |
 
-Aucun code de Firefly III, de Firefly III Data Importer ou d'Actual Budget n'a encore été repris.
+Aucun code de Firefly III, de Firefly III Data Importer ou d'Actual Budget n'a été repris. Le rapprochement
+des relevés (`app/Imports/Matcher.php`) s'inspire des principes de celui d'Actual Budget
+(`packages/loot-core/src/server/accounts/sync.ts`, commit `cf7538085db35b860b7c5e16c996d6547c79da09`, licence MIT,
+© Actual Budget contributors) — l'identifiant bancaire d'abord, puis le montant à sept jours près, une
+transaction prise une seule fois — et a été écrit pour ce projet, avec des règles différentes
+(`docs/FINANCE.md` R-15) ; les lecteurs CSV et OFX (`app/Imports/`) ont été écrits sans reprise, puis comparés
+aux parseurs d'Actual Budget et de Data Importer (`docs/UPSTREAM.md` §6). La lecture des CSV repose sur la
+bibliothèque `league/csv` (MIT, © Ignace Nyamagana Butera), installée par Composer.
 Les fichiers ci-dessus viennent des gabarits officiels de Laravel, sous licence MIT, compatible avec
 AGPL-3.0-or-later.
 Les projets étudiés, leurs versions et leurs licences sont listés dans [docs/UPSTREAM.md](docs/UPSTREAM.md).
