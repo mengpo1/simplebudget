@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Categories\Nomenclature;
 use App\Models\Account;
 use App\Models\Transaction;
 use App\Models\Transfer;
@@ -66,7 +67,45 @@ class MigrationsPreserveDataTest extends TestCase
             $this->assertNull($transfer['removed_at']);
             unset($transfer['removed_at']);
         }
+        // LOT-04 adds columns as well. A line that existed has the key of the label it was created with,
+        // no category, and is no fixed charge; its versions have no category either; an account counts
+        // as available cash unless it is a savings account.
+        $keys = ['COURSES BIO', 'SALAIRE', 'EPARGNE', 'EPARGNE', 'AJUSTEMENT SOLDE CONSTATE EUR', 'SAISIE PAR ERREUR', 'BOULANGERIE'];
+        foreach ($after['transactions'] as $n => &$line) {
+            $this->assertSame([$keys[$n], null, null, false], [$line['label_key'], $line['category_id'], $line['category_source'], $line['fixed_charge']]);
+            unset($line['label_key'], $line['category_id'], $line['category_source'], $line['fixed_charge']);
+        }
+        foreach ($after['transaction_versions'] as &$version) {
+            $this->assertSame([null, null, false], [$version['category_id'], $version['category_source'], $version['fixed_charge']]);
+            unset($version['category_id'], $version['category_source'], $version['fixed_charge']);
+        }
+        foreach ($after['accounts'] as &$account) {
+            $this->assertSame($account['type'] !== 'savings', $account['available']);
+            unset($account['available']);
+        }
+        unset($line, $version, $account);
         $this->assertSame($before, $after);
+
+        // The household that existed received the initial categories, common to its members: sub-categories
+        // under categories of the same kind, each with its code, none archived, none private.
+        $this->assertSame([1], DB::table('categories')->distinct()->pluck('household_id')->all());
+        $this->assertSame(count(Nomenclature::entries()), DB::table('categories')->whereNotNull('code')->whereNull('archived_at')->whereNull('user_id')->count());
+        $this->assertSame(0, DB::table('categories as child')->join('categories as parent', 'parent.id', '=', 'child.parent_id')
+            ->where(fn ($wrong) => $wrong->whereColumn('parent.kind', '!=', 'child.kind')->orWhereNotNull('parent.parent_id'))->count());
+        // What the new columns hold is constrained too: a kind and a source that exist, one owner, a category with its source.
+        $category = ['id' => '55555555-5555-4555-8555-555555555555', 'name' => 'Essai', 'created_at' => now(), 'updated_at' => now()];
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('categories')->insert(['kind' => 'other', 'household_id' => 1] + $category)), 'A kind that does not exist.');
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('categories')->insert(['kind' => 'expense'] + $category)), 'A category of nobody.');
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('categories')->insert(['kind' => 'expense', 'household_id' => 1, 'user_id' => 1] + $category)), 'A category both common and private.');
+        DB::table('categories')->insert(['kind' => 'expense', 'user_id' => 1] + $category);
+        $first = DB::table('transactions')->where('id', sprintf('00000000-0000-4000-8000-%012d', 1));
+        $this->assertSame('23514', $this->sqlState(fn () => (clone $first)->update(['category_id' => $category['id']])), 'A category without its source.');
+        $this->assertSame('23514', $this->sqlState(fn () => (clone $first)->update(['category_id' => $category['id'], 'category_source' => 'guess'])), 'A source that does not exist.');
+        $this->assertSame('23503', $this->sqlState(fn () => (clone $first)->update(['category_id' => '66666666-6666-4666-8666-666666666666', 'category_source' => 'manual'])), 'A category that does not exist.');
+        (clone $first)->update(['category_id' => $category['id'], 'category_source' => 'manual']);
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('categories')->where('id', $category['id'])->delete()), 'A category that a line carries is not erased.');
+        (clone $first)->update(['category_id' => null, 'category_source' => null]);
+        DB::table('categories')->where('id', $category['id'])->delete();
 
         // What the new tables hold is constrained: a status that exists, a transaction that exists.
         $import = ['id' => '99999999-9999-4999-8999-999999999999', 'account_id' => '11111111-1111-4111-8111-111111111111', 'user_id' => 1,

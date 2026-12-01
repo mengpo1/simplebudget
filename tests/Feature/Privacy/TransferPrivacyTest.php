@@ -319,7 +319,11 @@ class TransferPrivacyTest extends TestCase
         // And here is what he does learn: the line itself, and that funds came in.
         // The label is the one typed by Alice, on both lines: nothing is derived from the other account.
         $this->assertSame(
-            ['account_id' => $this->joint->id, 'kind' => 'ordinary', 'amount_cents' => 80000, 'label' => 'Alimentation du compte joint', 'deleted_at' => null],
+            [
+                'account_id' => $this->joint->id, 'kind' => 'ordinary', 'amount_cents' => 80000, 'label' => 'Alimentation du compte joint', 'deleted_at' => null,
+                // Since LOT-04: no category (no word of this label names one), the key of its own label, not a fixed charge.
+                'category_id' => null, 'category_source' => null, 'label_key' => 'ALIMENTATION DU COMPTE JOINT', 'fixed_charge' => false,
+            ],
             $february['line as an array'],
         );
         $this->assertTrue($february['line unchanged since it was created'], 'Linking a line leaves its dates alone.');

@@ -3,6 +3,7 @@
 namespace App\Models\Scopes;
 
 use App\Models\Account;
+use App\Models\Category;
 use App\Models\Import;
 use App\Models\ImportProfile;
 use App\Models\ImportRow;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\Auth;
  * Transactions follow the visibility of their account. A transfer record is visible to the person
  * who declared it, and to nobody else: what others may know about a line they see is only how it
  * counts (App\Finance\Flows), never which transfer it belongs to nor what its other line is.
+ * A category is visible to its owner when private, to the members of its household when common.
  */
 class VisibleToCurrentUser implements Scope
 {
@@ -49,6 +51,10 @@ class VisibleToCurrentUser implements Scope
                     ->orWhere($model->qualifyColumn('user_id'), $user->id)),
             $model instanceof ImportRow => $builder->whereIn($model->qualifyColumn('import_id'), Import::query()->select('id')),
             $model instanceof ImportProfile => $builder->where($model->qualifyColumn('user_id'), $user->id),
+            // One's own private categories, and the common ones of one's household (R-17).
+            $model instanceof Category => $builder->where(fn (Builder $category) => $category
+                ->where($model->qualifyColumn('user_id'), $user->id)
+                ->when($user->household_id !== null, fn (Builder $common) => $common->orWhere($model->qualifyColumn('household_id'), $user->household_id))),
             default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
         };
     }

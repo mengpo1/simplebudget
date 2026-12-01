@@ -54,6 +54,10 @@ class ConcurrentImportsTest extends TestCase
         foreach (self::TABLES as $table) {
             DB::table($table)->delete();
         }
+        // The private categories this person received when she was created, sub-categories first.
+        $categories = DB::table('categories')->whereIn('user_id', DB::table('users')->where('username', 'concurrent-alice')->select('id'));
+        (clone $categories)->whereNotNull('parent_id')->delete();
+        $categories->delete();
         DB::table('users')->where('username', 'concurrent-alice')->delete();
     }
 
