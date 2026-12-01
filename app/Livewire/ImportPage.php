@@ -262,8 +262,8 @@ class ImportPage extends Component
 
         return [
             'lines' => $rows->count(),
-            'classes' => $rows->countBy(fn (ImportRow $row) => $row->classification?->value ?? '')->all(),
-            'outcomes' => $planned->countBy(fn (array $pair) => $pair[1]?->value ?? 'undecided')->all(),
+            'classes' => $rows->countBy(fn (ImportRow $row) => $row->classification->value ?? '')->all(),
+            'outcomes' => $planned->countBy(fn (array $pair) => $pair[1]->value ?? 'undecided')->all(),
             'in' => $valid->where('amount_cents', '>', 0)->sum('amount_cents'),
             'out' => $valid->where('amount_cents', '<', 0)->sum('amount_cents'),
             'created_in' => $created->where('amount_cents', '>', 0)->sum('amount_cents'),
