@@ -268,7 +268,7 @@ class ImportPage extends Component
         // Plain rows, a few columns: a statement may hold thousands of lines, and this runs at every display.
         $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'from' => null, 'to' => null];
         foreach ($import->rows()->toBase()->reorder()->get(['booked_on', 'amount_cents', 'error', 'classification', 'decision', 'outcome']) as $row) {
-            $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision)?->value ?? 'undecided';
+            $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision)->value ?? 'undecided';
             $summary['lines']++;
             $summary['classes'][$row->classification] = ($summary['classes'][$row->classification] ?? 0) + 1;
             $summary['outcomes'][$outcome] = ($summary['outcomes'][$outcome] ?? 0) + 1;

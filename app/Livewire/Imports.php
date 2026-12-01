@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Import;
 use DomainException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -31,7 +32,7 @@ class Imports extends Component
 
     public string $account = '';
 
-    /** @var array<int, TemporaryUploadedFile> */
+    /** @var array<int, mixed> what the browser sent: uploaded files, once validated */
     public $files = [];
 
     public ?string $notice = null;
@@ -92,6 +93,9 @@ class Imports extends Component
         Gate::authorize('update', $account);
 
         foreach ($this->files as $file) {
+            if (! $file instanceof TemporaryUploadedFile) {
+                continue;
+            }
             $name = Str::limit(mb_scrub($file->getClientOriginalName(), 'UTF-8'), 80);
             try {
                 $started[] = Import::start($account, $file->getClientOriginalName(), (string) $file->get());
@@ -106,7 +110,8 @@ class Imports extends Component
      */
     private function forgetUploads(): void
     {
-        foreach (is_array($this->files) ? $this->files : [$this->files] as $file) {
+        // Whatever the browser put there, a list or not.
+        foreach (Arr::wrap($this->files) as $file) {
             if ($file instanceof TemporaryUploadedFile) {
                 $file->delete();
                 FileUploadConfiguration::storage()->delete(FileUploadConfiguration::path($file->getFilename().'.json', false));
