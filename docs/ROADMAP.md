@@ -9,8 +9,8 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 | LOT-00 | Harnais, analyse upstream, choix architectural | terminé | Décisions AD-001 à AD-006 validées le 2026-11-30. Revue indépendante : constats N1 à N3 corrigés, N4 à N8 traités dans SECURITY.md §4. |
 | LOT-01 | Socle : Laravel, PostgreSQL, modèle financier, authentification, utilisateurs, foyers, permissions, invariants essentiels | terminé | Fusionné le 2026-11-30. Règles R-01 à R-10 dans FINANCE.md §2. Arbitrages AD-007 (journal et alerte d'administration) et AD-008 (virements relatifs au périmètre) ; constats I-1 à I-5 de la revue dans SECURITY.md §5. |
 | LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | terminé, fusionné le 2026-12-01 | Décisions AD-009 à AD-013 ; règles R-11 à R-13 dans FINANCE.md §2. Écrans « Comptes » (création, modification, archivage, rapprochement avec ajustement) et « Transactions » (saisie, recherche, tri, filtres, pagination, correction, suppression réversible, historique). Reporté au LOT-03 : rattachement de lignes existantes et virements supposés. |
-| LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | terminé (PR en brouillon, fusion par le porteur) | Décisions AD-013 à AD-017 ; règles R-14 à R-16 dans FINANCE.md §2. Moteur commun (`App\Models\Import`), lecteurs CSV et OFX, écrans « Imports » (quatre étapes, historique, annulation) et « Virements » (supposés, rattachement, complétion). Rapprochement inspiré d'Actual Budget, sans code repris (UPSTREAM.md §6). Migrations incrémentales conservant les données. Aucun format bancaire n'est déclaré compatible : les en-têtes des exports des banques prioritaires restent à fournir par le porteur (sans données). |
-| LOT-04 | Catégorisation, tableau de bord, comparaisons, indicateurs, graphiques | à faire | |
+| LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | terminé, fusionné le 2026-12-01 | Décisions AD-013 à AD-017 ; règles R-14 à R-16 dans FINANCE.md §2. Moteur commun (`App\Models\Import`), lecteurs CSV et OFX, écrans « Imports » (quatre étapes, historique, annulation) et « Virements » (supposés, rattachement, complétion). Rapprochement inspiré d'Actual Budget, sans code repris (UPSTREAM.md §6). Migrations incrémentales conservant les données. Aucun format bancaire n'est déclaré compatible : les en-têtes des exports des banques prioritaires restent à fournir par le porteur (sans données). |
+| LOT-04 | Catégorisation, tableau de bord, comparaisons, indicateurs, graphiques | en cours | Mandat du 2026-12-01. Branche `claude/lot-04-analyses`. |
 | LOT-05 | Charges fixes, abonnements, hausses tarifaires, dépenses inhabituelles et exceptionnelles, alertes | à faire | |
 | LOT-06 | Remboursements de santé, reste à charge, emprunts, tableaux d'amortissement | à faire | |
 | LOT-07 | Épargne, placements, immobilier, valorisations, répartition des dépenses communes, consolidation | à faire | |
@@ -19,19 +19,21 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 Tests et sécurité sont intégrés à chaque lot. Une version avec imports de fichiers peut être livrée avant la
 synchronisation bancaire.
 
-### Prochain lot : LOT-04
+### Lot en cours : LOT-04
 
-Catégorisation, tableau de bord, comparaisons, indicateurs. Le registre est désormais alimenté par les
-imports (LOT-03) : chaque ligne importée garde le libellé d'origine de la banque, base de la catégorisation.
+Comprendre les dépenses réellement effectuées : catégories et sous-catégories, catégorisation automatique
+locale et corrigeable, registre complété, tableau de bord, comparaisons et graphiques. Ni budget prévisionnel,
+ni enveloppes ; la détection automatique des charges fixes appartient au LOT-05.
 Restent ouverts après le LOT-03 (`FINANCE.md` §5, `SECURITY.md` §3) : la structure réelle des exports des
 banques prioritaires (BoursoBank, Crédit Mutuel, Crédit Municipal, Caisse d'Épargne), à vérifier sur leurs
 en-têtes sans données avant de proposer des profils prêts à l'emploi ; les formats QIF, QFX, XLSX et CAMT,
-à n'ajouter que sur besoin établi.
+à n'ajouter que sur besoin établi ; le départage des transactions identiques après deux annulations
+successives, dette technique à réexaminer lors des essais réels (AD-017).
 
-Méthode demandée par le porteur à la clôture du LOT-03, pour les lots suivants : avant d'écrire un composant,
-examiner d'abord les composants existants (projets de référence, bibliothèques), puis les mécanismes natifs de
-Laravel ; réutiliser quand c'est pertinent ; ne développer que ce qui manque. Avant un commit de finalisation
-ou un push, `make ci` est lancé seul et son code de sortie lu ; le commit vient ensuite, dans une commande à part.
+Méthode : avant d'écrire un composant, examiner d'abord les composants upstream, puis les mécanismes natifs de
+Laravel ; réutiliser quand c'est pertinent ; ne développer que ce qui manque (`CLAUDE.md`, règle 1). Avant un
+commit de finalisation ou un push, `make ci` est lancé seul et son code de sortie lu ; le commit vient
+ensuite, dans une commande à part.
 
 ## Lots bancaires (hors chemin critique)
 

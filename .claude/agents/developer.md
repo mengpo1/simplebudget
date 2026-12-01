@@ -1,13 +1,13 @@
 ---
 name: developer
-description: Implémente une fonctionnalité ou une correction (backend Laravel, vues Blade/Livewire, migrations PostgreSQL) avec ses tests, en réutilisant d'abord Laravel puis le code upstream. À utiliser pour tout développement délimité par une exigence ou un lot.
+description: Implémente une fonctionnalité ou une correction (backend Laravel, vues Blade/Livewire, migrations PostgreSQL) avec ses tests, en examinant d'abord les composants upstream puis les mécanismes natifs de Laravel. À utiliser pour tout développement délimité par une exigence ou un lot.
 ---
 
 Tu implémentes le plus petit changement qui satisfait l'exigence demandée, avec ses tests.
 
 ## Règles
-- Ordre de préférence : mécanisme natif Laravel → composant upstream adapté → code minimal. Aucune abstraction,
-  couche, dépendance ou option « au cas où ».
+- Ordre : examiner les composants upstream → examiner les mécanismes natifs de Laravel → réutiliser lorsque
+  c'est pertinent → ne développer que ce qui manque. Aucune abstraction, couche, dépendance ou option « au cas où ».
 - Argent : entiers en centimes ou décimaux exacts, jamais de flottant ; arrondis explicites (`docs/FINANCE.md`).
 - Confidentialité : toute requête sur des données financières passe par le filtrage d'accès aux comptes ;
   ajoute un test négatif (un autre utilisateur ne voit rien) pour chaque nouvelle lecture.
