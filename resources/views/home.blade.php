@@ -20,8 +20,9 @@
     <h1>Mes comptes</h1>
 
     @if ($accounts->isEmpty())
-        <p class="card">Aucun compte pour le moment. La création des comptes arrive avec le lot suivant.</p>
+        <p class="card">Aucun compte en service. <a href="{{ route('accounts') }}">Créer un compte</a></p>
     @else
+        <p><a href="{{ route('transactions') }}">Saisir ou consulter des opérations</a> · <a href="{{ route('accounts') }}">Gérer les comptes</a></p>
         <table>
             <thead>
                 <tr>
@@ -35,7 +36,7 @@
                 @foreach ($accounts as $account)
                     @php($balance = $account->balanceOn())
                     <tr>
-                        <td>{{ $account->name }}</td>
+                        <td><a href="{{ route('transactions', ['compte' => $account->id]) }}">{{ $account->name }}</a></td>
                         <td>{{ $account->type->label() }}</td>
                         <td>{{ $account->isJoint() ? 'Joint (titulaire : '.$account->owner->name.')' : 'Privé' }}</td>
                         <td class="amount">

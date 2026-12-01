@@ -24,7 +24,7 @@ Limite assumée : l'administrateur **du serveur** (accès à la base, aux fichie
 techniquement lire toutes les données. La confidentialité entre membres est garantie par l'application, pas
 contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08).
 
-## 1 bis. Mesures en place dans l'application (LOT-01)
+## 1 bis. Mesures en place dans l'application (LOT-01, LOT-02)
 
 | Mesure | Mise en œuvre | Tests |
 |---|---|---|
@@ -34,7 +34,9 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Journal des actions administratives sensibles (AD-007) | Table `admin_actions` : auteur, personne concernée, nature, date, précision strictement nécessaire (noms des foyers, identifiant du nouveau membre) ; aucun secret, aucun montant. Une ligne par réinitialisation de mot de passe, retrait de la double authentification, changement de foyer, de rôle, désactivation, réactivation et création d'utilisateur, écrite dans la même transaction que l'action ; rien pour une action refusée ou sans effet. Un nom de foyer ne peut pas contenir les signes « » → qui structurent une précision ; l'auteur est affiché avec son identifiant et son rôle, ce qu'aucun nom ne peut imiter pour se faire passer pour la ligne de commande. Ajout seul : un déclencheur PostgreSQL refuse toute requête de modification, de suppression ou de vidage — seule exception, noter une fois, à une date postérieure à l'action, le premier affichage d'une ligne — et l'application n'en propose aucune | `AdminJournalTest` |
 | Alerte et consultation par la personne concernée | Page d'accueil : les actions la concernant, pendant 30 jours à compter de la première réponse de cette page à une session de la personne — le délai ne court donc pas tant qu'elle ne s'est pas connectée — et sans possibilité de les masquer. Page « Sécurité » : toutes ses lignes, avec l'auteur ; elle reste accessible quand un mot de passe provisoire doit être remplacé. Les membres d'un foyer sont avertis de l'arrivée d'un nouveau membre, qui verra leurs comptes joints. Seule la personne concernée lit une ligne : aucune page ne les présente à un tiers, administrateur compris | `AdminJournalTest` |
 | Pas d'auto-affectation à un foyer | `Admin\Users::assignHousehold` refuse qu'un administrateur modifie son propre foyer : un autre administrateur le fait, sous son nom. À l'installation, `app:create-admin --household=…` rattache le premier administrateur depuis le serveur ; l'action est journalisée avec pour auteur la ligne de commande | `AdminJournalTest` |
-| Isolation des comptes privés, agrégats compris | Filtre unique `VisibleToCurrentUser` sur comptes, transactions et virements ; rien n'est visible sans utilisateur authentifié ; un compte inaccessible répond comme un compte inexistant ; un périmètre d'analyse ne dépasse jamais ce que voit son lecteur | `AccountVisibilityTest`, `TransferTest` |
+| Isolation des comptes privés, agrégats compris | Filtre unique `VisibleToCurrentUser` sur comptes, transactions et virements ; rien n'est visible sans utilisateur authentifié ; un compte inaccessible répond comme un compte inexistant ; un périmètre d'analyse ne dépasse jamais ce que voit son lecteur ; dans le registre, un filtre ou une recherche visant le compte, le montant ou le libellé d'autrui ne trouve rien et ne signale rien | `AccountVisibilityTest`, `TransferTest`, `RegisterTest` |
+| Identifiants aléatoires, sans valeur d'autorisation (AD-009) | UUID v4 pour comptes, transactions et virements. Chaque écran retrouve ses objets à travers le filtre d'accès : un identifiant mal formé, inconnu ou hors d'atteinte reçoit la même réponse « introuvable » ; les droits (titulaire pour gérer un compte, membre pour y saisir, auteur pour un virement) sont vérifiés à chaque action, y compris quand le navigateur force un état du formulaire | `AccountsPageTest`, `RegisterTest` |
+| Corrections tracées (AD-011) | Suppression logique et réversible ; chaque création, modification, suppression et restauration d'une ligne laisse une version avec son auteur, écrite dans la même transaction. Une ligne ne se déplace qu'entre deux comptes vus par les mêmes personnes : son historique ne révèle donc jamais un compte privé, et elle ne quitte jamais le registre d'un membre sans y laisser de trace. Les règles qui protègent une ligne (virement confirmé, ajustement, compte archivé, déplacement) sont dans le modèle, pas dans les formulaires | `RegisterTest`, `TransferTest` |
 | Contrepartie privée d'un virement jamais révélée (AD-008) | L'enregistrement d'un virement n'est visible que de son auteur, seul à pouvoir le confirmer ou le défaire. Pour les autres, la ligne visible a le même classement, les mêmes réponses et les mêmes refus que l'autre ligne soit cachée, non suivie ou inconnue ; l'identifiant du virement n'est ni affiché ni sérialisé ; lier une ligne ne change pas ses dates ; aucun libellé n'est dérivé de l'autre compte ; une hypothèse de virement ne verrouille rien. Lignes d'un virement confirmé non modifiables, y compris par une copie de la ligne chargée avant le lien ; aucune ligne ne se crée déjà liée. Ce qui subsiste est en §3 | `TransferPrivacyTest`, `TransferTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
 | Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
@@ -115,13 +117,14 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     déclencheur. Aucun écran ne le permet ; c'est la limite de l'administrateur du serveur (§1).
 - **Virements** (AD-008) : un membre du foyer apprend qu'une ligne du compte joint est une entrée ou une sortie
   de fonds déclarée par quelqu'un d'autre, ce qui est la règle voulue, mais pas d'où viennent les fonds.
-  **Identifiants séquentiels** : comptes, transactions et virements sont numérotés à la suite. Un saut dans les
-  numéros que voit une personne lui apprend que d'autres objets existent ; dans un petit foyer, elle peut en
-  déduire qu'un autre membre a des comptes ou des lignes qu'elle ne voit pas, et un numéro manquant juste avant
-  la ligne d'une entrée de fonds, ou juste après celle d'une sortie de fonds, est un indice — pas une preuve —
-  que la contrepartie est suivie dans l'application. Seuls des identifiants non séquentiels le corrigeraient : décision de structure soumise au
-  porteur avant le LOT-02. Le numéro du virement d'une ligne, masqué à l'affichage et à la sérialisation, reste
-  lisible par le code. Le verrou des lignes d'un virement confirmé est une garde applicative, qui relit le lien
+  **Identifiants** : comptes, transactions et virements ont des identifiants aléatoires (AD-009), qui ne disent
+  plus rien du nombre ni de l'ordre des autres. Les tables techniques (utilisateurs, foyers, journal, historique
+  des lignes) gardent des numéros qui se suivent ; aucun écran ne les montre. Un identifiant n'est pas un
+  secret : il figure dans les adresses et l'historique du navigateur, et ne donne aucun droit. L'identifiant du
+  virement d'une ligne, masqué à l'affichage et à la sérialisation, reste lisible par le code.
+  **Registre** : le nom de l'auteur d'une modification est visible de qui voit la ligne ; l'historique d'un
+  compte lui-même (nom, solde initial) n'est pas conservé. Une ligne supprimée n'est jamais effacée : son
+  contenu reste en base tant que le compte existe. Le verrou des lignes d'un virement confirmé est une garde applicative, qui relit le lien
   en base sous verrou à chaque écriture d'une ligne par son modèle ; il n'y a pas de contrainte en base : une
   écriture qui contourne les événements du modèle — requête directe, ou méthode « silencieuse » du modèle —
   lui échapperait (l'application n'en fait aucune sur un montant ou un compte), et rien n'y borne un virement

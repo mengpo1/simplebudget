@@ -60,7 +60,7 @@ class TransferTest extends TestCase
      */
     private function flows(int $income = 0, int $expense = 0, int $fundsIn = 0, int $fundsOut = 0): array
     {
-        return ['income' => $income, 'expense' => $expense, 'funds_in' => $fundsIn, 'funds_out' => $fundsOut];
+        return ['income' => $income, 'expense' => $expense, 'funds_in' => $fundsIn, 'funds_out' => $fundsOut, 'adjustments' => 0];
     }
 
     private function line(Account $account, int $cents, string $on = '2026-02-10'): Transaction
@@ -347,7 +347,7 @@ class TransferTest extends TestCase
 
         // Same for a removal that fails.
         DB::listen(function ($query) {
-            if (str_starts_with($query->sql, 'delete from "transactions"')) {
+            if (str_starts_with($query->sql, 'update "transactions" set "deleted_at"')) {
                 throw new \RuntimeException('simulated failure while removing');
             }
         });
@@ -388,8 +388,8 @@ class TransferTest extends TestCase
         try {
             Transfer::between($this->checking, $this->savings, 30000, $this->day('2026-02-10'), 'Épargne mensuelle');
             $this->fail('The transfer should have failed.');
-        } catch (QueryException) {
-            // expected: foreign key violation on the second line
+        } catch (DomainException) {
+            // expected: the second line is refused, its account being unknown
         }
 
         $this->assertSame(0, DB::table('transfers')->count(), 'No transfer left behind.');
@@ -421,6 +421,64 @@ class TransferTest extends TestCase
         // Nothing new, and the hypothesis that the failed link would have replaced is still there.
         $this->assertSame([$hypothesis->id], DB::table('transfers')->pluck('id')->all());
         $this->assertSame([$out->id], DB::table('transactions')->whereNotNull('transfer_id')->pluck('id')->all());
+    }
+
+    public function test_correcting_or_removing_a_transfer_changes_both_lines_or_none(): void
+    {
+        $transfer = Transfer::between($this->checking, $this->savings, 30000, $this->day('2026-02-10'), 'Épargne mensuelle');
+        $state = fn () => DB::table('transactions')->orderBy('amount_cents')->get()
+            ->map(fn (object $line) => [$line->amount_cents, $line->booked_on, $line->label, $line->transfer_id, $line->deleted_at])->all();
+        $before = $state();
+        // The second line written by either operation fails.
+        $writes = 0;
+        DB::listen(function ($query) use (&$writes) {
+            if (str_starts_with($query->sql, 'update "transactions" set') && ! str_contains($query->sql, '"transfer_id" = ?') && ++$writes % 2 === 0) {
+                throw new \RuntimeException('simulated failure on the second line');
+            }
+        });
+
+        foreach ([fn () => $transfer->amend(45000, $this->day('2026-02-11'), 'Corrigé'), fn () => $transfer->remove()] as $operation) {
+            try {
+                $operation();
+                $this->fail('The simulated failure did not happen.');
+            } catch (\RuntimeException $failure) {
+                $this->assertSame('simulated failure on the second line', $failure->getMessage());
+            }
+            $this->assertSame($before, $state(), 'Nothing changed: neither line, nor their link.');
+        }
+
+        $this->assertSame([$transfer->id], DB::table('transfers')->whereNotNull('confirmed_at')->pluck('id')->all());
+        $this->assertSame(2, DB::table('transaction_versions')->count(), 'No version of a change that did not happen.');
+        $this->assertSame($this->flows(), $this->flowsOf2026());
+    }
+
+    public function test_an_archived_account_takes_no_new_line_whatever_the_path(): void
+    {
+        $archived = Account::factory()->ownedBy($this->owner)->create();
+        $existing = $this->line($archived, 1000);
+        $archived->forceFill(['archived_at' => now()])->save();
+        $elsewhere = $this->line($this->checking, -700);
+
+        $attempts = [
+            'a new line' => fn () => $this->line($archived, 500),
+            'a transfer into it' => fn () => Transfer::between($this->checking, $archived, 100, $this->day('2026-02-10'), 'x'),
+            'a transfer out of it' => fn () => Transfer::between($archived, $this->checking, 100, $this->day('2026-02-10'), 'x'),
+            'a line moved to it' => fn () => $elsewhere->forceFill(['account_id' => $archived->id])->save(),
+        ];
+        foreach ($attempts as $case => $attempt) {
+            try {
+                $attempt();
+                $this->fail("An archived account received {$case}.");
+            } catch (DomainException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+
+        $this->assertSame([$existing->id], DB::table('transactions')->where('account_id', $archived->id)->pluck('id')->all());
+        $this->assertSame(0, DB::table('transfers')->count());
+        // Its history stays correctable.
+        $existing->update(['amount_cents' => 1200]);
+        $this->assertSame(1200, $archived->balanceOn($this->day('2026-12-31')));
     }
 
     public function test_a_line_cannot_be_created_inside_an_existing_transfer(): void

@@ -7,8 +7,8 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 | Lot | Contenu | Statut | Notes |
 |---|---|---|---|
 | LOT-00 | Harnais, analyse upstream, choix architectural | terminé | Décisions AD-001 à AD-006 validées le 2026-11-30. Revue indépendante : constats N1 à N3 corrigés, N4 à N8 traités dans SECURITY.md §4. |
-| LOT-01 | Socle : Laravel, PostgreSQL, modèle financier, authentification, utilisateurs, foyers, permissions, invariants essentiels | terminé (PR en brouillon, fusion par le porteur) | Règles R-01 à R-10 dans FINANCE.md §2. Arbitrages AD-007 (journal et alerte d'administration) et AD-008 (virements relatifs au périmètre) appliqués ; constats I-1 à I-5 de la revue dans SECURITY.md §5. Reste hors lot : écrans de saisie des comptes et des transactions. |
-| LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | à faire | |
+| LOT-01 | Socle : Laravel, PostgreSQL, modèle financier, authentification, utilisateurs, foyers, permissions, invariants essentiels | terminé | Fusionné le 2026-11-30. Règles R-01 à R-10 dans FINANCE.md §2. Arbitrages AD-007 (journal et alerte d'administration) et AD-008 (virements relatifs au périmètre) ; constats I-1 à I-5 de la revue dans SECURITY.md §5. |
+| LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | terminé (PR en brouillon, fusion par le porteur) | Décisions AD-009 à AD-012 ; règles R-11 à R-13 dans FINANCE.md §2. Écrans « Comptes » (création, modification, archivage, rapprochement avec ajustement) et « Transactions » (saisie, recherche, tri, filtres, pagination, correction, suppression réversible, historique). Reporté au LOT-03 : rattachement de lignes existantes et virements supposés. |
 | LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | à faire | Rapprochement transposé d'Actual Budget. En-têtes des exports des banques prioritaires fournis ultérieurement par le porteur (sans données). |
 | LOT-04 | Catégorisation, tableau de bord, comparaisons, indicateurs, graphiques | à faire | |
 | LOT-05 | Charges fixes, abonnements, hausses tarifaires, dépenses inhabituelles et exceptionnelles, alertes | à faire | |
@@ -19,12 +19,11 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 Tests et sécurité sont intégrés à chaque lot. Une version avec imports de fichiers peut être livrée avant la
 synchronisation bancaire.
 
-### Prochain lot : LOT-02
+### Prochain lot : LOT-03
 
-Comptes privés et joints (création, modification), registre ligne par ligne, revenus, dépenses, virements,
-recherche, filtres, soldes et rapprochement avec le solde constaté. Le modèle, les règles d'accès et les
-calculs du LOT-01 en sont la base ; l'ajustement de rapprochement et la traçabilité des corrections
-(INV-05, INV-17) y sont formalisés.
+Import de fichiers CSV et OFX : profils, prévisualisation, doublons, rapprochement, historique, annulation.
+Le registre, les virements (certains ou supposés) et l'historique des lignes du LOT-02 en sont la base ; les
+écrans pour rattacher deux lignes existantes et pour traiter les virements supposés y sont attendus (AD-012).
 
 ## Lots bancaires (hors chemin critique)
 
@@ -44,6 +43,6 @@ synchronisation bancaire exige une décision du porteur.
 | Élément | Lot prévu | Raison |
 |---|---|---|
 | `make test-finance`, `make test-import`, `make test-security`, `make backup-test` | selon le besoin | `make test` suffit tant que la suite s'exécute en quelques secondes. |
-| Playwright (parcours critiques dans un navigateur) | LOT-02 | Aucun parcours de saisie n'existe encore ; le LOT-01 a été vérifié à la main dans un navigateur. |
+| Playwright dans le dépôt et la CI (parcours critiques) | selon le besoin | Les parcours du LOT-02 ont été vérifiés dans un navigateur par un script hors dépôt ; les tests Livewire couvrent les mêmes actions côté serveur. Une suite intégrée demanderait Node et un job de CI de plus. |
 | Protection de branche GitHub, propriétaires de code | dès décision du porteur | Réglage du dépôt distant, non couvert par les autorisations données. |
 | Nix Flakes | non prévu | Aucun bénéfice concret identifié à ce stade. |

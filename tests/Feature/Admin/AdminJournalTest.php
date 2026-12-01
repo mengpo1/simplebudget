@@ -319,6 +319,10 @@ class AdminJournalTest extends TestCase
                 DB::table('admin_actions')->update(['first_shown_at' => now()]);
                 DB::table('admin_actions')->update(['first_shown_at' => now()->subYear()]);
             },
+            'display date moved later' => function () {
+                DB::table('admin_actions')->update(['first_shown_at' => now()]);
+                DB::table('admin_actions')->update(['first_shown_at' => now()->addDay()]);
+            },
             'display date erased' => function () {
                 DB::table('admin_actions')->update(['first_shown_at' => now()]);
                 DB::table('admin_actions')->update(['first_shown_at' => null]);

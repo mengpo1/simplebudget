@@ -14,6 +14,7 @@ use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 use Throwable;
 
@@ -88,7 +89,7 @@ class TransferPrivacyTest extends TestCase
      */
     private function flows(int $income = 0, int $expense = 0, int $fundsIn = 0, int $fundsOut = 0): array
     {
-        return ['income' => $income, 'expense' => $expense, 'funds_in' => $fundsIn, 'funds_out' => $fundsOut];
+        return ['income' => $income, 'expense' => $expense, 'funds_in' => $fundsIn, 'funds_out' => $fundsOut, 'adjustments' => 0];
     }
 
     private function refusal(callable $attempt): string
@@ -107,7 +108,7 @@ class TransferPrivacyTest extends TestCase
      */
     private function everyLine(): array
     {
-        return DB::table('transactions')->orderBy('id')->get()
+        return DB::table('transactions')->whereNull('deleted_at')->orderBy('id')->get()
             ->map(fn (object $line) => [$line->account_id, $line->amount_cents, $line->transfer_id])->all();
     }
 
@@ -168,7 +169,7 @@ class TransferPrivacyTest extends TestCase
         $guess = Transfer::link($jointLine, $this->line($this->bobPrivate, -80000, '2026-02-05'), confirmed: false);
 
         $this->assertSame([$guess->id], DB::table('transfers')->pluck('id')->all());
-        $this->assertSame([$this->alicePrivate->id, -80000, null], $this->everyLine()[2]);
+        $this->assertSame([-80000, null], array_values((array) DB::table('transactions')->where('id', $privateLine->id)->first(['amount_cents', 'transfer_id'])));
         // Hypotheses change no total: +80000 on the joint account; -4000 there and -80000 on each private account.
         $this->assertSame($this->flows(income: 80000, expense: -84000), $this->flowsSeenBy($this->bob));
         $this->assertSame($this->flows(income: 330000, expense: -84000), $this->flowsSeenBy($this->alice));
@@ -231,7 +232,7 @@ class TransferPrivacyTest extends TestCase
         $seenByBob->update(['amount_cents' => 79000]);
 
         $this->assertSame(0, DB::table('transfers')->count());
-        $this->assertSame([$this->alicePrivate->id, -80000, null], $this->everyLine()[2]);
+        $this->assertSame([-80000, null], array_values((array) DB::table('transactions')->where('id', $out->id)->first(['amount_cents', 'transfer_id'])));
         $this->assertSame($this->flows(income: 79000, expense: -4000), $this->flowsSeenBy($this->bob));
         $this->actingAs($this->alice);
         $this->assertSame('DomainException: Ce virement n’existe pas ou ne peut pas être modifié.', $this->refusal(fn () => $hypothesis->confirm()));
@@ -318,7 +319,7 @@ class TransferPrivacyTest extends TestCase
         // And here is what he does learn: the line itself, and that funds came in.
         // The label is the one typed by Alice, on both lines: nothing is derived from the other account.
         $this->assertSame(
-            ['account_id' => $this->joint->id, 'amount_cents' => 80000, 'label' => 'Alimentation du compte joint'],
+            ['account_id' => $this->joint->id, 'kind' => 'ordinary', 'amount_cents' => 80000, 'label' => 'Alimentation du compte joint', 'deleted_at' => null],
             $february['line as an array'],
         );
         $this->assertTrue($february['line unchanged since it was created'], 'Linking a line leaves its dates alone.');
@@ -351,7 +352,7 @@ class TransferPrivacyTest extends TestCase
     public function test_acting_on_a_line_one_cannot_see_is_answered_as_if_it_did_not_exist(): void
     {
         $privateLine = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('account_id', $this->alicePrivate->id)->sole();
-        $noSuchLine = (new Transaction)->forceFill(['id' => 999_999]);
+        $noSuchLine = (new Transaction)->forceFill(['id' => (string) Str::uuid()]);
         $this->actingAs($this->bob);
         $jointLine = $this->line($this->joint, -250000, '2026-02-01');
 

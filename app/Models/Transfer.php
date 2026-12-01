@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\TransactionKind;
+use App\Models\Concerns\IdentifiedByUuid;
 use App\Models\Scopes\VisibleToCurrentUser;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
@@ -29,13 +31,15 @@ use Illuminate\Support\Facades\Gate;
  * same whether its other leg is hidden from them, untracked or unknown: no answer of this class
  * tells these cases apart.
  *
- * @property int $id
+ * @property string $id
  * @property int $created_by
  * @property CarbonImmutable|null $confirmed_at
  */
 #[ScopedBy(VisibleToCurrentUser::class)]
 class Transfer extends Model
 {
+    use IdentifiedByUuid;
+
     /**
      * @return array<string, string>
      */
@@ -127,6 +131,9 @@ class Transfer extends Model
             if ($leg->amount_cents === 0) {
                 throw new DomainException('La ligne d’un virement a un montant non nul.');
             }
+            if ($leg->kind !== TransactionKind::Ordinary) {
+                throw new DomainException('Un ajustement ne fait pas partie d’un virement.');
+            }
             Gate::authorize('update', $leg->account);
             if (! self::dropHypotheses([$leg->transfer_id])) {
                 throw new DomainException('Cette transaction fait déjà partie d’un virement confirmé.');
@@ -161,8 +168,61 @@ class Transfer extends Model
     {
         DB::transaction(function () {
             $this->authorizeManaging();
-            $this->delete();
+            $this->unlink();
         });
+    }
+
+    /**
+     * The author corrects a transfer: amount and label change on both lines at once, or not at
+     * all (AD-012). A date, when given, is set on both lines; without one, each line keeps its own
+     * date, which may differ from the other's. The lines keep their history; the transfer record
+     * is replaced by a new one.
+     */
+    public function amend(int $amountCents, ?DateTimeInterface $bookedOn, string $label): self
+    {
+        if ($amountCents <= 0) {
+            throw new DomainException('Le montant d’un virement est strictement positif.');
+        }
+
+        return DB::transaction(function () use ($amountCents, $bookedOn, $label) {
+            $legs = $this->authorizeManaging();
+            if (! $this->isConfirmed() || $legs->count() !== 2) {
+                throw new DomainException('Seul un virement confirmé entre deux comptes se corrige ainsi.');
+            }
+
+            $this->unlink();   // both lines become ordinary for a moment
+            foreach ($legs as $leg) {
+                $leg->refresh()->update([
+                    'amount_cents' => $leg->amount_cents > 0 ? $amountCents : -$amountCents,
+                    'booked_on' => $bookedOn ?? $leg->booked_on,
+                    'label' => $label,
+                ]);
+            }
+
+            return self::declare(true, $legs->modelKeys());
+        });
+    }
+
+    /**
+     * The author removes a transfer: the link goes and its lines are removed together, or nothing
+     * changes. The lines can be restored later, as ordinary lines.
+     */
+    public function remove(): void
+    {
+        DB::transaction(function () {
+            $legs = $this->authorizeManaging();
+            $this->unlink();
+            $legs->each(fn (Transaction $leg) => $leg->refresh()->delete());
+        });
+    }
+
+    /**
+     * Removes the transfer record; the database then unlinks its lines. By a query, not through
+     * this instance: what it remembers of an earlier, cancelled attempt must not matter.
+     */
+    private function unlink(): void
+    {
+        self::query()->whereKey($this->id)->delete();
     }
 
     /**
@@ -175,7 +235,7 @@ class Transfer extends Model
      *
      * @internal
      *
-     * @param  array<int|null>  $transferIds
+     * @param  array<string|null>  $transferIds
      */
     public static function dropHypotheses(array $transferIds): bool
     {
@@ -194,7 +254,7 @@ class Transfer extends Model
      * The only place where lines are tied to a transfer. A plain query writes the link, so the
      * dates of a line never change with it: nothing on a line tells when, or whether, it was linked.
      *
-     * @param  list<int>  $legs  lines the caller has just created or holds under lock
+     * @param  array<int, string>  $legs  lines the caller has just created or holds under lock
      */
     private static function declare(bool $confirmed, array $legs): self
     {
@@ -219,6 +279,9 @@ class Transfer extends Model
         }
         if ($a->amount_cents === 0 || $a->amount_cents !== -$b->amount_cents) {
             throw new DomainException('Les deux lignes d’un virement ont des montants opposés et non nuls.');
+        }
+        if ($a->kind !== TransactionKind::Ordinary || $b->kind !== TransactionKind::Ordinary) {
+            throw new DomainException('Un ajustement ne fait pas partie d’un virement.');
         }
     }
 

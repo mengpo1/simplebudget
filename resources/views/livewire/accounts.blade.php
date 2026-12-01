@@ -1,0 +1,189 @@
+@use('App\Finance\Money')
+
+<div>
+    <h1>Comptes</h1>
+
+    @if ($notice)
+        <p class="notice" role="status">{{ $notice }}</p>
+    @endif
+
+    @if ($active->isEmpty())
+        <p class="card">Aucun compte en service. Créez votre premier compte ci-dessous.</p>
+    @else
+        <table>
+            <thead>
+                <tr>
+                    <th>Compte</th>
+                    <th>Type</th>
+                    <th>Partage</th>
+                    <th class="amount">Solde aujourd'hui</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach ($active as $account)
+                    @php($balance = $account->balanceOn())
+                    <tr wire:key="account-{{ $account->id }}">
+                        <td><a href="{{ route('transactions', ['compte' => $account->id]) }}">{{ $account->name }}</a></td>
+                        <td>{{ $account->type->label() }}</td>
+                        <td>{{ $account->isJoint() ? 'Joint (titulaire : '.$account->owner->name.')' : 'Privé' }}</td>
+                        <td class="amount">
+                            @if ($balance === null)
+                                <span class="unknown" title="Aucun solde initial n'a été renseigné">inconnu</span>
+                            @else
+                                {{ Money::format($balance) }}
+                            @endif
+                        </td>
+                        <td class="actions">
+                            <button type="button" class="link" wire:click="startReconciling('{{ $account->id }}')">Rapprocher</button>
+                            @can('manage', $account)
+                                <button type="button" class="link" wire:click="startEditing('{{ $account->id }}')">Modifier</button>
+                                <button type="button" class="link" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service.">Archiver</button>
+                            @endcan
+                        </td>
+                    </tr>
+                @endforeach
+            </tbody>
+        </table>
+    @endif
+
+    @if ($reconciling)
+        <section class="card" wire:key="reconcile-{{ $reconciling->id }}">
+            <h2>Rapprocher « {{ $reconciling->name }} »</h2>
+            <p class="hint">Comparez le solde affiché par votre banque à une date donnée avec le solde calculé ici à la fin de ce même jour. Rien n'est enregistré sans votre demande.</p>
+            <form wire:submit="compare" class="row">
+                <div>
+                    <label for="reconcile-on">Date</label>
+                    <input id="reconcile-on" type="date" wire:model="reconciliation.on" required>
+                </div>
+                <div>
+                    <label for="reconcile-observed">Solde constaté à la banque</label>
+                    <input id="reconcile-observed" type="text" inputmode="decimal" wire:model="reconciliation.observed" placeholder="1 234,56" required>
+                </div>
+                <button type="submit">Comparer</button>
+                <button type="button" class="secondary" wire:click="$set('reconcilingId', null)">Fermer</button>
+            </form>
+            @error('reconciliation.on') <p class="error" role="alert">{{ $message }}</p> @enderror
+            @error('reconciliation.observed') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+            @if ($gap !== null)
+                <p>
+                    Solde calculé : <strong>{{ Money::format($computed) }}</strong> ·
+                    Écart (constaté − calculé) : <strong>{{ Money::format($gap) }}</strong>
+                </p>
+                @if ($gap === 0)
+                    <p class="notice" role="status">Aucun écart : le compte est rapproché à cette date.</p>
+                @else
+                    <p class="hint">Cherchez d'abord l'opération manquante, en trop ou mal saisie. Si l'écart reste inexpliqué, vous pouvez l'enregistrer comme ajustement : une ligne à part, ni revenu ni dépense, datée de ce jour et conservée avec son motif.</p>
+                    <form wire:submit="adjust">
+                        <label for="reconcile-reason">Motif de l'ajustement</label>
+                        <input id="reconcile-reason" type="text" wire:model="reconciliation.reason" maxlength="150" required>
+                        @error('reconciliation.reason') <p class="error" role="alert">{{ $message }}</p> @enderror
+                        <button type="submit" class="secondary">Enregistrer un ajustement de {{ Money::format($gap) }}</button>
+                    </form>
+                @endif
+            @endif
+        </section>
+    @endif
+
+    @if ($editing)
+        <section class="card" wire:key="edit-{{ $editing->id }}">
+            <h2>Modifier « {{ $editing->name }} »</h2>
+            <form wire:submit="update">
+                <label for="edit-name">Nom</label>
+                <input id="edit-name" type="text" wire:model="edit.name" required>
+                @error('edit.name') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+                <label for="edit-type">Type</label>
+                <select id="edit-type" wire:model="edit.type">
+                    @foreach ($types as $type)
+                        <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                    @endforeach
+                </select>
+
+                <div class="row">
+                    <div>
+                        <label for="edit-opening-balance">Solde initial</label>
+                        <input id="edit-opening-balance" type="text" inputmode="decimal" wire:model="edit.opening_balance" placeholder="1 234,56">
+                    </div>
+                    <div>
+                        <label for="edit-opening-on">à la fin du</label>
+                        <input id="edit-opening-on" type="date" wire:model="edit.opening_on">
+                    </div>
+                </div>
+                @error('edit.opening_balance') <p class="error" role="alert">{{ $message }}</p> @enderror
+                @error('edit.opening_on') <p class="error" role="alert">{{ $message }}</p> @enderror
+                <p class="hint">Le partage ({{ $editing->isJoint() ? 'joint' : 'privé' }}) est fixé à la création du compte et ne se modifie pas.</p>
+
+                <button type="submit">Enregistrer</button>
+                <button type="button" class="secondary" wire:click="$set('editingId', null)">Annuler</button>
+            </form>
+        </section>
+    @endif
+
+    <section class="card">
+        <h2>Nouveau compte</h2>
+        <form wire:submit="create">
+            <label for="new-name">Nom</label>
+            <input id="new-name" type="text" wire:model="new.name" required>
+            @error('new.name') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+            <label for="new-type">Type</label>
+            <select id="new-type" wire:model="new.type">
+                @foreach ($types as $type)
+                    <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                @endforeach
+            </select>
+
+            <div class="row">
+                <div>
+                    <label for="new-opening-balance">Solde initial (facultatif)</label>
+                    <input id="new-opening-balance" type="text" inputmode="decimal" wire:model="new.opening_balance" placeholder="1 234,56">
+                </div>
+                <div>
+                    <label for="new-opening-on">à la fin du</label>
+                    <input id="new-opening-on" type="date" wire:model="new.opening_on">
+                </div>
+            </div>
+            @error('new.opening_balance') <p class="error" role="alert">{{ $message }}</p> @enderror
+            @error('new.opening_on') <p class="error" role="alert">{{ $message }}</p> @enderror
+            <p class="hint">Le solde relevé sur votre banque à la fin d'un jour donné. Sans lui, le solde du compte reste inconnu ; seules les opérations postérieures à cette date s'y ajoutent.</p>
+
+            @if ($hasHousehold)
+                <label class="inline"><input type="checkbox" wire:model="new.joint"> Compte joint, visible et utilisable par les membres de mon foyer</label>
+                @error('new.joint') <p class="error" role="alert">{{ $message }}</p> @enderror
+                <p class="hint">Ce choix est définitif : un compte privé ne devient pas joint, ni l'inverse.</p>
+            @endif
+
+            <button type="submit">Créer le compte</button>
+        </form>
+    </section>
+
+    @if ($archived->isNotEmpty())
+        <section class="card">
+            <h2>Comptes archivés</h2>
+            <p class="hint">Un compte archivé garde ses opérations et son solde ; il ne reçoit plus de nouvelles opérations.</p>
+            <label class="inline"><input type="checkbox" wire:model.live="showArchived"> Afficher les {{ $archived->count() }} compte(s) archivé(s)</label>
+            @if ($showArchived)
+                <table>
+                    <tbody>
+                        @foreach ($archived as $account)
+                            @php($balance = $account->balanceOn())
+                            <tr wire:key="archived-{{ $account->id }}">
+                                <td><a href="{{ route('transactions', ['compte' => $account->id]) }}">{{ $account->name }}</a></td>
+                                <td>{{ $account->type->label() }}</td>
+                                <td>{{ $account->isJoint() ? 'Joint (titulaire : '.$account->owner->name.')' : 'Privé' }}</td>
+                                <td class="amount">{{ $balance === null ? 'inconnu' : Money::format($balance) }}</td>
+                                <td class="actions">
+                                    @can('manage', $account)
+                                        <button type="button" class="link" wire:click="unarchive('{{ $account->id }}')">Remettre en service</button>
+                                    @endcan
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+        </section>
+    @endif
+</div>

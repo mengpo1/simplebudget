@@ -72,7 +72,8 @@ planificateur tant qu'aucune tâche ne l'exige. Sauvegarde, restauration et mise
 
 | Module | Rôle | Code | Tests |
 |---|---|---|---|
-| Registre | Comptes, transactions signées, virements, soldes | `app/Models/{Account,Transaction,Transfer}.php`, migration `create_finance_tables` | `tests/Feature/Finance` |
+| Registre | Comptes, transactions signées, virements, soldes ; identifiants UUID (AD-009), suppression réversible et historique des lignes (AD-011) | `app/Models/{Account,Transaction,TransactionVersion,Transfer}.php`, `app/Models/Concerns/IdentifiedByUuid.php`, `app/Enums/Transaction*.php`, migration `create_finance_tables` | `tests/Feature/Finance` |
+| Écrans de gestion | Comptes (création, modification, archivage, rapprochement) et registre des transactions (saisie, recherche, tri, filtres, pagination, correction), en Livewire | `app/Livewire/{Accounts,Transactions}.php`, `resources/views/livewire` | `tests/Feature/Accounts`, `tests/Feature/Transactions` |
 | Montants et flux | Conversion texte ↔ centimes ; revenus, dépenses, entrées et sorties de fonds d'un périmètre sur une période | `app/Finance/{Money,Flows}.php` | `tests/Unit/Finance`, `tests/Feature/Finance`, `tests/Feature/Privacy/TransferPrivacyTest.php` |
 | Accès | Filtrage unique par titulaire et foyer, autorisations | `app/Models/Scopes/VisibleToCurrentUser.php`, `app/Policies/AccountPolicy.php` | `tests/Feature/Privacy` |
 | Authentification | Connexion, double authentification, mot de passe (Fortify), compte désactivé ou mot de passe provisoire | `app/Providers/FortifyServiceProvider.php`, `app/Http/Middleware/EnsureAccountIsUsable.php`, `config/fortify.php` | `tests/Feature/Auth` |

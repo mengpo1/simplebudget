@@ -2,6 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\TransactionChange;
+use App\Enums\TransactionKind;
+use App\Enums\TransactionNature;
+use App\Models\Concerns\IdentifiedByUuid;
 use App\Models\Scopes\VisibleToCurrentUser;
 use Carbon\CarbonImmutable;
 use Database\Factories\TransactionFactory;
@@ -9,17 +13,26 @@ use DomainException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use LogicException;
 
 /**
  * One line of a bank account: a signed amount in integer cents (positive = money in).
  *
- * @property int $id
- * @property int $account_id
- * @property int|null $transfer_id
+ * Removing a line hides it and takes it out of every balance and total; it can be restored, and
+ * is never erased. Each creation, change, removal and restoration leaves a version (AD-011).
+ *
+ * @property string $id
+ * @property string $account_id
+ * @property string|null $transfer_id
+ * @property TransactionKind $kind
  * @property int $amount_cents
  * @property CarbonImmutable $booked_on
  * @property string $label
@@ -30,7 +43,14 @@ use Illuminate\Support\Facades\DB;
 class Transaction extends Model
 {
     /** @use HasFactory<TransactionFactory> */
-    use HasFactory;
+    use HasFactory, IdentifiedByUuid;
+
+    use SoftDeletes {
+        restore as private restoreSoftDeleted;
+    }
+
+    /** @var array<string, mixed> */
+    protected $attributes = ['kind' => TransactionKind::Ordinary->value];
 
     /**
      * A line of a confirmed transfer keeps its amount and its account, and cannot be removed:
@@ -45,11 +65,22 @@ class Transaction extends Model
             if ($line->transfer_id !== null) {
                 throw new DomainException('Le lien entre une ligne et un virement ne se modifie que par le virement.');
             }
+            $line->arriveOn(null);
         });
 
         static::updating(function (Transaction $line) {
             if ($line->isDirty('transfer_id')) {
                 throw new DomainException('Le lien entre une ligne et un virement ne se modifie que par le virement.');
+            }
+            if ($line->isDirty('kind')) {
+                throw new DomainException('Une opération ordinaire ne devient pas un ajustement, ni l’inverse.');
+            }
+            if ($line->kind === TransactionKind::Adjustment && $line->isDirty(['amount_cents', 'account_id', 'booked_on', 'label'])) {
+                // Its amount is the gap of one day, and its label holds the observed balance and the reason.
+                throw new DomainException('Un ajustement ne se modifie pas : supprimez-le et refaites le rapprochement.');
+            }
+            if ($line->isDirty('account_id')) {
+                $line->arriveOn($line->getOriginal('account_id'));
             }
             if ($line->isDirty(['amount_cents', 'account_id'])) {
                 $line->leaveHypothesisOrFail();
@@ -57,11 +88,22 @@ class Transaction extends Model
         });
 
         static::deleting(fn (Transaction $line) => $line->leaveHypothesisOrFail());
+
+        // The history of the line, written in the same database transaction as the change itself.
+        static::created(fn (Transaction $line) => $line->recordVersion(TransactionChange::Created));
+        static::updated(function (Transaction $line) {
+            if ($line->wasChanged(['account_id', 'amount_cents', 'booked_on', 'label'])) {
+                $line->recordVersion(TransactionChange::Updated);
+            }
+        });
+        static::deleted(fn (Transaction $line) => $line->recordVersion(TransactionChange::Deleted));
+        static::restored(fn (Transaction $line) => $line->recordVersion(TransactionChange::Restored));
     }
 
     /**
      * Saving and deleting run in a database transaction: the guard reads the link under a lock
-     * that lasts until the write, and a dropped hypothesis comes back if the write fails.
+     * that lasts until the write, a dropped hypothesis comes back if the write fails, and a line
+     * never changes without its version.
      *
      * @param  array<string, mixed>  $options
      */
@@ -75,6 +117,32 @@ class Transaction extends Model
         return DB::transaction(fn () => parent::delete());
     }
 
+    public function restore(): bool
+    {
+        return DB::transaction(fn () => (bool) $this->restoreSoftDeleted());
+    }
+
+    /**
+     * A line arrives on an account when it is created there or moved there. An archived account
+     * takes no new line. And a line only moves between two accounts that exactly the same people
+     * see: otherwise its history would tell one of them that an account they cannot see exists,
+     * or the line would vanish from the other's register without a trace. To change the account
+     * in such a case, the line is removed here and entered again there.
+     */
+    private function arriveOn(?string $previousAccountId): void
+    {
+        $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey(array_filter([$this->account_id, $previousAccountId]))->get()->keyBy('id');
+        $destination = $accounts->get($this->account_id);
+
+        if ($destination === null || $destination->isArchived()) {
+            throw new DomainException('Un compte archivé ou inconnu ne reçoit pas de nouvelle opération.');
+        }
+        $origin = $previousAccountId === null ? $destination : $accounts->get($previousAccountId);
+        if ($origin === null || ! $destination->sharesAudienceWith($origin)) {
+            throw new DomainException('Une opération ne se déplace qu’entre deux comptes vus par les mêmes personnes : supprimez-la ici et saisissez-la sur l’autre compte.');
+        }
+    }
+
     /**
      * The link is read in the database, not on this instance, which may be older than the link.
      * The refusal is the same for everybody, whoever declared the transfer and whether or not its
@@ -82,7 +150,7 @@ class Transaction extends Model
      */
     private function leaveHypothesisOrFail(): void
     {
-        $transferId = self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)->lockForUpdate()->value('transfer_id');
+        $transferId = self::withoutGlobalScope(VisibleToCurrentUser::class)->withTrashed()->whereKey($this->id)->lockForUpdate()->value('transfer_id');
 
         if ($transferId === null) {
             return;
@@ -93,12 +161,28 @@ class Transaction extends Model
         $this->transfer_id = null;
     }
 
+    private function recordVersion(TransactionChange $action): void
+    {
+        $author = Auth::user();
+
+        $version = new TransactionVersion;
+        $version->transaction_id = $this->id;
+        $version->user_id = $author instanceof User ? $author->id : null;
+        $version->action = $action;
+        $version->account_id = $this->account_id;
+        $version->amount_cents = $this->amount_cents;
+        $version->booked_on = $this->booked_on;
+        $version->label = $this->label;
+        $version->save();
+    }
+
     /**
      * @return array<string, string>
      */
     protected function casts(): array
     {
         return [
+            'kind' => TransactionKind::class,
             'amount_cents' => 'integer',
             'booked_on' => 'immutable_date',
         ];
@@ -120,5 +204,90 @@ class Transaction extends Model
     public function transfer(): BelongsTo
     {
         return $this->belongsTo(Transfer::class);
+    }
+
+    /**
+     * The history of the line, oldest first, limited to what the current user may see.
+     *
+     * @return HasMany<TransactionVersion, $this>
+     */
+    public function versions(): HasMany
+    {
+        return $this->hasMany(TransactionVersion::class)->with('user')->orderBy('id');
+    }
+
+    /**
+     * Lines of a transfer that is certain, whoever declared it (docs/FINANCE.md R-06).
+     *
+     * @param  Builder<Transaction>  $query
+     */
+    public function scopeInConfirmedTransfer(Builder $query): void
+    {
+        $query->whereIn($this->qualifyColumn('transfer_id'), self::confirmedTransfers());
+    }
+
+    /**
+     * Income and expense: everything but adjustments and the lines of a confirmed transfer.
+     * The lines of a transfer that is only suspected are ordinary.
+     *
+     * @param  Builder<Transaction>  $query
+     */
+    public function scopeOrdinary(Builder $query): void
+    {
+        $query->where($this->qualifyColumn('kind'), TransactionKind::Ordinary)
+            ->where(fn (Builder $line) => $line
+                ->whereNull($this->qualifyColumn('transfer_id'))
+                ->orWhereNotIn($this->qualifyColumn('transfer_id'), self::confirmedTransfers()));
+    }
+
+    /**
+     * Adds to each line what nature() needs: whether it belongs to a confirmed transfer, and
+     * whether the other line of that transfer is in an account the current user may see.
+     * Both answers only describe lines the reader sees; neither tells a hidden line from none.
+     *
+     * @param  Builder<Transaction>  $query
+     */
+    public function scopeWithNature(Builder $query): void
+    {
+        $confirmed = self::confirmedTransfers()->whereColumn('transfers.id', 'transactions.transfer_id');
+        $counterpart = DB::table('transactions as other')
+            ->whereColumn('other.transfer_id', 'transactions.transfer_id')
+            ->whereColumn('other.id', '!=', 'transactions.id')
+            ->whereNull('other.deleted_at')
+            ->whereIn('other.account_id', Account::query()->select('id'));
+
+        $query->select('transactions.*')
+            ->selectRaw('exists('.$confirmed->toSql().') as in_confirmed_transfer', $confirmed->getBindings())
+            ->selectRaw('exists('.$counterpart->toSql().') as counterpart_is_visible', $counterpart->getBindings());
+    }
+
+    /**
+     * How this line counts for the current user. The query must have used withNature().
+     */
+    public function nature(): TransactionNature
+    {
+        if (! array_key_exists('in_confirmed_transfer', $this->attributes)) {
+            throw new LogicException('Load the line with withNature() before asking for its nature.');
+        }
+
+        return match (true) {
+            $this->kind === TransactionKind::Adjustment => TransactionNature::Adjustment,
+            (bool) $this->attributes['in_confirmed_transfer'] => match (true) {
+                (bool) $this->attributes['counterpart_is_visible'] => TransactionNature::InternalTransfer,
+                $this->amount_cents > 0 => TransactionNature::FundsIn,
+                default => TransactionNature::FundsOut,
+            },
+            $this->amount_cents > 0 => TransactionNature::Income,
+            $this->amount_cents < 0 => TransactionNature::Expense,
+            default => TransactionNature::Nil,
+        };
+    }
+
+    /**
+     * @return Builder<Transfer>
+     */
+    private static function confirmedTransfers(): Builder
+    {
+        return Transfer::withoutGlobalScope(VisibleToCurrentUser::class)->whereNotNull('confirmed_at')->select('transfers.id');
     }
 }

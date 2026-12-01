@@ -37,6 +37,18 @@ journal que la personne concernée consulte sur sa page « Sécurité ».
 Le conteneur tourne toujours en mode production et n'écoute que sur la machine (`APP_BIND` dans `.env`) :
 placez un reverse proxy HTTPS devant lui avant de l'ouvrir au réseau.
 
+Une fois connecté : « Comptes » pour créer vos comptes (privés ou joints, avec leur solde initial), les
+archiver ou les rapprocher d'un solde constaté à la banque ; « Transactions » pour saisir dépenses, revenus et
+virements, les rechercher, les filtrer et les corriger. Une opération supprimée peut être restaurée, et chaque
+ligne garde son historique.
+
+Une base créée avant le LOT-02 n'est plus compatible (les identifiants des comptes et des opérations ont
+changé de forme) : recréez-la, ce qui efface ses données.
+
+```bash
+docker compose down -v
+```
+
 Pour développer ou explorer avec des données synthétiques, lancez plutôt l'application sur le poste
 (`APP_ENV=local`), la base restant fournie par Docker Compose :
 
