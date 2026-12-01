@@ -535,10 +535,10 @@ class Import extends Model
             return [];
         }
         // A reference counts in the comparison only where it names one operation (identifiesOperations()).
-        // Elsewhere it is kept with the line, shown, and proves nothing.
-        if (! $this->identifiesOperations()) {
-            $lines = array_map(fn (array $line) => ['reference' => null] + $line, $lines);
-        }
+        // Elsewhere it is kept with the line, shown, and proves nothing; its text only helps to choose
+        // between two transactions that nothing else tells apart ("seen_reference").
+        $identifies = $this->identifiesOperations();
+        $lines = array_map(fn (array $line) => ['seen_reference' => $line['reference'], 'reference' => $identifies ? $line['reference'] : null] + $line, $lines);
         $days = array_column($lines, 'booked_on');
         $from = CarbonImmutable::parse(min($days))->subDays(Matcher::DAYS)->toDateString();
         $to = CarbonImmutable::parse(max($days))->addDays(Matcher::DAYS)->toDateString();
@@ -559,7 +559,7 @@ class Import extends Model
             // By its own day, by its reference, or by the day of its transaction: every line that ties
             // a transaction looked at below must be known, or that transaction would pass for untied.
             ->where(fn ($earlier) => $earlier->whereBetween('booked_on', [$from, $to])->orWhereIn('reference', $references)->orWhereIn('transaction_id', $nearby))
-            ->get(['import_id', 'transaction_id', 'booked_on', 'amount_cents', 'label', 'reference']);
+            ->get(['import_id', 'transaction_id', 'booked_on', 'amount_cents', 'label', 'reference', 'outcome']);
         $identifying = self::query()->withoutFile()->whereKey($imported->pluck('import_id')->unique()->values())->get()
             ->filter(fn (self $earlier) => $earlier->identifiesOperations())->pluck('id')->flip();
 
@@ -581,6 +581,10 @@ class Import extends Model
             $imported->map(fn (object $earlier) => [
                 'transaction_id' => $earlier->transaction_id, 'booked_on' => (string) $earlier->booked_on, 'amount_cents' => (int) $earlier->amount_cents,
                 'label' => $earlier->label, 'reference' => $identifying->has($earlier->import_id) ? $earlier->reference : null,
+                // Enough to know that a text repeats: where the import identified its operations, or where
+                // the line created its transaction. A line of unknown nature merely matched by its content
+                // may have been paired with the twin of its own operation: that proves nothing.
+                'seen_reference' => $identifying->has($earlier->import_id) || $earlier->outcome === RowOutcome::Created->value ? $earlier->reference : null,
             ])->all(),
         );
     }

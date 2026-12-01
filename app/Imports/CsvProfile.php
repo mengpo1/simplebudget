@@ -103,7 +103,8 @@ final readonly class CsvProfile
             creditColumn: self::column($settings['credit_column'] ?? null),
             invertSign: (bool) ($settings['invert_sign'] ?? false),
             referenceColumn: self::column($settings['reference_column'] ?? null),
-            debitSign: self::column($settings['debit_sign'] ?? null),
+            // Only a debit column has a way of being written.
+            debitSign: self::column($settings['debit_column'] ?? null) !== null ? self::column($settings['debit_sign'] ?? null) : null,
             // Without a reference column there is nothing to trust.
             referenceIsUnique: self::column($settings['reference_column'] ?? null) !== null && (bool) ($settings['reference_is_unique'] ?? false),
         );

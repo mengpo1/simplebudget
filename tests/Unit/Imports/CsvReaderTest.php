@@ -314,6 +314,11 @@ class CsvReaderTest extends TestCase
         $this->assertSame([null, null, 700], self::cents(self::lines($file('-12,00', '-3,50'), $positive)));
         // A debit of zero has no sign to contradict.
         $this->assertSame([0, 700], self::cents(self::lines($file('0,00'), $negative)));
+        // However the sign is written — behind the number, or with the typographic minus — it is the sign that counts.
+        $this->assertSame([null, null, -1200, 700], self::cents(self::lines($file('12,00-', "\u{2212}12,00", '+12,00'), $positive)));
+        $this->assertSame([-1200, -1200, null, 700], self::cents(self::lines($file('12,00-', "\u{2212}12,00", '+12,00'), $negative)));
+        // A stated sign means nothing without a debit column, and is not kept.
+        $this->assertNull(self::profile(['debit_sign' => 'negative'])->debitSign);
     }
 
     public function test_a_profile_with_a_debit_column_states_how_debits_are_written(): void

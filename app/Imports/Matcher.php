@@ -35,9 +35,9 @@ final class Matcher
     public const DAYS = 7;
 
     /**
-     * @param  list<array{position: int, booked_on: string, amount_cents: int, label: string, reference: ?string}>  $lines  the valid lines of the statement
+     * @param  list<array{position: int, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string}>  $lines  the valid lines of the statement; "reference" when it identifies the operation, "seen_reference" its text whatever its nature
      * @param  list<array{id: string, booked_on: string, amount_cents: int, label: string, deleted: bool}>  $transactions  the ordinary transactions of the account, removed ones included
-     * @param  list<array{transaction_id: string, booked_on: string, amount_cents: int, label: string, reference: ?string}>  $imported  the lines of earlier confirmed imports, with the transaction each was tied to
+     * @param  list<array{transaction_id: string, booked_on: string, amount_cents: int, label: string, reference: ?string, seen_reference?: ?string}>  $imported  the lines of earlier confirmed imports, with the transaction each was tied to; "reference" when it identified the operation, "seen_reference" whatever its nature (only to know that a reference repeats)
      * @return array<int, array{0: RowMatch, 1: list<string>}> by position: the classification and the transactions it rests on
      */
     public static function classify(array $lines, array $transactions, array $imported): array
@@ -56,15 +56,19 @@ final class Matcher
         // A reference names one operation. One that comes back on several lines of the statement, or
         // that earlier statements gave to several transactions, is something else (a card number, a
         // mandate): it proves nothing, and the lines that carry it are compared as if they had none.
-        $uses = $owners = [];
+        $uses = $owners = $carried = [];
         foreach ($lines as $line) {
             if ($line['reference'] !== null) {
                 $uses[$line['reference']] = ($uses[$line['reference']] ?? 0) + 1;
             }
         }
         foreach ($imported as $earlier) {
-            if ($earlier['reference'] !== null) {
-                $owners[$earlier['reference']][$earlier['transaction_id']] = true;
+            // Counted whatever the nature stated when that line was imported: a text that several
+            // transactions carry repeats, even if nobody had called it an identifier yet.
+            $seen = $earlier['seen_reference'] ?? $earlier['reference'];
+            if ($seen !== null) {
+                $owners[$seen][$earlier['transaction_id']] = true;
+                $carried[$earlier['transaction_id']][$seen] = true;
             }
         }
         $reliable = fn (?string $reference): bool => $reference !== null && ($uses[$reference] ?? 0) <= 1 && count($owners[$reference] ?? []) <= 1;
@@ -102,9 +106,14 @@ final class Matcher
 
         $result = $claimed = [];
         // Takes the first of these transactions not tied yet, live ones first.
-        $claim = function (array $ids, array $line) use (&$claimed, $rank, $namedOtherwise): ?string {
+        // Between transactions that nothing else tells apart (twins of the same day, amount and
+        // label), the one whose line already carried the same reference text comes first: a line
+        // finds its own transaction rather than its twin, whatever the order of the identifiers.
+        $claim = function (array $ids, array $line) use (&$claimed, $rank, $namedOtherwise, $carried): ?string {
             $ids = array_map(strval(...), array_keys($ids));
-            usort($ids, fn (string $a, string $b) => $rank[$a] <=> $rank[$b]);
+            $text = $line['seen_reference'] ?? $line['reference'];
+            $own = fn (string $id): int => $text !== null && isset($carried[$id][$text]) ? 0 : 1;
+            usort($ids, fn (string $a, string $b) => [$own($a), $rank[$a]] <=> [$own($b), $rank[$b]]);
             foreach ($ids as $id) {
                 if (! isset($claimed[$id]) && ! $namedOtherwise($line, $id)) {
                     $claimed[$id] = true;

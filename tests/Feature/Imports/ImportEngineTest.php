@@ -391,6 +391,9 @@ class ImportEngineTest extends TestCase
         $this->assertSame(['probable' => 1], $this->classes($this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'AUTRE-REF']], referenceIsUnique: false)));
         $again->confirm();
         $this->assertSame(3, DB::table('transactions')->count());
+        // Each line found its own transaction, not the twin of the same day and amount: one transaction per text.
+        $this->assertSame([1, 1, 1], DB::table('import_rows')->whereNotNull('transaction_id')->groupBy('reference')->orderBy('reference')
+            ->get([DB::raw('count(distinct transaction_id) as n')])->pluck('n')->all());
 
         // Stating it later does not make the earlier lines identified: they were read without that statement.
         $stated = $this->preview($lines);
@@ -402,6 +405,57 @@ class ImportEngineTest extends TestCase
         // And with identifiers, another identifier on the same content is another operation for the bank: the user decides.
         $this->assertSame(['ambiguous' => 1], $this->classes($this->preview([['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'AUTRE-REF']])));
         $this->assertSame([3, 349760], [DB::table('transactions')->count(), $this->balance()]);   // 1 000,00 - 2 × 1,20 + 2 500,00
+    }
+
+    public function test_a_reference_that_repeated_before_being_called_an_identifier_still_repeats(): void
+    {
+        // Read as a reference of some kind: the same mandate on two monthly debits.
+        $this->preview([['05/01/2026', 'PRLV ABO', '-9,99', 'MANDAT'], ['05/02/2026', 'PRLV ABO', '-9,99', 'MANDAT']], referenceIsUnique: false)->confirm();
+
+        // The column is then stated to hold unique identifiers — wrongly. Two transactions carry that text already.
+        $march = $this->preview([['05/03/2026', 'PRLV ABO A', '-9,99', 'MANDAT']]);
+        $this->assertSame(['new' => 1], $this->classes($march));
+        $march->confirm();
+
+        // Another operation of the same day and amount under the same text: it is not a certain duplicate,
+        // whatever the profile says now. It is offered as a match, and the user may say it is another one.
+        $other = $this->preview([['05/03/2026', 'PRLV ABO B', '-9,99', 'MANDAT']]);
+        $this->assertSame(['probable' => 1], $this->classes($other));
+        $other->decide(1, 'create');
+        $other->confirm();
+        // 1 000,00 - 4 × 9,99 = 960,04.
+        $this->assertSame([4, 96004], [DB::table('transactions')->count(), $this->balance()]);
+    }
+
+    public function test_references_of_unknown_nature_and_identifiers_of_an_ofx_statement_do_not_mix(): void
+    {
+        $operations = [['20260205', '-1.20', 'OP-1', 'CB CAFE DE LA GARE'], ['20260206', '2500.00', 'OP-2', 'VIR SALAIRE EXEMPLE SA']];
+        $ofx = "OFXHEADER:100\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\n"
+            .implode('', array_map(fn (array $o) => "<STMTTRN><TRNTYPE>OTHER<DTPOSTED>{$o[0]}<TRNAMT>{$o[1]}<FITID>{$o[2]}<NAME>{$o[3]}</STMTTRN>\n", $operations))
+            ."</BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n";
+        $csv = [['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', 'OP-1'], ['06/02/2026', 'VIR SALAIRE EXEMPLE SA', '2 500,00', 'OP-2']];
+
+        // CSV of unknown nature first, then the OFX of the same operations: found by content, never certain,
+        // although the texts are the same. Settings written before the nature of a reference existed count as unknown.
+        $this->preview($csv, referenceIsUnique: false)->confirm();
+        DB::table('imports')->update(['settings' => json_encode(array_diff_key($this->profile(false)->toArray(), ['reference_is_unique' => 0]))]);
+        $fromOfx = Import::start($this->courant, 'releve.ofx', $ofx);
+        $this->assertSame(['probable' => 2], $this->classes($fromOfx));
+        $fromOfx->confirm();
+
+        // The other way round, on another account: the OFX first, then the CSV of unknown nature.
+        Import::start($this->livret, 'releve.ofx', $ofx)->confirm();
+        $this->assertSame(['probable' => 2], $this->classes($this->preview($csv, $this->livret, referenceIsUnique: false)));
+        // Identifiers against identifiers, the same statement is certain: the OFX again, or the CSV once stated unique.
+        $this->assertSame(['certain' => 2], $this->classes(Import::start($this->livret, 'releve.ofx', $ofx)));
+        $this->assertSame(['certain' => 2], $this->classes($this->preview($csv, $this->livret)));
+        $this->assertSame(4, DB::table('transactions')->count());
+
+        // The order of two lines of unknown nature does not depend on their texts: content decides, then position.
+        $coffee = fn (string $reference) => ['05/02/2026', 'CB CAFE DE LA GARE', '-1,20', $reference];
+        foreach ([[$coffee('ZZ'), $coffee('OP-1')], [$coffee('OP-1'), $coffee('ZZ')]] as $order) {
+            $this->assertSame(['probable', 'new'], $this->preview($order, referenceIsUnique: false)->rows()->get()->map(fn ($row) => $row->classification->value)->all());
+        }
     }
 
     public function test_labels_are_compared_whatever_their_spacing(): void

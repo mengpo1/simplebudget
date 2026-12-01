@@ -356,7 +356,11 @@
                         <td class="amount">{{ $row->amount_cents === null ? '—' : Money::format($row->amount_cents) }}</td>
                         <td>
                             {{ $row->classification?->label() }}
-                            @if ($row->error) <span class="error">{{ $row->error }}</span> @endif
+                            @if ($row->error)
+                                <span class="error">{{ $row->error }}</span>
+                                {{-- Nothing half-read is kept of an invalid line: what the file says is shown, to check it and enter it by hand. --}}
+                                <div class="hint">Dans le fichier : {{ collect($row->raw ?? [])->map(fn ($value) => trim((string) $value))->filter(fn ($value) => $value !== '')->implode(' · ') }}</div>
+                            @endif
                             @if ($row->classification !== RowMatch::Ambiguous)
                                 @foreach ($candidates as $candidate)
                                     <div class="hint">↔ {{ $candidate->booked_on->format('d/m/Y') }} · {{ $candidate->label }} · {{ Money::format($candidate->amount_cents) }}{{ $candidate->trashed() ? ' (supprimée)' : '' }}{{ $candidate->account_id !== $import->account_id ? ' (déplacée vers « '.$candidate->account->name.' »)' : '' }}</div>
