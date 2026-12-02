@@ -222,7 +222,10 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - une écriture au registre pendant qu'un compte est recalculé attend la fin du recalcul (verrou partagé sur
     la ligne du compte), puis le rend de nouveau à recalculer : rien n'est manqué, au prix d'une courte attente ;
   - un montant à la limite de ce qui se saisit n'empêche l'affichage d'aucune de ces pages : tolérances et
-    équivalents se calculent en nombres entiers sans dépasser leur capacité.
+    équivalents se calculent en nombres entiers sans dépasser leur capacité ;
+  - la page « Charges et abonnements » lit les paiements de chaque récurrence par une requête, et l'accueil
+    ceux de chaque abonnement suivi : sans effet pour quelques dizaines de récurrences, à regrouper si un
+    foyer en suit des centaines.
 - Déploiement : images Docker référencées par étiquette et non par empreinte ; sauvegarde, restauration et
   réglages fins du reverse proxy au LOT-08.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.
