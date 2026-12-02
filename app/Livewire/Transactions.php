@@ -98,7 +98,7 @@ class Transactions extends Component
     /** The line whose category is being chosen, one at a time. */
     public ?string $categorisingId = null;
 
-    /** @var list<string> the lines ticked for an action on several lines */
+    /** @var array<int|string, mixed> the lines ticked for an action on several lines: identifiers, as the browser sends them — only those that are identifiers of lines the reader sees are used */
     public array $selected = [];
 
     /** '' gives the choice back to the rules */

@@ -29,7 +29,7 @@ use Livewire\Component;
 #[Title('Catégories')]
 class Categories extends Component
 {
-    /** @var array{name: string, kind: string, parent: string, sharing: string} */
+    /** @var array<string, mixed> name, kind, parent and sharing of the category to create, as the browser sends them: checked before any use */
     public array $entry = ['name' => '', 'kind' => 'expense', 'parent' => '', 'sharing' => 'common'];
 
     public ?string $renamingId = null;
