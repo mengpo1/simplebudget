@@ -159,6 +159,14 @@
                         <a href="{{ route('health', array_filter(['periode' => 'custom', 'du' => $span->from->toDateString(), 'au' => $span->to->toDateString(), 'comptes' => $this->accounts])) }}">Santé et remboursements</a>
                     </p>
                 </div>
+                <div class="tile">
+                    <p class="label">Capital restant dû</p>
+                    <p class="value">{{ Money::format($loans['cents']) }}</p>
+                    <p class="hint">
+                        Confirmé, sur {{ $loans['count'] }} crédit(s) en cours de ces comptes : capital emprunté moins le capital des échéances payées, ou réputées payées avant le suivi.
+                        <a href="{{ route('loans') }}">Crédits</a>
+                    </p>
+                </div>
             </div>
 
             <section class="card">

@@ -9,6 +9,8 @@ use App\Models\HealthFollowup;
 use App\Models\Import;
 use App\Models\ImportProfile;
 use App\Models\ImportRow;
+use App\Models\Loan;
+use App\Models\LoanInstalment;
 use App\Models\Recurrence;
 use App\Models\Reimbursement;
 use App\Models\Transaction;
@@ -32,6 +34,7 @@ use Illuminate\Support\Facades\Auth;
  * A recurring expense and an alert follow the account they belong to.
  * A health refund set against an expense is visible to whoever sees both lines, and to nobody else;
  * what is said of the health follow-up of a line follows that line.
+ * A loan belongs to the account its instalments are paid from, and its instalments follow it.
  */
 class VisibleToCurrentUser implements Scope
 {
@@ -67,6 +70,10 @@ class VisibleToCurrentUser implements Scope
                 ->whereIn($model->qualifyColumn('refund_id'), Transaction::withTrashed()->select('transactions.id')),
             // What a person said of the health follow-up of a line follows that line.
             $model instanceof HealthFollowup => $builder->whereIn($model->qualifyColumn('transaction_id'), Transaction::withTrashed()->select('transactions.id')),
+            // A loan belongs to the account its instalments are paid from: who sees the account sees the loan, its
+            // schedule and what pays it, and nobody else — whatever their role (AD-022).
+            $model instanceof Loan => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
+            $model instanceof LoanInstalment => $builder->whereIn($model->qualifyColumn('loan_id'), Loan::query()->select('id')),
             // One's own private categories, and the common ones of one's household (R-17).
             $model instanceof Category => $builder->where(fn (Builder $category) => $category
                 ->where($model->qualifyColumn('user_id'), $user->id)
