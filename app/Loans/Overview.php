@@ -18,11 +18,14 @@ use Illuminate\Database\Eloquent\Collection;
  * from the schedule and from the lines of the register set against its instalments, through the
  * visibility filter. Nothing here enters a total of App\Finance: an instalment is no transaction.
  *
- * Each figure says where it comes from. **Confirmed**: instalments a real payment is set against —
- * what was paid is the sum of the bank lines; the split of it is read in the schedule, and is as
- * sure as that schedule is (worked out here: an estimate; given by the lender; corrected by hand).
- * **Deemed paid before the follow-up**: instalments due before the day the loan is followed from,
- * always estimates. **Planned**: the whole schedule, an estimate too.
+ * Each figure says where it comes from. **Confirmed**: what was paid is the sum of the bank lines set
+ * against instalments; the parts of an instalment — principal, interest, insurance, fees — are
+ * confirmed only when its payment covers what was expected of it (paid, or paid with a gap), and
+ * are as sure as the schedule they are read in (worked out here: an estimate; given by the lender;
+ * corrected by hand). An instalment **paid in part** confirms none of its parts and repays no
+ * principal: what was paid for it is told apart, with what was expected. **Deemed paid before the
+ * follow-up**: instalments due before the day the loan is followed from, always estimates.
+ * **Planned**: the whole schedule, as sure as each of its instalments is.
  *
  * Amounts are integer cents.
  */
@@ -123,18 +126,29 @@ final class Overview
      * What is left to repay, confirmed, of the loans that are not over, on a perimeter of accounts:
      * what the home page sums up. A loan a person said is over is no longer a debt.
      *
+     * With what that figure rests on, so that the page can say it: how many instalments are paid, by
+     * where their split comes from (worked out here, it is an estimate), and the principal deemed
+     * repaid before the follow-up — always an estimate.
+     *
      * @param  iterable<Account>|null  $accounts  those of these accounts the current user sees; null for all of them
-     * @return array{cents: int, count: int}
+     * @return array{cents: int, count: int, paid: array{computed: int, imported: int, manual: int}, deemed: int}
      */
     public static function outstanding(?iterable $accounts, CarbonImmutable $today): array
     {
         $loans = Loan::query()->whereNull('loans.ended_on')
             ->when($accounts !== null, fn (Builder $query) => $query->whereIn('loans.account_id', collect($accounts)->map(fn (Account $account) => $account->id)->all()))
             ->get();
+        $figures = $loans->map(fn (Loan $loan) => self::of($loan, $today)['figures']);
 
         return [
-            'cents' => (int) $loans->sum(fn (Loan $loan) => self::of($loan, $today)['figures']['outstanding']),
+            'cents' => (int) $figures->sum('outstanding'),
             'count' => $loans->count(),
+            'paid' => [
+                'computed' => (int) $figures->sum('confirmed.sources.computed'),
+                'imported' => (int) $figures->sum('confirmed.sources.imported'),
+                'manual' => (int) $figures->sum('confirmed.sources.manual'),
+            ],
+            'deemed' => (int) $figures->sum('deemed.principal'),
         ];
     }
 
@@ -150,23 +164,31 @@ final class Overview
 
             return ['count' => count($rows), 'principal' => $sum('principal_cents'), 'interest' => $interest, 'insurance' => $insurance, 'fees' => $fees, 'cost' => $interest + $insurance + $fees];
         };
-        $paid = array_values(array_filter($rows, fn (array $row) => $row['paid'] !== null));
-        [$confirmed, $deemed] = [$parts($paid), $parts(array_values(array_filter($rows, fn (array $row) => $row['state'] === 'deemed')))];
+        // Where the figures of instalments come from, counted: worked out here, they are estimates.
+        $sources = fn (array $rows): array => array_replace(['computed' => 0, 'imported' => 0, 'manual' => 0], array_count_values(array_map(fn (array $row): string => $row['instalment']->source, $rows)));
+        $in = fn (string ...$states): array => array_values(array_filter($rows, fn (array $row) => in_array($row['state'], $states, true)));
+        // Paid: the payment covers what was expected. Paid in part, an instalment confirms none of its parts —
+        // a payment of one cent repays no principal.
+        [$paid, $short] = [$in('paid', 'over'), $in('partial')];
+        [$confirmed, $deemed] = [$parts($paid), $parts($in('deemed'))];
         $due = array_values(array_filter($rows, fn (array $row) => $row['instalment']->due_on->toDateString() <= $today));
         $next = collect($rows)->first(fn (array $row) => $row['state'] === 'planned');
         $planned = $parts($rows);
         $last = $rows === [] ? null : $rows[count($rows) - 1]['instalment'];
 
         return [
-            // Really paid: the bank lines. Their split: the schedule, whose origin is counted with it.
+            // Really paid: every bank line set against an instalment, those of instalments paid in part included.
+            // The split: the schedule, for the instalments paid, whose origin is counted with it.
             'confirmed' => $confirmed + [
-                'paid' => (int) array_sum(array_column($paid, 'paid')),
+                'paid' => (int) array_sum(array_column([...$paid, ...$short], 'paid')),
                 'gap' => (int) array_sum(array_column($paid, 'gap')),
-                'sources' => array_replace(['computed' => 0, 'imported' => 0, 'manual' => 0], array_count_values(array_map(fn (array $row): string => $row['instalment']->source, $paid))),
+                'sources' => $sources($paid),
             ],
+            // Paid in part: what was paid is counted above; it is told apart here with what was expected.
+            'partial' => ['count' => count($short), 'paid' => (int) array_sum(array_column($short, 'paid')), 'expected' => (int) array_sum(array_column($short, 'total'))],
             'deemed' => $deemed,
             // The whole schedule, and the arrangement fees paid once, which are no part of it: what the loan is planned to cost.
-            'planned' => $planned + ['total' => $planned['principal'] + $planned['cost'], 'cost_with_fees' => $planned['cost'] + $loan->fees_cents],
+            'planned' => $planned + ['total' => $planned['principal'] + $planned['cost'], 'cost_with_fees' => $planned['cost'] + $loan->fees_cents, 'sources' => $sources($rows)],
             // Confirmed: what was borrowed less the principal of the instalments paid or deemed paid.
             'outstanding' => max(0, $loan->principal_cents - $confirmed['principal'] - $deemed['principal']),
             // By the schedule alone: what is left after the last instalment due today or before.

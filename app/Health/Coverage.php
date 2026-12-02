@@ -191,14 +191,18 @@ final class Coverage
                 ->get(['expense_id', 'refund_id'])->mapWithKeys(fn (object $pair) => [$pair->refund_id.'|'.$pair->expense_id => true]);
         }
 
-        return $lines->map(function (Transaction $line) use ($stale, $stillMedical, $payers, $health, $waiting, $candidates, $linked) {
+        // The day of each candidate, read once: every refund that waits is compared with every candidate, and reading
+        // the day of a line makes a date each time.
+        $paidOn = array_map(fn (array $row): string => $row['line']->booked_on->toDateString(), $candidates);
+
+        return $lines->map(function (Transaction $line) use ($stale, $stillMedical, $payers, $health, $waiting, $candidates, $paidOn, $linked) {
             $available = self::available($line);
             $pending = $waiting->has($line->id);
-            $day = $line->booked_on->toDateString();
-            $compatible = $pending ? array_values(array_filter($candidates, fn (array $row) => $row['line']->booked_on->toDateString() <= $day
-                && $row['line']->booked_on->toDateString() >= $line->booked_on->subDays(self::DAYS)->toDateString()
+            $received = $line->booked_on;
+            [$earliest, $day] = [$received->subDays(self::DAYS)->toDateString(), $received->toDateString()];
+            $compatible = $pending ? array_values(array_filter($candidates, fn (array $row, int $at) => $paidOn[$at] <= $day && $paidOn[$at] >= $earliest
                 && Reimbursement::allowedBetween($row['line']->account, $line->account)
-                && ! $linked->has($line->id.'|'.$row['line']->id))) : [];
+                && ! $linked->has($line->id.'|'.$row['line']->id), ARRAY_FILTER_USE_BOTH)) : [];
             $exact = array_values(array_filter($compatible, fn (array $row) => $row['remaining'] === $available));
             $proposed = match (true) {
                 count($exact) === 1 => $exact[0],

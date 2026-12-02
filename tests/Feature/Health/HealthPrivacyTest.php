@@ -139,6 +139,30 @@ class HealthPrivacyTest extends HealthCase
         $this->assertSame($byBob->id, Reimbursement::query()->active()->sole()->id);
     }
 
+    public function test_a_joint_expense_takes_a_choice_of_category_only_from_a_refund_all_its_readers_see(): void
+    {
+        $versions = fn (Transaction $line): array => DB::table('transaction_versions')->where('transaction_id', $line->id)->orderBy('id')->get()->map(fn (object $version) => [$version->action, $version->category_source, $version->user_id])->all();
+        // Alice set her own refund against the joint clinic: her refund carries her choice, with its version; the clinic
+        // carries no trace of it — what the dictionary said of it is all Bob reads there.
+        $this->assertSame([['created', null, $this->alice->id], ['updated', 'manual', $this->alice->id]], $versions($this->private));
+        $this->assertSame([['created', 'dictionary', $this->alice->id]], $versions($this->expense));
+        $privateBefore = $this->stored($this->private);
+
+        // 30,00 from the mutual insurance arrive on the joint account, and Bob sets them against the clinic: every reader of
+        // the clinic sees that relation. What both lines are classified as becomes his choice, in his name.
+        $this->actingAs($this->bob);
+        $shared = $this->line($this->joint, '2026-05-25', 3000, self::MUTUAL);
+        $this->assertSame(0, Reimbursement::attach($this->expense, $shared, 3000, HealthPayer::Mutual)->followed);
+        $this->assertSame([['created', 'dictionary', $this->alice->id], ['updated', 'manual', $this->bob->id]], $versions($this->expense));
+        $this->assertSame([['created', null, $this->bob->id], ['updated', 'manual', $this->bob->id]], $versions($shared));
+        // He still reads nothing of Alice's refund — 100,00 − 30,00 = 70,00 left for him —, and wrote nothing on it.
+        $this->assertSame([10000, 3000, 7000, 0, 'partial'], $this->read($this->expense));
+        $this->assertSame($privateBefore, $this->stored($this->private));
+        // Alice reads both: 100,00 − 70,00 − 30,00 = 0.
+        $this->actingAs($this->alice);
+        $this->assertSame([10000, 10000, 0, 0, 'full'], $this->read($this->expense));
+    }
+
     public function test_what_is_proposed_to_each_member_is_worked_out_from_what_that_member_sees(): void
     {
         // 150,00 from the mutual insurance on the joint account, classified as health by Alice.

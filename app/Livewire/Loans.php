@@ -165,7 +165,9 @@ class Loans extends Component
             $terms = $this->terms();
             $loan = $this->attempt(fn () => Loan::open($account, $terms));
             $this->openId = $loan->id;
-            $this->notice = "« {$loan->name} » est créé avec un échéancier calculé de ".$loan->schedule()->count().' échéance(s) : une estimation, à remplacer par l’échéancier du prêteur si vous l’avez. Aucune opération n’est créée.';
+            $closing = $this->closing($loan);
+            $this->notice = "« {$loan->name} » est créé avec un échéancier calculé de ".$loan->schedule()->count().' échéance(s) : une estimation, à remplacer par l’échéancier du prêteur si vous l’avez. Aucune opération n’est créée.'
+                .($closing === null ? '' : " Sa dernière échéance, {$closing}.");
         }
         $this->editing = '';
         $this->form = self::BLANK;
@@ -185,12 +187,23 @@ class Loans extends Component
         $loan = $this->loan($loanId);
         $after = $afterId === '' ? null : $this->instalment($afterId, $loan);
         $count = $this->attempt(fn () => $loan->recalculate($after));
-        $last = $loan->schedule()->reorder('loan_instalments.number', 'desc')->first();
+        $closing = $count === 0 ? null : $this->closing($loan);
         $this->notice = ($after === null ? 'Échéancier recalculé en entier' : "Suite recalculée après l’échéance n° {$after->number}")
             ." : {$count} échéance(s) calculée(s), au taux et à l’échéance du crédit"
-            // The last instalment repays what is left at the term of the loan: said with its amount, so that one much larger than the others is seen.
-            .($count === 0 || $last === null ? '' : ' ; la dernière, de '.Money::format($last->total()).' le '.$last->due_on->format('d/m/Y').', solde le capital')
+            .($closing === null ? '' : " ; la dernière, {$closing}")
             .'. C’est une estimation, pas l’échéancier de la banque.';
+    }
+
+    /**
+     * The last instalment of a schedule repays what is left at the term of the loan: said with its
+     * amount wherever a schedule was just worked out, so that one much larger than the others is
+     * seen — as when the instalment typed in for the loan repays too little each time.
+     */
+    private function closing(Loan $loan): ?string
+    {
+        $last = $loan->schedule()->reorder('loan_instalments.number', 'desc')->first();
+
+        return $last === null ? null : 'de '.Money::format($last->total()).' le '.$last->due_on->format('d/m/Y').', solde le capital';
     }
 
     public function startCorrecting(string $id): void

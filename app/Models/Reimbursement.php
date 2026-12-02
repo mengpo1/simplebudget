@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CategorySource;
 use App\Enums\HealthPayer;
 use App\Enums\TransactionNature;
 use App\Finance\Money;
@@ -54,6 +55,13 @@ class Reimbursement extends Model
 
     /** The same answer whether a line is unknown, removed, or on an account the person acting does not see. */
     private const NOT_FOUND = 'La dépense et le remboursement à rapprocher doivent exister et vous être accessibles.';
+
+    /**
+     * What attach() wrote in the register beside the relation, told once to the person who set it and
+     * never stored: null when it wrote the category of neither line; otherwise how many other lines
+     * of the same labels followed the categories it turned into choices made by hand (R-18).
+     */
+    public ?int $followed = null;
 
     /**
      * @return array<string, string>
@@ -125,9 +133,21 @@ class Reimbursement extends Model
      *
      * Everything is read again under the lock of both lines, taken in the order of their identifiers.
      * The refund then says what it is: unless it already is in a category of health expenses, it
-     * takes the category of the expense, as a choice made by hand (R-18, R-19) — from then on it
-     * lowers the health expenses of the month it was received in, and is no income. Its day does not move.
-     * Classified elsewhere afterwards by a person, it no longer counts as a refund of anything
+     * takes the category of the expense (R-18, R-19) — from then on it lowers the health expenses of
+     * the month it was received in, and is no income. Its day does not move.
+     *
+     * Setting one line against the other is a person saying what both are: the category each of them
+     * then carries becomes a choice made by hand, with its version, when it was only learned or named
+     * by the dictionary. Otherwise a choice made later for another line of the same label would take
+     * it away from this one, of which nobody said anything: the refund would be income again, or the
+     * expense would leave the follow-up. Like any choice made by hand, this one teaches (R-18): the
+     * other lines of the same label that nobody classified follow, and $followed counts them.
+     *
+     * One line is left as it is: the expense of a joint account set against a refund received on a
+     * private account. Its other readers do not see that relation (DF-016), and nothing of it is
+     * written on a line they read — not even a version.
+     *
+     * Classified elsewhere afterwards by a person, a refund no longer counts as a refund of anything
      * (Coverage::refunded()) while its relations still take their part of it, until they are undone.
      */
     public static function attach(Transaction $expense, Transaction $refund, int $cents, ?HealthPayer $payer = null): self
@@ -197,13 +217,28 @@ class Reimbursement extends Model
             }
 
             // A person says that this sum is a refund: it is classified as one, or it would count as income too (INV-14).
-            if (! $classified) {
-                $category = $expense->category;
-                if ($category === null || $category->isArchived()) {
-                    throw new DomainException('La catégorie de cette dépense est archivée : remettez-la en service, ou reclassez la dépense, avant de la rapprocher.');
-                }
-                $refund->categorise($category);
+            // And what each line is classified as is from now on that person's choice, which no later choice made for
+            // another line of the same label undoes (R-18).
+            $ofExpense = 'La catégorie de cette dépense est archivée : remettez-la en service, ou reclassez la dépense, avant de la rapprocher.';
+            $choices = $classified
+                ? [[$refund, $refund->category, 'La catégorie de ce remboursement est archivée : remettez-la en service, ou reclassez-le, avant de le rapprocher.']]
+                : [[$refund, $expense->category, $ofExpense]];
+            // Never on a joint expense for a refund its other readers do not see: no trace of it there (DF-016).
+            if ($expense->account->sharesAudienceWith($refund->account)) {
+                $choices[] = [$expense, $expense->category, $ofExpense];
             }
+            $followed = null;
+            foreach ($choices as [$line, $category, $archived]) {
+                if ($category !== null && $line->category_id === $category->id && $line->category_source === CategorySource::Manual) {
+                    continue;
+                }
+                // A category out of service is chosen for no line (R-17): the refusal undoes the relation written above.
+                if ($category === null || $category->isArchived()) {
+                    throw new DomainException($archived);
+                }
+                $followed = ($followed ?? 0) + $line->categorise($category);
+            }
+            $relation->followed = $followed;
             if ($payer !== null) {
                 HealthFollowup::paidBy($refund, $payer);
             }

@@ -206,6 +206,46 @@ class LoanImportTest extends LoanCase
         $this->assertCount(12, $this->schedule($loan));
     }
 
+    public function test_the_page_says_where_the_instalments_come_from_once_the_schedule_is_the_lenders(): void
+    {
+        $loan = $this->loan();
+        // Worked out here: the instalment of the terms describes the schedule, and what is planned is an estimate.
+        $page = $this->page($this->alice, ['detail' => $loan->id])
+            ->assertSeeInOrder(['Échéance hors assurance : ', $this->euros('856,07'), '(calculée : une estimation)'])
+            ->assertSeeInOrder(['Prévu sur tout l\'échéancier', '12 échéance(s) — estimation'], false)
+            ->assertDontSee('retenue pour un recalcul')->assertDontSee('ne la suit pas');
+
+        // The schedule of the lender takes its place: twelve instalments, with an insurance of 12,50 the terms do not hold.
+        $page->set('file', $this->upload($this->file(range(1, 12))))->call('preview')->call('confirmImport')->assertHasNoErrors()
+            // The instalment of the terms no longer describes the table: it is the one a recalculation would use, and says so.
+            ->assertSeeInOrder(['Échéance hors assurance retenue pour un recalcul : ', $this->euros('856,07'), '(calculée : une estimation)',
+                'L\'échéancier ci-dessous ne la suit pas : ses échéances sont fournies par le prêteur ou corrigées à la main, et suivies telles quelles.'], false)
+            ->assertDontSee('Échéance hors assurance : ')
+            // What is planned is what the lender gave: 272,89 of interest and 12 × 12,50 = 150,00 of insurance — no estimate of ours.
+            ->assertSeeInOrder(['Prévu sur tout l\'échéancier', '12 échéance(s) — fournie(s) par le prêteur', $this->euros('10 000,00'), $this->euros('272,89'), $this->euros('150,00'), $this->euros('0,00'), $this->euros('422,89')], false)
+            ->assertDontSee('12 échéance(s) — estimation');
+
+        // The last instalment corrected by hand — 3,60 of interest instead of 3,55 —: given by the lender, or corrected.
+        $loan->correct($this->instalment($loan, 12), CarbonImmutable::parse('2027-01-05'), 85257, 360, 1250, 0);
+        $this->page($this->alice, ['detail' => $loan->id])
+            ->assertSeeInOrder(['Prévu sur tout l\'échéancier', '12 échéance(s) — fournie(s) par le prêteur ou corrigée(s) à la main'], false)
+            ->assertSee('Échéance hors assurance retenue pour un recalcul : ');
+
+        // The rest recalculated after the fifth instalment: seven instalments are worked out again, and said to be estimates
+        // among the twelve; the instalment of the terms describes them.
+        $loan->recalculate($this->instalment($loan, 5));
+        $this->assertSame(['imported' => 5, 'computed' => 7], array_count_values(array_column($this->schedule($loan), 6)));
+        $this->page($this->alice, ['detail' => $loan->id])
+            ->assertSeeInOrder(['Échéance hors assurance : ', $this->euros('856,07'), '(calculée : une estimation)'])
+            ->assertSeeInOrder(['Prévu sur tout l\'échéancier', '12 échéance(s), dont 7 calculée(s) (estimation)'], false)
+            ->assertDontSee('retenue pour un recalcul')->assertDontSee('12 échéance(s) — ');
+
+        // A loan repaid at once, whose only instalment is corrected by hand: said as such.
+        $single = $this->loan(null, ['name' => 'Prêt relais', 'instalments' => 1]);
+        $single->correct($this->instalment($single, 1), CarbonImmutable::parse('2026-02-05'), 1000000, 4200, 0, 0);
+        $this->page($this->alice, ['detail' => $single->id])->assertSeeInOrder(['Prêt relais — chiffres et échéancier', 'Prévu sur tout l\'échéancier', '1 échéance(s) — corrigée(s) à la main'], false);
+    }
+
     public function test_nothing_is_imported_while_a_line_blocks_or_before_it_was_seen(): void
     {
         $loan = $this->loan();

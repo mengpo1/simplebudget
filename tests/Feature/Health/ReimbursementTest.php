@@ -585,6 +585,80 @@ class ReimbursementTest extends HealthCase
         $this->assertSame([[10000, 6000, 4000, 0, 'partial'], [7000, -4000, 3000]], [$this->read($doctor), $this->flows(3)]);
     }
 
+    public function test_a_refund_set_against_an_expense_keeps_its_category_whatever_is_chosen_for_another_line(): void
+    {
+        // 100,00 at the doctor's in March, 40,00 at the pharmacy in April; three transfers of one label from the health
+        // insurance that nobody classified: 70,00 in March, 20,00 in April, 900,00 in May.
+        $doctor = $this->line($this->courant, '2026-03-03', -10000, self::DOCTOR);
+        $pharmacy = $this->line($this->courant, '2026-04-07', -4000, self::PHARMACY);
+        $received = [$this->line($this->courant, '2026-03-17', 7000, self::CPAM), $this->line($this->courant, '2026-04-14', 2000, self::CPAM), $this->line($this->courant, '2026-05-12', 90000, self::CPAM)];
+        [$first, $second, $third] = $received;
+        $read = fn (): array => array_map(fn (Transaction $line) => $line->refresh()->category_source?->value.' '.$line->category?->code, $received);
+        $this->assertSame([' ', ' ', ' '], $read());
+
+        // The first is set against the doctor: a person says what it is, and the two others of the same label follow (R-18).
+        $this->assertSame(2, Reimbursement::attach($doctor, $first, 7000, HealthPayer::HealthInsurance)->followed);
+        $this->assertSame(['manual health.care', 'learned health.care', 'learned health.care'], $read());
+        // The second is set against the pharmacy: what it had only learned becomes a choice made by hand, with its version —
+        // and so does what the dictionary alone had said of the pharmacy. Nobody is left to follow either of them.
+        $this->assertSame(0, Reimbursement::attach($pharmacy, $second, 2000)->followed);
+        $this->assertSame(['manual health.care', 'manual health.care', 'learned health.care'], $read());
+        $sources = fn (Transaction $line): array => DB::table('transaction_versions')->where('transaction_id', $line->id)->orderBy('id')->get()->map(fn (object $version) => [$version->category_source, $version->user_id])->all();
+        $this->assertSame([[null, $this->alice->id], ['learned', $this->alice->id], ['manual', $this->alice->id]], $sources($second));
+        $this->assertSame([['dictionary', $this->alice->id], ['manual', $this->alice->id]], $sources($pharmacy));
+        $this->assertSame(['manual', 'health.pharmacy'], [$pharmacy->refresh()->category_source?->value, $pharmacy->category?->code]);
+        // April: 40,00 paid and 20,00 back — 20,00 of expenses, no income. May: 900,00 back, no income either.
+        $this->assertSame([[0, -2000, -2000], [0, 90000, 90000]], [$this->flows(4), $this->flows(5)]);
+
+        // A person then says that the 900,00 of May were an allowance. The choices made by hand for this label now name two
+        // categories: nothing is learned from them any more. The second, of which that person said nothing, stays a refund.
+        $third->categorise($this->category('benefits'));
+        $this->assertSame(['manual health.care', 'manual health.care', 'manual benefits'], $read());
+        // 40,00 − 20,00 = 20,00 are left of the pharmacy; April is what it was; the 900,00 are income of May.
+        $this->assertSame([[4000, 2000, 2000, 0, 'partial'], [0, -2000, -2000], [90000, 0, 90000]], [$this->read($pharmacy), $this->flows(4), $this->flows(5)]);
+        // No relation stopped counting, and nothing waits: both refunds are set whole, and the allowance is none.
+        $this->assertSame([], Coverage::refunds());
+        // What comes next under that label is classified by nobody: it waits, as income, until a person says what it is.
+        $this->assertNull($this->line($this->courant, '2026-06-02', 1500, self::CPAM)->category_id);
+
+        // Set again for another amount, the two lines already carry a choice made by hand: nothing of them is written.
+        $this->assertNull(Reimbursement::attach($pharmacy, $second, 1500)->followed);
+        $this->assertCount(3, $sources($second));
+    }
+
+    public function test_an_expense_a_refund_is_set_against_keeps_its_category_whatever_is_chosen_for_another_line(): void
+    {
+        // Two purchases at one pharmacy, which the dictionary classifies as health: 40,00 in March, 15,00 in April.
+        $pharmacy = $this->line($this->courant, '2026-03-10', -4000, self::PHARMACY);
+        $other = $this->line($this->courant, '2026-04-02', -1500, self::PHARMACY);
+        $refund = $this->line($this->courant, '2026-03-24', 2500, self::MUTUAL);
+        $read = fn (): array => array_map(fn (Transaction $line) => $line->refresh()->category_source?->value.' '.$line->category?->code, [$pharmacy, $other, $refund]);
+        $this->assertSame(['dictionary health.pharmacy', 'dictionary health.pharmacy', ' '], $read());
+
+        // 25,00 from the mutual insurance are set against the first purchase. The category the dictionary gave it becomes a
+        // choice made by hand, which the other purchase now follows: one line followed.
+        $this->assertSame(1, Reimbursement::attach($pharmacy, $refund, 2500, HealthPayer::Mutual)->followed);
+        $this->assertSame(['manual health.pharmacy', 'learned health.pharmacy', 'manual health.pharmacy'], $read());
+        $this->assertSame([['dictionary', $this->alice->id], ['manual', $this->alice->id]], DB::table('transaction_versions')->where('transaction_id', $pharmacy->id)->orderBy('id')->get()->map(fn (object $version) => [$version->category_source, $version->user_id])->all());
+        // 40,00 + 15,00 = 55,00 paid, 25,00 refunded, 30,00 left.
+        $this->assertSame([5500, 2500, 3000], array_values(array_slice($this->coverage()['totals'], 0, 3)));
+
+        // The purchase of April was no care, a person says: groceries. The purchase a refund is set against stays what it
+        // is — a medical expense, in the follow-up with its refund: 40,00 − 25,00 = 15,00 left.
+        $other->categorise($this->category('food.groceries'));
+        $this->assertSame(['manual health.pharmacy', 'manual food.groceries', 'manual health.pharmacy'], $read());
+        $this->assertSame([[4000, 2500, 1500, 0, 'partial'], null], [$this->read($pharmacy), $this->read($other)]);
+        $this->assertSame([[4000, 2500, 1500], []], [array_values(array_slice($this->coverage()['totals'], 0, 3)), Coverage::refunds()]);
+
+        // A refund that is in a category of health expenses out of service cannot be made a choice: refused, nothing written.
+        $doctor = $this->line($this->courant, '2026-05-05', -3000, self::DOCTOR);
+        $taught = $this->line($this->courant, '2026-05-20', 1000, self::MUTUAL);
+        $this->assertSame('learned health.pharmacy', $taught->category_source?->value.' '.$taught->category?->code);
+        $this->category('health.pharmacy')->forceFill(['archived_at' => now()])->save();
+        $this->assertStringContainsString('La catégorie de ce remboursement est archivée', $this->refusal(fn () => Reimbursement::attach($doctor, $taught, 1000)));
+        $this->assertSame([1, 'learned', 'dictionary'], [DB::table('reimbursements')->count(), $taught->refresh()->category_source?->value, $doctor->refresh()->category_source?->value]);
+    }
+
     public function test_what_is_expected_is_a_note_and_a_follow_up_ends_and_opens_again(): void
     {
         // 100,00 paid, 70,00 refunded: 30,00 left.

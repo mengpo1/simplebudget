@@ -300,6 +300,45 @@ class LoanScheduleTest extends LoanCase
         $this->assertSame(1, DB::table('transactions')->count());
     }
 
+    public function test_an_early_repayment_never_comes_before_the_loan(): void
+    {
+        // The loan was taken on the 5th of January 2026: nothing of it is repaid before that day.
+        $loan = $this->loan();
+        $before = $this->schedule($loan);
+        foreach (['2026-01-04', '2025-06-20'] as $day) {
+            $this->assertSame('Un remboursement anticipé ne précède pas la date du prêt (05/01/2026).', $this->refusal(fn () => $loan->repayEarly(CarbonImmutable::parse($day), 100000, 0)));
+        }
+        // Said on the page in the same words; nothing was written, not even a decision.
+        $this->page($this->alice, ['detail' => $loan->id])->set('early.on', '2026-01-04')->set('early.principal', '1 000')->call('repayEarly', $loan->id)
+            ->assertHasErrors('loans')->assertSee('Un remboursement anticipé ne précède pas la date du prêt (05/01/2026).');
+        $this->assertSame([$before, 2], [$this->schedule($loan), count($this->history($loan))]);
+
+        // On the day of the loan itself it is taken, before the first instalment: 10 000,00 − 1 000,00 = 9 000,00 left.
+        $loan->repayEarly(CarbonImmutable::parse('2026-01-05'), 100000, 0);
+        $this->assertSame(['2026-01-05', 100000, 0, 0, 0, 900000, 'manual'], $this->schedule($loan)[1]);
+    }
+
+    public function test_a_loan_is_not_entered_on_an_archived_account(): void
+    {
+        $this->second->forceFill(['archived_at' => now()])->save();
+        $archived = 'Un compte archivé ne reçoit pas de nouveau crédit : remettez-le en service, ou choisissez un compte en service.';
+        $this->assertSame($archived, $this->refusal(fn () => $this->loan($this->second)));
+        // On a joint account too, for either member.
+        $this->joint->forceFill(['archived_at' => now()])->save();
+        $this->actingAs($this->bob);
+        $this->assertSame($archived, $this->refusal(fn () => $this->loan($this->joint)));
+        // Whoever does not see the account is told nothing of it, archived or not: not found.
+        $this->assertSame(Loan::NOT_FOUND, $this->refusal(fn () => $this->loan($this->second)));
+        $this->assertSame([0, 0], [DB::table('loans')->count(), DB::table('loan_instalments')->count()]);
+
+        // A loan entered before its account was archived is still read and decided about: only a new one is refused.
+        $this->actingAs($this->alice);
+        $loan = $this->loan();
+        $this->courant->forceFill(['archived_at' => now()])->save();
+        $loan->amend($this->terms(['name' => 'Prêt soldé']));
+        $this->assertSame(['Prêt soldé', 12], [$loan->refresh()->name, count($this->schedule($loan))]);
+    }
+
     public function test_an_old_loan_is_followed_without_its_whole_bank_history(): void
     {
         // 100 000,00 at 3 % over 240 months since February 2020, followed from the 1st of January 2026: 554,60 a month.

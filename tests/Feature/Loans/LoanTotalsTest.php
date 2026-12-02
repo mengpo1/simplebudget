@@ -89,7 +89,9 @@ class LoanTotalsTest extends LoanCase
         foreach ($this->paid as $number => $line) {
             $loan->match($this->instalment($loan, $number), $line);
         }
-        $this->assertSame(5, $this->figures($loan)['confirmed']['count']);
+        // The bank took 856,07 each time for 868,57 expected with the insurance: five payments of 4 280,35 in all are set,
+        // each for a part of its instalment — 5 × 868,57 = 4 342,85 expected —, and none confirms the parts of one.
+        $this->assertSame([0, 5 * 85607, ['count' => 5, 'paid' => 5 * 85607, 'expected' => 5 * 86857]], [$this->figures($loan)['confirmed']['count'], $this->figures($loan)['confirmed']['paid'], $this->figures($loan)['partial']]);
         $this->assertSame($before, $this->everything());
         $may = Analysis::totals(Period::month(2026, 5));
         // Still one fixed charge of 856,07 in May, and the same expenses: the instalment is not counted twice.

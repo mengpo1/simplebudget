@@ -114,11 +114,14 @@ class LoanMatchingTest extends LoanCase
         $this->assertSame([$this->paid[4]->id, false, 672197 + 82463], [$rows[4]['line']->id, $rows[4]['dormant'], $rows[4]['before']]);
 
         $figures = $this->figures($this->loan);
-        // Really paid: 3 × 856,07 + 800,00 + 900,00 = 4 268,21. Split as the schedule says: 4 106,09 of principal and
-        // 174,26 of interest — 4 280,35 expected, 12,14 more than was paid.
-        $this->assertSame(['count' => 5, 'principal' => 410609, 'interest' => 17426, 'insurance' => 0, 'fees' => 0, 'cost' => 17426, 'paid' => 426821, 'gap' => -1214, 'sources' => ['computed' => 5, 'imported' => 0, 'manual' => 0]], $figures['confirmed']);
-        // Left to repay: 10 000,00 − 4 106,09 = 5 893,91, confirmed — and the same by the schedule alone, every instalment due being paid.
-        $this->assertSame([589391, 589391, 0, 0], [$figures['outstanding'], $figures['theoretical'], $figures['overdue'], $figures['deemed']['count']]);
+        // Really paid: 3 × 856,07 + 800,00 + 900,00 = 4 268,21, every bank line counted. The parts of an instalment are
+        // confirmed only when its payment covers it: the first three and the fifth — 814,40 + 817,80 + 821,20 + 828,06 =
+        // 3 281,46 of principal, 41,67 + 38,27 + 34,87 + 28,01 = 142,82 of interest —, paid 43,93 over what was expected.
+        $this->assertSame(['count' => 4, 'principal' => 328146, 'interest' => 14282, 'insurance' => 0, 'fees' => 0, 'cost' => 14282, 'paid' => 426821, 'gap' => 4393, 'sources' => ['computed' => 4, 'imported' => 0, 'manual' => 0]], $figures['confirmed']);
+        // The fourth, paid in part — 800,00 for 856,07 expected —, is told apart: its 824,63 of principal are confirmed by nothing.
+        $this->assertSame(['count' => 1, 'paid' => 80000, 'expected' => 85607], $figures['partial']);
+        // Left to repay, confirmed: 10 000,00 − 3 281,46 = 6 718,54; by the schedule alone, after the fifth instalment: 5 893,91.
+        $this->assertSame([671854, 589391, 0, 0], [$figures['outstanding'], $figures['theoretical'], $figures['overdue'], $figures['deemed']['count']]);
         $this->assertSame(['2026-07-05', 85607], [$figures['next']['on']->toDateString(), $figures['next']['total']]);
         $first = $this->instalment($this->loan, 1);
         $this->assertSame([$this->paid[1]->id, $this->alice->id, '2026-06-15'], [$first->transaction_id, $first->matched_by, $first->matched_at?->toDateString()]);
@@ -130,16 +133,53 @@ class LoanMatchingTest extends LoanCase
         $this->loan->correct($this->instalment($this->loan, 5), CarbonImmutable::parse('2026-06-05'), 82806, 2801, 0, 4393);
         $this->assertSame([1 => 'paid', 2 => 'paid', 3 => 'paid', 4 => 'partial', 5 => 'paid'] + array_fill(6, 7, 'planned'), $this->states($this->loan));
         $figures = $this->figures($this->loan);
-        $this->assertSame([-5607, 4393, 17426 + 4393, ['computed' => 4, 'imported' => 0, 'manual' => 1]], [$figures['confirmed']['gap'], $figures['confirmed']['fees'], $figures['confirmed']['cost'], $figures['confirmed']['sources']]);
+        // No gap is left on the four instalments paid; their cost: 142,82 of interest + 43,93 of fees. The fourth is still 56,07 short.
+        $this->assertSame([0, 4393, 14282 + 4393, ['computed' => 3, 'imported' => 0, 'manual' => 1]], [$figures['confirmed']['gap'], $figures['confirmed']['fees'], $figures['confirmed']['cost'], $figures['confirmed']['sources']]);
+        $this->assertSame(['count' => 1, 'paid' => 80000, 'expected' => 85607], $figures['partial']);
 
         // Taken back: the second instalment waits again, and its 817,80 of principal are no longer confirmed.
         $this->loan->unmatch($this->instalment($this->loan, 2));
-        $this->assertSame(['unmatched', 4, 589391 + 81780, 589391, 1], [$this->states($this->loan)[2], $this->figures($this->loan)['confirmed']['count'], $this->figures($this->loan)['outstanding'], $this->figures($this->loan)['theoretical'], $this->figures($this->loan)['overdue']]);
+        $this->assertSame(['unmatched', 3, 671854 + 81780, 589391, 1], [$this->states($this->loan)[2], $this->figures($this->loan)['confirmed']['count'], $this->figures($this->loan)['outstanding'], $this->figures($this->loan)['theoretical'], $this->figures($this->loan)['overdue']]);
         $second = $this->instalment($this->loan, 2);
         $this->assertSame([null, null, null], [$second->transaction_id, $second->matched_by, $second->matched_at]);
         $this->assertStringContainsString('échéance n° 2 détachée de son paiement — Alice Martin', implode(' | ', $this->history($this->loan)));
         $this->assertSame('Aucun paiement n’est lié à cette échéance.', $this->refusal(fn () => $this->loan->unmatch($second)));
         $this->assertSame($register, $this->register());
+    }
+
+    public function test_an_instalment_paid_in_part_confirms_none_of_its_parts(): void
+    {
+        // One cent is taken on the day the first instalment was due, and set against it: 0,01 for 856,07 expected.
+        $cent = $this->line($this->courant, '2026-02-05', -1, 'PRLV SEPA CREDIT EXEMPLE REGUL');
+        $this->loan->match($this->instalment($this->loan, 1), $cent);
+        $this->assertSame('partial', $this->states($this->loan)[1]);
+
+        $figures = $this->figures($this->loan);
+        // It was really paid, and counts as such. It confirms nothing of the instalment: none of its 814,40 of principal,
+        // none of its 41,67 of interest.
+        $this->assertSame(['count' => 0, 'principal' => 0, 'interest' => 0, 'insurance' => 0, 'fees' => 0, 'cost' => 0, 'paid' => 1, 'gap' => 0, 'sources' => ['computed' => 0, 'imported' => 0, 'manual' => 0]], $figures['confirmed']);
+        $this->assertSame(['count' => 1, 'paid' => 1, 'expected' => 85607], $figures['partial']);
+        // Left to repay, confirmed: the 10 000,00 borrowed, to the cent; by the schedule alone: 5 893,91. Four instalments
+        // wait for a payment; this one has one.
+        $this->assertSame([1000000, 589391, 4], [$figures['outstanding'], $figures['theoretical'], $figures['overdue']]);
+        $this->assertSame(['cents' => 1000000, 'count' => 1, 'paid' => ['computed' => 0, 'imported' => 0, 'manual' => 0], 'deemed' => 0], Overview::outstanding(null, CarbonImmutable::today()));
+
+        // The page tells it apart, with what was paid and what was expected, and takes nothing off what is left to repay.
+        $this->page($this->alice, ['detail' => $this->loan->id])
+            ->assertSeeInOrder(['Capital restant dû confirmé', $this->euros('10 000,00'), 'Capital emprunté moins le capital de 0 échéance(s) payée(s)', 'Une échéance partiellement payée ne le diminue pas.'])
+            ->assertSeeInOrder(['Confirmé', '0 échéance(s) rapprochée(s) d\'un paiement réel qui couvre leur total attendu',
+                '1 échéance(s) partiellement payée(s) : '.$this->euros('0,01').' payés', 'pour '.$this->euros('856,07').' attendus — parts non confirmées',
+                $this->euros('0,01'), $this->euros('0,00'), $this->euros('0,00'), $this->euros('0,00'), $this->euros('0,00'), $this->euros('0,00'), 'Réputé payé avant le suivi'], false)
+            ->assertSeeInOrder(['partiellement payée', 'payé '.$this->euros('0,01').' pour '.$this->euros('856,07').' attendus : écart de '.$this->euros('-856,06')])
+            ->assertDontSee('Écart entre les paiements et le total attendu des échéances payées');
+
+        // One cent short of the total is still a part of it. The total itself pays the instalment, and one cent more pays
+        // it with a gap: both confirm its 814,40 of principal — 9 185,60 are left.
+        foreach ([[-85606, 'partial', 0, 1000000], [-85607, 'paid', 1, 918560], [-85608, 'over', 1, 918560]] as [$cents, $state, $confirmed, $left]) {
+            Transaction::query()->findOrFail($cent->id)->update(['amount_cents' => $cents]);
+            $this->assertSame([$state, $confirmed, $left], [$this->states($this->loan)[1], $this->figures($this->loan)['confirmed']['count'], $this->figures($this->loan)['outstanding']], "A payment of {$cents} cents.");
+        }
+        $this->assertSame([85608, 1, ['count' => 0, 'paid' => 0, 'expected' => 0]], [$this->figures($this->loan)['confirmed']['paid'], $this->figures($this->loan)['confirmed']['gap'], $this->figures($this->loan)['partial']]);
     }
 
     public function test_only_a_real_payment_of_the_account_of_the_loan_pays_an_instalment(): void
@@ -232,9 +272,9 @@ class LoanMatchingTest extends LoanCase
         $line->save();
         $this->assertSame(['paid', false, 85607, 918560], $read());
 
-        // Corrected: 800,00 is a part of it; money received is no payment at all.
+        // Corrected: 800,00 is a part of it, which repays no principal for sure; money received is no payment at all.
         $line->update(['amount_cents' => -80000]);
-        $this->assertSame(['partial', false, 80000, 918560], $read());
+        $this->assertSame(['partial', false, 80000, 1000000], $read());
         $line->update(['amount_cents' => 80000]);
         $this->assertSame(['unmatched', true, null, 1000000], $read());
         $line->update(['amount_cents' => -85607]);

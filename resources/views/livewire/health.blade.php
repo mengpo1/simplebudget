@@ -88,7 +88,7 @@
                         <a href="{{ route('transactions') }}">transactions</a>.
                     </p>
                 @else
-                    <table class="plain">
+                    <div class="scroll"><table class="plain">
                         <thead>
                             <tr>
                                 <th>Date</th><th>Libellé</th><th>Compte</th>
@@ -225,7 +225,7 @@
                                 @endif
                             @endforeach
                         </tbody>
-                    </table>
+                    </table></div>
                 @endif
             </section>
         @endif
@@ -241,7 +241,7 @@
                 @if ($refunds === [])
                     <p class="hint">Aucun remboursement n'attend. Une somme reçue d'un autre organisme apparaît ici une fois classée en Santé dans les <a href="{{ route('transactions') }}">transactions</a>.</p>
                 @else
-                    <table class="plain">
+                    <div class="scroll"><table class="plain">
                         <thead>
                             <tr><th>Date</th><th>Libellé</th><th>Compte</th><th>Organisme</th><th class="amount">Reçu</th><th class="amount">Non imputé</th><th>Proposition</th></tr>
                         </thead>
@@ -292,7 +292,7 @@
                                 </tr>
                             @endforeach
                         </tbody>
-                    </table>
+                    </table></div>
                 @endif
             </section>
         @endif

@@ -176,6 +176,10 @@ class Loan extends Model
                 throw new DomainException(self::NOT_FOUND);
             }
             Gate::authorize('update', $account);
+            // Said to whoever sees the account only: an archived account takes no new loan, as it takes no new line.
+            if ($account->isArchived()) {
+                throw new DomainException('Un compte archivé ne reçoit pas de nouveau crédit : remettez-le en service, ou choisissez un compte en service.');
+            }
 
             $loan = new self;
             $loan->account_id = $account->id;
@@ -277,13 +281,17 @@ class Loan extends Model
     /**
      * An early repayment, in its simplest form: one instalment entered by hand — a day, a part of
      * principal, fees if any —, placed among the others by its day, then the rest of the schedule
-     * worked out again from what is left, at the same instalment: the loan ends sooner.
+     * worked out again from what is left, at the same instalment: the loan ends sooner. Nothing is
+     * repaid before the day the loan was taken.
      *
      * @return int how many instalments follow it
      */
     public function repayEarly(CarbonImmutable $on, int $principal, int $fees): int
     {
         return $this->changing(function () use ($on, $principal, $fees) {
+            if ($on->lt($this->started_on)) {
+                throw new DomainException('Un remboursement anticipé ne précède pas la date du prêt ('.$this->started_on->format('d/m/Y').').');
+            }
             $last = $this->schedule()->where('loan_instalments.due_on', '<=', $on->toDateString())->reorder('loan_instalments.number', 'desc')->first();
             $left = $last === null ? $this->principal_cents : $last->balance_after_cents;
             if ($principal <= 0 || $principal > $left) {

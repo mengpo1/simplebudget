@@ -10,6 +10,8 @@ use App\Livewire\Dashboard;
 use App\Models\HealthFollowup;
 use App\Models\Reimbursement;
 use App\Models\Transaction;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -59,9 +61,11 @@ class HealthPagesTest extends HealthCase
             ->assertSee('Remboursements de « '.self::DOCTOR.' »')->assertSee('Aucun remboursement n\'est imputé à cette dépense.', false)
             ->assertSee('17/03/2026 — '.self::CPAM.' (Courant Alice) —')->assertSee('au plus '.$this->euros('70,00'))
             ->set('form.refund', $refund->id)->assertSet('form.amount', '70,00')
-            // She sets 50,00 only.
+            // She sets 50,00 only. The dictionary alone had classified the doctor: setting a refund against it makes that her choice,
+            // and the notice no longer says that no line was changed. No other line bears either label: none followed.
             ->set('form.amount', '50,00')->call('attachChosen')->assertHasNoErrors()
-            ->assertSee($this->euros('50,00').' de « '.self::CPAM.' » imputés à « '.self::DOCTOR.' ». Aucune opération n’est créée ni modifiée')
+            ->assertSee($this->euros('50,00').' de « '.self::CPAM.' » imputés à « '.self::DOCTOR.' ». Aucune opération n’est créée, et chacune garde son montant et sa date. Ce rapprochement vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées.')
+            ->assertDontSee('ni modifiée')->assertDontSee('ont suivi')
             ->assertSet('form.refund', '')->assertSet('form.amount', '')
             ->assertSeeInOrder(['03/03/2026', self::DOCTOR, $this->euros('100,00'), $this->euros('50,00'), $this->euros('50,00'), 'partiellement remboursée'])
             ->assertSeeInOrder(['Remboursements de «', '17/03/2026 — '.self::CPAM, 'reçu '.$this->euros('70,00'), $this->euros('50,00'), 'Alice Martin', '15/06/2026', 'compté', 'Défaire'])
@@ -71,10 +75,12 @@ class HealthPagesTest extends HealthCase
         // The payer guessed from the label is kept with the refund.
         $this->assertSame(HealthPayer::HealthInsurance, HealthFollowup::query()->findOrFail($refund->id)->payer);
 
-        // The same refund chosen again corrects the amount: 70,00 at most, instead of the 50,00 already set.
+        // The same refund chosen again corrects the amount: 70,00 at most, instead of the 50,00 already set. Both lines
+        // now carry a choice made by hand: this time nothing of them is written, and the notice says so.
         $this->travel(2)->minutes();
         $page->assertSee('déjà imputé '.$this->euros('50,00').', au plus '.$this->euros('70,00'))
             ->set('form.refund', $refund->id)->assertSet('form.amount', '70,00')->call('attachChosen')->assertHasNoErrors()
+            ->assertSee($this->euros('70,00').' de « '.self::CPAM.' » imputés à « '.self::DOCTOR.' ». Aucune opération n’est créée ni modifiée : chacune garde son montant et sa date.')
             ->assertSeeInOrder(['03/03/2026', self::DOCTOR, $this->euros('100,00'), $this->euros('70,00'), $this->euros('30,00'), 'partiellement remboursée'])
             ->assertSeeInOrder(['Remboursements de «', $this->euros('50,00'), 'Alice Martin', 'défait le 15/06/2026 par Alice Martin', $this->euros('70,00'), 'compté'])
             ->assertSee('Aucun remboursement n\'attend.', false);
@@ -146,6 +152,98 @@ class HealthPagesTest extends HealthCase
         $this->assertSame([['income' => 88000, 'expense' => -3000], [10000, 7000, 3000, 0, 'partial'], HealthPayer::HealthInsurance], [$march(), $this->read($doctor), HealthFollowup::query()->findOrFail($cpam->id)->payer]);
         // The others are what they were.
         $this->assertSame([null, 'benefits', 'pension'], [$bank->refresh()->category_id, $allowance->refresh()->category?->code, $pension->refresh()->category?->code]);
+    }
+
+    public function test_setting_a_refund_says_how_many_lines_of_the_same_label_followed(): void
+    {
+        // 100,00 at the doctor's in March; three transfers of one label from the health insurance that nobody classified:
+        // 70,00 in March, 20,00 in April and 900,00 in May — income of their months so far.
+        $doctor = $this->line($this->courant, '2026-03-03', -10000, self::DOCTOR);
+        $first = $this->line($this->courant, '2026-03-17', 7000, self::CPAM);
+        $this->line($this->courant, '2026-04-14', 2000, self::CPAM);
+        $this->line($this->courant, '2026-05-12', 90000, self::CPAM);
+        $income = fn (): array => array_map(fn (int $month) => Analysis::totals(Period::month(2026, $month))['income'], [3, 4, 5]);
+        $this->assertSame([7000, 2000, 90000], $income());
+
+        // The first is set against the doctor. Saying what it is teaches the two others (R-18), and the notice says so:
+        // it no longer tells that no line was changed.
+        $page = $this->page($this->alice)->call('attach', $doctor->id, $first->id, '70,00')->assertHasNoErrors()
+            ->assertSee($this->euros('70,00').' de « '.self::CPAM.' » imputés à « '.self::DOCTOR.' ». Aucune opération n’est créée, et chacune garde son montant et sa date. '
+                .'Ce rapprochement vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées. '
+                .'2 autre(s) opération(s) de même libellé ont suivi : une somme reçue ainsi classée en Santé compte comme un remboursement de son mois, non comme un revenu.')
+            ->assertDontSee('ni modifiée');
+        // What it says is what happened: the two others are refunds of April and of May, no income, and wait to be set
+        // against an expense — each proposed for the doctor, of which 100,00 − 70,00 = 30,00 are left.
+        $this->assertSame([0, 0, 0], $income());
+        $page->assertSeeInOrder(['Remboursements à rattacher', '12/05/2026', self::CPAM, $this->euros('900,00'), 'Rattacher '.$this->euros('30,00'), '14/04/2026', self::CPAM, $this->euros('20,00'), 'Rattacher '.$this->euros('20,00')])
+            ->assertDontSee('sera classée en Santé au rattachement');
+    }
+
+    public function test_proposals_at_volume_are_what_the_days_say_and_read_each_day_once(): void
+    {
+        // Sixty purchases at the pharmacy, one a day from the 1st of December 2025, of 100,01, 100,02 … 100,60. And 120 sums
+        // from the health insurance that nobody classified: sixty received today, each of the amount of one purchase, and
+        // sixty of 5,00, each received on the day of one purchase.
+        $data = function (int $number): array {
+            $day = CarbonImmutable::parse('2025-12-01')->addDays($number - 1)->toDateString();
+
+            return [
+                ['amount_cents' => -(10000 + $number), 'booked_on' => $day, 'label' => self::PHARMACY],
+                ['amount_cents' => 10000 + $number, 'booked_on' => '2026-06-15', 'label' => self::CPAM],
+                ['amount_cents' => 500, 'booked_on' => $day, 'label' => self::CPAM],
+            ];
+        };
+        $queries = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            Coverage::refunds();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        // With the first purchase and its two sums only, then with all of them: as many queries, and few of them.
+        Transaction::recordMany($this->courant, $data(1));
+        $few = $queries();
+        Transaction::recordMany($this->courant, array_merge(...array_map($data, range(2, 60))));
+        $this->assertSame($few, $queries());
+        $this->assertLessThanOrEqual(20, $few);
+
+        // Every date the models make is counted while the proposals are worked out.
+        $dates = 0;
+        Date::use(function (mixed $date) use (&$dates) {
+            $dates++;
+
+            return $date;
+        });
+        try {
+            $rows = Coverage::refunds();
+        } finally {
+            Date::useDefault();
+        }
+
+        // What is expected, from the days alone. A sum received today looks back 180 days, to the 17th of December: the
+        // purchases 17 to 60, 44 candidates. The one of its amount is proposed; the sums of the amounts of the purchases 1
+        // to 16, paid too long ago, are proposed nothing. A sum of 5,00 received on the day of a purchase has that purchase
+        // and those before it as candidates: the first has one — proposed, for 5,00 —, the others several, and no proposal.
+        $expected = [];
+        foreach (range(1, 60) as $number) {
+            $day = CarbonImmutable::parse('2025-12-01')->addDays($number - 1)->toDateString();
+            $expected['2026-06-15 '.(10000 + $number)] = [44, $number >= 17 ? [$day, 10000 + $number, 10000 + $number, true] : null];
+            $expected[$day.' 500'] = [$number, $number === 1 ? ['2025-12-01', 10001, 500, false] : null];
+        }
+        $proposed = [];
+        foreach ($rows as $row) {
+            $proposal = $row['proposal'];
+            $proposed[$row['line']->booked_on->toDateString().' '.$row['line']->amount_cents] = [
+                $row['candidates'], $proposal === null ? null : [$proposal['line']->booked_on->toDateString(), $proposal['remaining'], $proposal['amount'], $proposal['exact']],
+            ];
+        }
+        ksort($expected);
+        ksort($proposed);
+        $this->assertCount(120, $rows);
+        $this->assertSame($expected, $proposed);
+        // 180 lines, whose days are read a few times each — never once for each of the 7 200 pairs of a sum and a purchase.
+        $this->assertLessThan(1800, $dates);
     }
 
     public function test_the_period_bears_on_the_day_of_the_expense_and_the_accounts_on_what_is_read(): void
@@ -367,6 +465,17 @@ class HealthPagesTest extends HealthCase
         }
         Livewire::actingAs($this->alice)->withQueryParams(['periode' => 'last-month'])->test(Dashboard::class)->assertOk()
             ->assertSeeInOrder(['Reste à charge santé', $this->euros('999 999 999 999 999,99')]);
+    }
+
+    public function test_wide_tables_scroll_inside_their_frame_and_never_widen_the_page(): void
+    {
+        // An expense with its detail open and a refund that waits: the two wide tables of the page, each in a frame that
+        // scrolls; the refunds of the expense that is open are a table inside the first.
+        $doctor = $this->line($this->courant, '2026-03-03', -10000, self::DOCTOR);
+        Reimbursement::attach($doctor, $this->received('2026-03-17', 7000), 5000);
+        $html = (string) $this->actingAs($this->alice)->get('/sante?detail='.$doctor->id)->assertOk()->getContent();
+        $this->assertSame([3, 2, 2], [substr_count($html, '<table'), substr_count($html, '<div class="scroll"><table class="plain">'), substr_count($html, '</table></div>')]);
+        $this->assertStringContainsString('.scroll { overflow-x: auto; }', (string) file_get_contents(public_path('css/app.css')));
     }
 
     public function test_the_home_page_shows_what_is_left_to_pay_for_health(): void

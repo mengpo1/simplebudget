@@ -120,7 +120,7 @@
             @if ($loans->isEmpty())
                 <p class="hint">Aucun crédit n'est suivi sur les comptes que vous voyez.</p>
             @else
-                <table class="plain">
+                <div class="scroll"><table class="plain">
                     <thead>
                         <tr>
                             <th>Crédit</th><th>Compte</th><th class="amount">Capital restant dû confirmé</th><th class="amount">Capital restant dû théorique</th>
@@ -157,9 +157,10 @@
                             </tr>
                         @endforeach
                     </tbody>
-                </table>
+                </table></div>
                 <p class="hint">
-                    <strong>Confirmé</strong> : capital emprunté moins le capital des échéances rapprochées d'un paiement réel ou réputées payées avant le suivi.
+                    <strong>Confirmé</strong> : capital emprunté moins le capital des échéances payées — un paiement réel couvre leur total attendu — et moins celui des
+                    échéances réputées payées avant le suivi, qui est toujours une estimation. Une échéance partiellement payée ne le diminue pas.
                     <strong>Théorique</strong> : ce que l'échéancier laisse après la dernière échéance échue, que son paiement soit rapproché ou non.
                 </p>
             @endif
@@ -168,12 +169,16 @@
         @if ($open)
             <section class="card" wire:key="open-{{ $open->id }}">
                 <h2>{{ $open->name }} — chiffres et échéancier</h2>
+                {{-- Where the instalments of the schedule come from, counted: what the terms say of an instalment describes those worked out here only. --}}
+                @php($origins = $figures['planned']['sources'])
+                @php($followsTerms = $rows === [] || $origins['computed'] > 0)
                 <p>
                     {{ Money::format($open->principal_cents) }} empruntés{{ $open->lender ? ' auprès de '.$open->lender : '' }} le {{ $open->started_on->format('d/m/Y') }},
                     au taux fixe de {{ Loans::rate($open->rate_milli_percent) }} % l'an, sur {{ $open->instalments }} échéance(s) {{ $open->frequency->label() }}(s)
                     à partir du {{ $open->first_due_on->format('d/m/Y') }}, prélevées sur « {{ $open->account->name }} ».
-                    Échéance hors assurance : <strong>{{ Money::format($open->payment_cents) }}</strong>
+                    Échéance hors assurance{{ $followsTerms ? '' : ' retenue pour un recalcul' }} : <strong>{{ Money::format($open->payment_cents) }}</strong>
                     ({{ $open->payment_given ? 'fournie par le prêteur' : 'calculée : une estimation' }}){{ $open->insurance_cents > 0 ? ', plus '.Money::format($open->insurance_cents).' d’assurance' : '' }}.
+                    @if (! $followsTerms) L'échéancier ci-dessous ne la suit pas : ses échéances sont fournies par le prêteur ou corrigées à la main, et suivies telles quelles. @endif
                     Frais de dossier : {{ Money::format($open->fees_cents) }}, payés une fois, hors échéancier.
                     @if ($open->followed_from) Suivi à partir du {{ $open->followed_from->format('d/m/Y') }}. @endif
                     @if ($open->isEnded()) <strong>Terminé le {{ $open->ended_on->format('d/m/Y') }}</strong> : il n'est plus compté dans le capital restant dû. @endif
@@ -190,7 +195,12 @@
                     <div class="tile">
                         <p class="label">Capital restant dû confirmé</p>
                         <p class="value">{{ Money::format($figures['outstanding']) }}</p>
-                        <p class="hint">Capital emprunté moins le capital des échéances rapprochées d'un paiement ou réputées payées avant le suivi.</p>
+                        <p class="hint">
+                            Capital emprunté moins le capital de {{ $figures['confirmed']['count'] }} échéance(s) payée(s)
+                            ({{ $figures['confirmed']['sources']['computed'] }} calculée(s), donc de ventilation estimée ; {{ $figures['confirmed']['sources']['imported'] }} fournie(s) par le prêteur ;
+                            {{ $figures['confirmed']['sources']['manual'] }} corrigée(s) à la main) et moins {{ Money::format($figures['deemed']['principal']) }} de capital réputé remboursé
+                            avant le suivi (toujours une estimation). Une échéance partiellement payée ne le diminue pas.
+                        </p>
                     </div>
                     <div class="tile">
                         <p class="label">Capital restant dû théorique au {{ now()->format('d/m/Y') }}</p>
@@ -214,7 +224,7 @@
                 </div>
 
                 <h3>Payé, remboursé, coût</h3>
-                <table class="plain">
+                <div class="scroll"><table class="plain">
                     <thead>
                         <tr>
                             <th>Origine du chiffre</th><th class="amount">Mensualités réellement payées</th><th class="amount">Capital remboursé</th>
@@ -223,7 +233,13 @@
                     </thead>
                     <tbody>
                         <tr>
-                            <td><strong>Confirmé</strong><br><span class="hint">{{ $figures['confirmed']['count'] }} échéance(s) rapprochée(s) d'un paiement réel</span></td>
+                            <td>
+                                <strong>Confirmé</strong><br><span class="hint">{{ $figures['confirmed']['count'] }} échéance(s) rapprochée(s) d'un paiement réel qui couvre leur total attendu</span>
+                                @if ($figures['partial']['count'] > 0)
+                                    <br><span class="hint">{{ $figures['partial']['count'] }} échéance(s) partiellement payée(s) : {{ Money::format($figures['partial']['paid']) }} payés
+                                        pour {{ Money::format($figures['partial']['expected']) }} attendus — parts non confirmées</span>
+                                @endif
+                            </td>
                             <td class="amount">{{ Money::format($figures['confirmed']['paid']) }}</td>
                             @foreach (['principal', 'interest', 'insurance', 'fees', 'cost'] as $part)
                                 <td class="amount">{{ Money::format($figures['confirmed'][$part]) }}</td>
@@ -237,19 +253,29 @@
                             @endforeach
                         </tr>
                         <tr>
-                            <td>Prévu sur tout l'échéancier<br><span class="hint">{{ $figures['planned']['count'] }} échéance(s) — estimation</span></td>
+                            <td>
+                                Prévu sur tout l'échéancier<br>
+                                <span class="hint">{{ $figures['planned']['count'] }} échéance(s){{ match (true) {
+                                    $origins['computed'] === $figures['planned']['count'] => ' — estimation',
+                                    $origins['computed'] > 0 => ', dont '.$origins['computed'].' calculée(s) (estimation)',
+                                    $origins['manual'] === 0 => ' — fournie(s) par le prêteur',
+                                    $origins['imported'] === 0 => ' — corrigée(s) à la main',
+                                    default => ' — fournie(s) par le prêteur ou corrigée(s) à la main',
+                                } }}</span>
+                            </td>
                             <td class="amount"><span class="unknown">—</span></td>
                             @foreach (['principal', 'interest', 'insurance', 'fees', 'cost'] as $part)
                                 <td class="amount">{{ Money::format($figures['planned'][$part]) }}</td>
                             @endforeach
                         </tr>
                     </tbody>
-                </table>
+                </table></div>
                 <p class="hint">
-                    Coût financier = intérêts + assurance + frais. Les mensualités payées sont celles des opérations bancaires rapprochées ; leur répartition est lue dans
+                    Coût financier = intérêts + assurance + frais. Les mensualités payées sont celles des opérations bancaires rapprochées, y compris pour une échéance
+                    partiellement payée ; la répartition des échéances payées est lue dans
                     l'échéancier : {{ $figures['confirmed']['sources']['computed'] }} échéance(s) calculée(s) — une estimation —,
                     {{ $figures['confirmed']['sources']['imported'] }} fournie(s) par le prêteur, {{ $figures['confirmed']['sources']['manual'] }} corrigée(s) à la main.
-                    @if ($figures['confirmed']['gap'] !== 0) Écart entre les paiements et les échéances rapprochées : {{ Money::format($figures['confirmed']['gap']) }}. @endif
+                    @if ($figures['confirmed']['gap'] !== 0) Écart entre les paiements et le total attendu des échéances payées : {{ Money::format($figures['confirmed']['gap']) }}. @endif
                     Frais de dossier payés à part : {{ Money::format($open->fees_cents) }}.
                     Coût total prévu du crédit, frais de dossier compris : <strong>{{ Money::format($figures['planned']['cost_with_fees']) }}</strong> — une estimation,
                     pour {{ Money::format($figures['planned']['total']) }} d'échéances prévues.

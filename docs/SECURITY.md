@@ -237,7 +237,10 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     alors signalé qu'à qui voit les deux remboursements ;
   - quand le titulaire d'un remboursement privé rapproché d'une dépense commune change de foyer, la relation
     n'est plus visible de personne : elle continue de consommer le remboursement et ne peut plus être défaite
-    (LOT-07) ;
+    — rien n'est révélé à un tiers, mais l'état est bloqué pour son auteur ; refuser le changement de foyer
+    tant qu'une telle relation existe, comme pour les comptes joints, est à arbitrer (LOT-07) ;
+  - rapprocher un remboursement privé d'une dépense commune n'écrit rien sur la ligne commune — ni version,
+    ni catégorie fixée — : un autre membre n'observe aucun effet de ce rapprochement ;
   - les règles « jamais au-delà du montant reçu », « une ligne paie une échéance » et les combinaisons de
     comptes sont des gardes applicatives, sous verrou des lignes ; la base impose l'unicité d'une relation en
     vigueur par paire, celle du paiement d'une échéance, les états permis et les montants positifs ;

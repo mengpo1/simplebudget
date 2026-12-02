@@ -109,7 +109,8 @@ class Health extends Component
 
     /**
      * A person sets a refund received against a medical expense, for an amount — or corrects the
-     * amount already set between the two. Nothing is written in the register.
+     * amount already set between the two. No line is made, and none changes its amount or its day;
+     * what the two are classified as becomes that person's choice, and the notice says what followed.
      */
     public function attach(string $expenseId, string $refundId, string $amount): void
     {
@@ -121,9 +122,16 @@ class Health extends Component
         $said = HealthFollowup::query()->find($refund->id);
         $payer = $said !== null && $said->payer !== null ? null : HealthPayer::guess($refund->label_key);
 
-        $this->attempt(fn () => Reimbursement::attach($expense, $refund, $cents, $payer));
+        $followed = null;
+        $this->attempt(function () use ($expense, $refund, $cents, $payer, &$followed) {
+            $followed = Reimbursement::attach($expense, $refund, $cents, $payer)->followed;
+        });
         $this->reset('form');
-        $this->notice = Money::format($cents)." de « {$refund->label} » imputés à « {$expense->label} ». Aucune opération n’est créée ni modifiée : chacune garde son montant et sa date.";
+        // A category chosen by hand teaches the other lines of the same label (R-18): said, with how many followed.
+        $this->notice = Money::format($cents)." de « {$refund->label} » imputés à « {$expense->label} ». ".($followed === null
+            ? 'Aucune opération n’est créée ni modifiée : chacune garde son montant et sa date.'
+            : 'Aucune opération n’est créée, et chacune garde son montant et sa date. Ce rapprochement vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées.'
+                .($followed > 0 ? " {$followed} autre(s) opération(s) de même libellé ont suivi : une somme reçue ainsi classée en Santé compte comme un remboursement de son mois, non comme un revenu." : ''));
     }
 
     /**

@@ -16,7 +16,10 @@ use DomainException;
  * - the interest of a period is what is left to repay times that rate, rounded to the cent, half up;
  * - an instalment — principal and interest, insurance apart — is constant; its part of principal is
  *   the instalment less the interest of the period; the last instalment repays what is left, and so
- *   differs from the others by a few cents; a schedule stops once nothing is left;
+ *   differs from the others: by a few cents to a few euros with the instalment worked out here, the
+ *   more so the longer the loan (62 281,64 at 7,945 % over 360 months: 454,61, and a last instalment
+ *   of 462,01), and without bound with an instalment that was typed in; a schedule stops once
+ *   nothing is left;
  * - the instalment, when the lender's figure is not given, is the one, to the cent, that leaves the
  *   least to settle after the number of instalments asked for (payment());
  * - due dates are counted from the first one, by steps of 1, 3, 6 or 12 months; the first period

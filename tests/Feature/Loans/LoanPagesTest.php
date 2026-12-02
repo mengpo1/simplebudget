@@ -4,6 +4,7 @@ namespace Tests\Feature\Loans;
 
 use App\Livewire\Dashboard;
 use App\Models\Loan;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -59,6 +60,23 @@ class LoanPagesTest extends LoanCase
         $this->assertSame([$this->joint->id, 3455, 86000, true, 1250, 15000, '2026-04-01'], [$works->account_id, $works->rate_milli_percent, $works->payment_cents, $works->payment_given, $works->insurance_cents, $works->fees_cents, $works->followed_from?->toDateString()]);
         $this->assertSame(['deemed', 'deemed', 'unmatched'], array_slice($this->states($works), 0, 3));
         $page->assertSeeInOrder(['réputée payée, avant le suivi', 'réputée payée, avant le suivi', 'non rapprochée']);
+    }
+
+    public function test_a_last_instalment_far_from_the_others_is_said_when_the_schedule_is_worked_out(): void
+    {
+        // 10 000,00 at 5 % over 12 months, with 500,00 a month typed in as the figure of the lender: eleven instalments repay
+        // 5 148,02 of principal, and the twelfth the 4 851,98 left with their 20,22 of interest — 4 872,20.
+        $page = $this->page($this->alice)->call('startCreating')->set(['form.payment' => '500', 'form.account' => $this->courant->id] + self::TYPED)->call('save')->assertHasNoErrors()
+            ->assertSee('« Prêt auto » est créé avec un échéancier calculé de 12 échéance(s) : une estimation, à remplacer par l’échéancier du prêteur si vous l’avez. Aucune opération n’est créée. Sa dernière échéance, de '.$this->euros('4 872,20').' le 05/01/2027, solde le capital.');
+        $loan = Loan::query()->sole();
+        $schedule = $this->schedule($loan);
+        $this->assertSame([['2026-02-05', 45833, 4167, 0, 0, 954167, 'computed'], ['2026-12-05', 47779, 2221, 0, 0, 485198, 'computed'], ['2027-01-05', 485198, 2022, 0, 0, 0, 'computed']], [$schedule[1], $schedule[11], $schedule[12]]);
+        $this->assertSame(1000000 - 485198, array_sum(array_column(array_slice($schedule, 0, 11), 1)));
+
+        // The field emptied, the instalment is worked out — 856,07 —, and the schedule, on request, with its last instalment: 856,12.
+        $page->call('startEditing', $loan->id)->set('form.payment', '')->call('save')->assertHasNoErrors()->call('recalculate', $loan->id)
+            ->assertSee('Échéancier recalculé en entier : 12 échéance(s) calculée(s), au taux et à l’échéance du crédit ; la dernière, de '.$this->euros('856,12').' le 05/01/2027, solde le capital.');
+        $this->assertSame($this->reference(), $this->schedule($loan));
     }
 
     public function test_what_is_typed_wrong_is_refused_on_its_field_and_enters_nothing(): void
@@ -183,8 +201,14 @@ class LoanPagesTest extends LoanCase
             ->assertSeeInOrder(['partiellement payée', '06/03/2026 — '.self::DEBIT, 'payé '.$this->euros('800,00').' pour '.$this->euros('856,07').' attendus : écart de '.$this->euros('-56,07')])
             ->call('match', $five->id, $fifth->id)
             ->assertSeeInOrder(['payée avec écart', 'payé '.$this->euros('900,00').' pour '.$this->euros('856,07').' attendus : écart de '.$this->euros('43,93')])
-            // 56,07 short and 43,93 over: 12,14 less than the instalments set.
-            ->assertSee('Écart entre les paiements et les échéances rapprochées : '.$this->euros('-12,14').'.');
+            // Confirmed: the first and the fifth, paid 43,93 over what was expected of them — 814,40 + 828,06 = 1 642,46 of principal,
+            // 41,67 + 28,01 = 69,68 of interest. Really paid: 856,07 + 800,00 + 900,00 = 2 556,07, the instalment paid in part included.
+            ->assertSeeInOrder(['Confirmé', '2 échéance(s) rapprochée(s) d\'un paiement réel qui couvre leur total attendu',
+                '1 échéance(s) partiellement payée(s) : '.$this->euros('800,00').' payés', 'pour '.$this->euros('856,07').' attendus — parts non confirmées',
+                $this->euros('2 556,07'), $this->euros('1 642,46'), $this->euros('69,68'), $this->euros('0,00'), $this->euros('0,00'), $this->euros('69,68')], false)
+            ->assertSee('Écart entre les paiements et le total attendu des échéances payées : '.$this->euros('43,93').'.')
+            // Left to repay, confirmed: 10 000,00 − 1 642,46 = 8 357,54 — the 817,80 of the instalment paid in part are not taken off.
+            ->assertSeeInOrder(['Capital restant dû confirmé', $this->euros('8 357,54'), 'Capital restant dû théorique au 15/06/2026', $this->euros('5 893,91')]);
         // What the rules refuse is said: the line of the first instalment pays no other.
         $page->call('match', $this->instalment($loan, 3)->id, $first->id)->assertHasErrors('loans')->assertSee('Cette opération paie déjà une échéance');
         $page->call('unmatch', $this->instalment($loan, 3)->id)->assertHasErrors('loans')->assertSee('Aucun paiement n’est lié à cette échéance.');
@@ -255,6 +279,71 @@ class LoanPagesTest extends LoanCase
             $this->page($this->alice, ['detail' => $loan->id])->call('startCorrecting', $id)->assertNotFound();
         }
         $this->page($this->alice, ['detail' => $loan->id])->call('correct')->assertNotFound();
+    }
+
+    public function test_what_is_left_to_repay_says_what_it_rests_on(): void
+    {
+        // The loan of LoanCase, followed from the 1st of March: its first instalment is deemed paid — 814,40 of principal,
+        // an estimate. The second, worked out here, is paid as planned; the third is corrected by hand — 5,00 of fees
+        // more — and paid; the fourth is paid in part.
+        $loan = $this->loan(null, ['followed_from' => '2026-03-01']);
+        $loan->correct($this->instalment($loan, 3), CarbonImmutable::parse('2026-04-05'), 82120, 3487, 0, 500);
+        foreach ([2 => ['2026-03-05', -85607], 3 => ['2026-04-05', -86107], 4 => ['2026-05-05', -50000]] as $number => [$on, $cents]) {
+            $loan->match($this->instalment($loan, $number), $this->line($this->courant, $on, $cents));
+        }
+        $this->assertSame(['deemed', 'paid', 'paid', 'partial', 'unmatched', 'planned'], array_slice($this->states($loan), 0, 6));
+
+        // Left to repay, confirmed: 10 000,00 − 817,80 − 821,20 of the two instalments paid − 814,40 deemed repaid = 7 546,60.
+        // The 824,63 of the instalment paid in part are not taken off.
+        $this->assertSame(754660, $this->figures($loan)['outstanding']);
+        $this->page($this->alice, ['detail' => $loan->id])->assertSeeInOrder([
+            'Prêt auto — chiffres et échéancier', 'Capital restant dû confirmé', $this->euros('7 546,60'),
+            'Capital emprunté moins le capital de 2 échéance(s) payée(s)',
+            '(1 calculée(s), donc de ventilation estimée ; 0 fournie(s) par le prêteur ;',
+            '1 corrigée(s) à la main) et moins '.$this->euros('814,40').' de capital réputé remboursé',
+            'avant le suivi (toujours une estimation). Une échéance partiellement payée ne le diminue pas.',
+            'Capital restant dû théorique au 15/06/2026',
+        ]);
+        // The home page sums the loans up, and says the same of the sum.
+        $tile = Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeInOrder([
+            'Capital restant dû', $this->euros('7 546,60'), 'Confirmé, sur 1 crédit(s) en cours de ces comptes : capital emprunté moins le capital des échéances payées',
+            '(1 calculée(s), donc de ventilation estimée ; 0 fournie(s) par le prêteur ;',
+            '1 corrigée(s) à la main) et moins '.$this->euros('814,40').' de capital réputé remboursé avant le suivi (toujours une estimation).',
+        ]);
+        $this->assertSame(['cents' => 754660, 'count' => 1, 'paid' => ['computed' => 1, 'imported' => 0, 'manual' => 1], 'deemed' => 81440], $tile->viewData('loans'));
+
+        // A second loan, on the joint account, whose only instalment paid comes from the lender: the same twelve instalments
+        // as a file would give them. 10 000,00 − 814,40 = 9 185,60 left; with the first loan: 16 732,20.
+        $joint = $this->loan($this->joint, ['name' => 'Prêt commun']);
+        $joint->replaceSchedule(array_map(fn (int $number) => ['due_on' => self::DUE[$number], 'principal' => self::SCHEDULE[$number][0], 'interest' => self::SCHEDULE[$number][1], 'insurance' => 0, 'fees' => 0, 'balance' => self::SCHEDULE[$number][2]], array_keys(self::SCHEDULE)));
+        $joint->match($this->instalment($joint, 1), $this->line($this->joint, '2026-02-05', -85607));
+        $this->page($this->alice, ['detail' => $joint->id])->assertSeeInOrder([
+            'Prêt commun — chiffres et échéancier', 'Capital restant dû confirmé', $this->euros('9 185,60'), 'Capital emprunté moins le capital de 1 échéance(s) payée(s)',
+            '(0 calculée(s), donc de ventilation estimée ; 1 fournie(s) par le prêteur ;', '0 corrigée(s) à la main) et moins '.$this->euros('0,00').' de capital réputé remboursé',
+        ]);
+        Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeInOrder([
+            'Capital restant dû', $this->euros('16 732,20'), 'Confirmé, sur 2 crédit(s) en cours de ces comptes',
+            '(1 calculée(s), donc de ventilation estimée ; 1 fournie(s) par le prêteur ;', '1 corrigée(s) à la main) et moins '.$this->euros('814,40').' de capital réputé remboursé avant le suivi',
+        ]);
+        // Bob reads the joint loan alone: nothing of what Alice's own loan rests on is in what the home page tells him.
+        Livewire::actingAs($this->bob)->test(Dashboard::class)
+            ->assertSeeInOrder(['Capital restant dû', $this->euros('9 185,60'), 'Confirmé, sur 1 crédit(s) en cours de ces comptes', '(0 calculée(s), donc de ventilation estimée ; 1 fournie(s) par le prêteur ;', '0 corrigée(s) à la main) et moins '.$this->euros('0,00').' de capital réputé remboursé'])
+            ->assertDontSee($this->euros('814,40'))->assertDontSee($this->euros('7 546,60'))->assertDontSee($this->euros('16 732,20'));
+    }
+
+    public function test_wide_tables_scroll_inside_their_frame_and_never_widen_the_page(): void
+    {
+        // A loan open: the list of loans, the figures and the thirteen columns of the schedule, each in a frame that scrolls.
+        $loan = $this->loan();
+        $html = (string) $this->get('/credits?detail='.$loan->id)->assertOk()->getContent();
+        $this->assertSame([3, 3], [substr_count($html, '<div class="scroll"><table class="plain">'), substr_count($html, '</table></div>')]);
+        $this->assertSame(3, substr_count($html, '<table'));
+        // The lines to choose from for an instalment are a table inside the schedule: it scrolls with it.
+        $this->line($this->courant, '2026-02-05', -85607);
+        $chosen = $this->page($this->alice, ['detail' => $loan->id])->call('choose', $this->instalment($loan, 1)->id)->html();
+        $this->assertSame([4, 3], [substr_count($chosen, '<table'), substr_count($chosen, '<div class="scroll"><table class="plain">')]);
+        // The one rule that makes such a frame scroll, without any script.
+        $this->assertStringContainsString('.scroll { overflow-x: auto; }', (string) file_get_contents(public_path('css/app.css')));
     }
 
     public function test_the_home_page_sums_up_what_is_left_to_repay_of_the_loans_that_run(): void
