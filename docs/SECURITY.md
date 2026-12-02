@@ -24,7 +24,7 @@ Limite assumée : l'administrateur **du serveur** (accès à la base, aux fichie
 techniquement lire toutes les données. La confidentialité entre membres est garantie par l'application, pas
 contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08).
 
-## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-05)
+## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-06)
 
 | Mesure | Mise en œuvre | Tests |
 |---|---|---|
@@ -43,6 +43,8 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Synthèses bornées à ce que voit le lecteur (INV-18) | Tableau de bord, analyses, graphiques et comparaisons lisent le registre à travers le même filtre d'accès ; le choix de comptes n'est retenu que parmi les comptes visibles — un identifiant étranger placé dans l'adresse ne coche rien et ne change aucune réponse ; un administrateur n'y voit que ses propres comptes. Les paramètres d'adresse mal formés sont lus comme une absence de choix ; les formulaires forgés (cases qui ne sont pas des identifiants, champs absents) sont refusés comme des formulaires vides ; un montant à la limite de ce qui se saisit n'empêche l'affichage d'aucune page | `AnalysisTest`, `SynthesisPagesTest` |
 | Récurrences et alertes cloisonnées par compte (AD-021, R-22, R-26, R-27 ; DF-016) | Une récurrence, ses paiements, une alerte appartiennent à **un compte** et passent par le filtre unique `VisibleToCurrentUser` : les voit qui voit le compte. La détection d'un compte ne lit que les lignes de ce compte, sans égard pour la personne qui la déclenche : rien d'un compte privé n'entre dans une proposition, une alerte ou un total d'un compte joint ou d'une autre personne, et inversement ; aucune donnée n'est mise en commun entre comptes. Une récurrence ou une alerte hors de portée répond « introuvable », comme un identifiant inconnu ou mal formé ; seul qui peut écrire sur le compte décide. Totaux des charges fixes, des abonnements et des dépenses exceptionnelles : calculés sur le périmètre visible du lecteur. Tout est local : aucun courriel, aucun SMS, aucun service externe (DF-023). | `DetectorTest`, `FixedChargesTest`, `RecurringPagesTest` |
 | Décisions tracées sur les récurrences, les alertes et les marques (INV-17) | Confirmer, refuser, corriger, arrêter ou reprendre une récurrence ajoute à son historique l'action, son moment et son auteur ; répondre à une alerte garde l'auteur et le moment ; marquer une ligne charge fixe ou exceptionnelle laisse une version de la ligne (R-13). Sur un compte joint, chaque membre lit qui a décidé quoi. | `RecurringPagesTest`, `FixedChargesTest` |
+| Remboursements de santé cloisonnés (AD-022, R-29 ; DF-016) | Une relation entre une dépense et un remboursement n'est visible que de qui voit **les deux** lignes (filtre unique `VisibleToCurrentUser`) ; le reste à charge, les totaux, les états, les compteurs et les propositions sont calculés dans ce que voit le lecteur. Seules trois combinaisons de comptes se rapprochent — deux comptes privés du même titulaire, deux comptes joints du même foyer, une dépense commune avec un remboursement privé de la personne qui agit —, de sorte que toutes les imputations d'un remboursement sont visibles de quiconque peut agir sur lui : le contrôle du montant disponible ne révèle rien. Aucun contrôle côté dépense ne dépend d'une relation que l'acteur ne voit pas ; le refus d'une dépense privée avec un remboursement commun est le même pour tous. Aucune donnée médicale : ni diagnostic, ni pathologie, ni numéro de sécurité sociale, ni document ; aucun service externe, aucune connexion à un organisme. | `HealthPrivacyTest`, `ReimbursementTest`, `HealthPagesTest` |
+| Crédits cloisonnés par compte (AD-022, R-30 à R-32) | Un crédit appartient à son compte de prélèvement : le voit qui voit le compte, avec son échéancier, ses paiements et ses décisions ; hors de portée, un crédit, une échéance ou une ligne répond « introuvable », comme un identifiant inconnu ou mal formé ; seul qui peut écrire sur le compte crée, corrige, importe ou rapproche. Une échéance ne se paie que par une ligne du compte du crédit. L'échéancier importé est lu comme un relevé (texte, taille bornée, jamais conservé). | `LoanPrivacyTest`, `LoanPagesTest`, `LoanImportTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
 | Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
 | Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | `SignInTest` |
@@ -226,6 +228,27 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - la page « Charges et abonnements » lit les paiements de chaque récurrence par une requête, et l'accueil
     ceux de chaque abonnement suivi : sans effet pour quelques dizaines de récurrences, à regrouper si un
     foyer en suit des centaines.
+- **Santé et crédits** (LOT-06) :
+  - sur un compte joint, chaque membre voit les rapprochements entre lignes communes, l'auteur de chacun, le
+    remboursement attendu et la fin du suivi d'une dépense commune — même saisis par le membre qui a un
+    remboursement privé : c'est la règle voulue pour un compte commun ;
+  - le reste à charge d'une dépense commune dépend du lecteur : un membre qui ne voit pas le remboursement
+    privé d'un autre la voit « non remboursée », et peut y imputer un remboursement commun ; l'excédent n'est
+    alors signalé qu'à qui voit les deux remboursements ;
+  - quand le titulaire d'un remboursement privé rapproché d'une dépense commune change de foyer, la relation
+    n'est plus visible de personne : elle continue de consommer le remboursement et ne peut plus être défaite
+    (LOT-07) ;
+  - les règles « jamais au-delà du montant reçu », « une ligne paie une échéance » et les combinaisons de
+    comptes sont des gardes applicatives, sous verrou des lignes ; la base impose l'unicité d'une relation en
+    vigueur par paire, celle du paiement d'une échéance, les états permis et les montants positifs ;
+  - aucune contrainte en base n'interdit une date future écrite hors de l'application : une telle ligne serait
+    traitée comme une ligne future déjà présente, signalée et non comptée (R-28) ;
+  - pendant l'import d'un échéancier, le fichier reste dans le stockage temporaire de Livewire entre les
+    étapes ; il est effacé à la confirmation, à l'abandon et à tout refus ; une session abandonnée en cours
+    d'import le laisse jusqu'à la purge de ce stockage ;
+  - le tableau d'amortissement est rendu d'un bloc (environ 1 Mo pour 600 échéances), sans pagination ;
+  - une requête forgée qui met `null` dans une propriété de texte d'un écran antérieur (accueil, charges)
+    provoque une erreur 500 sans rien révéler ; l'écran de santé la traite comme « introuvable ».
 - Déploiement : images Docker référencées par étiquette et non par empreinte ; sauvegarde, restauration et
   réglages fins du reverse proxy au LOT-08.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.

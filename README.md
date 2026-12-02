@@ -4,11 +4,13 @@ Application libre et auto-hébergée pour observer, comprendre et analyser ses f
 revenus, dépenses ligne par ligne, charges fixes, abonnements, santé, crédits, patrimoine, foyer.
 Laravel et PostgreSQL ; utilisable avec de simples imports de fichiers bancaires.
 
-**État : comptes, registre, imports, catégories, analyses, charges fixes et abonnements (LOT-01 à LOT-05).**
-On peut se connecter, administrer les utilisateurs et les foyers, tenir ses comptes, importer ses relevés,
-classer ses opérations, comprendre ses dépenses réelles mois par mois et année par année, suivre ses charges
-fixes et ses abonnements, et vérifier ce que l'application trouve d'inhabituel. Ce n'est pas un outil de budget
-prévisionnel ni d'enveloppes : aucune opération future n'est créée. Suite : [docs/ROADMAP.md](docs/ROADMAP.md).
+**État : comptes, registre, imports, catégories, analyses, charges fixes, abonnements, santé et crédits
+(LOT-01 à LOT-06).** On peut se connecter, administrer les utilisateurs et les foyers, tenir ses comptes,
+importer ses relevés, classer ses opérations, comprendre ses dépenses réelles mois par mois et année par
+année, suivre ses charges fixes et ses abonnements, vérifier ce que l'application trouve d'inhabituel,
+rapprocher ses remboursements de santé de ses dépenses, et suivre ses crédits avec leur tableau
+d'amortissement. Ce n'est pas un outil de budget prévisionnel ni d'enveloppes : aucune opération future
+n'est créée, ni acceptée. Suite : [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Démarrer
 
@@ -96,6 +98,12 @@ ouverture de l'accueil, de « Charges et abonnements » ou de « Alertes », l'a
 chaque compte et **propose** les dépenses récurrentes qu'elle y trouve : rien ne compte comme charge fixe ou
 comme abonnement tant qu'une personne ne l'a pas confirmé. Les alertes ne portent que sur les 90 derniers
 jours, et se lisent dans l'application seulement.
+
+Après la mise à jour vers le LOT-06, aucune opération ne peut plus être datée après aujourd'hui, à la saisie
+comme à l'import. Celles qui le sont déjà sont conservées : le registre les signale et les liste par un
+filtre, et elles ne comptent dans aucun solde ni total avant leur jour. Les remboursements de santé et les
+crédits ne changent aucun total existant : un remboursement rapproché est seulement classé en Santé, et
+une mensualité reste la dépense qu'elle était.
 
 Sauvegardez la base avant une mise à jour (la sauvegarde intégrée viendra au LOT-08). Les commandes qui
 effacent la base (`docker compose down -v`, `php artisan migrate:fresh`) sont réservées aux essais sur des
