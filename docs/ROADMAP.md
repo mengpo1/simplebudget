@@ -11,36 +11,38 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 | LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | terminé, fusionné le 2026-12-01 | Décisions AD-009 à AD-013 ; règles R-11 à R-13 dans FINANCE.md §2. Écrans « Comptes » (création, modification, archivage, rapprochement avec ajustement) et « Transactions » (saisie, recherche, tri, filtres, pagination, correction, suppression réversible, historique). Reporté au LOT-03 : rattachement de lignes existantes et virements supposés. |
 | LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | terminé, fusionné le 2026-12-01 | Décisions AD-013 à AD-017 ; règles R-14 à R-16 dans FINANCE.md §2. Moteur commun (`App\Models\Import`), lecteurs CSV et OFX, écrans « Imports » (quatre étapes, historique, annulation) et « Virements » (supposés, rattachement, complétion). Rapprochement inspiré d'Actual Budget, sans code repris (UPSTREAM.md §6). Migrations incrémentales conservant les données. Aucun format bancaire n'est déclaré compatible : les en-têtes des exports des banques prioritaires restent à fournir par le porteur (sans données). |
 | LOT-04 | Catégorisation, tableau de bord, comparaisons, indicateurs, graphiques | terminé, fusionné le 2026-12-02 | Validé par le porteur sur le commit `c2a81f6` (PR nº 5), règles R-17 à R-21 et limites résiduelles comprises. Décisions AD-018 et AD-019 (validées) ; règles R-17 à R-21 dans FINANCE.md §2. Catégories à deux niveaux, communes ou privées ; catégorisation locale par clé de libellé (choix manuels, puis dictionnaire) ; registre complété (catégorie, correction directe et groupée, charges fixes marquées à la main) ; tableau de bord à l'accueil et page « Analyses » ; graphiques dessinés par le serveur, sans bibliothèque. Revues financière et qualité-sécurité : aucun défaut bloquant, défauts importants corrigés, points à arbitrer dans FINANCE.md §5. |
-| LOT-05 | Charges fixes, abonnements, hausses tarifaires, dépenses inhabituelles et exceptionnelles, alertes, comparaison à date égale | en cours | Mandat du 2026-12-02. Branche `claude/lot-05-charges-fixes`, PR nº 6 (brouillon). Décisions AD-020 (arbitrages du porteur, validée) et AD-021 (choix de conception, proposée) ; règles R-22 à R-27 et compléments de R-20 et R-21 dans FINANCE.md §2. Dépenses récurrentes détectées dans le registre et proposées ; charges fixes et abonnements confirmés par une personne, avec paiements, coût réel, équivalents et variations de prix ; dépenses inhabituelles proposées, dépenses exceptionnelles marquées à la main ; alertes dans l'application, sans doublon ; reste à vivre avec charges fixes confirmées ; comparaison à date égale. Principes de détection inspirés d'Actual Budget, sans code repris (UPSTREAM.md §8). Aucune transaction future, aucun service externe, aucune dépendance nouvelle. Revues financière et qualité-sécurité indépendantes sur le commit `958d724` : aucun défaut bloquant ; constats importants corrigés et testés (paiement suivi une seule fois, marque manuelle, alerte de hausse, déclenchement, alerte répondue, montants limites), limites mineures documentées. En attente de la validation du porteur. |
-| LOT-06 | Remboursements de santé, reste à charge, emprunts, tableaux d'amortissement | à faire | |
+| LOT-05 | Charges fixes, abonnements, hausses tarifaires, dépenses inhabituelles et exceptionnelles, alertes, comparaison à date égale | terminé, fusionné le 2026-12-02 | Validé par le porteur sur le commit `6e0fc0a` (PR nº 6, fusion `d42b9c8`) : règles R-22 à R-27, AD-021, arbitrages A1 à A4, seuils de détection et limites résiduelles compris. Décisions AD-020 et AD-021 (validées) ; règles R-22 à R-27 et compléments de R-20 et R-21 dans FINANCE.md §2. Dépenses récurrentes détectées dans le registre et proposées ; charges fixes et abonnements confirmés par une personne, avec paiements, coût réel, équivalents et variations de prix ; dépenses inhabituelles proposées, dépenses exceptionnelles marquées à la main ; alertes dans l'application, sans doublon ; reste à vivre avec charges fixes confirmées ; comparaison à date égale. Principes de détection inspirés d'Actual Budget, sans code repris (UPSTREAM.md §8). Aucune transaction future, aucun service externe, aucune dépendance nouvelle. Revues financière et qualité-sécurité indépendantes sur le commit `958d724` : aucun défaut bloquant ; constats importants corrigés et testés (paiement suivi une seule fois, marque manuelle, alerte de hausse, déclenchement, alerte répondue, montants limites), limites mineures documentées. |
+| LOT-06 | Remboursements de santé, reste à charge, emprunts, tableaux d'amortissement | en cours | Mandat du 2026-12-02. Branche `claude/lot-06-sante-credits`. Avant toute implémentation, trois arbitrages sont soumis au porteur : transactions datées dans le futur (suite de A4) ; place du capital remboursé d'un crédit dans les dépenses et les flux ; rapprochement d'un remboursement de santé entre comptes de périmètres différents. |
 | LOT-07 | Épargne, placements, immobilier, valorisations, répartition des dépenses communes, consolidation | à faire | |
 | LOT-08 | Exports, sauvegardes, restauration, audit, corrections, documentation utilisateur, déploiement | à faire | |
 
 Tests et sécurité sont intégrés à chaque lot. Une version avec imports de fichiers peut être livrée avant la
 synchronisation bancaire.
 
-### Lot en cours : LOT-05
+### Lot en cours : LOT-06
 
-Comprendre ses charges régulières, ses abonnements et ses dépenses inhabituelles : récurrences détectées et
-confirmées, charges fixes, abonnements et leur coût, hausses tarifaires, dépenses inhabituelles proposées à
-la vérification, dépenses exceptionnelles marquées à la main, alertes dans l'application, reste à vivre
-amélioré, comparaison à date égale. Ni budget prévisionnel, ni transactions futures.
+Connaître le coût réel de ses dépenses de santé, ses remboursements, le coût de ses crédits et son
+endettement : rapprochement spécialisé des remboursements de santé (une relation entre lignes du registre,
+sans nouveau mouvement), reste à charge, crédits amortissables, tableaux d'amortissement calculés, importés
+et corrigés, rapprochement des mensualités avec les paiements réels. Ni comptabilité en partie double, ni
+transaction future, ni connexion aux organismes de santé.
 
-Écrans : « Charges et abonnements » (propositions à confirmer, récurrences suivies, suivi arrêté, propositions
-refusées, suivi manuel depuis une ligne du registre), « Alertes », cinq éléments de synthèse à l'accueil,
-marque « exceptionnelle » dans « Transactions », comparaison à date égale dans « Analyses ».
+Arbitrages préalables, à rendre par le porteur avant toute modification des règles existantes : dates
+futures des transactions ; représentation du capital remboursé ; rapprochement de santé entre un compte
+privé et un compte joint.
 
-Limites du LOT-05 à suivre (`FINANCE.md` §5, `SECURITY.md` §3) : seuils de détection fixes, à réexaminer lors
-des essais sur des relevés réels ; paiements toutes les deux ou quatre semaines ; libellés qui changent à
-chaque paiement ; prix d'une récurrence suivie pour un seul montant ; deux abonnements identiques prélevés le
-même jour ; hausse d'une catégorie répartie sur plusieurs comptes ; alerte posée de nouveau après l'annulation
-puis la reprise d'un import ; compteur d'alertes du menu mis à jour au chargement de page suivant.
+Limites du LOT-05, validées à sa clôture (AD-021 ; `FINANCE.md` §5, `SECURITY.md` §3) : seuils de détection
+fixes, à réexaminer lors des essais sur des relevés réels ; paiements toutes les deux ou quatre semaines ;
+libellés qui changent à chaque paiement ; prix d'une récurrence suivie pour un seul montant ; deux
+abonnements identiques prélevés le même jour ; hausse d'une catégorie répartie sur plusieurs comptes ;
+alerte posée de nouveau après l'annulation puis la reprise d'un import ; compteur d'alertes du menu mis à
+jour au chargement de page suivant.
 
 Restent ouverts après le LOT-04 (`FINANCE.md` §5, `SECURITY.md` §3) :
 
 - acceptés par le porteur à la clôture du LOT-04 (AD-019) : une période postérieure aux dernières données
   d'un compte n'est provisoirement pas signalée ; les autres limites résiduelles du lot ;
-- reportés : remboursements de santé et crédits dans les indicateurs (LOT-06) ; changement de foyer d'une
+- reportés : remboursements de santé et crédits dans les indicateurs (LOT-06, en cours) ; changement de foyer d'une
   personne et catégories (LOT-07) ;
 - hérités du LOT-03 : la structure réelle des exports des banques prioritaires (BoursoBank, Crédit Mutuel,
   Crédit Municipal, Caisse d'Épargne), à vérifier sur leurs en-têtes sans données avant de proposer des
@@ -75,5 +77,6 @@ synchronisation bancaire exige une décision du porteur.
 |---|---|---|
 | `make test-finance`, `make test-import`, `make test-security`, `make backup-test` | selon le besoin | `make test` suffit tant que la suite s'exécute en quelques secondes. |
 | Playwright dans le dépôt et la CI (parcours critiques) | selon le besoin | Les parcours des LOT-02 et LOT-03 ont été vérifiés dans un navigateur par un script hors dépôt (au LOT-03, il a révélé un conflit de nom avec une fonction de Livewire que les tests côté serveur ne voient pas) ; les tests Livewire couvrent les mêmes actions côté serveur. Une suite intégrée demanderait Node et un job de CI de plus. |
+| Rattachement manuel d'un nouveau tarif à une récurrence existante | selon le besoin | Reporté par le porteur à la clôture du LOT-05 (AD-021, A2) : une récurrence distinguée par son montant ne suit pas un changement de prix ; le nouveau montant est proposé comme une récurrence à confirmer. À ajouter si les essais sur des relevés réels le demandent. |
 | Protection de branche GitHub, propriétaires de code | dès décision du porteur | Réglage du dépôt distant, non couvert par les autorisations données. |
 | Nix Flakes | non prévu | Aucun bénéfice concret identifié à ce stade. |
