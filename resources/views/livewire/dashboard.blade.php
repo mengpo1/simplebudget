@@ -103,14 +103,53 @@
                     <p class="label">Reste à vivre après charges fixes</p>
                     @if ($totals['left_after_fixed_charges'] === null)
                         <p class="value unknown">incomplet</p>
-                        <p class="hint">Aucune dépense de la période n'est marquée « charge fixe » : le reste à vivre ne peut pas être calculé. <a href="{{ route('transactions', $filters + ['type' => 'expense']) }}">Marquer les charges fixes</a></p>
+                        <p class="hint">
+                            Aucune charge fixe payée sur la période n'est confirmée ni marquée : le reste à vivre ne peut pas être calculé.
+                            <a href="{{ route('recurrences') }}">Confirmer des charges fixes</a> ou <a href="{{ route('transactions', $filters + ['type' => 'expense']) }}">en marquer dans les opérations</a>.
+                        </p>
                     @else
                         <p class="value">{{ Money::format($totals['left_after_fixed_charges']) }}</p>
                         <p class="hint">
-                            Revenus encaissés − <a href="{{ route('transactions', $filters + ['fixe' => '1']) }}">{{ $totals['fixed_count'] }} charge(s) fixe(s) marquée(s)</a> ({{ Money::format(-$totals['fixed_charges']) }}).
-                            Seules les dépenses marquées comptent : s'il en manque, ce reste est surestimé.
+                            Revenus encaissés − <a href="{{ route('transactions', $filters + ['fixe' => '1']) }}">{{ $totals['fixed_count'] }} charge(s) fixe(s) payée(s)</a> ({{ Money::format(-$totals['fixed_charges']) }}).
+                            Seules les charges confirmées ou marquées comptent : s'il en manque, ce reste est surestimé.
                         </p>
                     @endif
+                    @if ($pending > 0)
+                        <p class="hint"><a href="{{ route('recurrences') }}">{{ $pending }} dépense(s) récurrente(s) détectée(s)</a> attendent votre décision : elles ne comptent pas tant qu'elles ne sont pas confirmées.</p>
+                    @endif
+                </div>
+            </div>
+
+            <div class="tiles wide">
+                <div class="tile">
+                    <p class="label">Abonnements payés sur la période</p>
+                    <p class="value">{{ Money::format(-$totals['subscriptions']) }}</p>
+                    <p class="hint">
+                        {{ $totals['subscription_count'] }} paiement(s).
+                        <a href="{{ route('recurrences', ['vue' => 'subscriptions']) }}">Abonnements suivis</a> : {{ Money::format($subscriptionsMonthly) }} par mois en équivalent — une estimation, pas un paiement.
+                    </p>
+                </div>
+                <div class="tile">
+                    <p class="label">Dépenses exceptionnelles</p>
+                    <p class="value">{{ Money::format(-$totals['exceptional']) }}</p>
+                    <p class="hint">
+                        @if ($totals['exceptional_count'] > 0)
+                            <a href="{{ route('transactions', $filters + ['exceptionnelle' => '1']) }}">{{ $totals['exceptional_count'] }} opération(s)</a>, comptées dans les dépenses effectuées et montrées à part.
+                        @else
+                            Aucune dépense de la période n'est marquée exceptionnelle.
+                        @endif
+                    </p>
+                </div>
+                <div class="tile">
+                    <p class="label">Alertes à traiter</p>
+                    <p class="value">{{ $alerts }}</p>
+                    <p class="hint">
+                        @if ($alerts > 0)
+                            <a href="{{ route('alerts') }}">Voir les alertes</a> : des propositions à vérifier, jamais des certitudes.
+                        @else
+                            Rien à vérifier pour l'instant.
+                        @endif
+                    </p>
                 </div>
             </div>
 

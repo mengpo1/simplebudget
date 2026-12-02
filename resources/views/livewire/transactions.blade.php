@@ -232,6 +232,9 @@
                                     @php($marked = $line->isFixedCharge() || $line->fixed_charge === true)
                                     <button type="button" class="link" wire:click="markFixed('{{ $line->id }}', {{ $marked ? 'false' : 'true' }})">{{ $marked ? 'N\'est plus une charge fixe' : 'Charge fixe' }}</button>
                                 @endif
+                                @if ($line->nature()->value === 'expense' && $line->amount_cents < 0)
+                                    <a href="{{ route('recurrences', ['depuis' => $line->id]) }}" title="Suivre les paiements de ce libellé comme charge fixe ou abonnement">Suivre</a>
+                                @endif
                                 @if ($line->nature()->value === 'expense' || $line->exceptional)
                                     <button type="button" class="link" wire:click="markExceptional('{{ $line->id }}', {{ $line->exceptional ? 'false' : 'true' }})">{{ $line->exceptional ? 'N\'est plus exceptionnelle' : 'Exceptionnelle' }}</button>
                                 @endif

@@ -117,8 +117,14 @@ class PatternsTest extends TestCase
 
         // 13,49 three times and 13,99 once: all within 7,5 % of 13,49. With 14,99, one is 11 % away.
         $this->assertTrue(Patterns::steady([-1349, -1349, -1399, -1349]));
-        $this->assertFalse(Patterns::steady([-1349, -1349, -1499, -1349]));
         $this->assertFalse(Patterns::steady([-6137, -8420, -5510, -7090]));
+        // A price that went up by 11 % once: eight payments, of which six repeat the one before — it still has a price.
+        $this->assertTrue(Patterns::steady([-1349, -1349, -1349, -1349, -1349, -1499, -1499, -1499]));
+        $this->assertTrue(Patterns::steady([-1349, -1349, -1349, -1499]));    // two repeats of three
+        // One repeat of two is not most of them; and amounts 30 % apart that never repeat have no price.
+        $this->assertFalse(Patterns::steady([-1349, -1349, -1499]));
+        $this->assertFalse(Patterns::steady([-1000, -1300, -1000, -1300]));
+        $this->assertTrue(Patterns::steady([-999]));
     }
 
     public function test_changes_of_an_established_price(): void

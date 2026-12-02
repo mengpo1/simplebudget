@@ -4,6 +4,9 @@ namespace App\Models;
 
 use App\Enums\AlertState;
 use App\Enums\AlertType;
+use App\Enums\Frequency;
+use App\Finance\Analysis;
+use App\Finance\Money;
 use App\Models\Concerns\IdentifiedByUuid;
 use App\Models\Scopes\VisibleToCurrentUser;
 use Carbon\CarbonImmutable;
@@ -108,6 +111,33 @@ class Alert extends Model
         $query->where(fn (Builder $alert) => $alert
             ->whereNull($this->qualifyColumn('transaction_id'))
             ->orWhereIn($this->qualifyColumn('transaction_id'), Transaction::query()->select('transactions.id')));
+    }
+
+    /**
+     * What was found, in a sentence, with the figures it was compared with: a question for a person
+     * to answer, never a certainty — and never a word about fraud or error.
+     */
+    public function explanation(): string
+    {
+        $details = $this->details;
+        $money = fn (string $key): string => Money::format((int) ($details[$key] ?? 0));
+        $paid = Money::format(abs($this->amount_cents));
+        $on = $this->occurred_on->format('d/m/Y');
+
+        return match ($this->type) {
+            AlertType::Recurrence, AlertType::Subscription => '« '.($details['name'] ?? '').' » revient à une fréquence '
+                .(Frequency::tryFrom((string) ($details['frequency'] ?? ''))?->label() ?? 'régulière').' : '.(int) ($details['payments'] ?? 0)
+                ." paiements de suite, le dernier de {$paid} le {$on}. Montants ".(($details['steady'] ?? false) ? 'à peu près constants' : 'variables').'. À confirmer ou à refuser.',
+            AlertType::PriceIncrease => '« '.($details['name'] ?? '').' » : '.$money('to').' le '.$on.' au lieu de '.$money('from').', soit '
+                .Money::format((int) ($details['to'] ?? 0) - (int) ($details['from'] ?? 0)).' de plus ('
+                .Analysis::percent(Analysis::variation((int) ($details['from'] ?? 0), (int) ($details['to'] ?? 0))).') ; en équivalent, '
+                .$money('monthly').' de plus par mois et '.$money('yearly').' par an. Une hausse de tarif possible, à vérifier : ce peut être un paiement groupé ou une régularisation.',
+            AlertType::UnusualPayment => "{$paid} le {$on} : plus que chacun des ".(int) ($details['count'] ?? 0).' paiements précédents de ce libellé (au plus '
+                .$money('highest').') et au moins le double de leur médiane ('.$money('median').'). Inhabituel ne veut pas dire anormal : à vérifier.',
+            AlertType::CategoryIncrease => "{$paid} dépensés sur ce compte dans cette catégorie en "
+                .CarbonImmutable::parse(($details['month'] ?? $this->occurred_on->format('Y-m')).'-01')->locale('fr')->translatedFormat('F Y')
+                .' : la médiane des '.(int) ($details['months'] ?? 0).' mois précédents où elle a servi est de '.$money('median').'. Dépenses exceptionnelles non comptées.',
+        };
     }
 
     /**

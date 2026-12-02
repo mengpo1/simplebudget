@@ -26,7 +26,7 @@ final class Analysis
      * one for another (DF-021).
      *
      * @param  iterable<Account>|null  $accounts  the perimeter; null means every account the current user may see
-     * @return array{income: int, expense: int, funds_in: int, funds_out: int, adjustments: int, flow_balance: int, fixed_charges: int, fixed_count: int, left_after_fixed_charges: ?int, exceptional: int, exceptional_count: int, uncategorised: int}
+     * @return array{income: int, expense: int, funds_in: int, funds_out: int, adjustments: int, flow_balance: int, fixed_charges: int, fixed_count: int, left_after_fixed_charges: ?int, exceptional: int, exceptional_count: int, subscriptions: int, subscription_count: int, uncategorised: int}
      */
     public static function totals(Period $period, ?iterable $accounts = null): array
     {
@@ -42,6 +42,8 @@ final class Analysis
         $fixedCount = (int) ($fixed->lines ?? 0);
         // Exceptional expenses: said so by a person; counted in the expenses like any other, and shown apart (R-25).
         $exceptional = $sum((clone $expenses)->where('transactions.exceptional', true));
+        // What the subscriptions a person follows really took over the period: payments, never an equivalent (R-22).
+        $subscriptions = $sum((clone $expenses)->whereRaw(Transaction::heldSql('subscription')));
 
         return $flows + [
             // Everything that entered the perimeter or left it; adjustments are no flow.
@@ -52,6 +54,8 @@ final class Analysis
             'left_after_fixed_charges' => $fixedCount > 0 ? $flows['income'] + (int) $fixed->total : null,
             'exceptional' => (int) ($exceptional->total ?? 0),
             'exceptional_count' => (int) ($exceptional->lines ?? 0),
+            'subscriptions' => (int) ($subscriptions->total ?? 0),
+            'subscription_count' => (int) ($subscriptions->lines ?? 0),
             // What is left to categorise, lines of zero included: what the register lists as uncategorised.
             'uncategorised' => Flows::lines($period->from, $period->to, $accounts)->ordinary()->where(fn (Builder $line) => $line
                 ->whereNull('transactions.category_id')->orWhereNotIn('transactions.category_id', Category::query()->select('id')))->count(),

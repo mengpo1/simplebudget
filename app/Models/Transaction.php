@@ -494,9 +494,21 @@ class Transaction extends Model
      */
     public static function fixedSql(): string
     {
-        $followedAsFixed = Recurrence::holding()->selectRaw('1')->whereRaw("recurrences.fixed_charge and recurrences.state in ('confirmed', 'stopped')");
+        return 'coalesce(transactions.fixed_charge, '.self::heldSql('fixed_charge').')';
+    }
 
-        return 'coalesce(transactions.fixed_charge, exists('.$followedAsFixed->toSql().'))';
+    /**
+     * Whether a recurring expense that a person follows — or followed until it stopped — as a fixed
+     * charge, or as a subscription, holds the line (R-22). A proposal holds nothing; neither does a refusal.
+     *
+     * @param  'fixed_charge'|'subscription'  $as
+     * @return string an SQL expression giving true or false for the "transactions" row at hand
+     */
+    public static function heldSql(string $as): string
+    {
+        $following = Recurrence::holding()->selectRaw('1')->whereRaw("recurrences.{$as} and recurrences.state in ('confirmed', 'stopped')");
+
+        return 'exists('.$following->toSql().')';
     }
 
     /**
@@ -569,8 +581,7 @@ class Transaction extends Model
      */
     public function markFixed(bool $fixed): void
     {
-        $held = self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)
-            ->whereExists(Recurrence::holding()->selectRaw('1')->whereRaw("recurrences.fixed_charge and recurrences.state in ('confirmed', 'stopped')"))->exists();
+        $held = self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)->whereRaw(self::heldSql('fixed_charge'))->exists();
         $this->fixed_charge = match (true) {
             $fixed => $held ? null : true,
             default => $held ? false : null,

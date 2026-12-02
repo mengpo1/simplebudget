@@ -92,20 +92,24 @@ final class Patterns
     }
 
     /**
-     * Whether payments are all about the same amount: each within the tolerance of their median.
+     * Whether payments have a price: they are all about the same amount — each within the
+     * tolerance of their median —, or most of them repeat, to the cent, the payment before them. A
+     * subscription whose price went up once still has a price; a charge that differs every time
+     * has none.
      *
-     * @param  non-empty-list<int>  $amounts
+     * @param  non-empty-list<int>  $amounts  in the order they were paid
      */
     public static function steady(array $amounts): bool
     {
         $median = self::median($amounts);
-        foreach ($amounts as $amount) {
-            if (! self::about($amount, $median)) {
-                return false;
-            }
+        $close = true;
+        $repeats = 0;
+        foreach ($amounts as $at => $amount) {
+            $close = $close && self::about($amount, $median);
+            $repeats += $at > 0 && $amount === $amounts[$at - 1] ? 1 : 0;
         }
 
-        return true;
+        return $close || 2 * $repeats > count($amounts) - 1;
     }
 
     /**

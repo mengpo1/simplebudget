@@ -2,10 +2,16 @@
 
 namespace App\Livewire;
 
+use App\Enums\AlertState;
+use App\Enums\RecurrenceState;
 use App\Finance\Analysis;
 use App\Finance\Period;
 use App\Livewire\Concerns\ChoosesAccounts;
 use App\Models\Account;
+use App\Models\Alert;
+use App\Models\Recurrence;
+use App\Recurring\Detector;
+use App\Recurring\Overview;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use InvalidArgumentException;
@@ -43,6 +49,8 @@ class Dashboard extends Component
     public function mount(): void
     {
         $this->dropInvalidText('period', 'from', 'to', 'accounts');
+        // The register may have changed since recurring expenses and alerts were last worked out (R-27).
+        Detector::refreshVisible();
     }
 
     public function render(): View
@@ -73,6 +81,11 @@ class Dashboard extends Component
             'cash' => Analysis::liquidity($cashOn, $accounts),
             'cashOn' => $cashOn,
             'expenses' => $expenses,
+            // What is followed or waits, on the same accounts (R-22, R-26).
+            'pending' => Recurrence::query()->where('state', RecurrenceState::Proposed)->when($accounts !== null, fn ($query) => $query->whereIn('account_id', $accounts->modelKeys()))->count(),
+            'alerts' => Alert::query()->standing()->where('state', AlertState::Open)->when($accounts !== null, fn ($query) => $query->whereIn('account_id', $accounts->modelKeys()))->count(),
+            'subscriptionsMonthly' => (int) Overview::of($accounts, $today)
+                ->filter(fn (array $row) => $row['recurrence']->state === RecurrenceState::Confirmed && $row['recurrence']->subscription)->sum('monthly'),
             // The register, on the same accounts and days: the lines behind a figure.
             'filters' => array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]),
         ]);

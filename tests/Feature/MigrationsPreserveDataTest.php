@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Categories\Nomenclature;
+use App\Finance\Analysis;
+use App\Finance\Period;
 use App\Models\Account;
 use App\Models\Transaction;
 use App\Models\Transfer;
@@ -31,6 +33,12 @@ class MigrationsPreserveDataTest extends TestCase
         '0001_01_01_000002_create_jobs_table.php',
         '2026_11_30_000000_create_finance_tables.php',
         '2026_11_30_000001_create_admin_actions_table.php',
+    ];
+
+    /** What LOT-03 and LOT-04 added: the installation merged at the end of LOT-04 (commit e1e1ea5). */
+    private const LOT_03_AND_04 = [
+        '2026_12_01_000000_create_import_tables.php',
+        '2026_12_02_000000_create_category_tables.php',
     ];
 
     private const TABLES = ['households', 'users', 'accounts', 'transfers', 'transactions', 'transaction_versions', 'admin_actions', 'sessions'];
@@ -154,6 +162,49 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame(30000 + 5000, Account::query()->findOrFail('22222222-2222-4222-8222-222222222222')->balanceOn(CarbonImmutable::parse('2026-12-31')));
         $this->assertSame(1, Transfer::query()->whereNotNull('confirmed_at')->count());
         $this->assertSame(1, Transaction::onlyTrashed()->count());
+    }
+
+    public function test_an_installation_of_lot_04_keeps_the_fixed_charges_marked_by_hand(): void
+    {
+        $this->artisan('db:wipe')->assertSuccessful();
+        foreach (self::LOT_02 as $file) {
+            $this->artisan('migrate', ['--path' => "database/migrations/{$file}"])->assertSuccessful();
+        }
+        $this->fillAsLot02();
+        foreach (self::LOT_03_AND_04 as $file) {
+            $this->artisan('migrate', ['--path' => "database/migrations/{$file}"])->assertSuccessful();
+        }
+        $this->assertFalse(Schema::hasTable('recurrences'), 'The starting point is LOT-04, without the tables of LOT-05.');
+
+        // As LOT-04 stored them: every line is a fixed charge or is not. Two were marked by hand — a purchase, and
+        // a line removed since —, and the versions of the purchase tell when: not at first, then yes.
+        $id = fn (int $n): string => sprintf('00000000-0000-4000-8000-%012d', $n);
+        $marks = fn (string $table, string $key): array => DB::table($table)->orderBy($key)->orderBy('id')->get()->map(fn (object $row) => $row->fixed_charge)->all();
+        $this->assertSame(array_fill(0, 7, false), $marks('transactions', 'id'));
+        DB::table('transactions')->whereIn('id', [$id(1), $id(6)])->update(['fixed_charge' => true]);
+        DB::table('transaction_versions')->insert([
+            'transaction_id' => $id(1), 'user_id' => 1, 'action' => 'updated', 'account_id' => '11111111-1111-4111-8111-111111111111',
+            'amount_cents' => -4590, 'booked_on' => '2026-02-03', 'label' => 'Courses « Bio » 100 %', 'fixed_charge' => true, 'created_at' => '2026-12-01 10:00:00',
+        ]);
+        $versions = DB::table('transaction_versions')->count();
+
+        $this->artisan('migrate')->assertSuccessful();
+
+        // A mark made by hand is kept; what was never marked is now "nothing said", free to follow a recurring expense.
+        $this->assertSame([true, null, null, null, null, true, null], $marks('transactions', 'id'));
+        $this->assertSame([null, true], DB::table('transaction_versions')->where('transaction_id', $id(1))->orderBy('id')->pluck('fixed_charge')->all());
+        $this->assertSame([$versions, 1], [DB::table('transaction_versions')->count(), DB::table('transaction_versions')->where('fixed_charge', true)->count()]);
+        $this->assertSame([0, 0], [DB::table('transactions')->where('exceptional', true)->count(), DB::table('transaction_versions')->where('exceptional', true)->count()]);
+        // The application still counts the marked purchase as a fixed charge of its month, and only it: 45,90.
+        $this->actingAs(User::query()->findOrFail(1));
+        $february = Analysis::totals(Period::month(2026, 2));
+        $this->assertSame([-4590, 1], [$february['fixed_charges'], $february['fixed_count']]);
+
+        // Undone, the update gives LOT-04 its marks back: yes or no, as they were.
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertFalse(Schema::hasTable('recurrences'));
+        $this->assertSame([true, false, false, false, false, true, false], $marks('transactions', 'id'));
+        $this->assertSame([false, true], DB::table('transaction_versions')->where('transaction_id', $id(1))->orderBy('id')->pluck('fixed_charge')->all());
     }
 
     private function sqlState(callable $query): ?string

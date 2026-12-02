@@ -18,6 +18,11 @@ transaction prise une seule fois — et a été écrit pour ce projet, avec des 
 (`docs/FINANCE.md` R-15) ; les lecteurs CSV et OFX (`app/Imports/`) ont été écrits sans reprise, puis comparés
 aux parseurs d'Actual Budget et de Data Importer (`docs/UPSTREAM.md` §6). La lecture des CSV repose sur la
 bibliothèque `league/csv` (MIT, © Ignace Nyamagana Butera), installée par Composer.
+La détection des dépenses récurrentes (`app/Recurring/Patterns.php`, `app/Recurring/Detector.php`) s'inspire des
+principes de la recherche d'échéances d'Actual Budget (`packages/loot-core/src/server/schedules/find-schedules.ts`,
+même commit, licence MIT, © Actual Budget contributors) — paiements groupés par libellé, virements exclus, plusieurs
+paiements de suite, montants tolérés à 7,5 % près, résultat proposé à l'utilisateur — et a été écrite pour ce
+projet, sans reprise de code, avec des règles différentes (`docs/FINANCE.md` R-22 ; `docs/UPSTREAM.md` §8).
 Les fichiers ci-dessus viennent des gabarits officiels de Laravel, sous licence MIT, compatible avec
 AGPL-3.0-or-later.
 Les projets étudiés, leurs versions et leurs licences sont listés dans [docs/UPSTREAM.md](docs/UPSTREAM.md).

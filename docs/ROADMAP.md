@@ -11,7 +11,7 @@ Statuts : `à faire`, `en cours`, `terminé`, `bloqué`. Ce fichier est l'unique
 | LOT-02 | Comptes privés et joints, registre ligne par ligne, revenus, dépenses, virements, recherche, filtres, soldes | terminé, fusionné le 2026-12-01 | Décisions AD-009 à AD-013 ; règles R-11 à R-13 dans FINANCE.md §2. Écrans « Comptes » (création, modification, archivage, rapprochement avec ajustement) et « Transactions » (saisie, recherche, tri, filtres, pagination, correction, suppression réversible, historique). Reporté au LOT-03 : rattachement de lignes existantes et virements supposés. |
 | LOT-03 | Import de fichiers : CSV, OFX, profils, prévisualisation, doublons, rapprochement, historique, annulation | terminé, fusionné le 2026-12-01 | Décisions AD-013 à AD-017 ; règles R-14 à R-16 dans FINANCE.md §2. Moteur commun (`App\Models\Import`), lecteurs CSV et OFX, écrans « Imports » (quatre étapes, historique, annulation) et « Virements » (supposés, rattachement, complétion). Rapprochement inspiré d'Actual Budget, sans code repris (UPSTREAM.md §6). Migrations incrémentales conservant les données. Aucun format bancaire n'est déclaré compatible : les en-têtes des exports des banques prioritaires restent à fournir par le porteur (sans données). |
 | LOT-04 | Catégorisation, tableau de bord, comparaisons, indicateurs, graphiques | terminé, fusionné le 2026-12-02 | Validé par le porteur sur le commit `c2a81f6` (PR nº 5), règles R-17 à R-21 et limites résiduelles comprises. Décisions AD-018 et AD-019 (validées) ; règles R-17 à R-21 dans FINANCE.md §2. Catégories à deux niveaux, communes ou privées ; catégorisation locale par clé de libellé (choix manuels, puis dictionnaire) ; registre complété (catégorie, correction directe et groupée, charges fixes marquées à la main) ; tableau de bord à l'accueil et page « Analyses » ; graphiques dessinés par le serveur, sans bibliothèque. Revues financière et qualité-sécurité : aucun défaut bloquant, défauts importants corrigés, points à arbitrer dans FINANCE.md §5. |
-| LOT-05 | Charges fixes, abonnements, hausses tarifaires, dépenses inhabituelles et exceptionnelles, alertes, comparaison à date égale | en cours | Mandat du 2026-12-02. Branche `claude/lot-05-charges-fixes`. |
+| LOT-05 | Charges fixes, abonnements, hausses tarifaires, dépenses inhabituelles et exceptionnelles, alertes, comparaison à date égale | en cours | Mandat du 2026-12-02. Branche `claude/lot-05-charges-fixes`, PR nº 6 (brouillon). Décisions AD-020 (arbitrages du porteur, validée) et AD-021 (choix de conception, proposée) ; règles R-22 à R-27 et compléments de R-20 et R-21 dans FINANCE.md §2. Dépenses récurrentes détectées dans le registre et proposées ; charges fixes et abonnements confirmés par une personne, avec paiements, coût réel, équivalents et variations de prix ; dépenses inhabituelles proposées, dépenses exceptionnelles marquées à la main ; alertes dans l'application, sans doublon ; reste à vivre avec charges fixes confirmées ; comparaison à date égale. Principes de détection inspirés d'Actual Budget, sans code repris (UPSTREAM.md §8). Aucune transaction future, aucun service externe, aucune dépendance nouvelle. |
 | LOT-06 | Remboursements de santé, reste à charge, emprunts, tableaux d'amortissement | à faire | |
 | LOT-07 | Épargne, placements, immobilier, valorisations, répartition des dépenses communes, consolidation | à faire | |
 | LOT-08 | Exports, sauvegardes, restauration, audit, corrections, documentation utilisateur, déploiement | à faire | |
@@ -25,6 +25,15 @@ Comprendre ses charges régulières, ses abonnements et ses dépenses inhabituel
 confirmées, charges fixes, abonnements et leur coût, hausses tarifaires, dépenses inhabituelles proposées à
 la vérification, dépenses exceptionnelles marquées à la main, alertes dans l'application, reste à vivre
 amélioré, comparaison à date égale. Ni budget prévisionnel, ni transactions futures.
+
+Écrans : « Charges et abonnements » (propositions à confirmer, récurrences suivies, suivi arrêté, propositions
+refusées, suivi manuel depuis une ligne du registre), « Alertes », cinq éléments de synthèse à l'accueil,
+marque « exceptionnelle » dans « Transactions », comparaison à date égale dans « Analyses ».
+
+Limites du LOT-05 à suivre (`FINANCE.md` §5, `SECURITY.md` §3) : seuils de détection fixes, à réexaminer lors
+des essais sur des relevés réels ; paiements toutes les deux ou quatre semaines ; libellés qui changent à
+chaque paiement ; hausse d'une catégorie répartie sur plusieurs comptes ; alerte posée de nouveau après
+l'annulation puis la reprise d'un import.
 
 Restent ouverts après le LOT-04 (`FINANCE.md` §5, `SECURITY.md` §3) :
 

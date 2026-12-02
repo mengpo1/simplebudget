@@ -24,7 +24,7 @@ Limite assumée : l'administrateur **du serveur** (accès à la base, aux fichie
 techniquement lire toutes les données. La confidentialité entre membres est garantie par l'application, pas
 contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08).
 
-## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-04)
+## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-05)
 
 | Mesure | Mise en œuvre | Tests |
 |---|---|---|
@@ -41,6 +41,8 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Catégories cloisonnées (AD-018, R-17) | Une catégorie est commune à un foyer ou privée à une personne ; le filtre unique `VisibleToCurrentUser` s'y applique. Une ligne ne prend qu'une catégorie que voient tous ceux qui voient son compte : jamais une catégorie privée sur un compte joint. Une catégorie hors de portée répond « introuvable » ; pour qui ne la voit pas, la ligne est non catégorisée et compte selon son signe | `CategorizationTest`, `CategoryPagesTest`, `AnalysisTest` |
 | Catégorisation sans fuite (AD-019, R-18) | Locale : aucun appel réseau, aucun service externe. Rien n'est stocké de ce qui est « appris » : la catégorie d'une ligne se lit dans les choix manuels des comptes que voient **tous** les lecteurs de son compte, choisis d'après le compte et jamais d'après la personne qui agit. Un choix fait sur un compte privé n'enseigne donc rien à un compte joint ni à quelqu'un d'autre, et n'y écrit rien : le recalcul qui suit un choix se limite aux comptes que ce choix enseigne, si bien qu'aucune version signée n'apparaît sur une ligne du compte joint à la suite d'un choix fait ailleurs (constat de la revue du LOT-04, corrigé). Un recalcul n'écrit que dans les lignes que voit son auteur | `CategorizationTest`, `ImportCategoriesTest` |
 | Synthèses bornées à ce que voit le lecteur (INV-18) | Tableau de bord, analyses, graphiques et comparaisons lisent le registre à travers le même filtre d'accès ; le choix de comptes n'est retenu que parmi les comptes visibles — un identifiant étranger placé dans l'adresse ne coche rien et ne change aucune réponse ; un administrateur n'y voit que ses propres comptes. Les paramètres d'adresse mal formés sont lus comme une absence de choix ; les formulaires forgés (cases qui ne sont pas des identifiants, champs absents) sont refusés comme des formulaires vides ; un montant à la limite de ce qui se saisit n'empêche l'affichage d'aucune page | `AnalysisTest`, `SynthesisPagesTest` |
+| Récurrences et alertes cloisonnées par compte (AD-021, R-22, R-26, R-27 ; DF-016) | Une récurrence, ses paiements, une alerte appartiennent à **un compte** et passent par le filtre unique `VisibleToCurrentUser` : les voit qui voit le compte. La détection d'un compte ne lit que les lignes de ce compte, sans égard pour la personne qui la déclenche : rien d'un compte privé n'entre dans une proposition, une alerte ou un total d'un compte joint ou d'une autre personne, et inversement ; aucune donnée n'est mise en commun entre comptes. Une récurrence ou une alerte hors de portée répond « introuvable », comme un identifiant inconnu ou mal formé ; seul qui peut écrire sur le compte décide. Totaux des charges fixes, des abonnements et des dépenses exceptionnelles : calculés sur le périmètre visible du lecteur. Tout est local : aucun courriel, aucun SMS, aucun service externe (DF-023). | `DetectorTest`, `FixedChargesTest`, `RecurringPagesTest` |
+| Décisions tracées sur les récurrences, les alertes et les marques (INV-17) | Confirmer, refuser, corriger, arrêter ou reprendre une récurrence ajoute à son historique l'action, son moment et son auteur ; répondre à une alerte garde l'auteur et le moment ; marquer une ligne charge fixe ou exceptionnelle laisse une version de la ligne (R-13). Sur un compte joint, chaque membre lit qui a décidé quoi. | `RecurringPagesTest`, `FixedChargesTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
 | Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
 | Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | `SignInTest` |
@@ -197,6 +199,23 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     porte : sa propriétaire la retrouve sous cette catégorie, affichée comme archivée ;
   - les graphiques n'exécutent aucun script : ce sont du HTML, du CSS et du SVG produits par le serveur, où
     libellés et noms de catégories sont échappés comme partout.
+- **Récurrences et alertes** (LOT-05) :
+  - sur un compte joint, chaque membre voit les récurrences et les alertes du compte, peut les confirmer, les
+    refuser ou y répondre sans validation des autres, et lit le nom de l'auteur de chaque décision : c'est la
+    règle voulue pour un compte commun. Une récurrence confirmée comme charge fixe par un membre compte dans
+    le reste à vivre de tous les lecteurs du compte ;
+  - l'historique d'une récurrence garde le nom de l'auteur tel qu'il était au moment de la décision ; il n'est
+    visible que des lecteurs du compte ;
+  - les détections sont déclenchées par l'ouverture d'une page par un lecteur du compte : leur résultat est le
+    même quel que soit ce lecteur, mais l'instant où une alerte apparaît dépend de qui ouvre l'application le
+    premier. Le compteur d'alertes du menu date de la dernière détection ;
+  - une alerte de catégorie porte le nom d'une catégorie commune du foyer ou privée du titulaire ; une
+    catégorie que le lecteur ne voit pas n'est pas nommée ;
+  - « inhabituelle » n'est jamais un jugement de fraude ou d'erreur, et l'application ne recommande ni
+    résiliation ni changement de fournisseur ;
+  - les seuils de détection sont publics et fixes : ils ne protègent rien, et rien de sensible n'en dépend ;
+  - la règle « seul qui peut écrire sur le compte décide » est une garde applicative (policy du compte) ; la
+    base impose l'unicité d'une alerte par fait, les états permis et l'existence du compte.
 - Déploiement : images Docker référencées par étiquette et non par empreinte ; sauvegarde, restauration et
   réglages fins du reverse proxy au LOT-08.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.

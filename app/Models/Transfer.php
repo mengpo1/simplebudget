@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\TransactionKind;
 use App\Models\Concerns\IdentifiedByUuid;
 use App\Models\Scopes\VisibleToCurrentUser;
+use App\Recurring\Detector;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
 use DomainException;
@@ -159,6 +160,7 @@ class Transfer extends Model
             }
             $this->confirmed_at ??= CarbonImmutable::now();
             $this->save();
+            Detector::due($legs->pluck('account_id')->all());
         });
     }
 
@@ -279,6 +281,7 @@ class Transfer extends Model
      */
     private function unlink(): void
     {
+        Detector::due(Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transfer_id', $this->id)->toBase()->pluck('account_id')->all());
         self::query()->whereKey($this->id)->delete();
     }
 
@@ -325,6 +328,8 @@ class Transfer extends Model
         $transfer->confirmed_at = $confirmed ? CarbonImmutable::now() : null;
         $transfer->save();
         Transaction::query()->whereKey($legs)->toBase()->update(['transfer_id' => $transfer->id]);
+        // Lines of a transfer are no expense: what is read in the register of their accounts is due again (R-27).
+        Detector::due(Transaction::query()->whereKey($legs)->toBase()->pluck('account_id')->all());
 
         return $transfer;
     }

@@ -338,6 +338,35 @@ class DetectorTest extends TestCase
         $this->assertSame([[], [], [], []], [$this->recurrences(), $this->alerts(), $this->recurrences($this->savings), $this->alerts($this->savings)]);
     }
 
+    public function test_a_line_that_becomes_a_transfer_or_stops_being_one_is_worked_out_again(): void
+    {
+        $due = fn (): bool => (bool) DB::table('accounts')->where('id', $this->checking->id)->value('detection_due');
+        $lines = $this->pay($this->checking, 'VIR SEPA LOYER GARAGE', ['2026-04-10' => -6000, '2026-05-11' => -6000, '2026-06-10' => -6000]);
+        $this->detect();
+        $this->assertSame([[['Loyer Garage', 'monthly', 'proposed', null, true]], false], [$this->recurrences(), $due()]);
+
+        // A suspected transfer leaves the line an expense; once confirmed, two payments are left: too few.
+        $transfer = Transfer::ofSingleLeg($lines[0], confirmed: false);
+        $this->detect();
+        $this->assertCount(1, $this->recurrences());
+        $transfer->confirm();
+        $this->assertTrue($due());
+        $this->detect();
+        $this->assertSame([[], [], false], [$this->recurrences(), $this->alerts(), $due()]);
+
+        // The transfer undone: the line is an expense again, and the proposal comes back.
+        $transfer->dissolve();
+        $this->assertTrue($due());
+        $this->detect();
+        $this->assertSame([['Loyer Garage', 'monthly', 'proposed', null, true]], $this->recurrences());
+
+        // Declared at once as a transfer: the same.
+        Transfer::ofSingleLeg($lines[1]->refresh(), confirmed: true);
+        $this->assertTrue($due());
+        $this->detect();
+        $this->assertSame([], $this->recurrences());
+    }
+
     public function test_a_price_that_goes_up_is_one_alert_with_its_figures(): void
     {
         $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-02-05' => -1349, '2026-03-05' => -1349, '2026-04-06' => -1349, '2026-05-05' => -1349]);

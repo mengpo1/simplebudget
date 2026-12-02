@@ -19,6 +19,10 @@
                 <a href="{{ route('transfers') }}" @class(['current' => request()->routeIs('transfers')])>Virements</a>
                 <a href="{{ route('categories') }}" @class(['current' => request()->routeIs('categories')])>Catégories</a>
                 <a href="{{ route('analyses') }}" @class(['current' => request()->routeIs('analyses')])>Analyses</a>
+                <a href="{{ route('recurrences') }}" @class(['current' => request()->routeIs('recurrences')])>Charges et abonnements</a>
+                {{-- How many alerts wait, among those of the accounts the reader sees: read, never worked out, on each page. --}}
+                @php($waiting = \App\Models\Alert::query()->standing()->where('state', 'open')->count())
+                <a href="{{ route('alerts') }}" @class(['current' => request()->routeIs('alerts')])>Alertes{{ $waiting > 0 ? " ({$waiting})" : '' }}</a>
                 @can('admin')
                     <a href="{{ route('admin.users') }}" @class(['current' => request()->routeIs('admin.users')])>Administration</a>
                 @endcan

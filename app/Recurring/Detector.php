@@ -42,7 +42,7 @@ final class Detector
     /**
      * The register of these accounts changed: their recurring expenses and alerts are to be worked out again.
      *
-     * @param  array<int, string|null>  $accountIds
+     * @param  array<array-key, string|null>  $accountIds
      */
     public static function due(array $accountIds): void
     {
