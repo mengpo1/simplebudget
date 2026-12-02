@@ -394,12 +394,12 @@ class Loans extends Component
 
         return view('livewire.loans', [
             'accounts' => Account::query()->active()->orderBy('name')->get(),
-            'loans' => $loans->map(fn (Loan $loan) => ['loan' => $loan, 'figures' => $detail !== null && $open !== null && $loan->is($open) ? $detail['figures'] : Overview::of($loan, $today)['figures']]),
+            'loans' => $loans->map(fn (Loan $loan) => ['loan' => $loan, 'figures' => $detail !== null && $loan->is($open) ? $detail['figures'] : Overview::of($loan, $today)['figures']]),
             'open' => $open,
             'edited' => $loans->firstWhere('id', $this->editing),
             'rows' => $detail === null ? [] : $detail['rows'],
             'figures' => $detail === null ? null : $detail['figures'],
-            'choices' => $matching === null || $open === null ? null : Overview::choices($open, $matching['instalment']),
+            'choices' => $matching === null ? null : Overview::choices($open, $matching['instalment']),
             'import' => $open === null ? null : $this->importing($open),
             'frequencies' => Loan::FREQUENCIES,
         ]);
