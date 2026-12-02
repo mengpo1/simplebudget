@@ -98,6 +98,39 @@ final readonly class Period
             : new self($this->from->subYearNoOverflow(), $this->to->subYearNoOverflow());
     }
 
+    /**
+     * What is over of this period on a given day: from its first day to the day before — the day
+     * in progress is left out, its lines are not all known (R-21). The period itself once it is
+     * finished; nothing while none of its days is over.
+     */
+    public function elapsed(CarbonImmutable $today): ?self
+    {
+        $yesterday = $today->startOfDay()->subDay();
+        if ($yesterday->lessThan($this->from)) {
+            return null;
+        }
+
+        return $this->to->lessThanOrEqualTo($yesterday) ? $this : new self($this->from, $yesterday);
+    }
+
+    /**
+     * The part of this period that answers the elapsed part of another one, to compare the two at
+     * equal dates (R-21): for a year, up to the same day of the same month — the 29th of February
+     * answers the 28th where there is none —; otherwise as many days from its first day. Never
+     * beyond its own last day: a shorter month is then taken whole.
+     */
+    public function alike(self $elapsed): self
+    {
+        if ($this->isYear()) {
+            $month = CarbonImmutable::create($this->from->year, $elapsed->to->month, 1)->startOfDay();
+            $end = $month->addDays(min($elapsed->to->day, $month->daysInMonth) - 1);
+        } else {
+            $end = $this->from->addDays($elapsed->days() - 1);
+        }
+
+        return new self($this->from, $end->greaterThan($this->to) ? $this->to : $end);
+    }
+
     public function days(): int
     {
         // DateInterval counts whole days as an integer.

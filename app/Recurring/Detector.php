@@ -77,7 +77,7 @@ final class Detector
                 ->where('account_id', $account->id)->where('amount_cents', '<', 0)->where('label_key', '!=', '')->ordinary()
                 ->orderBy('booked_on')->orderBy('created_at')->orderBy('id')->toBase()
                 ->get(['id', 'label_key', 'amount_cents', 'booked_on', 'exceptional'])
-                ->map(fn (stdClass $line) => (object) ['id' => $line->id, 'key' => $line->label_key, 'cents' => (int) $line->amount_cents, 'on' => substr((string) $line->booked_on, 0, 10), 'exceptional' => (bool) $line->exceptional])
+                ->map(fn (stdClass $line) => new Payment((string) $line->id, (string) $line->label_key, (int) $line->amount_cents, substr((string) $line->booked_on, 0, 10), (bool) $line->exceptional))
                 ->groupBy('key');
             $recurrences = Recurrence::withoutGlobalScope(VisibleToCurrentUser::class)->where('account_id', $account->id)->get()->groupBy('label_key');
             $since = $today->subDays(self::ALERT_DAYS)->toDateString();
@@ -112,7 +112,7 @@ final class Detector
      * payments of exactly the same amount are read apart: a label may carry a subscription among
      * other purchases, or several subscriptions.
      *
-     * @param  Collection<int, stdClass>  $payments  of one label, oldest first
+     * @param  Collection<int, Payment>  $payments  of one label, oldest first
      * @param  Collection<int, Recurrence>  $known  the recurring expenses of that label
      * @return list<string> fingerprints of the alerts that stand
      */
@@ -121,7 +121,7 @@ final class Detector
         [$proposed, $decided] = $known->partition(fn (Recurrence $recurrence) => $recurrence->state === RecurrenceState::Proposed);
         $found = [];   // '' for the whole label, or the amount that tells its payments apart => [frequency, payments]
         if (! $decided->contains(fn (Recurrence $recurrence) => $recurrence->amount_cents === null)) {
-            $free = $payments->reject(fn (stdClass $line) => $decided->contains(fn (Recurrence $recurrence) => Patterns::about($line->cents, (int) $recurrence->amount_cents)))->values();
+            $free = $payments->reject(fn (Payment $line) => $decided->contains(fn (Recurrence $recurrence) => Patterns::about($line->cents, (int) $recurrence->amount_cents)))->values();
             $whole = $decided->isEmpty() ? self::rhythm($free, $today) : null;
             if ($whole !== null) {
                 $found[''] = $whole;
@@ -160,8 +160,8 @@ final class Detector
      * payments in a row (Patterns::frequency), still running — the last one is not older than two
      * periods —, and, from two payments only, of about the same amount.
      *
-     * @param  Collection<int, stdClass>  $payments
-     * @return array{0: Frequency, 1: Collection<int, stdClass>}|null the frequency and the payments that follow it
+     * @param  Collection<int, Payment>  $payments
+     * @return array{0: Frequency, 1: Collection<int, Payment>}|null the frequency and the payments that follow it
      */
     private static function rhythm(Collection $payments, CarbonImmutable $today): ?array
     {
@@ -180,7 +180,7 @@ final class Detector
     /**
      * Raises an alert when the established price of a followed recurring expense went up lately (R-24).
      *
-     * @param  Collection<int, stdClass>  $payments  of one label
+     * @param  Collection<int, Payment>  $payments  of one label
      * @param  Collection<int, Recurrence>  $followed
      * @return array<string, string> fingerprint of each alert that stands => the line it is about
      */
@@ -188,8 +188,8 @@ final class Detector
     {
         $raised = [];
         foreach ($followed as $recurrence) {
-            $own = $payments->filter(fn (stdClass $line) => $recurrence->amount_cents === null || Patterns::about($line->cents, $recurrence->amount_cents))->values();
-            $changes = Patterns::priceChanges($own->map(fn (stdClass $line) => [$line->on, $line->cents, $line->id])->all());
+            $own = $payments->filter(fn (Payment $line) => $recurrence->amount_cents === null || Patterns::about($line->cents, $recurrence->amount_cents))->values();
+            $changes = Patterns::priceChanges($own->map(fn (Payment $line) => [$line->on, $line->cents, $line->id])->all());
             $latest = end($changes);
             // Paying more is a lower amount in the register: lines of money going out are negative.
             if ($latest === false || $latest['to'] >= $latest['from'] || $latest['lasting'] === false || $latest['on'] < $since) {
@@ -213,20 +213,20 @@ final class Detector
      * its label (Patterns::unusual). An expense said to be exceptional is no habit: it is neither
      * compared nor compared with (R-25).
      *
-     * @param  Collection<int, stdClass>  $payments  of one label, oldest first
+     * @param  Collection<int, Payment>  $payments  of one label, oldest first
      * @param  list<string>  $alreadyAbout  lines a price alert is about: one fact, one alert
      * @return list<string> fingerprints of the alerts that stand
      */
     private static function watchPayments(Account $account, Collection $payments, string $since, array $alreadyAbout): array
     {
         $standing = [];
-        $ordinary = $payments->reject(fn (stdClass $line) => $line->exceptional)->values();
+        $ordinary = $payments->reject(fn (Payment $line) => $line->exceptional)->values();
         foreach ($ordinary as $at => $line) {
             if ($line->on < $since || in_array($line->id, $alreadyAbout, true)) {
                 continue;
             }
             $from = CarbonImmutable::parse($line->on)->subDays(self::HABIT_DAYS)->toDateString();
-            $earlier = $ordinary->take($at)->filter(fn (stdClass $before) => $before->on >= $from)->map(fn (stdClass $before) => -$before->cents)->values()->all();
+            $earlier = $ordinary->take($at)->filter(fn (Payment $before) => $before->on >= $from)->map(fn (Payment $before) => -$before->cents)->values()->all();
             $beside = Patterns::unusual(-$line->cents, $earlier);
             if ($beside !== null) {
                 self::raise($account, AlertType::UnusualPayment, 'unusual:'.$line->id, $line->on, $line->cents, $beside, transactionId: $line->id);
