@@ -93,7 +93,8 @@ class Recurrence extends Model
     /**
      * The recurring expenses that hold the line of the register an outer query is on: same account,
      * same label, a payment, of exactly their amount when they have one, and not after the day they
-     * stopped being followed. The one rule of belonging, shared by every total that needs it.
+     * stopped being followed. The one rule of belonging, shared by every total that needs it. Whether
+     * the line counts yet is for the outer query to say (Transaction::effective()).
      */
     public static function holding(): QueryBuilder
     {
@@ -107,14 +108,16 @@ class Recurrence extends Model
 
     /**
      * Its payments, oldest first: the ordinary lines of its account that it holds, as the current
-     * user sees them — who sees the recurring expense sees its account, hence all of them. On one
-     * day, the smaller payment comes first: the order never depends on identifiers.
+     * user sees them — who sees the recurring expense sees its account, hence all of them. A line
+     * dated after today is not a payment yet (AD-022). On one day, the smaller payment comes first:
+     * the order never depends on identifiers.
      *
      * @return Builder<Transaction>
      */
     public function payments(): Builder
     {
         return Transaction::query()
+            ->effective()
             ->where('transactions.account_id', $this->account_id)
             ->where('transactions.label_key', $this->label_key)
             ->where('transactions.amount_cents', '<', 0)

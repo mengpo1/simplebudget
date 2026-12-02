@@ -16,6 +16,7 @@ use Illuminate\Support\Str;
  *
  * Everything is computed from the register, each time, by queries that go through the visibility
  * filter: a perimeter is never wider than what the reader sees, and nothing is stored apart.
+ * Only the lines that count are read (Flows::lines()): none dated after today, until its day (AD-022).
  * Amounts are integer cents, signed as in the register: an expense is negative.
  */
 final class Analysis
@@ -139,7 +140,7 @@ final class Analysis
     /**
      * Available cash at the end of a day: the balances of the accounts of the perimeter that their
      * owner counts as available (R-20). A balance that is not known is not counted as zero: it is
-     * reported, and the total is then partial.
+     * reported, and the total is then partial. Like any balance, it holds no line dated after today.
      *
      * @param  iterable<Account>|null  $accounts
      * @return array{total: int, accounts: list<array{account: Account, balance: ?int}>, unknown: int}
@@ -193,7 +194,8 @@ final class Analysis
 
     /**
      * The day the data of each account of the perimeter start on: its opening balance or its oldest
-     * line, whichever comes first; none for an account that has neither (R-21).
+     * line, whichever comes first; none for an account that has neither (R-21). A line dated after
+     * today is no data yet (AD-022): an account that only has such lines has none.
      *
      * @param  iterable<Account>|null  $accounts
      * @return list<array{0: string, 1: ?string}> name of the account and day as YYYY-MM-DD, in the order of the names
@@ -201,7 +203,7 @@ final class Analysis
     public static function dataStarts(?iterable $accounts): array
     {
         $perimeter = Account::query()->whereIn('accounts.id', Flows::perimeter($accounts))->orderBy('name')->get();
-        $oldest = Transaction::query()->whereIn('account_id', $perimeter->modelKeys())->toBase()
+        $oldest = Transaction::query()->effective()->whereIn('account_id', $perimeter->modelKeys())->toBase()
             ->groupBy('account_id')->selectRaw('account_id, min(booked_on) as oldest')->pluck('oldest', 'account_id');
 
         return $perimeter->map(function (Account $account) use ($oldest) {

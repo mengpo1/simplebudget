@@ -35,6 +35,12 @@ use LogicException;
  * Removing a line hides it and takes it out of every balance and total; it can be restored, and
  * is never erased. Each creation, change, removal and restoration leaves a version (AD-011).
  *
+ * The register holds what happened, never what is planned (AD-022). No line is written on a day
+ * after today, and no line is moved to one. A line dated after today that is already there stays,
+ * can be corrected and removed, and counts nowhere before its day: effective() is the one rule
+ * every balance, total and analysis reads the register through. On its day it counts, with no
+ * write at all.
+ *
  * @property string $id
  * @property string $account_id
  * @property string|null $transfer_id
@@ -60,6 +66,9 @@ class Transaction extends Model
         restore as private restoreSoftDeleted;
     }
 
+    /** Said on every path that would write a line on a day after today (AD-022). */
+    public const NOT_AFTER_TODAY = 'La date d’une opération ne peut pas être postérieure à aujourd’hui : SimpleBudget suit les opérations réelles, pas les prévisions.';
+
     /** @var array<string, mixed> */
     protected $attributes = ['kind' => TransactionKind::Ordinary->value, 'exceptional' => false];
 
@@ -72,6 +81,15 @@ class Transaction extends Model
      */
     protected static function booted(): void
     {
+        // A day after today is refused when a line is created and when its day changes (AD-022).
+        // A line that already has such a day keeps it while everything else of it is corrected;
+        // its day only moves to today or before.
+        static::saving(function (Transaction $line) {
+            if ((! $line->exists || $line->isDirty('booked_on')) && $line->isFutureDated()) {
+                throw new DomainException(self::NOT_AFTER_TODAY);
+            }
+        });
+
         static::creating(function (Transaction $line) {
             if ($line->transfer_id !== null) {
                 throw new DomainException('Le lien entre une ligne et un virement ne se modifie que par le virement.');
@@ -175,6 +193,10 @@ class Transaction extends Model
             $destination = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($account->id)->lockForUpdate()->first();
             if ($destination === null || $destination->isArchived()) {
                 throw new DomainException('Un compte archivé ou inconnu ne reçoit pas de nouvelle opération.');
+            }
+            // The same refusal as save(), which is not called here: no line after today (AD-022).
+            if ($lines !== [] && self::isFutureDay(max(array_column($lines, 'booked_on')))) {
+                throw new DomainException(self::NOT_AFTER_TODAY);
             }
             $author = Auth::user();
             $now = CarbonImmutable::now();
@@ -434,6 +456,44 @@ class Transaction extends Model
     public function versions(): HasMany
     {
         return $this->hasMany(TransactionVersion::class)->with('user')->orderBy('id');
+    }
+
+    /**
+     * Whether a day, as YYYY-MM-DD, is after today: the calendar day of the installation.
+     */
+    public static function isFutureDay(string $day): bool
+    {
+        return $day > CarbonImmutable::today()->toDateString();
+    }
+
+    /**
+     * Whether this line is dated after today: it then counts nowhere yet (AD-022).
+     */
+    public function isFutureDated(): bool
+    {
+        return self::isFutureDay($this->booked_on->toDateString());
+    }
+
+    /**
+     * The lines that count: those dated today or before (AD-022). Every balance, total, list of
+     * what makes a figure and analysis goes through this one rule; a line dated after today is
+     * only shown, in the register, until its day.
+     *
+     * @param  Builder<Transaction>  $query
+     */
+    public function scopeEffective(Builder $query): void
+    {
+        $query->where($this->qualifyColumn('booked_on'), '<=', CarbonImmutable::today()->toDateString());
+    }
+
+    /**
+     * The lines dated after today: what effective() leaves out, for the register to list them.
+     *
+     * @param  Builder<Transaction>  $query
+     */
+    public function scopeFutureDated(Builder $query): void
+    {
+        $query->where($this->qualifyColumn('booked_on'), '>', CarbonImmutable::today()->toDateString());
     }
 
     /**

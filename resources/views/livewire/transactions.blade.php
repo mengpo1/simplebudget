@@ -130,10 +130,22 @@
                     <option value="1">Dépenses exceptionnelles</option>
                 </select>
             </div>
+            <div>
+                <label for="filter-future">Datées dans le futur</label>
+                <select id="filter-future" wire:model.live="future">
+                    <option value="">Indifférent</option>
+                    <option value="1">Datées dans le futur (non comptées)</option>
+                </select>
+            </div>
             <button type="button" class="secondary" wire:click="clearFilters">Effacer les filtres</button>
         </div>
         @if ($this->label !== '')
             <p class="hint">Seules les opérations du libellé « {{ $this->label }} » sont listées. <button type="button" class="link" wire:click="$set('label', '')">Voir tous les libellés</button></p>
+        @endif
+        @if ($this->future === '1')
+            <p class="hint">Seules les opérations datées après aujourd'hui sont listées. Elles sont conservées, mais ne comptent dans aucun solde, total ni analyse avant leur date :
+                les filtres qui listent ce qui est compté — dépenses, revenus, entrées et sorties de fonds, ajustements, catégorie, charges fixes, dépenses exceptionnelles — ne les listent pas.
+                <button type="button" class="link" wire:click="$set('future', '')">Voir toutes les opérations</button></p>
         @endif
         @error('min') <p class="error" role="alert">Montant minimal : {{ $message }}</p> @enderror
         @error('max') <p class="error" role="alert">Montant maximal : {{ $message }}</p> @enderror
@@ -224,6 +236,8 @@
                             {{ $line->nature()->value === 'expense' && $line->amount_cents > 0 ? 'Remboursement' : $line->nature()->label() }}
                             @if ($line->isFixedCharge()) <span class="hint">· charge fixe</span> @endif
                             @if ($line->exceptional && $line->nature()->value === 'expense') <span class="hint">· exceptionnelle</span> @endif
+                            {{-- Kept and shown, but counted nowhere before its day (AD-022). --}}
+                            @if (! $line->trashed() && $line->isFutureDated()) <span class="hint">· datée dans le futur · non comptée avant le {{ $line->booked_on->format('d/m/Y') }}</span> @endif
                         </td>
                         <td class="amount">{{ Money::format($line->amount_cents) }}</td>
                         <td class="actions">

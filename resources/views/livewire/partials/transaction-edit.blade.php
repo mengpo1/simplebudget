@@ -22,6 +22,11 @@
         <p class="hint">Cette ligne fait partie d'un virement confirmé : ni son montant ni son compte ne se modifient, et elle ne se supprime pas.</p>
     @endif
 
+    @if ($editing->isFutureDated())
+        <p class="hint">Cette opération est datée dans le futur : elle ne compte dans aucun solde, total ni analyse avant le {{ $editing->booked_on->format('d/m/Y') }}.
+            @if ($editMode !== 'fixed') Sa date peut rester telle quelle ou être ramenée à aujourd'hui ou avant, pas déplacée vers un autre jour à venir. @endif</p>
+    @endif
+
     @if ($editMode !== 'fixed')
     <form wire:submit="save">
         <div class="row">

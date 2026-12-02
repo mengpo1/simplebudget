@@ -21,13 +21,15 @@ trait ParsesAmounts
     }
 
     /**
-     * Validation rules of a calendar day typed in a form: a real date the database can hold.
+     * Validation rules of a calendar day typed in a form: a real date the database can hold, and
+     * today or before — nothing is recorded for a day that has not come (AD-022). That last bound
+     * is left out where a caller says so: the day a record already had stays as it is, even after today.
      *
      * @return list<string>
      */
-    private function day(): array
+    private function day(bool $upToToday = true): array
     {
-        return ['required', 'string', 'date_format:Y-m-d', 'after:1900-01-01', 'before:2200-01-01'];
+        return ['required', 'string', 'date_format:Y-m-d', 'after:1900-01-01', $upToToday ? 'before_or_equal:today' : 'before:2200-01-01'];
     }
 
     /** An amount as it can be typed back into a field: "1 234,56", without the currency sign. */
