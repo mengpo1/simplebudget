@@ -124,6 +124,12 @@ class Transaction extends Model
             if ($line->isDirty(['amount_cents', 'account_id'])) {
                 $line->leaveHypothesisOrFail();
             }
+            // A refund set against medical expenses keeps at least what is set against them, and its sign,
+            // until those relations are undone (Reimbursement). Read once the line is locked, just above: a
+            // relation being written waits, then counts. An expense, on its side, is never held by its refunds.
+            if ($line->isDirty('amount_cents')) {
+                Reimbursement::holdRefund($line);
+            }
         });
 
         static::deleting(fn (Transaction $line) => $line->leaveHypothesisOrFail());

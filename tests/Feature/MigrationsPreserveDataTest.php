@@ -93,6 +93,9 @@ class MigrationsPreserveDataTest extends TestCase
             unset($account['available'], $account['detected_on']);
         }
         $this->assertSame([0, 0], [DB::table('recurrences')->count(), DB::table('alerts')->count()]);
+        // LOT-06 adds the two tables of the health follow-up and changes nothing that existed: no refund is set
+        // against an expense, and nothing is said of any line, that a person did not set or say.
+        $this->assertSame([0, 0], [DB::table('reimbursements')->count(), DB::table('health_followups')->count()]);
         unset($line, $version, $account);
         $this->assertSame($before, $after);
 
@@ -144,6 +147,39 @@ class MigrationsPreserveDataTest extends TestCase
 
         DB::table('imports')->where('id', $import['id'])->delete();   // its lines go with it
         $this->assertSame(0, DB::table('import_rows')->count());
+
+        // What the health tables hold is constrained too. A refund set against an expense: two different lines that
+        // exist, a positive amount, an author for what is undone, and one relation that holds per pair of lines.
+        // Two lines written for this check, without history, on the archived account: nothing else names them.
+        [$paid, $back] = [sprintf('00000000-0000-4000-8000-%012d', 8), sprintf('00000000-0000-4000-8000-%012d', 9)];
+        foreach ([[$paid, -2500], [$back, 2500]] as [$id, $cents]) {
+            DB::table('transactions')->insert(['id' => $id, 'account_id' => '44444444-4444-4444-8444-444444444444', 'amount_cents' => $cents, 'booked_on' => '2026-03-01', 'label' => 'Essai', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $relation = ['expense_id' => $paid, 'refund_id' => $back, 'amount_cents' => 1000, 'created_by' => 1, 'created_at' => now(), 'updated_at' => now()];
+        $earlier = ['id' => 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'] + $relation;
+        $later = ['id' => 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'] + $relation;
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('reimbursements')->insert(['amount_cents' => 0] + $earlier)), 'A refund of nothing.');
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('reimbursements')->insert(['refund_id' => $paid] + $earlier)), 'A line set against itself.');
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('reimbursements')->insert(['refund_id' => '88888888-8888-4888-8888-888888888888'] + $earlier)), 'A refund that does not exist.');
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('reimbursements')->insert(['undone_at' => now()] + $earlier)), 'Undone by nobody.');
+        DB::table('reimbursements')->insert($earlier);
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('reimbursements')->insert($later)), 'Two relations that hold between the same two lines.');
+        DB::table('reimbursements')->where('id', $earlier['id'])->update(['undone_at' => now(), 'undone_by' => 2]);
+        DB::table('reimbursements')->insert($later);   // once the first is undone, the pair may be set again: the history keeps both
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('transactions')->where('id', $paid)->delete()), 'An expense that a relation names is not erased.');
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('transactions')->where('id', $back)->delete()), 'Nor is a refund.');
+        DB::table('reimbursements')->delete();
+        // What is said of a line: once per line, a payer that exists, nothing owed, and an author for a follow-up that is over.
+        $said = ['transaction_id' => $back, 'updated_by' => 1, 'created_at' => now(), 'updated_at' => now()];
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('health_followups')->insert(['payer' => 'employer'] + $said)), 'A payer that does not exist.');
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('health_followups')->insert(['expected_cents' => -1] + $said)), 'A negative amount expected.');
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('health_followups')->insert(['closed_at' => now()] + $said)), 'A follow-up ended by nobody.');
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('health_followups')->insert(['transaction_id' => '88888888-8888-4888-8888-888888888888'] + $said)), 'A follow-up of no line.');
+        DB::table('health_followups')->insert(['payer' => 'mutual', 'expected_cents' => 0] + $said);
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('health_followups')->insert($said)), 'Two follow-ups of one line.');
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('transactions')->where('id', $back)->delete()), 'A line something is said of is not erased.');
+        DB::table('health_followups')->delete();
+        DB::table('transactions')->whereIn('id', [$paid, $back])->delete();
 
         // The journal of administration actions is still protected by its trigger.
         try {
@@ -199,6 +235,12 @@ class MigrationsPreserveDataTest extends TestCase
         $this->actingAs(User::query()->findOrFail(1));
         $february = Analysis::totals(Period::month(2026, 2));
         $this->assertSame([-4590, 1], [$february['fixed_charges'], $february['fixed_count']]);
+
+        // The update of LOT-06 is undone first: its two tables go, and nothing else moves.
+        $this->assertSame([true, true], [Schema::hasTable('reimbursements'), Schema::hasTable('health_followups')]);
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertSame([false, false, true], [Schema::hasTable('reimbursements'), Schema::hasTable('health_followups'), Schema::hasTable('recurrences')]);
+        $this->assertSame([true, null, null, null, null, true, null], $marks('transactions', 'id'));
 
         // Undone, the update gives LOT-04 its marks back: yes or no, as they were.
         $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();

@@ -5,10 +5,12 @@ namespace App\Models\Scopes;
 use App\Models\Account;
 use App\Models\Alert;
 use App\Models\Category;
+use App\Models\HealthFollowup;
 use App\Models\Import;
 use App\Models\ImportProfile;
 use App\Models\ImportRow;
 use App\Models\Recurrence;
+use App\Models\Reimbursement;
 use App\Models\Transaction;
 use App\Models\TransactionVersion;
 use App\Models\Transfer;
@@ -28,6 +30,8 @@ use Illuminate\Support\Facades\Auth;
  * counts (App\Finance\Flows), never which transfer it belongs to nor what its other line is.
  * A category is visible to its owner when private, to the members of its household when common.
  * A recurring expense and an alert follow the account they belong to.
+ * A health refund set against an expense is visible to whoever sees both lines, and to nobody else;
+ * what is said of the health follow-up of a line follows that line.
  */
 class VisibleToCurrentUser implements Scope
 {
@@ -56,6 +60,13 @@ class VisibleToCurrentUser implements Scope
             $model instanceof ImportProfile => $builder->where($model->qualifyColumn('user_id'), $user->id),
             // A recurring expense and an alert belong to an account, and are worked out from its lines alone (R-22, R-26).
             $model instanceof Recurrence, $model instanceof Alert => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
+            // A health refund set against an expense: seen by whoever sees both lines — both accounts — and by
+            // nobody else (AD-022). A removed line is still a line of its account: the relation is kept, and shown.
+            $model instanceof Reimbursement => $builder
+                ->whereIn($model->qualifyColumn('expense_id'), Transaction::withTrashed()->select('transactions.id'))
+                ->whereIn($model->qualifyColumn('refund_id'), Transaction::withTrashed()->select('transactions.id')),
+            // What a person said of the health follow-up of a line follows that line.
+            $model instanceof HealthFollowup => $builder->whereIn($model->qualifyColumn('transaction_id'), Transaction::withTrashed()->select('transactions.id')),
             // One's own private categories, and the common ones of one's household (R-17).
             $model instanceof Category => $builder->where(fn (Builder $category) => $category
                 ->where($model->qualifyColumn('user_id'), $user->id)

@@ -151,6 +151,14 @@
                         @endif
                     </p>
                 </div>
+                <div class="tile">
+                    <p class="label">Reste à charge santé</p>
+                    <p class="value">{{ Money::format($healthRemaining) }}</p>
+                    <p class="hint">
+                        Dépenses de santé payées sur la période, remboursements reçus déduits.
+                        <a href="{{ route('health', array_filter(['periode' => 'custom', 'du' => $span->from->toDateString(), 'au' => $span->to->toDateString(), 'comptes' => $this->accounts])) }}">Santé et remboursements</a>
+                    </p>
+                </div>
             </div>
 
             <section class="card">

@@ -6,6 +6,7 @@ use App\Enums\AlertState;
 use App\Enums\RecurrenceState;
 use App\Finance\Analysis;
 use App\Finance\Period;
+use App\Health\Coverage;
 use App\Livewire\Concerns\ChoosesAccounts;
 use App\Models\Account;
 use App\Models\Alert;
@@ -85,6 +86,8 @@ class Dashboard extends Component
             'pending' => Recurrence::query()->where('state', RecurrenceState::Proposed)->when($accounts !== null, fn ($query) => $query->whereIn('account_id', $accounts->modelKeys()))->count(),
             'alerts' => Alert::query()->standing()->where('state', AlertState::Open)->when($accounts !== null, fn ($query) => $query->whereIn('account_id', $accounts->modelKeys()))->count(),
             'subscriptionsMonthly' => (int) collect(Overview::of($accounts, $today, subscriptionsOnly: true))->sum('monthly'),
+            // What the medical expenses of the period cost once the refunds the reader sees are deducted (App\Health\Coverage).
+            'healthRemaining' => Coverage::of($period, $accounts)['totals']['remaining'],
             // The register, on the same accounts and days: the lines behind a figure.
             'filters' => array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]),
         ]);

@@ -6,6 +6,7 @@ use App\Livewire\Admin\Users;
 use App\Livewire\Alerts;
 use App\Livewire\Analyses;
 use App\Livewire\Categories;
+use App\Livewire\Health;
 use App\Livewire\ImportPage;
 use App\Livewire\Imports;
 use App\Livewire\Recurrences;
@@ -27,6 +28,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/analyses', Analyses::class)->name('analyses');
     Route::get('/charges', Recurrences::class)->name('recurrences');
     Route::get('/alertes', Alerts::class)->name('alerts');
+    Route::get('/sante', Health::class)->name('health');
     Route::view('/profil/securite', 'profile.security')->name('profile.security');
 
     Route::get('/administration/utilisateurs', Users::class)->middleware('can:admin')->name('admin.users');
