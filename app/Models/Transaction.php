@@ -11,6 +11,7 @@ use App\Enums\TransactionKind;
 use App\Enums\TransactionNature;
 use App\Models\Concerns\IdentifiedByUuid;
 use App\Models\Scopes\VisibleToCurrentUser;
+use App\Recurring\Detector;
 use Carbon\CarbonImmutable;
 use Database\Factories\TransactionFactory;
 use DomainException;
@@ -44,7 +45,8 @@ use LogicException;
  * @property string $label_key
  * @property string|null $category_id
  * @property CategorySource|null $category_source
- * @property bool $fixed_charge
+ * @property bool|null $fixed_charge said by a person to be a fixed charge (true) or not to be one (false); null when nobody said: the line then follows the recurring expense that holds it (R-23)
+ * @property bool $exceptional said by a person not to be an ordinary expense (R-25)
  */
 #[Fillable(['amount_cents', 'booked_on', 'label'])]
 #[Hidden(['transfer_id'])]
@@ -59,7 +61,7 @@ class Transaction extends Model
     }
 
     /** @var array<string, mixed> */
-    protected $attributes = ['kind' => TransactionKind::Ordinary->value, 'fixed_charge' => false];
+    protected $attributes = ['kind' => TransactionKind::Ordinary->value, 'exceptional' => false];
 
     /**
      * A line of a confirmed transfer keeps its amount and its account, and cannot be removed:
@@ -95,8 +97,8 @@ class Transaction extends Model
                 // Its amount is the gap of one day, and its label holds the observed balance and the reason.
                 throw new DomainException('Un ajustement ne se modifie pas : supprimez-le et refaites le rapprochement.');
             }
-            if ($line->kind === TransactionKind::Adjustment && $line->isDirty(['category_id', 'fixed_charge'])) {
-                throw new DomainException('Un ajustement n’a ni catégorie ni caractère de charge fixe.');
+            if ($line->kind === TransactionKind::Adjustment && $line->isDirty(['category_id', 'fixed_charge', 'exceptional'])) {
+                throw new DomainException('Un ajustement n’a ni catégorie ni caractère de charge fixe ou de dépense exceptionnelle.');
             }
             if ($line->isDirty('account_id')) {
                 $line->arriveOn($line->getOriginal('account_id'));
@@ -111,12 +113,17 @@ class Transaction extends Model
         // The history of the line, written in the same database transaction as the change itself.
         static::created(fn (Transaction $line) => $line->recordVersion(TransactionChange::Created));
         static::updated(function (Transaction $line) {
-            if ($line->wasChanged(['account_id', 'amount_cents', 'booked_on', 'label', 'category_id', 'category_source', 'fixed_charge'])) {
+            if ($line->wasChanged(['account_id', 'amount_cents', 'booked_on', 'label', 'category_id', 'category_source', 'fixed_charge', 'exceptional'])) {
                 $line->recordVersion(TransactionChange::Updated);
             }
         });
         static::deleted(fn (Transaction $line) => $line->recordVersion(TransactionChange::Deleted));
         static::restored(fn (Transaction $line) => $line->recordVersion(TransactionChange::Restored));
+
+        // Whatever changes the register of an account asks for its recurring expenses and alerts to be worked out again (R-27).
+        static::saved(fn (Transaction $line) => Detector::due([$line->account_id, $line->getOriginal('account_id')]));
+        static::deleted(fn (Transaction $line) => Detector::due([$line->account_id]));
+        static::restored(fn (Transaction $line) => Detector::due([$line->account_id]));
     }
 
     /**
@@ -189,6 +196,7 @@ class Transaction extends Model
                 DB::table('transactions')->insert($rows);
                 DB::table('transaction_versions')->insert($versions);
             }
+            Detector::due([$destination->id]);
 
             return $ids;
         });
@@ -218,6 +226,7 @@ class Transaction extends Model
                     'account_id' => $line->account_id, 'amount_cents' => $line->amount_cents, 'booked_on' => $line->booked_on->toDateString(),
                     'label' => $line->label, 'created_at' => $now,
                 ] + $line->categoryState())->all());
+                Detector::due($lines->pluck('account_id')->unique()->all());
             }
         });
     }
@@ -246,9 +255,10 @@ class Transaction extends Model
                     'transaction_id' => $line->id, 'user_id' => $author instanceof User ? $author->id : null, 'action' => TransactionChange::Updated->value,
                     'account_id' => $line->account_id, 'amount_cents' => $line->amount_cents, 'booked_on' => $line->booked_on->toDateString(),
                     'label' => $line->label, 'created_at' => $now,
-                    'category_id' => $categoryId, 'category_source' => $source?->value, 'fixed_charge' => $line->fixed_charge,
+                    'category_id' => $categoryId, 'category_source' => $source?->value, 'fixed_charge' => $line->fixed_charge, 'exceptional' => $line->exceptional,
                 ])->values()->all());
             }
+            Detector::due($changing->pluck('account_id')->unique()->all());
 
             return $changing->count();
         });
@@ -309,11 +319,11 @@ class Transaction extends Model
     }
 
     /**
-     * @return array{category_id: ?string, category_source: ?string, fixed_charge: bool} as a version keeps them
+     * @return array{category_id: ?string, category_source: ?string, fixed_charge: ?bool, exceptional: bool} as a version keeps them
      */
     private function categoryState(): array
     {
-        return ['category_id' => $this->category_id, 'category_source' => $this->category_source?->value, 'fixed_charge' => $this->fixed_charge];
+        return ['category_id' => $this->category_id, 'category_source' => $this->category_source?->value, 'fixed_charge' => $this->fixed_charge, 'exceptional' => $this->exceptional];
     }
 
     /**
@@ -383,6 +393,7 @@ class Transaction extends Model
             'booked_on' => 'immutable_date',
             'category_source' => CategorySource::class,
             'fixed_charge' => 'boolean',
+            'exceptional' => 'boolean',
         ];
     }
 
@@ -470,7 +481,34 @@ class Transaction extends Model
         $query->select('transactions.*')
             ->selectRaw('exists('.$confirmed->toSql().') as in_confirmed_transfer', $confirmed->getBindings())
             ->selectRaw('exists('.$counterpart->toSql().') as counterpart_is_visible', $counterpart->getBindings())
-            ->selectRaw($countedAs.' as counted_as', $bindings);
+            ->selectRaw($countedAs.' as counted_as', $bindings)
+            ->selectRaw(self::fixedSql().' as held_as_fixed');
+    }
+
+    /**
+     * Whether a line is a fixed charge (docs/FINANCE.md R-23): what a person said of it, by hand —
+     * yes or no —, or else whether a recurring expense followed as a fixed charge holds it. The
+     * mark only counts while the line counts as an expense: that is for the caller to ask.
+     *
+     * @return string an SQL expression giving true or false for the "transactions" row at hand
+     */
+    public static function fixedSql(): string
+    {
+        $followedAsFixed = Recurrence::holding()->selectRaw('1')->whereRaw("recurrences.fixed_charge and recurrences.state in ('confirmed', 'stopped')");
+
+        return 'coalesce(transactions.fixed_charge, exists('.$followedAsFixed->toSql().'))';
+    }
+
+    /**
+     * Whether this line is a fixed charge for the syntheses. The query must have used withNature().
+     */
+    public function isFixedCharge(): bool
+    {
+        if (! array_key_exists('held_as_fixed', $this->attributes)) {
+            throw new LogicException('Load the line with withNature() before asking whether it is a fixed charge.');
+        }
+
+        return (bool) $this->attributes['held_as_fixed'] && $this->nature() === TransactionNature::Expense;
     }
 
     /**
@@ -522,6 +560,22 @@ class Transaction extends Model
             $this->attributes['counted_as'] === CategoryKind::Income->value => TransactionNature::Income,
             default => TransactionNature::Expense,
         };
+    }
+
+    /**
+     * A person says that this line is a fixed charge, or takes that back (R-23). Taking it back
+     * leaves nothing said — unless a recurring expense followed as a fixed charge holds the line:
+     * the line is then said not to be one, and stays out whatever that recurring expense becomes.
+     */
+    public function markFixed(bool $fixed): void
+    {
+        $held = self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)
+            ->whereExists(Recurrence::holding()->selectRaw('1')->whereRaw("recurrences.fixed_charge and recurrences.state in ('confirmed', 'stopped')"))->exists();
+        $this->fixed_charge = match (true) {
+            $fixed => $held ? null : true,
+            default => $held ? false : null,
+        };
+        $this->save();
     }
 
     /**

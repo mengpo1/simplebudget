@@ -358,19 +358,20 @@ class CategorizationTest extends TestCase
 
         $history = fn (Transaction $line) => DB::table('transaction_versions')->where('transaction_id', $line->id)->orderBy('id')
             ->get()->map(fn (object $version) => [$version->action, $version->user_id, $version->category_id, $version->category_source, $version->fixed_charge])->all();
+        // The mark of fixed charge is what a person said: nothing (null) until somebody says yes or no.
         $this->assertSame([
-            ['created', $this->alice->id, null, null, false],
-            ['updated', $this->alice->id, $books->id, 'manual', false],
+            ['created', $this->alice->id, null, null, null],
+            ['updated', $this->alice->id, $books->id, 'manual', null],
             ['updated', $this->alice->id, $books->id, 'manual', true],
         ], $history($first));
         // The line that followed has its version too, by the person whose choice it follows.
         $this->assertSame([
-            ['created', $this->alice->id, null, null, false],
-            ['updated', $this->alice->id, $books->id, 'learned', false],
+            ['created', $this->alice->id, null, null, null],
+            ['updated', $this->alice->id, $books->id, 'learned', null],
         ], $history($second));
         // A line created with a category has it in its first version.
         $shop = $this->line($this->alicePrivate, 'CARREFOUR CITY');
-        $this->assertSame([['created', $this->alice->id, $this->common('food.groceries')->id, 'dictionary', false]], $history($shop));
+        $this->assertSame([['created', $this->alice->id, $this->common('food.groceries')->id, 'dictionary', null]], $history($shop));
     }
 
     public function test_a_choice_made_on_a_private_account_writes_nothing_on_a_joint_account(): void

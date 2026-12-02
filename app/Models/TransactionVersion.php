@@ -27,7 +27,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $label
  * @property string|null $category_id
  * @property CategorySource|null $category_source
- * @property bool $fixed_charge
+ * @property bool|null $fixed_charge
+ * @property bool $exceptional
  * @property CarbonImmutable $created_at
  */
 #[ScopedBy(VisibleToCurrentUser::class)]
@@ -44,6 +45,7 @@ class TransactionVersion extends Model
             'action' => TransactionChange::class,
             'category_source' => CategorySource::class,
             'fixed_charge' => 'boolean',
+            'exceptional' => 'boolean',
             'amount_cents' => 'integer',
             'booked_on' => 'immutable_date',
             'created_at' => 'immutable_datetime',

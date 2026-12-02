@@ -67,22 +67,24 @@ class MigrationsPreserveDataTest extends TestCase
             $this->assertNull($transfer['removed_at']);
             unset($transfer['removed_at']);
         }
-        // LOT-04 adds columns as well. A line that existed has the key of the label it was created with,
-        // no category, and is no fixed charge; its versions have no category either; an account counts
-        // as available cash unless it is a savings account.
+        // LOT-04 and LOT-05 add columns as well. A line that existed has the key of the label it was
+        // created with, no category, nothing said of it as a fixed charge, and is no exceptional expense;
+        // its versions likewise; an account counts as available cash unless it is a savings account,
+        // and its recurring expenses are still to be worked out.
         $keys = ['COURSES BIO', 'SALAIRE', 'EPARGNE', 'EPARGNE', 'AJUSTEMENT SOLDE CONSTATE EUR', 'SAISIE PAR ERREUR', 'BOULANGERIE'];
         foreach ($after['transactions'] as $n => &$line) {
-            $this->assertSame([$keys[$n], null, null, false], [$line['label_key'], $line['category_id'], $line['category_source'], $line['fixed_charge']]);
-            unset($line['label_key'], $line['category_id'], $line['category_source'], $line['fixed_charge']);
+            $this->assertSame([$keys[$n], null, null, null, false], [$line['label_key'], $line['category_id'], $line['category_source'], $line['fixed_charge'], $line['exceptional']]);
+            unset($line['label_key'], $line['category_id'], $line['category_source'], $line['fixed_charge'], $line['exceptional']);
         }
         foreach ($after['transaction_versions'] as &$version) {
-            $this->assertSame([null, null, false], [$version['category_id'], $version['category_source'], $version['fixed_charge']]);
-            unset($version['category_id'], $version['category_source'], $version['fixed_charge']);
+            $this->assertSame([null, null, null, false], [$version['category_id'], $version['category_source'], $version['fixed_charge'], $version['exceptional']]);
+            unset($version['category_id'], $version['category_source'], $version['fixed_charge'], $version['exceptional']);
         }
         foreach ($after['accounts'] as &$account) {
-            $this->assertSame($account['type'] !== 'savings', $account['available']);
-            unset($account['available']);
+            $this->assertSame([$account['type'] !== 'savings', true], [$account['available'], $account['detection_due']]);
+            unset($account['available'], $account['detection_due']);
         }
+        $this->assertSame([0, 0], [DB::table('recurrences')->count(), DB::table('alerts')->count()]);
         unset($line, $version, $account);
         $this->assertSame($before, $after);
 

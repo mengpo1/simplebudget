@@ -26,7 +26,7 @@ final class Analysis
      * one for another (DF-021).
      *
      * @param  iterable<Account>|null  $accounts  the perimeter; null means every account the current user may see
-     * @return array{income: int, expense: int, funds_in: int, funds_out: int, adjustments: int, flow_balance: int, fixed_charges: int, fixed_count: int, left_after_fixed_charges: ?int, uncategorised: int}
+     * @return array{income: int, expense: int, funds_in: int, funds_out: int, adjustments: int, flow_balance: int, fixed_charges: int, fixed_count: int, left_after_fixed_charges: ?int, exceptional: int, exceptional_count: int, uncategorised: int}
      */
     public static function totals(Period $period, ?iterable $accounts = null): array
     {
@@ -34,10 +34,14 @@ final class Analysis
         [$countedAs, $bindings] = Transaction::countedAsSql();
         $ordinary = self::ordinary($period->from, $period->to, $accounts);
 
-        // Fixed charges: expenses that somebody marked, line by line. Nothing is inferred.
-        $fixed = (clone $ordinary)->where('transactions.fixed_charge', true)->whereRaw($countedAs.' = ?', [...$bindings, CategoryKind::Expense->value])
-            ->toBase()->selectRaw('coalesce(sum(transactions.amount_cents), 0) as total, count(*) as lines')->first();
+        // Fixed charges: the expenses a person said to be one, and those of the recurring expenses
+        // followed as fixed charges, unless a person said otherwise of a line (R-23). Nothing proposed counts.
+        $expenses = (clone $ordinary)->whereRaw($countedAs.' = ?', [...$bindings, CategoryKind::Expense->value]);
+        $sum = fn (Builder $lines) => $lines->toBase()->selectRaw('coalesce(sum(transactions.amount_cents), 0) as total, count(*) as lines')->first();
+        $fixed = $sum((clone $expenses)->whereRaw(Transaction::fixedSql()));
         $fixedCount = (int) ($fixed->lines ?? 0);
+        // Exceptional expenses: said so by a person; counted in the expenses like any other, and shown apart (R-25).
+        $exceptional = $sum((clone $expenses)->where('transactions.exceptional', true));
 
         return $flows + [
             // Everything that entered the perimeter or left it; adjustments are no flow.
@@ -46,6 +50,8 @@ final class Analysis
             'fixed_count' => $fixedCount,
             // Without any marked fixed charge the indicator is not known: it is not the income.
             'left_after_fixed_charges' => $fixedCount > 0 ? $flows['income'] + (int) $fixed->total : null,
+            'exceptional' => (int) ($exceptional->total ?? 0),
+            'exceptional_count' => (int) ($exceptional->lines ?? 0),
             // What is left to categorise, lines of zero included: what the register lists as uncategorised.
             'uncategorised' => Flows::lines($period->from, $period->to, $accounts)->ordinary()->where(fn (Builder $line) => $line
                 ->whereNull('transactions.category_id')->orWhereNotIn('transactions.category_id', Category::query()->select('id')))->count(),

@@ -456,7 +456,7 @@ class SynthesisPagesTest extends TestCase
         $register->call('markFixed', $sent->id, true)->assertHasErrors('register');
         $register->call('markFixed', $sent->id, false)->assertHasNoErrors();
         $register->set('selected', [$givenBack->id])->call('markSelectedFixed', false)->assertHasNoErrors();
-        $this->assertSame([false, false], [$sent->refresh()->fixed_charge, $givenBack->refresh()->fixed_charge]);
+        $this->assertSame([null, null], [$sent->refresh()->fixed_charge, $givenBack->refresh()->fixed_charge]);
         $register->call('markFixed', $sent->id, false)->assertHasErrors('register');
         // A refund marked as a fixed charge lowers them: 700,00 - 10,00, and what is left grows by as much.
         $refund = Transaction::query()->where('label', 'Ope')->sole();

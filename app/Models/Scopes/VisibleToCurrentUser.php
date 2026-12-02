@@ -3,10 +3,12 @@
 namespace App\Models\Scopes;
 
 use App\Models\Account;
+use App\Models\Alert;
 use App\Models\Category;
 use App\Models\Import;
 use App\Models\ImportProfile;
 use App\Models\ImportRow;
+use App\Models\Recurrence;
 use App\Models\Transaction;
 use App\Models\TransactionVersion;
 use App\Models\Transfer;
@@ -25,6 +27,7 @@ use Illuminate\Support\Facades\Auth;
  * who declared it, and to nobody else: what others may know about a line they see is only how it
  * counts (App\Finance\Flows), never which transfer it belongs to nor what its other line is.
  * A category is visible to its owner when private, to the members of its household when common.
+ * A recurring expense and an alert follow the account they belong to.
  */
 class VisibleToCurrentUser implements Scope
 {
@@ -51,6 +54,8 @@ class VisibleToCurrentUser implements Scope
                     ->orWhere($model->qualifyColumn('user_id'), $user->id)),
             $model instanceof ImportRow => $builder->whereIn($model->qualifyColumn('import_id'), Import::query()->select('id')),
             $model instanceof ImportProfile => $builder->where($model->qualifyColumn('user_id'), $user->id),
+            // A recurring expense and an alert belong to an account, and are worked out from its lines alone (R-22, R-26).
+            $model instanceof Recurrence, $model instanceof Alert => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
             // One's own private categories, and the common ones of one's household (R-17).
             $model instanceof Category => $builder->where(fn (Builder $category) => $category
                 ->where($model->qualifyColumn('user_id'), $user->id)
