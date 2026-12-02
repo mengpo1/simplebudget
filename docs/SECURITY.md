@@ -24,7 +24,7 @@ Limite assumée : l'administrateur **du serveur** (accès à la base, aux fichie
 techniquement lire toutes les données. La confidentialité entre membres est garantie par l'application, pas
 contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08).
 
-## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-03)
+## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-04)
 
 | Mesure | Mise en œuvre | Tests |
 |---|---|---|
@@ -38,6 +38,9 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Identifiants aléatoires, sans valeur d'autorisation (AD-009) | UUID v4 tirés au hasard pour comptes, transactions, virements et imports (jusqu'au LOT-03 ils commençaient par l'instant de création, ce que le cadriciel fait par défaut : les identifiants créés avant restent ordonnés dans le temps). Chaque écran retrouve ses objets à travers le filtre d'accès : un identifiant mal formé, inconnu ou hors d'atteinte reçoit la même réponse « introuvable » ; les droits (titulaire pour gérer un compte, membre pour y saisir, auteur pour un virement) sont vérifiés à chaque action, y compris quand le navigateur force un état du formulaire | `TransfersPageTest`, `AccountsPageTest`, `RegisterTest` |
 | Corrections tracées (AD-011) | Suppression logique et réversible ; chaque création, modification, suppression et restauration d'une ligne laisse une version avec son auteur, écrite dans la même transaction. Une ligne ne se déplace qu'entre deux comptes vus par les mêmes personnes : son historique ne révèle donc jamais un compte privé, et elle ne quitte jamais le registre d'un membre sans y laisser de trace. Les règles qui protègent une ligne (virement confirmé, ajustement, compte archivé, déplacement) sont dans le modèle, pas dans les formulaires | `RegisterTest`, `TransferTest` |
 | Contrepartie privée d'un virement jamais révélée (AD-008) | L'enregistrement d'un virement n'est visible que de son auteur, seul à pouvoir le confirmer ou le défaire. Pour les autres, la ligne visible a le même classement, les mêmes réponses et les mêmes refus que l'autre ligne soit cachée, non suivie ou inconnue ; l'identifiant du virement n'est ni affiché ni sérialisé ; lier une ligne ne change pas ses dates ; aucun libellé n'est dérivé de l'autre compte ; une hypothèse de virement ne verrouille rien. Lignes d'un virement confirmé non modifiables, y compris par une copie de la ligne chargée avant le lien ; aucune ligne ne se crée déjà liée. Ce qui subsiste est en §3 | `TransferPrivacyTest`, `TransferTest` |
+| Catégories cloisonnées (AD-018, R-17) | Une catégorie est commune à un foyer ou privée à une personne ; le filtre unique `VisibleToCurrentUser` s'y applique. Une ligne ne prend qu'une catégorie que voient tous ceux qui voient son compte : jamais une catégorie privée sur un compte joint. Une catégorie hors de portée répond « introuvable » ; pour qui ne la voit pas, la ligne est non catégorisée et compte selon son signe | `CategorizationTest`, `CategoryPagesTest`, `AnalysisTest` |
+| Catégorisation sans fuite (AD-019, R-18) | Locale : aucun appel réseau, aucun service externe. Rien n'est stocké de ce qui est « appris » : la catégorie d'une ligne se lit dans les choix manuels des comptes que voient **tous** les lecteurs de son compte, choisis d'après le compte et jamais d'après la personne qui agit. Un choix fait sur un compte privé n'enseigne donc rien à un compte joint ni à quelqu'un d'autre, et n'y écrit rien : le recalcul qui suit un choix se limite aux comptes que ce choix enseigne, si bien qu'aucune version signée n'apparaît sur une ligne du compte joint à la suite d'un choix fait ailleurs (constat de la revue du LOT-04, corrigé). Un recalcul n'écrit que dans les lignes que voit son auteur | `CategorizationTest`, `ImportCategoriesTest` |
+| Synthèses bornées à ce que voit le lecteur (INV-18) | Tableau de bord, analyses, graphiques et comparaisons lisent le registre à travers le même filtre d'accès ; le choix de comptes n'est retenu que parmi les comptes visibles — un identifiant étranger placé dans l'adresse ne coche rien et ne change aucune réponse ; un administrateur n'y voit que ses propres comptes. Les paramètres d'adresse mal formés sont lus comme une absence de choix ; les formulaires forgés (cases qui ne sont pas des identifiants, champs absents) sont refusés comme des formulaires vides ; un montant à la limite de ce qui se saisit n'empêche l'affichage d'aucune page | `AnalysisTest`, `SynthesisPagesTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
 | Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
 | Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | `SignInTest` |
@@ -174,6 +177,26 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   l'accès à l'une des lignes, le virement reste en l'état (LOT-07). Sur un compte joint, le premier membre qui
   confirme un virement sur une ligne en décide : un autre membre ne peut ni le défaire ni y substituer le sien,
   et doit le lui demander.
+- **Catégories et synthèses** (LOT-04) :
+  - sur un compte joint, chaque membre voit la catégorie choisie par un autre, le nom de son auteur dans
+    l'historique de la ligne, et la marque « charge fixe » : c'est la règle voulue pour un compte commun ;
+  - une catégorie commune se renomme et s'archive par tout membre du foyer, sans validation des autres ; ces
+    changements ne sont pas journalisés (seul le classement des lignes a un historique) ;
+  - le nom d'une catégorie privée n'apparaît jamais à autrui ; en revanche, une personne qui change de foyer
+    garde sur ses lignes privées l'identifiant de catégories de l'ancien foyer, qu'elle ne voit plus : ces
+    lignes redeviennent « non catégorisées » pour elle (LOT-07) ;
+  - le dictionnaire local est une liste de mots-clés générale : il se trompe sur des enseignes homonymes, et
+    une correction manuelle prime toujours. Il ne contient aucune donnée personnelle ;
+  - la règle « une ligne ne prend qu'une catégorie visible de tous les lecteurs du compte » est une garde
+    applicative, vérifiée à chaque choix ; la base ne l'impose pas (elle impose seulement qu'une catégorie
+    référencée existe et ne se supprime pas) ;
+  - demander « Classer automatiquement » recalcule aussi les lignes automatiques des comptes joints, et y laisse
+    une version au nom de qui l'a demandé : cela ne dit rien d'un compte privé, les lignes d'un compte joint
+    n'apprenant que des comptes joints ;
+  - une sous-catégorie privée reste en service quand un autre membre archive la catégorie commune qui la
+    porte : sa propriétaire la retrouve sous cette catégorie, affichée comme archivée ;
+  - les graphiques n'exécutent aucun script : ce sont du HTML, du CSS et du SVG produits par le serveur, où
+    libellés et noms de catégories sont échappés comme partout.
 - Déploiement : images Docker référencées par étiquette et non par empreinte ; sauvegarde, restauration et
   réglages fins du reverse proxy au LOT-08.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.

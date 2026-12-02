@@ -31,6 +31,16 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, TwoFactorAuthenticatable;
 
+    /** A person without household keeps their own copy of the initial categories (docs/FINANCE.md R-17). */
+    protected static function booted(): void
+    {
+        static::saved(function (User $user) {
+            if ($user->household_id === null && ($user->wasRecentlyCreated || $user->wasChanged('household_id'))) {
+                Category::seedFor($user);
+            }
+        });
+    }
+
     /**
      * @return array<string, string>
      */

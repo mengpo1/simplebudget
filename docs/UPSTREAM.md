@@ -137,3 +137,21 @@ La comparaison a été faite sur pièces, aux commits épinglés (§1), après l
 laissés ouverts sont dans `FINANCE.md` §5. La lecture d'`Amount.php` n'a pas été exécutée, seulement lue.
 L'extraction du commerçant depuis les libellés (Actual, `boursobank_bousfrppxxx.ts`) reste à faire avec la
 catégorisation (LOT-04).
+
+## 7. Catégorisation et analyses (LOT-04)
+
+Examen fait avant d'écrire le mécanisme, aux commits épinglés (§1). « Lu » = lu dans le code.
+
+| Source | Constat (lu) | Décision |
+|---|---|---|
+| Actual `sync-server/src/app-gocardless/banks/boursobank_bousfrppxxx.ts` (4 Ko, + spec 5 Ko) | Motifs des libellés BoursoBank : `CARTE jj/mm/aa … CB*1234`, `RETRAIT DAB`, `VIR`, `VIR INST`, `PRLV SEPA`, `VIR SEPA`, `ECH PRET:`, `AVOIR` | **Transposé** en PHP dans `App\Categories\LabelKey` : ces préfixes, dates et numéros de carte sont retirés pour former la clé de libellé (`THIRD_PARTY_NOTICES.md`) |
+| Actual `banks/fortuneo_ftnofrp1xxx.ts` (1,6 Ko, + spec 6 Ko) | Mots-clés retirés des libellés Fortuneo : `VIR INST`, `VIR`, `PRLV`, `ANN CARTE`, `CARTE jj/mm` | **Transposé** avec les précédents |
+| Actual `util/title/` (≈ 6 Ko) | Mise en casse titre, listes anglaises | Écarté : la clé est en majuscules sans accents, le libellé affiché reste celui de la banque |
+| Actual `loot-core/src/server/transactions/transaction-rules.ts` (`getProbableCategory`, `updateCategoryRules`, l. 976-1088) | Apprentissage par tiers : parmi les 5 dernières transactions du tiers sur ±180 jours, une catégorie présente au moins 3 fois devient une règle « tiers → catégorie » ; à égalité la plus récente l'emporte | **Principe repris** (les corrections passées d'un même libellé désignent la catégorie), **règle durcie** : unanimité des choix manuels, sinon non catégorisé — pas de majorité, pas de règle stockée (DF-010), pas de seuil d'attente |
+| Actual `accounts/sync.ts` l. 706 | À la resynchronisation, la catégorie existante est conservée | Même garantie : une ligne retrouvée par un réimport n'est pas modifiée (R-15, R-18) |
+| Actual `default-db.sqlite` | Sept catégories par défaut, en anglais (Food, General, Bills…) | Écarté : trop pauvre ; nomenclature française écrite pour le projet |
+| Firefly III `app/TransactionRules/` | Seule catégorisation automatique : le moteur de règles de l'utilisateur ; catégories à un seul niveau, aucune par défaut | Écarté (DF-010) |
+| Firefly III `Report/CategoryController.php`, `Chart/*` ; Chart.js 2.7.1 (208 Ko) en v1, 4.x en v3 | Rapports par catégorie ; pourcentages = parts d'un total ; aucune variation entre périodes | Écarté : dépendance de 200 Ko pour quatre graphiques en barres, dessinés ici en SVG par Blade |
+| Actual `components/reports/` (recharts, React) | Rapports riches ; le mois en cours y est comparé au même jour du mois de référence | Écarté (frontend séparé) ; l'idée de la comparaison à date égale est notée dans `FINANCE.md` §5 |
+| Les deux projets | Aucun dictionnaire de commerçants ni nomenclature française | Dictionnaire et nomenclature écrits pour le projet |
+

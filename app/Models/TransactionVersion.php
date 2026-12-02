@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\CategorySource;
 use App\Enums\TransactionChange;
 use App\Models\Scopes\VisibleToCurrentUser;
 use Carbon\CarbonImmutable;
@@ -24,6 +25,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $amount_cents
  * @property CarbonImmutable $booked_on
  * @property string $label
+ * @property string|null $category_id
+ * @property CategorySource|null $category_source
+ * @property bool $fixed_charge
  * @property CarbonImmutable $created_at
  */
 #[ScopedBy(VisibleToCurrentUser::class)]
@@ -38,6 +42,8 @@ class TransactionVersion extends Model
     {
         return [
             'action' => TransactionChange::class,
+            'category_source' => CategorySource::class,
+            'fixed_charge' => 'boolean',
             'amount_cents' => 'integer',
             'booked_on' => 'immutable_date',
             'created_at' => 'immutable_datetime',
@@ -58,5 +64,15 @@ class TransactionVersion extends Model
     public function account(): BelongsTo
     {
         return $this->belongsTo(Account::class);
+    }
+
+    /**
+     * The category the line had then, when the current user sees it.
+     *
+     * @return BelongsTo<Category, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
     }
 }

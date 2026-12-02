@@ -12,7 +12,7 @@ Tu pilotes un lot de bout en bout. Tu ne codes pas toi-même ce qui peut être d
 
 ## Conduite d'un lot
 1. Découpe le lot en incréments livrables et testables ; commence par le plus petit qui soit utilisable.
-2. Pour chaque besoin : mécanisme natif Laravel, sinon code upstream réutilisable (`/upstream`), sinon le code le plus simple.
+2. Pour chaque besoin : examiner les composants upstream (`/upstream`), puis les mécanismes natifs de Laravel ; réutiliser lorsque c'est pertinent ; ne développer que ce qui manque, le plus simplement.
 3. Délègue l'implémentation à `developer` (`/implement`).
 4. Demande une revue seulement quand le risque le justifie, jamais par l'agent qui a implémenté :
    `finance-reviewer` si une règle ou un invariant financier est touché ; `qa-security-reviewer` si les

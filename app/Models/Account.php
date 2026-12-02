@@ -29,8 +29,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $opening_balance_cents
  * @property CarbonImmutable|null $opening_balance_on
  * @property CarbonImmutable|null $archived_at
+ * @property bool $available whether its balance counts as available cash: its owner's choice (docs/FINANCE.md R-20)
  */
-#[Fillable(['name', 'type', 'opening_balance_cents', 'opening_balance_on'])]
+#[Fillable(['name', 'type', 'opening_balance_cents', 'opening_balance_on', 'available'])]
 #[ScopedBy(VisibleToCurrentUser::class)]
 class Account extends Model
 {
@@ -39,6 +40,10 @@ class Account extends Model
 
     protected static function booted(): void
     {
+        // Unless its owner says otherwise, a current account counts as available cash and savings do not.
+        static::creating(function (Account $account) {
+            $account->available ??= $account->type !== AccountType::Savings;
+        });
         static::saving(function (Account $account) {
             if ($account->household_id !== null && $account->owner?->household_id !== $account->household_id) {
                 throw new DomainException('Un compte joint appartient au foyer de son titulaire.');
@@ -59,6 +64,7 @@ class Account extends Model
             'opening_balance_cents' => 'integer',
             'opening_balance_on' => 'immutable_date',
             'archived_at' => 'immutable_datetime',
+            'available' => 'boolean',
         ];
     }
 

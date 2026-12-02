@@ -20,6 +20,12 @@ class Household extends Model
      */
     public const NAME_WITHOUT_JOURNAL_MARKS = 'not_regex:/[«»→]/u';
 
+    /** A household starts with the initial categories, common to its members (docs/FINANCE.md R-17). */
+    protected static function booted(): void
+    {
+        static::created(fn (Household $household) => Category::seedFor($household));
+    }
+
     /**
      * @return HasMany<User, $this>
      */

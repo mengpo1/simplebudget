@@ -3,6 +3,8 @@
 use App\Http\Controllers\HomeController;
 use App\Livewire\Accounts;
 use App\Livewire\Admin\Users;
+use App\Livewire\Analyses;
+use App\Livewire\Categories;
 use App\Livewire\ImportPage;
 use App\Livewire\Imports;
 use App\Livewire\Transactions;
@@ -19,6 +21,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/virements', Transfers::class)->name('transfers');
     Route::get('/imports', Imports::class)->name('imports');
     Route::get('/imports/{id}', ImportPage::class)->name('imports.show');
+    Route::get('/categories', Categories::class)->name('categories');
+    Route::get('/analyses', Analyses::class)->name('analyses');
     Route::view('/profil/securite', 'profile.security')->name('profile.security');
 
     Route::get('/administration/utilisateurs', Users::class)->middleware('can:admin')->name('admin.users');

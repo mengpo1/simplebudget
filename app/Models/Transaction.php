@@ -2,6 +2,10 @@
 
 namespace App\Models;
 
+use App\Categories\Categorizer;
+use App\Categories\LabelKey;
+use App\Enums\CategoryKind;
+use App\Enums\CategorySource;
 use App\Enums\TransactionChange;
 use App\Enums\TransactionKind;
 use App\Enums\TransactionNature;
@@ -19,6 +23,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use LogicException;
@@ -36,6 +41,10 @@ use LogicException;
  * @property int $amount_cents
  * @property CarbonImmutable $booked_on
  * @property string $label
+ * @property string $label_key
+ * @property string|null $category_id
+ * @property CategorySource|null $category_source
+ * @property bool $fixed_charge
  */
 #[Fillable(['amount_cents', 'booked_on', 'label'])]
 #[Hidden(['transfer_id'])]
@@ -50,7 +59,7 @@ class Transaction extends Model
     }
 
     /** @var array<string, mixed> */
-    protected $attributes = ['kind' => TransactionKind::Ordinary->value];
+    protected $attributes = ['kind' => TransactionKind::Ordinary->value, 'fixed_charge' => false];
 
     /**
      * A line of a confirmed transfer keeps its amount and its account, and cannot be removed:
@@ -66,6 +75,13 @@ class Transaction extends Model
                 throw new DomainException('Le lien entre une ligne et un virement ne se modifie que par le virement.');
             }
             $line->arriveOn(null);
+            // The key of the label it starts with, kept whatever the label becomes; and, for an
+            // ordinary line nobody categorised, the category the rules give it (R-18).
+            $line->label_key = LabelKey::of((string) $line->label);
+            if ($line->kind === TransactionKind::Ordinary && $line->category_id === null) {
+                $account = Account::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($line->account_id);
+                [$line->category_id, $line->category_source] = Categorizer::forLines($account, [[$line->label_key, (int) $line->amount_cents]])[0];
+            }
         });
 
         static::updating(function (Transaction $line) {
@@ -78,6 +94,9 @@ class Transaction extends Model
             if ($line->kind === TransactionKind::Adjustment && $line->isDirty(['amount_cents', 'account_id', 'booked_on', 'label'])) {
                 // Its amount is the gap of one day, and its label holds the observed balance and the reason.
                 throw new DomainException('Un ajustement ne se modifie pas : supprimez-le et refaites le rapprochement.');
+            }
+            if ($line->kind === TransactionKind::Adjustment && $line->isDirty(['category_id', 'fixed_charge'])) {
+                throw new DomainException('Un ajustement n’a ni catégorie ni caractère de charge fixe.');
             }
             if ($line->isDirty('account_id')) {
                 $line->arriveOn($line->getOriginal('account_id'));
@@ -92,7 +111,7 @@ class Transaction extends Model
         // The history of the line, written in the same database transaction as the change itself.
         static::created(fn (Transaction $line) => $line->recordVersion(TransactionChange::Created));
         static::updated(function (Transaction $line) {
-            if ($line->wasChanged(['account_id', 'amount_cents', 'booked_on', 'label'])) {
+            if ($line->wasChanged(['account_id', 'amount_cents', 'booked_on', 'label', 'category_id', 'category_source', 'fixed_charge'])) {
                 $line->recordVersion(TransactionChange::Updated);
             }
         });
@@ -155,11 +174,16 @@ class Transaction extends Model
             $ids = [];
 
             foreach (array_chunk($lines, 500) as $chunk) {
+                $keys = array_map(fn (array $line) => LabelKey::of($line['label']), $chunk);
+                $categories = Categorizer::forLines($destination, array_map(fn (array $line, string $key) => [$key, $line['amount_cents']], $chunk, $keys));
                 $rows = $versions = [];
-                foreach ($chunk as $line) {
+                foreach ($chunk as $at => $line) {
                     $ids[] = $id = (new self)->newUniqueId();
-                    $state = ['account_id' => $destination->id, 'amount_cents' => $line['amount_cents'], 'booked_on' => $line['booked_on'], 'label' => $line['label']];
-                    $rows[] = ['id' => $id, 'kind' => TransactionKind::Ordinary->value, 'created_at' => $now, 'updated_at' => $now] + $state;
+                    $state = [
+                        'account_id' => $destination->id, 'amount_cents' => $line['amount_cents'], 'booked_on' => $line['booked_on'], 'label' => $line['label'],
+                        'category_id' => $categories[$at][0], 'category_source' => $categories[$at][1]?->value,
+                    ];
+                    $rows[] = ['id' => $id, 'kind' => TransactionKind::Ordinary->value, 'label_key' => $keys[$at], 'created_at' => $now, 'updated_at' => $now] + $state;
                     $versions[] = ['transaction_id' => $id, 'user_id' => $author instanceof User ? $author->id : null, 'action' => TransactionChange::Created->value, 'created_at' => $now] + $state;
                 }
                 DB::table('transactions')->insert($rows);
@@ -193,9 +217,103 @@ class Transaction extends Model
                     'transaction_id' => $line->id, 'user_id' => $author instanceof User ? $author->id : null, 'action' => TransactionChange::Deleted->value,
                     'account_id' => $line->account_id, 'amount_cents' => $line->amount_cents, 'booked_on' => $line->booked_on->toDateString(),
                     'label' => $line->label, 'created_at' => $now,
-                ])->all());
+                ] + $line->categoryState())->all());
             }
         });
+    }
+
+    /**
+     * Gives many lines one category at once — or none — each with its version: what changing them
+     * one by one would write. The caller has checked that each line may take this category.
+     *
+     * @param  iterable<Transaction>  $lines
+     * @return int how many lines changed
+     */
+    public static function categoriseMany(iterable $lines, ?string $categoryId, ?CategorySource $source): int
+    {
+        $changing = collect($lines)->filter(fn (Transaction $line) => $line->category_id !== $categoryId || $line->category_source !== $source)->values();
+        if ($changing->isEmpty()) {
+            return 0;
+        }
+
+        return DB::transaction(function () use ($changing, $categoryId, $source) {
+            $author = Auth::user();
+            $now = CarbonImmutable::now();
+            foreach ($changing->chunk(500) as $chunk) {
+                self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($chunk->map(fn (Transaction $line) => $line->id)->all())->toBase()
+                    ->update(['category_id' => $categoryId, 'category_source' => $source?->value, 'updated_at' => $now]);
+                DB::table('transaction_versions')->insert($chunk->map(fn (Transaction $line) => [
+                    'transaction_id' => $line->id, 'user_id' => $author instanceof User ? $author->id : null, 'action' => TransactionChange::Updated->value,
+                    'account_id' => $line->account_id, 'amount_cents' => $line->amount_cents, 'booked_on' => $line->booked_on->toDateString(),
+                    'label' => $line->label, 'created_at' => $now,
+                    'category_id' => $categoryId, 'category_source' => $source?->value, 'fixed_charge' => $line->fixed_charge,
+                ])->values()->all());
+            }
+
+            return $changing->count();
+        });
+    }
+
+    /**
+     * Whether a person may choose this category for this line — or give the choice back to the
+     * rules (null): the line is an ordinary one outside any confirmed transfer, and the category is
+     * in service and seen by everyone who sees the account (R-17).
+     */
+    public function mayTake(?Category $category): bool
+    {
+        if ($this->kind !== TransactionKind::Ordinary || self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)->inConfirmedTransfer()->exists()) {
+            return false;
+        }
+        if ($category === null) {
+            return true;
+        }
+        $account = Account::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($this->account_id);
+
+        return ! $category->isArchived() && Category::withoutGlobalScope(VisibleToCurrentUser::class)->usableOn($account)->whereKey($category->id)->exists();
+    }
+
+    /**
+     * A person chooses the category of these lines, or gives the choice back to the rules (null),
+     * for all of them or none. Lines of the same labels that nobody chose by hand follow (R-18).
+     *
+     * @param  iterable<Transaction>  $lines
+     * @return int how many other lines followed
+     */
+    public static function choose(iterable $lines, ?Category $category): int
+    {
+        $lines = collect($lines);
+        if ($lines->contains(fn (Transaction $line) => ! $line->mayTake($category))) {
+            throw new DomainException('Cette catégorie n’est pas utilisable ici : une opération ordinaire prend une catégorie en service que voient tous ceux qui voient son compte ; un ajustement et une ligne de virement confirmé n’en ont pas.');
+        }
+
+        return DB::transaction(function () use ($lines, $category) {
+            self::categoriseMany($lines, $category?->id, $category === null ? null : CategorySource::Manual);
+            $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($lines->pluck('account_id')->unique()->all())->get()->keyBy('id');
+
+            // Label by label, where the accounts these lines are on teach.
+            return $lines->groupBy('label_key')->sum(fn (Collection $sameLabel, string|int $key) => Categorizer::recompute(
+                (string) $key, $sameLabel->map(fn (Transaction $line) => $accounts->get($line->account_id))->filter()->unique('id'),
+            ));
+        });
+    }
+
+    /**
+     * @return int how many other lines followed
+     */
+    public function categorise(?Category $category): int
+    {
+        $followed = self::choose([$this], $category);
+        $this->refresh();
+
+        return $followed;
+    }
+
+    /**
+     * @return array{category_id: ?string, category_source: ?string, fixed_charge: bool} as a version keeps them
+     */
+    private function categoryState(): array
+    {
+        return ['category_id' => $this->category_id, 'category_source' => $this->category_source?->value, 'fixed_charge' => $this->fixed_charge];
     }
 
     /**
@@ -250,6 +368,7 @@ class Transaction extends Model
         $version->amount_cents = $this->amount_cents;
         $version->booked_on = $this->booked_on;
         $version->label = $this->label;
+        $version->forceFill($this->categoryState());
         $version->save();
     }
 
@@ -262,7 +381,20 @@ class Transaction extends Model
             'kind' => TransactionKind::class,
             'amount_cents' => 'integer',
             'booked_on' => 'immutable_date',
+            'category_source' => CategorySource::class,
+            'fixed_charge' => 'boolean',
         ];
+    }
+
+    /**
+     * Its category, when the current user sees it: a category someone else kept private, or of
+     * another household, reads as none (R-17).
+     *
+     * @return BelongsTo<Category, $this>
+     */
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
     }
 
     /**
@@ -333,9 +465,41 @@ class Transaction extends Model
             ->whereNull('other.deleted_at')
             ->whereIn('other.account_id', Account::query()->select('id'));
 
+        [$countedAs, $bindings] = self::countedAsSql();
+
         $query->select('transactions.*')
             ->selectRaw('exists('.$confirmed->toSql().') as in_confirmed_transfer', $confirmed->getBindings())
-            ->selectRaw('exists('.$counterpart->toSql().') as counterpart_is_visible', $counterpart->getBindings());
+            ->selectRaw('exists('.$counterpart->toSql().') as counterpart_is_visible', $counterpart->getBindings())
+            ->selectRaw($countedAs.' as counted_as', $bindings);
+    }
+
+    /**
+     * Whether an ordinary line counts as an expense or as income for the current user: the kind of
+     * its category when that reader sees one, its sign otherwise (docs/FINANCE.md R-19). A positive
+     * line in a category of expenses is a refund: it counts as an expense, and lowers them.
+     *
+     * @return array{0: string, 1: list<mixed>} an SQL expression giving 'expense' or 'income', and its bindings
+     */
+    public static function countedAsSql(): array
+    {
+        $kind = Category::query()->toBase()->select('categories.kind')->whereColumn('categories.id', 'transactions.category_id');
+
+        return [
+            'coalesce(('.$kind->toSql()."), case when transactions.amount_cents < 0 then 'expense' else 'income' end)",
+            $kind->getBindings(),
+        ];
+    }
+
+    /**
+     * Ordinary lines that count as expenses, or as income (R-19); lines of zero count as neither.
+     *
+     * @param  Builder<Transaction>  $query
+     */
+    public function scopeCountedAs(Builder $query, CategoryKind $kind): void
+    {
+        [$countedAs, $bindings] = self::countedAsSql();
+
+        $query->ordinary()->where($this->qualifyColumn('amount_cents'), '!=', 0)->whereRaw($countedAs.' = ?', [...$bindings, $kind->value]);
     }
 
     /**
@@ -354,9 +518,9 @@ class Transaction extends Model
                 $this->amount_cents > 0 => TransactionNature::FundsIn,
                 default => TransactionNature::FundsOut,
             },
-            $this->amount_cents > 0 => TransactionNature::Income,
-            $this->amount_cents < 0 => TransactionNature::Expense,
-            default => TransactionNature::Nil,
+            $this->amount_cents === 0 => TransactionNature::Nil,
+            $this->attributes['counted_as'] === CategoryKind::Income->value => TransactionNature::Income,
+            default => TransactionNature::Expense,
         };
     }
 

@@ -160,6 +160,40 @@ class AccountsPageTest extends TestCase
         $this->actingAs($this->alice)->get('/')->assertSee('Compte commun');
     }
 
+    public function test_only_the_owner_says_whether_an_account_counts_as_available_cash(): void
+    {
+        // By default a current account counts and savings do not (docs/FINANCE.md R-20).
+        $this->page($this->alice)
+            ->set('new.name', 'Compte commun')->set('new.joint', true)->call('create')
+            ->set('new.name', 'Livret')->set('new.type', 'savings')->call('create')->assertHasNoErrors()
+            ->assertSee('hors liquidités disponibles');
+        $this->actingAs($this->alice);
+        $joint = Account::query()->where('name', 'Compte commun')->sole();
+        $savings = Account::query()->where('name', 'Livret')->sole();
+        $this->assertSame([true, false], [$joint->available, $savings->available]);
+
+        // The owner changes it either way; the type alone changes nothing afterwards.
+        $this->page($this->alice)->call('startEditing', $savings->id)->assertSet('edit.available', false)
+            ->set('edit.available', true)->call('update')->assertHasNoErrors()->assertDontSee('hors liquidités disponibles');
+        $this->assertTrue($savings->refresh()->available);
+        $this->page($this->alice)->call('startEditing', $joint->id)->assertSet('edit.available', true)
+            ->set('edit.available', false)->set('edit.type', 'checking')->call('update')->assertHasNoErrors();
+        $this->assertFalse($joint->refresh()->available);
+        $this->page($this->alice)->call('startEditing', $joint->id)->set('edit.type', 'savings')->call('update')->assertHasNoErrors();
+        $this->assertSame([AccountType::Savings, false], [$joint->refresh()->type, $joint->available]);
+
+        // A form that lost the box leaves the choice as it was.
+        $this->page($this->alice)->call('startEditing', $savings->id)
+            ->set('edit', ['name' => 'Livret', 'type' => 'savings', 'opening_balance' => '', 'opening_on' => ''])->call('update')->assertHasNoErrors();
+        $this->assertTrue($savings->refresh()->available);
+
+        // Another member sees the choice on the joint account and cannot change it.
+        $this->page($this->bob)->assertSee('hors liquidités disponibles')
+            ->call('startEditing', $joint->id)->assertForbidden();
+        $this->page($this->bob)->set('editingId', $joint->id)->set('edit.name', 'Compte commun')->set('edit.available', true)->call('update')->assertForbidden();
+        $this->assertFalse($joint->refresh()->available);
+    }
+
     public function test_an_account_out_of_reach_answers_like_one_that_does_not_exist(): void
     {
         $private = Account::factory()->ownedBy($this->alice)->create(['name' => 'Livret secret']);

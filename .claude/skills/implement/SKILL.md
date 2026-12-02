@@ -14,7 +14,7 @@ Lot autorisé par le porteur ; branche dédiée (jamais `main`) ; `make ci` au v
 
 ## Procédure
 1. Spécification en quelques lignes : exigence visée, critères d'acceptation, invariants et permissions concernés.
-2. Réutilisation : natif Laravel, puis `/upstream`, puis code minimal.
+2. Réutilisation : examiner les composants upstream (`/upstream`), puis les mécanismes natifs de Laravel ; réutiliser lorsque c'est pertinent ; ne développer que ce qui manque.
 3. Tests d'abord pour les règles financières et les permissions (attendus calculés indépendamment ; test négatif de confidentialité).
 4. Implémentation la plus simple ; migration réversible ; aucune abstraction anticipée.
 5. Tests ciblés pendant l'itération, puis `make ci`.

@@ -11,6 +11,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -37,8 +38,8 @@ class Accounts extends Component
 
     public ?string $editingId = null;
 
-    /** @var array{name: string, type: string, opening_balance: string, opening_on: string} */
-    public array $edit = ['name' => '', 'type' => 'checking', 'opening_balance' => '', 'opening_on' => ''];
+    /** @var array{name: string, type: string, available: bool, opening_balance: string, opening_on: string} */
+    public array $edit = ['name' => '', 'type' => 'checking', 'available' => true, 'opening_balance' => '', 'opening_on' => ''];
 
     public ?string $reconcilingId = null;
 
@@ -85,6 +86,7 @@ class Accounts extends Component
         $this->edit = [
             'name' => $account->name,
             'type' => $account->type->value,
+            'available' => $account->available,
             'opening_balance' => $account->opening_balance_cents === null ? '' : $this->plain($account->opening_balance_cents),
             'opening_on' => $account->opening_balance_on?->toDateString() ?? '',
         ];
@@ -97,9 +99,10 @@ class Accounts extends Component
         $this->validate([
             'edit.name' => ['required', 'string', 'max:255'],
             'edit.type' => ['required', Rule::enum(AccountType::class)],
+            'edit.available' => ['boolean'],
         ]);
 
-        $account->update(['name' => trim($this->edit['name']), 'type' => $this->edit['type']] + $this->opening('edit'));
+        $account->update(['name' => trim($this->edit['name']), 'type' => $this->edit['type'], 'available' => (bool) Arr::get($this->edit, 'available', $account->available)] + $this->opening('edit'));
 
         $this->reset('editingId', 'edit');
         $this->notice = "Compte « {$account->name} » modifié.";

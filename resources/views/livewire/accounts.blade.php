@@ -25,7 +25,7 @@
                     @php($balance = $account->balanceOn())
                     <tr wire:key="account-{{ $account->id }}">
                         <td><a href="{{ route('transactions', ['compte' => $account->id]) }}">{{ $account->name }}</a></td>
-                        <td>{{ $account->type->label() }}</td>
+                        <td>{{ $account->type->label() }}@unless ($account->available) <span class="hint">· hors liquidités disponibles</span>@endunless</td>
                         <td>{{ $account->isJoint() ? 'Joint (titulaire : '.$account->owner->name.')' : 'Privé' }}</td>
                         <td class="amount">
                             @if ($balance === null)
@@ -101,6 +101,9 @@
                     @endforeach
                 </select>
 
+                <label class="inline"><input type="checkbox" wire:model="edit.available"> Compter son solde dans les liquidités disponibles</label>
+                <p class="hint">À décocher pour l'épargne ou l'argent mis de côté : son solde reste affiché, mais n'entre pas dans les liquidités disponibles du tableau de bord.</p>
+
                 <div class="row">
                     <div>
                         <label for="edit-opening-balance">Solde initial</label>
@@ -148,6 +151,7 @@
             @error('new.opening_balance') <p class="error" role="alert">{{ $message }}</p> @enderror
             @error('new.opening_on') <p class="error" role="alert">{{ $message }}</p> @enderror
             <p class="hint">Le solde relevé sur votre banque à la fin d'un jour donné. Sans lui, le solde du compte reste inconnu ; seules les opérations postérieures à cette date s'y ajoutent.</p>
+            <p class="hint">Un compte courant compte dans les liquidités disponibles, un compte d'épargne non : ce choix se modifie ensuite, compte par compte.</p>
 
             @if ($hasHousehold)
                 <label class="inline"><input type="checkbox" wire:model="new.joint"> Compte joint, visible et utilisable par les membres de mon foyer</label>
