@@ -79,7 +79,7 @@ class ImportDetectionTest extends TestCase
 
     private function due(): bool
     {
-        return (bool) DB::table('accounts')->where('id', $this->checking->id)->value('detection_due');
+        return DB::table('accounts')->where('id', $this->checking->id)->value('detected_on') === null;
     }
 
     /**
@@ -116,9 +116,12 @@ class ImportDetectionTest extends TestCase
         $this->assertSame([$stamp, 2], [DB::table('alerts')->orderBy('id')->pluck('updated_at', 'id')->all(), DB::table('recurrences')->count()]);
 
         // The same statement again: every line is found, nothing is created — and nothing is proposed or asked twice.
+        // Worked out again a moment later, with the same lines: no alert is written again either.
         $this->import(self::SPRING, 'printemps-bis.csv');
+        $this->travel(5)->minutes();
         Livewire::test(Recurrences::class)->call('detect');
         $this->assertSame([7, $proposed, $asked], [DB::table('transactions')->count(), $this->recurrences(), $this->alerts()]);
+        $this->assertSame($stamp, DB::table('alerts')->orderBy('id')->pluck('updated_at', 'id')->all());
 
         // She follows the subscription. The statement of June overlaps the first one and brings a new price.
         $streamflix = Recurrence::query()->where('label_key', 'STREAMFLIX')->sole();
@@ -126,8 +129,9 @@ class ImportDetectionTest extends TestCase
         $june = $this->import(self::JUNE, 'juin.csv');
         $this->assertSame([9, true], [DB::table('transactions')->count(), $this->due()]);
         Livewire::test(Alerts::class)->assertSee('Les alertes à traiter (2)')->assertSee('Hausse de tarif potentielle');
-        // An alert tells what was seen when it was raised: the proposal about the bill keeps its day and its amount.
-        $withJune = [['subscription', 'confirmed', '2026-05-05', -1349], ['recurrence', 'open', '2026-05-12', -5510], ['price_increase', 'open', '2026-06-05', -1499]];
+        // A question still open tells the facts as they are now — the bill was last paid on the 12th of June —;
+        // the one she answered keeps what she answered on.
+        $withJune = [['subscription', 'confirmed', '2026-05-05', -1349], ['price_increase', 'open', '2026-06-05', -1499], ['recurrence', 'open', '2026-06-12', -7090]];
         $this->assertSame([[['Electra Energie', 'proposed', 4], ['Streamflix', 'confirmed', 4]], $withJune], [$this->recurrences(), $this->alerts()]);
         // June again, twice: the same alerts, the same recurring expenses.
         $again = [$this->import(self::JUNE, 'juin-bis.csv'), $this->import(self::JUNE, 'juin-ter.csv')];
@@ -152,7 +156,7 @@ class ImportDetectionTest extends TestCase
         // Answered, it is never asked again — however often everything is worked out.
         Livewire::test(Alerts::class)->call('decide', Alert::query()->where('type', 'price_increase')->sole()->id, 'confirmed')->assertHasNoErrors();
         Livewire::test(Recurrences::class)->call('detect')->call('detect');
-        $this->assertSame([['subscription', 'confirmed', '2026-05-05', -1349], ['recurrence', 'open', '2026-05-12', -5510], ['price_increase', 'confirmed', '2026-06-05', -1499]], $this->alerts());
+        $this->assertSame([['subscription', 'confirmed', '2026-05-05', -1349], ['price_increase', 'confirmed', '2026-06-05', -1499], ['recurrence', 'open', '2026-06-12', -7090]], $this->alerts());
         // No line was ever written by a detection: seven of spring, two of June.
         $this->assertSame(9, DB::table('transactions')->whereNull('deleted_at')->count());
     }

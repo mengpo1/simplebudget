@@ -4,6 +4,7 @@ namespace Tests\Feature\Recurring;
 
 use App\Finance\Analysis;
 use App\Finance\Period;
+use App\Livewire\Transactions;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Household;
@@ -16,6 +17,7 @@ use App\Recurring\Detector;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
@@ -148,25 +150,34 @@ class FixedChargesTest extends TestCase
         $this->assertFalse($may->refresh()->fixed_charge);
         $this->assertSame([-3000, 1, 247000], $this->fixed(5));
         $this->assertSame([-78000, 1, 172000], $this->fixed(4));
-        // Said again to be one: nothing more is said of the line, it follows the rent again.
+        // Said to be one: it is one by that person's word, and saying it again takes nothing back.
         $may->markFixed(true);
-        $this->assertNull($may->refresh()->fixed_charge);
+        $this->assertTrue($may->refresh()->fixed_charge);
         $this->assertSame([-81000, 2, 169000], $this->fixed(5));
-        $this->assertSame([null, false, null], $versions(), 'Each word said of the line is kept in its history.');
+        $may->markFixed(true);
+        $this->assertTrue($may->refresh()->fixed_charge);
+        $this->assertSame([null, false, true], $versions(), 'Each word said of the line is kept in its history.');
+        // In the register, several lines said at once to be fixed charges: the payment of April, that only the rent
+        // held, is now marked too, and the mark of May stays.
+        $april = $this->paid['rent'][1];
+        Livewire::actingAs($this->alice)->test(Transactions::class)->set('selected', [$april->id, $may->id])->call('markSelectedFixed', true)
+            ->assertHasNoErrors()->assertSee('2 opération(s) marquée(s) charge fixe.');
+        $this->assertSame([true, true, null], [$april->refresh()->fixed_charge, $may->refresh()->fixed_charge, $this->paid['rent'][0]->refresh()->fixed_charge]);
+        $this->assertSame([-78000, 1, 172000], $this->fixed(4));
 
         // A mark made by hand stays whatever becomes of the recurring expense: refused, the rent no longer
-        // counts, except the payment of April that a person marked.
-        $this->paid['rent'][1]->markFixed(false);
-        $this->paid['rent'][1]->refresh()->forceFill(['fixed_charge' => true])->save();
+        // counts, except the payments of April and May that a person marked — May with the other line marked, 30,00.
         $rent->reject();
         $this->assertSame([-78000, 1, 172000], $this->fixed(4));
-        $this->assertSame([-3000, 1, 247000], $this->fixed(5));
+        $this->assertSame([-81000, 2, 169000], $this->fixed(5));
         $this->assertSame([0, 0, null], $this->fixed(3));
 
         // Taking back a mark made on a line that nothing holds leaves nothing said.
         $this->paid['other'][0]->markFixed(false);
         $this->assertNull($this->paid['other'][0]->refresh()->fixed_charge);
-        $this->assertSame([0, 0, null], $this->fixed(5));
+        $this->assertSame([-78000, 1, 172000], $this->fixed(5));
+        $may->markFixed(false);
+        $this->assertSame([null, [0, 0, null]], [$may->refresh()->fixed_charge, $this->fixed(5)]);
     }
 
     public function test_a_charge_no_longer_followed_keeps_its_past(): void
@@ -183,6 +194,15 @@ class FixedChargesTest extends TestCase
         // Followed again: June counts again.
         $rent->resume();
         $this->assertSame([-78000, 1, -78000], $this->fixed(6));
+
+        // The same for a subscription: no longer followed after April, what it took until then is still a
+        // subscription paid in its month; the payment of May is an expense like another.
+        $paid = fn (int $month): array => [Analysis::totals(Period::month(2026, $month))['subscriptions'], Analysis::totals(Period::month(2026, $month))['subscription_count']];
+        $streamflix = $this->recurrence('STREAMFLIX');
+        $streamflix->confirm(fixedCharge: false, subscription: true);
+        $this->assertSame([[-1349, 1], [-1349, 1]], [$paid(4), $paid(5)]);
+        $streamflix->stop(CarbonImmutable::parse('2026-04-30'));
+        $this->assertSame([[-1349, 1], [0, 0]], [$paid(4), $paid(5)]);
     }
 
     public function test_a_payment_that_is_no_expense_is_no_fixed_charge(): void
@@ -208,7 +228,7 @@ class FixedChargesTest extends TestCase
         $this->assertSame([-3000, 1], [Analysis::totals(Period::month(2026, 5))['fixed_charges'], Analysis::totals(Period::month(2026, 5))['fixed_count']]);
     }
 
-    public function test_one_label_followed_for_one_amount_holds_the_payments_of_about_that_amount(): void
+    public function test_one_label_followed_for_one_amount_holds_the_payments_of_that_amount(): void
     {
         // A shop where one buys now and then, and which takes 6,99 every month.
         $this->pay($this->checking, 'CARTE AMAZIN MARKET', ['2026-03-08' => -699, '2026-04-08' => -699, '2026-05-08' => -699, '2026-06-08' => -699]);
@@ -216,10 +236,10 @@ class FixedChargesTest extends TestCase
         Detector::refreshVisible();
         $this->recurrence('AMAZIN MARKET')->confirm(fixedCharge: true, subscription: true);
 
-        // May: the mark made by hand, 6,99, and 7,20 — 3 % more is about 6,99; 7,60, 8,7 % more, is not; 45,00 is a purchase.
-        $this->assertSame([-3000 - 699 - 720, 3, 250000 - 4419], $this->fixed(5));
+        // May: the mark made by hand and 6,99. Another amount is something else, were it a few cents away: 7,20, 7,60 and 45,00 are purchases.
+        $this->assertSame([-3000 - 699, 2, 250000 - 3699], $this->fixed(5));
         $may = Analysis::totals(Period::month(2026, 5));
-        $this->assertSame([-1419, 2], [$may['subscriptions'], $may['subscription_count']]);
+        $this->assertSame([-699, 1], [$may['subscriptions'], $may['subscription_count']]);
     }
 
     public function test_each_reader_counts_the_fixed_charges_of_the_accounts_they_see(): void

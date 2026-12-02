@@ -101,8 +101,8 @@ class Alert extends Model
     }
 
     /**
-     * The alerts that still stand: one about a line that was removed is not shown while the line
-     * is — it comes back with the line.
+     * The alerts that still stand: one about a line that was removed, or moved to another account,
+     * is not shown while the line is away — it comes back with the line.
      *
      * @param  Builder<Alert>  $query
      */
@@ -110,7 +110,7 @@ class Alert extends Model
     {
         $query->where(fn (Builder $alert) => $alert
             ->whereNull($this->qualifyColumn('transaction_id'))
-            ->orWhereIn($this->qualifyColumn('transaction_id'), Transaction::query()->select('transactions.id')));
+            ->orWhereIn($this->qualifyColumn('transaction_id'), Transaction::query()->select('transactions.id')->whereColumn('transactions.account_id', $this->qualifyColumn('account_id'))));
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Livewire\Recurrences;
 use App\Livewire\Transactions;
 use App\Models\Account;
 use App\Models\Alert;
+use App\Models\Category;
 use App\Models\Household;
 use App\Models\Recurrence;
 use App\Models\Scopes\VisibleToCurrentUser;
@@ -136,7 +137,7 @@ class RecurringPagesTest extends TestCase
             ->assertSee('Rien à afficher ici');
         // Only the accounts she reads were worked out: Bob's own account waits for Bob.
         $this->assertSame(['BAILLEUR EXEMPLE' => 'proposed', 'ELECTRA ENERGIE' => 'proposed', 'STREAMFLIX' => 'proposed'], DB::table('recurrences')->orderBy('label_key')->pluck('state', 'label_key')->all());
-        $this->assertTrue($this->bobChecking->refresh()->detection_due);
+        $this->assertSame([null, '2026-06-15'], [DB::table('accounts')->where('id', $this->bobChecking->id)->value('detected_on'), DB::table('accounts')->where('id', $this->checking->id)->value('detected_on')]);
 
         // Each proposal takes the nature a person gives it.
         $streamflix = $this->recurrence('STREAMFLIX');
@@ -237,6 +238,13 @@ class RecurringPagesTest extends TestCase
         // Asked again for the same payments: the same recurring expense, corrected — never two.
         $this->charges($this->alice, ['depuis' => $one->id])->set('form.only_amount', true)->set('form.name', 'Livraison')->call('follow')->assertHasNoErrors();
         $this->assertSame(['Livraison', 1], [$this->recurrence('AMAZIN MARKET')->name, Recurrence::query()->where('label_key', 'AMAZIN MARKET')->count()]);
+        // A payment is followed once: the whole label is refused beside the amount followed, and one amount beside a label followed whole.
+        $purchase = Transaction::query()->where('label_key', 'AMAZIN MARKET')->where('amount_cents', -4500)->sole();
+        $this->charges($this->alice, ['depuis' => $purchase->id])->call('follow')->assertHasErrors('recurrences')
+            ->assertSee('Des paiements de ce libellé sont déjà suivis à part (« Livraison »)');
+        $this->charges($this->alice, ['depuis' => $shop->id])->set('form.only_amount', true)->call('follow')->assertHasErrors('recurrences')
+            ->assertSee('Tous les paiements de ce libellé sont déjà suivis par « Courses du mois ».');
+        $this->assertSame(2, Recurrence::query()->whereIn('label_key', ['AMAZIN MARKET', 'HYPER DU CENTRE'])->count());
 
         // What is no expense is not offered, and cannot be forced: money received, a line of someone else, anything else.
         foreach ([$this->paid['salary'][0]->id, $this->paid['gym'][0]->id, 'not-an-identifier', '00000000-0000-4000-8000-000000000000'] as $from) {
@@ -301,6 +309,10 @@ class RecurringPagesTest extends TestCase
         // The unusual payment is said to be an exceptional expense: the line is marked, the alert confirmed.
         $page->call('exceptional', $unusual->id)->assertHasNoErrors()->assertSee('Dépense marquée exceptionnelle')->assertSee('Les alertes à traiter (3)');
         $this->assertSame([true, 'confirmed', $this->alice->id], [$this->paid['shop'][7]->refresh()->exceptional, $unusual->refresh()->state->value, $unusual->decided_by]);
+        // An answer is given once: answered, an alert takes no other answer, from her or from anybody, whatever is sent.
+        $this->alertsPage($this->alice)->call('decide', $unusual->id, 'rejected')->assertNotFound();
+        $this->alertsPage($this->alice)->call('exceptional', $unusual->id)->assertNotFound();
+        $this->assertSame(['confirmed', $this->alice->id], [$unusual->refresh()->state->value, $unusual->decided_by]);
         // Refusing the alert of a proposal refuses the proposal; confirming one follows it for what it seems to be.
         $page->call('decide', Alert::query()->where('recurrence_id', $this->recurrence('ELECTRA ENERGIE')->id)->sole()->id, 'rejected')->assertSee('Alerte rejetée.');
         $page->call('decide', Alert::query()->where('recurrence_id', $this->recurrence('STREAMFLIX')->id)->sole()->id, 'confirmed')->assertSee('Alerte confirmée.');
@@ -365,6 +377,61 @@ class RecurringPagesTest extends TestCase
         $this->assertSame('open', $private->refresh()->state->value);
     }
 
+    public function test_only_what_is_still_an_expense_is_said_exceptional_from_its_alert(): void
+    {
+        $this->alertsPage($this->alice);
+        $unusual = Alert::query()->where('type', 'unusual_payment')->sole();
+        // Since the alert was raised, a person classified the line as income: it is an expense no longer.
+        $this->paid['shop'][7]->refresh()->categorise(Category::query()->where('code', 'work.salary')->sole());
+
+        $this->alertsPage($this->alice)->call('exceptional', $unusual->id)->assertHasErrors('alerts')->assertSee('Seule une dépense se marque comme exceptionnelle');
+        $this->assertSame([false, 'open'], [$this->paid['shop'][7]->refresh()->exceptional, $unusual->refresh()->state->value]);
+    }
+
+    public function test_the_filters_of_the_register_made_for_these_pages_list_nothing_of_others(): void
+    {
+        Livewire::actingAs($this->alice)->test(Transactions::class)->call('markExceptional', $this->paid['shop'][7]->id, true)->assertHasNoErrors();
+        $lines = fn (User $user, array $query) => Livewire::actingAs($user)->withQueryParams($query)->test(Transactions::class)->viewData('lines');
+
+        // Alice: the five payments of a label — 4 × 13,49 + 14,99 —, and the expense she said exceptional.
+        $this->assertSame([5, -6895], [$lines($this->alice, ['libelle' => 'STREAMFLIX'])->count(), $lines($this->alice, ['libelle' => 'STREAMFLIX'])->sum('amount_cents')]);
+        $this->assertSame([$this->paid['shop'][7]->id], $lines($this->alice, ['exceptionnelle' => '1'])->pluck('id')->all());
+        // A filter that no field shows is said on the page, and taken off there.
+        Livewire::actingAs($this->alice)->withQueryParams(['libelle' => 'STREAMFLIX'])->test(Transactions::class)
+            ->assertSee('Seules les opérations du libellé « STREAMFLIX » sont listées.')
+            ->set('label', '')->assertDontSee('Seules les opérations du libellé');
+
+        // Another member of the household, someone of another household, an administrator: nothing, whatever account is named.
+        foreach ([$this->bob, $this->carol, User::factory()->admin()->create()] as $other) {
+            foreach ([['libelle' => 'STREAMFLIX'], ['libelle' => 'STREAMFLIX', 'compte' => $this->checking->id], ['exceptionnelle' => '1'], ['exceptionnelle' => '1', 'compte' => $this->checking->id], ['libelle' => 'HYPER DU CENTRE', 'exceptionnelle' => '1']] as $query) {
+                $this->assertCount(0, $lines($other, $query));
+            }
+        }
+        // Each reads the labels of their own accounts: the gym is Bob's.
+        $this->assertSame([3, 0], [$lines($this->bob, ['libelle' => 'SALLE ZEN'])->count(), $lines($this->alice, ['libelle' => 'SALLE ZEN'])->count()]);
+    }
+
+    public function test_an_amount_at_the_limit_of_what_is_entered_breaks_none_of_these_pages(): void
+    {
+        $limit = -99999999999999999;   // 999 999 999 999 999,99 paid
+        // Every week at the limit; and one such payment under a label that also takes 6,99 every month.
+        $this->pay($this->checking, 'PRLV SEPA GEANT', ['2026-05-18' => $limit, '2026-05-25' => $limit, '2026-06-01' => $limit, '2026-06-08' => $limit]);
+        $this->pay($this->checking, 'CARTE AMAZIN MARKET', ['2026-04-08' => -699, '2026-05-08' => -699, '2026-06-08' => -699, '2026-06-09' => $limit]);
+
+        $page = $this->charges($this->alice)->assertOk()->assertSee('À confirmer (5)')->assertSeeInOrder(['Amazin Market', 'paiements de '.$this->euros('6,99')])->assertSee('Geant');
+        $page->call('confirm', $this->recurrence('GEANT')->id, 'both')->assertHasNoErrors()
+            ->call('confirm', $this->recurrence('AMAZIN MARKET')->id, 'subscription')->assertHasNoErrors()
+            // 52 payments a year: 51 999 999 999 999 999,48, and a twelfth of it a month.
+            ->assertSeeInOrder(['Geant', 'hebdomadaire', $this->euros('999 999 999 999 999,99'), $this->euros('4 333 333 333 333 333,29'), $this->euros('51 999 999 999 999 999,48')])
+            ->set('openId', $this->recurrence('AMAZIN MARKET')->id)->assertSee('3 paiement(s) sur « Courant Alice »');
+        $this->assertSame([-699, 3], [$this->recurrence('AMAZIN MARKET')->amount_cents, $this->recurrence('AMAZIN MARKET')->payments()->count()]);
+        $this->alertsPage($this->alice, ['etat' => 'all'])->assertOk();
+        Livewire::actingAs($this->alice)->withQueryParams([])->test(Dashboard::class)->assertOk()->assertSee('Abonnements payés sur la période');
+        foreach (['/', '/charges', '/alertes', '/transactions?fixe=1', '/analyses'] as $address) {
+            $this->actingAs($this->alice)->get($address)->assertOk();
+        }
+    }
+
     public function test_exceptional_expenses_are_marked_by_hand_and_stay_in_every_total(): void
     {
         $register = Livewire::actingAs($this->alice)->test(Transactions::class);
@@ -381,7 +448,8 @@ class RecurringPagesTest extends TestCase
         $this->assertSame([[false, $this->alice->id], [true, $this->alice->id]], DB::table('transaction_versions')->where('transaction_id', $big->id)->orderBy('id')->get()->map(fn (object $version) => [$version->exceptional, $version->user_id])->all());
         // Still spent: the total does not move; the exceptional ones are counted apart. June: 160,00 + 780,00.
         $this->assertSame([$spent, -94000, 2], [$june()['expense'], $june()['exceptional'], $june()['exceptional_count']]);
-        $this->assertSame($june()['flow_balance'], $june()['income'] + $spent);
+        // Nothing was received in June: the balance of flows is what was spent, exceptional or not.
+        $this->assertSame([0, -102589], [$june()['income'], $june()['flow_balance']]);
 
         // The register lists them, and only them.
         $listed = Livewire::actingAs($this->alice)->withQueryParams(['exceptionnelle' => '1', 'du' => '2026-06-01', 'au' => '2026-06-30'])->test(Transactions::class)->viewData('lines');

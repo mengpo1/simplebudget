@@ -14,6 +14,23 @@ use PHPUnit\Framework\TestCase;
  */
 class PatternsTest extends TestCase
 {
+    public function test_amounts_at_the_limit_of_what_is_entered_stay_whole_numbers(): void
+    {
+        $limit = 99999999999999999;   // 999 999 999 999 999,99
+        $this->assertTrue(Patterns::about(-$limit, -$limit));
+        $this->assertFalse(Patterns::about(-699, -$limit));
+        $this->assertFalse(Patterns::about(-$limit, -699));
+        // 7,5 % of the limit is 74 999 999 999 999,9999…: a gap of 74 999 999 999 999,99 is within, one cent more is not.
+        $this->assertTrue(Patterns::about(-$limit + 7499999999999999, -$limit));
+        $this->assertFalse(Patterns::about(-$limit + 7500000000000000, -$limit));
+        // 52 payments a year, and a twelfth of the year a month: exact, without any rounding left to chance.
+        $this->assertSame(5199999999999999948, Frequency::Weekly->yearlyEquivalent($limit));
+        $this->assertSame(433333333333333329, Frequency::Weekly->monthlyEquivalent($limit));
+        $this->assertSame(-433333333333333329, Frequency::Weekly->monthlyEquivalent(-$limit));
+        // The rounding of a twelfth, half away from zero: 0,05 a year is nothing a month (0,0042), 0,06 is a cent (0,005).
+        $this->assertSame([0, 1, -1, 108], [Frequency::Yearly->monthlyEquivalent(5), Frequency::Yearly->monthlyEquivalent(6), Frequency::Yearly->monthlyEquivalent(-6), Frequency::Quarterly->monthlyEquivalent(325)]);
+    }
+
     /**
      * @return array<string, array{list<string>, ?array{0: Frequency, 1: int}}>
      */

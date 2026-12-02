@@ -7,6 +7,7 @@
     @if ($notice)
         <p class="notice" role="status">{{ $notice }}</p>
     @endif
+    @error('recurrences') <p class="error" role="alert">{{ $message }}</p> @enderror
 
     <p class="hint">
         Une dépense récurrente revient à une fréquence identifiable. Vous dites ce qu'elle est : une <strong>charge fixe</strong> — ses paiements
@@ -20,7 +21,7 @@
             <p class="hint">Tous les paiements de ce libellé sur « {{ $toFollow->account->name }} » seront rattachés à cette dépense récurrente, passés et à venir.</p>
             <form wire:submit="follow">
                 @include('livewire.partials.recurrence-form')
-                <label class="inline"><input type="checkbox" wire:model="form.only_amount"> Seulement les paiements d'environ {{ Money::format(-$toFollow->amount_cents) }} (ce libellé sert aussi à autre chose)</label>
+                <label class="inline"><input type="checkbox" wire:model="form.only_amount"> Seulement les paiements de {{ Money::format(-$toFollow->amount_cents) }} exactement (ce libellé sert aussi à autre chose)</label>
                 <button type="submit">Suivre</button>
                 <button type="button" class="secondary" wire:click="$set('from', '')">Annuler</button>
             </form>
@@ -41,7 +42,7 @@
                         <tr wire:key="proposal-{{ $recurrence->id }}">
                             <td>
                                 <a href="{{ route('transactions', ['compte' => $recurrence->account_id, 'libelle' => $recurrence->label_key]) }}">{{ $recurrence->name }}</a>
-                                @if ($recurrence->amount_cents !== null) <span class="hint">· paiements d'environ {{ Money::format(-$recurrence->amount_cents) }}</span> @endif
+                                @if ($recurrence->amount_cents !== null) <span class="hint">· paiements de {{ Money::format(-$recurrence->amount_cents) }}</span> @endif
                             </td>
                             <td>{{ $recurrence->account->name }}</td>
                             <td>{{ $recurrence->frequency->label() }} <span class="hint">· {{ $row['count'] }} paiement(s)</span></td>
@@ -84,7 +85,7 @@
             <table class="plain">
                 <thead>
                     <tr>
-                        <th>Nom</th><th>Catégorie</th><th>Compte</th><th>Fréquence</th>
+                        <th>Nom</th><th>Catégorie et compte</th><th>Fréquence</th>
                         <th class="amount">Dernier montant</th><th class="amount">Équivalent mensuel</th><th class="amount">Équivalent annuel</th><th>État</th><th>Actions</th>
                     </tr>
                 </thead>
@@ -96,8 +97,7 @@
                                 {{ $recurrence->name }}
                                 <br><span class="hint">{{ collect([$recurrence->fixed_charge ? 'charge fixe' : null, $recurrence->subscription ? 'abonnement' : null])->filter()->implode(' · ') ?: 'simple récurrence' }}{{ $row['steady'] ? '' : ' · montant variable' }}</span>
                             </td>
-                            <td>{{ $row['category']?->path() ?? '—' }}</td>
-                            <td>{{ $recurrence->account->name }}</td>
+                            <td>{{ $row['category']?->path() ?? 'sans catégorie' }}<br><span class="hint">{{ $recurrence->account->name }}</span></td>
                             <td>{{ $recurrence->frequency->label() }}</td>
                             <td class="amount">{{ $row['last'] === null ? '—' : Money::format($row['last']) }}<br><span class="hint">{{ $row['last_on'] === null ? 'aucun paiement' : \Carbon\CarbonImmutable::parse($row['last_on'])->format('d/m/Y') }}</span></td>
                             <td class="amount">{{ $row['monthly'] === null ? '—' : Money::format($row['monthly']) }}</td>
@@ -122,7 +122,7 @@
                         </tr>
                         @if ($editingId === $recurrence->id)
                             <tr wire:key="edit-{{ $recurrence->id }}">
-                                <td colspan="9">
+                                <td colspan="8">
                                     <form wire:submit="amend" class="card">
                                         <h3>Corriger « {{ $recurrence->name }} »</h3>
                                         @include('livewire.partials.recurrence-form')

@@ -89,8 +89,8 @@ class MigrationsPreserveDataTest extends TestCase
             unset($version['category_id'], $version['category_source'], $version['fixed_charge'], $version['exceptional']);
         }
         foreach ($after['accounts'] as &$account) {
-            $this->assertSame([$account['type'] !== 'savings', true], [$account['available'], $account['detection_due']]);
-            unset($account['available'], $account['detection_due']);
+            $this->assertSame([$account['type'] !== 'savings', null], [$account['available'], $account['detected_on']]);
+            unset($account['available'], $account['detected_on']);
         }
         $this->assertSame([0, 0], [DB::table('recurrences')->count(), DB::table('alerts')->count()]);
         unset($line, $version, $account);

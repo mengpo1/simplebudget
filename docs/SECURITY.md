@@ -208,14 +208,21 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     visible que des lecteurs du compte ;
   - les détections sont déclenchées par l'ouverture d'une page par un lecteur du compte : leur résultat est le
     même quel que soit ce lecteur, mais l'instant où une alerte apparaît dépend de qui ouvre l'application le
-    premier. Le compteur d'alertes du menu date de la dernière détection ;
+    premier. Le compteur d'alertes du menu est celui du dernier chargement de page : une décision prise
+    dans la page ne le met à jour qu'à la page suivante ;
   - une alerte de catégorie porte le nom d'une catégorie commune du foyer ou privée du titulaire ; une
     catégorie que le lecteur ne voit pas n'est pas nommée ;
   - « inhabituelle » n'est jamais un jugement de fraude ou d'erreur, et l'application ne recommande ni
     résiliation ni changement de fournisseur ;
   - les seuils de détection sont publics et fixes : ils ne protègent rien, et rien de sensible n'en dépend ;
-  - la règle « seul qui peut écrire sur le compte décide » est une garde applicative (policy du compte) ; la
-    base impose l'unicité d'une alerte par fait, les états permis et l'existence du compte.
+  - la règle « seul qui peut écrire sur le compte décide » est une garde applicative (policy du compte), comme
+    « un paiement relève d'une seule récurrence suivie » et « une réponse se donne une fois » ; la base impose
+    l'unicité d'une alerte par fait, d'une récurrence par libellé et montant, les états permis et l'existence
+    du compte ;
+  - une écriture au registre pendant qu'un compte est recalculé attend la fin du recalcul (verrou partagé sur
+    la ligne du compte), puis le rend de nouveau à recalculer : rien n'est manqué, au prix d'une courte attente ;
+  - un montant à la limite de ce qui se saisit n'empêche l'affichage d'aucune de ces pages : tolérances et
+    équivalents se calculent en nombres entiers sans dépasser leur capacité.
 - Déploiement : images Docker référencées par étiquette et non par empreinte ; sauvegarde, restauration et
   réglages fins du reverse proxy au LOT-08.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.

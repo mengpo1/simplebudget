@@ -6,6 +6,7 @@ use App\Enums\Frequency;
 use App\Enums\RecurrenceState;
 use App\Models\Concerns\IdentifiedByUuid;
 use App\Models\Scopes\VisibleToCurrentUser;
+use App\Recurring\Detector;
 use App\Recurring\Patterns;
 use Carbon\CarbonImmutable;
 use DomainException;
@@ -26,7 +27,8 @@ use Illuminate\Support\Facades\DB;
  *
  * It belongs to its account: who sees the account sees it, and nobody else. Its payments are not
  * stored with it: they are the lines of the register that its account, its label and — when one
- * label carries several things — its amount designate, whoever looks. Importing a statement again,
+ * label carries several things — its exact amount designate, whoever looks. A payment belongs to
+ * one followed recurring expense at most: a label is followed whole, or amount by amount. Importing a statement again,
  * cancelling an import, removing or restoring a line therefore leave nothing to put right here.
  * And it never makes a line: nothing is forecast, nothing is written in the register (R-22).
  *
@@ -90,7 +92,7 @@ class Recurrence extends Model
 
     /**
      * The recurring expenses that hold the line of the register an outer query is on: same account,
-     * same label, a payment, of about their amount when they have one, and not after the day they
+     * same label, a payment, of exactly their amount when they have one, and not after the day they
      * stopped being followed. The one rule of belonging, shared by every total that needs it.
      */
     public static function holding(): QueryBuilder
@@ -99,28 +101,27 @@ class Recurrence extends Model
             ->whereColumn('recurrences.account_id', 'transactions.account_id')
             ->whereColumn('recurrences.label_key', 'transactions.label_key')
             ->whereRaw('transactions.amount_cents < 0')
-            ->whereRaw('(recurrences.amount_cents is null or abs(transactions.amount_cents - recurrences.amount_cents) * 1000 <= abs(recurrences.amount_cents) * '.Patterns::TOLERANCE_PER_THOUSAND.')')
+            ->whereRaw('(recurrences.amount_cents is null or transactions.amount_cents = recurrences.amount_cents)')
             ->whereRaw('(recurrences.stopped_on is null or transactions.booked_on <= recurrences.stopped_on)');
     }
 
     /**
-     * Its payments, oldest first: the ordinary lines of its account that it holds. Holding the
-     * instance means access was granted when it was loaded: the lines are those of its account,
-     * the same for every reader.
+     * Its payments, oldest first: the ordinary lines of its account that it holds, as the current
+     * user sees them — who sees the recurring expense sees its account, hence all of them. On one
+     * day, the smaller payment comes first: the order never depends on identifiers.
      *
      * @return Builder<Transaction>
      */
     public function payments(): Builder
     {
-        return Transaction::withoutGlobalScope(VisibleToCurrentUser::class)
+        return Transaction::query()
             ->where('transactions.account_id', $this->account_id)
             ->where('transactions.label_key', $this->label_key)
             ->where('transactions.amount_cents', '<', 0)
             ->ordinary()
-            ->when($this->amount_cents !== null, fn (Builder $lines) => $lines
-                ->whereRaw('abs(transactions.amount_cents - ?) * 1000 <= ?', [$this->amount_cents, abs($this->amount_cents) * Patterns::TOLERANCE_PER_THOUSAND]))
+            ->when($this->amount_cents !== null, fn (Builder $lines) => $lines->where('transactions.amount_cents', $this->amount_cents))
             ->when($this->stopped_on !== null, fn (Builder $lines) => $lines->where('transactions.booked_on', '<=', $this->stopped_on?->toDateString()))
-            ->orderBy('transactions.booked_on')->orderBy('transactions.created_at')->orderBy('transactions.id');
+            ->orderBy('transactions.booked_on')->orderByDesc('transactions.amount_cents')->orderBy('transactions.created_at')->orderBy('transactions.id');
     }
 
     /**
@@ -128,6 +129,7 @@ class Recurrence extends Model
      */
     public function confirm(bool $fixedCharge, bool $subscription): void
     {
+        $this->refuseToShare();
         $this->fill(['fixed_charge' => $fixedCharge, 'subscription' => $subscription]);
         $this->move(RecurrenceState::Confirmed, null, 'confirmée'.$this->nature());
     }
@@ -151,7 +153,28 @@ class Recurrence extends Model
 
     public function resume(): void
     {
+        $this->refuseToShare();
         $this->move(RecurrenceState::Confirmed, null, 'suivi repris');
+    }
+
+    /**
+     * A payment belongs to one followed recurring expense at most: a label followed whole is not
+     * followed for one amount as well, nor the other way round. (Two for the same amount cannot
+     * exist: the database holds one per label and amount.)
+     */
+    private function refuseToShare(): void
+    {
+        $other = self::withoutGlobalScope(VisibleToCurrentUser::class)
+            ->where('account_id', $this->account_id)->where('label_key', $this->label_key)
+            ->whereIn('state', [RecurrenceState::Confirmed, RecurrenceState::Stopped])
+            ->when($this->exists, fn (Builder $others) => $others->whereKeyNot($this->id))
+            ->when($this->amount_cents !== null, fn (Builder $others) => $others->whereNull('amount_cents'))
+            ->first();
+        if ($other !== null) {
+            throw new DomainException($other->amount_cents === null
+                ? "Tous les paiements de ce libellé sont déjà suivis par « {$other->name} »."
+                : "Des paiements de ce libellé sont déjà suivis à part (« {$other->name} ») : suivez seulement les paiements d'un montant, ou refusez d'abord ce suivi.");
+        }
     }
 
     /**
@@ -163,6 +186,7 @@ class Recurrence extends Model
         if ($this->isDirty()) {
             $this->remember('modifiée : « '.$this->name.' », '.$this->frequency->label().$this->nature());
             $this->save();
+            Detector::due([$this->account_id]);
         }
     }
 
@@ -202,6 +226,8 @@ class Recurrence extends Model
         $this->stopped_on = $stoppedOn;
         $this->remember($action);
         $this->save();
+        // What is watched depends on what is followed — the price of a confirmed one, only (R-24, R-27).
+        Detector::due([$this->account_id]);
     }
 
     /**

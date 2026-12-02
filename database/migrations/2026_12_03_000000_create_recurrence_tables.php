@@ -42,7 +42,8 @@ return new class extends Migration
         DB::statement("alter table recurrences add constraint recurrences_origin_is_known check (origin in ('detected', 'manual'))");
         DB::statement("alter table recurrences add constraint recurrences_stopped_has_a_day check ((state = 'stopped') = (stopped_on is not null))");
         DB::statement('alter table recurrences add constraint recurrences_amount_is_a_payment check (amount_cents is null or amount_cents < 0)');
-        // One per label and account, or one per amount of that label: never two for the same payments.
+        // One per label and account, or one per exact amount of that label. That a label is not followed
+        // whole and amount by amount at once is the rule of the model (Recurrence::refuseToShare).
         DB::statement('create unique index recurrences_one_per_label on recurrences (account_id, label_key) where amount_cents is null');
         DB::statement('create unique index recurrences_one_per_amount on recurrences (account_id, label_key, amount_cents) where amount_cents is not null');
 
@@ -52,7 +53,8 @@ return new class extends Migration
             $table->foreignUuid('account_id')->constrained()->restrictOnDelete();
             $table->string('type');                             // recurrence, subscription, price_increase, unusual_payment or category_increase
             $table->string('fingerprint')->unique();            // what it is about: the same fact never makes two alerts
-            $table->foreignUuid('recurrence_id')->nullable()->constrained()->cascadeOnDelete();
+            // A proposal that is withdrawn takes no answered alert with it: the alert only loses its link.
+            $table->foreignUuid('recurrence_id')->nullable()->constrained()->nullOnDelete();
             $table->foreignUuid('transaction_id')->nullable()->constrained()->restrictOnDelete();
             $table->foreignUuid('category_id')->nullable()->constrained()->restrictOnDelete();
             $table->date('occurred_on');
@@ -82,14 +84,15 @@ return new class extends Migration
         }
 
         Schema::table('accounts', function (Blueprint $table) {
-            // Its lines changed since recurring expenses and alerts were last worked out: to be done before they are shown.
-            $table->boolean('detection_due')->default(true);
+            // The day its recurring expenses and alerts were last worked out; nothing once its lines changed
+            // since: to be done again before they are shown (R-27).
+            $table->date('detected_on')->nullable();
         });
     }
 
     public function down(): void
     {
-        Schema::table('accounts', fn (Blueprint $table) => $table->dropColumn('detection_due'));
+        Schema::table('accounts', fn (Blueprint $table) => $table->dropColumn('detected_on'));
         foreach (['transactions', 'transaction_versions'] as $table) {
             DB::table($table)->whereNull('fixed_charge')->update(['fixed_charge' => false]);
             DB::statement("alter table {$table} alter column fixed_charge set default false");

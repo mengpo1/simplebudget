@@ -16,7 +16,7 @@ use DateTimeImmutable;
  */
 final class Patterns
 {
-    /** Two amounts within 7,5 % of each other are "about the same": a label that carries several things is told apart by this. */
+    /** Two amounts within 7,5 % of each other are "about the same": what tells a price from a bill that varies. */
     public const TOLERANCE_PER_THOUSAND = 75;
 
     /** An unusual payment is not named from fewer earlier payments of the same label than this. */
@@ -67,11 +67,12 @@ final class Patterns
     }
 
     /**
-     * Whether an amount is about another: within the tolerance of that other one.
+     * Whether an amount is about another: within the tolerance of that other one. The gap is never
+     * multiplied: an amount at the limit of what is entered stays a whole number.
      */
     public static function about(int $amount, int $reference): bool
     {
-        return abs($amount - $reference) * 1000 <= abs($reference) * self::TOLERANCE_PER_THOUSAND;
+        return abs($amount - $reference) <= intdiv(abs($reference) * self::TOLERANCE_PER_THOUSAND, 1000);
     }
 
     /**

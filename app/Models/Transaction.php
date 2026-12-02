@@ -575,15 +575,16 @@ class Transaction extends Model
     }
 
     /**
-     * A person says that this line is a fixed charge, or takes that back (R-23). Taking it back
-     * leaves nothing said — unless a recurring expense followed as a fixed charge holds the line:
-     * the line is then said not to be one, and stays out whatever that recurring expense becomes.
+     * A person says that this line is a fixed charge, or takes that back (R-23). Said to be one, it
+     * is one, whatever becomes of the recurring expense that may hold it. Taking it back leaves
+     * nothing said — unless a recurring expense followed as a fixed charge holds the line: the line
+     * is then said not to be one, and stays out whatever that recurring expense becomes.
      */
     public function markFixed(bool $fixed): void
     {
-        $held = self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)->whereRaw(self::heldSql('fixed_charge'))->exists();
+        $held = ! $fixed && self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)->whereRaw(self::heldSql('fixed_charge'))->exists();
         $this->fixed_charge = match (true) {
-            $fixed => $held ? null : true,
+            $fixed => true,
             default => $held ? false : null,
         };
         $this->save();

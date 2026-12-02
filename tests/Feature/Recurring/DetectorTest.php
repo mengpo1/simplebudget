@@ -7,6 +7,8 @@ use App\Enums\AlertState;
 use App\Enums\Frequency;
 use App\Enums\RecurrenceState;
 use App\Enums\TransactionKind;
+use App\Finance\Analysis;
+use App\Finance\Period;
 use App\Models\Account;
 use App\Models\Alert;
 use App\Models\Category;
@@ -17,7 +19,9 @@ use App\Models\Transaction;
 use App\Models\Transfer;
 use App\Models\User;
 use App\Recurring\Detector;
+use App\Recurring\Overview;
 use Carbon\CarbonImmutable;
+use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -126,7 +130,7 @@ class DetectorTest extends TestCase
         $this->pay($this->checking, 'PRLV SEPA STREAMFLIX 20260406', ['2026-04-06' => -1349]);
         $this->pay($this->checking, 'PRLV SEPA STREAMFLIX 20260505', ['2026-05-05' => -1349]);
         $this->pay($this->checking, 'PRLV SEPA STREAMFLIX 20260605', ['2026-06-05' => -1349]);
-        $this->assertTrue((bool) DB::table('accounts')->where('id', $this->checking->id)->value('detection_due'));
+        $this->assertTrue(DB::table('accounts')->where('id', $this->checking->id)->value('detected_on') === null);
 
         $this->detect();
 
@@ -135,7 +139,7 @@ class DetectorTest extends TestCase
         $alert = Alert::query()->sole();
         $this->assertSame(['frequency' => 'monthly', 'name' => 'Streamflix', 'payments' => 4, 'steady' => true], $this->details($alert));
         $this->assertSame(Recurrence::query()->sole()->id, $alert->recurrence_id);
-        $this->assertFalse((bool) DB::table('accounts')->where('id', $this->checking->id)->value('detection_due'));
+        $this->assertFalse(DB::table('accounts')->where('id', $this->checking->id)->value('detected_on') === null);
 
         // Worked out again, as often as one likes, and after the same statement comes again: one of each.
         $this->detect();
@@ -201,13 +205,12 @@ class DetectorTest extends TestCase
             ['Amazin Market', 'quarterly', 'proposed', -4900, true],
             ['Amazin Market', 'monthly', 'proposed', -699, true],
         ], $this->recurrences());
-        // Each holds its own payments, a few cents either way, and none of the purchases.
+        // Each holds the payments of its amount, to the cent, and none of the purchases.
         [$quarterly, $monthly] = Recurrence::query()->orderBy('amount_cents')->get()->all();
         $this->assertSame([-4900, -4900, -4900], $quarterly->payments()->pluck('amount_cents')->all());
         $this->assertSame(['2026-03-08', '2026-04-08', '2026-05-08', '2026-06-08'], $monthly->payments()->get()->map(fn (Transaction $line) => $line->booked_on->toDateString())->all());
-        $this->pay($this->checking, 'CARTE AMAZIN MARKET', ['2026-06-14' => -720]);   // 3 % more: still about 6,99
-        $this->pay($this->checking, 'CARTE AMAZIN MARKET', ['2026-06-14' => -760]);   // 8,7 % more: something else
-        $this->assertSame(5, $monthly->payments()->count());
+        $this->pay($this->checking, 'CARTE AMAZIN MARKET', ['2026-06-14' => -720, '2026-06-15' => -700]);   // other amounts: something else
+        $this->assertSame([4, 3], [$monthly->payments()->count(), $quarterly->payments()->count()]);
 
         // Once one of them is decided, the other payments of the label are still read amount by amount.
         $monthly->confirm(fixedCharge: false, subscription: true);
@@ -290,7 +293,7 @@ class DetectorTest extends TestCase
 
         // One payment removed: two are too few, the proposal and its alert go.
         $lines[0]->delete();
-        $this->assertTrue((bool) DB::table('accounts')->where('id', $this->checking->id)->value('detection_due'));
+        $this->assertTrue(DB::table('accounts')->where('id', $this->checking->id)->value('detected_on') === null);
         $this->detect();
         $this->assertSame([[], []], [$this->recurrences(), $this->alerts()]);
         // Restored: proposed again.
@@ -340,7 +343,7 @@ class DetectorTest extends TestCase
 
     public function test_a_line_that_becomes_a_transfer_or_stops_being_one_is_worked_out_again(): void
     {
-        $due = fn (): bool => (bool) DB::table('accounts')->where('id', $this->checking->id)->value('detection_due');
+        $due = fn (): bool => DB::table('accounts')->where('id', $this->checking->id)->value('detected_on') === null;
         $lines = $this->pay($this->checking, 'VIR SEPA LOYER GARAGE', ['2026-04-10' => -6000, '2026-05-11' => -6000, '2026-06-10' => -6000]);
         $this->detect();
         $this->assertSame([[['Loyer Garage', 'monthly', 'proposed', null, true]], false], [$this->recurrences(), $due()]);
@@ -367,6 +370,28 @@ class DetectorTest extends TestCase
         $this->assertSame([], $this->recurrences());
     }
 
+    public function test_following_an_expense_whose_price_already_went_up_asks_about_it_at_once(): void
+    {
+        // The price went up before anybody decided anything: nothing is asked about a mere proposal.
+        $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-03-05' => -1349, '2026-04-06' => -1349, '2026-05-05' => -1349, '2026-06-05' => -1499]);
+        $this->detect();
+        $this->assertSame([['subscription', 'open', '2026-06-05', -1499]], $this->alerts());
+        $due = fn (): bool => DB::table('accounts')->where('id', $this->checking->id)->value('detected_on') === null;
+        $this->assertFalse($due());
+
+        // Followed: its account is to be worked out again, and the next page that opens asks about the price.
+        Recurrence::query()->sole()->confirm(fixedCharge: false, subscription: true);
+        $this->assertTrue($due());
+        Detector::refreshVisible();
+        // The question about a proposal that is one no longer goes away; the price is asked about.
+        $this->assertSame([['price_increase', 'open', '2026-06-05', -1499]], $this->alerts());
+        // No longer followed: the question that nobody answered goes with it.
+        Recurrence::query()->sole()->reject();
+        $this->assertTrue($due());
+        Detector::refreshVisible();
+        $this->assertSame([], $this->alerts());
+    }
+
     public function test_a_price_that_goes_up_is_one_alert_with_its_figures(): void
     {
         $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-02-05' => -1349, '2026-03-05' => -1349, '2026-04-06' => -1349, '2026-05-05' => -1349]);
@@ -391,6 +416,183 @@ class DetectorTest extends TestCase
         $this->assertSame(['price_increase', 'rejected', '2026-06-05', -1499], $this->alerts()[1]);
         $this->assertSame([$this->alice->id, true], [$alert->refresh()->decided_by, $alert->decided_at !== null]);
         $this->assertSame(2, DB::table('alerts')->count());
+    }
+
+    public function test_an_increase_is_not_hidden_by_a_lower_payment_but_by_a_return_to_the_old_price(): void
+    {
+        // 10,00, then 12,00 from the 6th of April; 11,00 on the 5th of June.
+        $this->pay($this->checking, 'PRLV SEPA JOURNAL DU SOIR', ['2026-02-05' => -1000, '2026-03-05' => -1000, '2026-04-06' => -1200, '2026-05-05' => -1200]);
+        $this->detect();
+        Recurrence::query()->sole()->confirm(fixedCharge: false, subscription: true);
+        $this->detect();
+        $this->assertSame([['price_increase', 'open', '2026-04-06', -1200]], $this->alerts());
+        $lower = $this->pay($this->checking, 'PRLV SEPA JOURNAL DU SOIR', ['2026-06-05' => -1100])[0];
+        $this->detect();
+        // Still more than the 10,00 of before: the increase of April is still a question.
+        $this->assertSame([['price_increase', 'open', '2026-04-06', -1200]], $this->alerts());
+        $this->assertSame(['from' => 1000, 'monthly' => 200, 'name' => 'Journal Du Soir', 'to' => 1200, 'yearly' => 2400], $this->details(Alert::query()->sole()));
+
+        // Back to 10,00 instead: what is paid now is the old price, there is nothing left to ask.
+        $lower->refresh()->update(['amount_cents' => -1000]);
+        $this->detect();
+        $this->assertSame([], $this->alerts());
+
+        // Every week 10,00, then 12,00; one payment of 6,00 — a one-off, the next is 12,00 again — hides nothing.
+        $this->pay($this->savings, 'CARTE PANIER DE LEGUMES', ['2026-04-27' => -1000, '2026-05-04' => -1000, '2026-05-11' => -1200, '2026-05-18' => -1200, '2026-05-25' => -1200, '2026-06-01' => -600, '2026-06-08' => -1200]);
+        $this->detect($this->savings);
+        Recurrence::withoutGlobalScope(VisibleToCurrentUser::class)->where('account_id', $this->savings->id)->sole()->confirm(fixedCharge: false, subscription: false);
+        $this->detect($this->savings);
+        $this->assertSame([['price_increase', 'open', '2026-05-11', -1200]], $this->alerts($this->savings));
+    }
+
+    public function test_two_payments_on_one_day_break_nothing_and_decide_nothing_by_their_order(): void
+    {
+        // A subscription debited twice on the 5th of June: the rhythm holds, the proposal stays, with its five payments.
+        $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-03-05' => -1349, '2026-04-06' => -1349, '2026-05-05' => -1349, '2026-06-05' => -1349]);
+        $this->detect();
+        $twice = $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-06-05' => -1349])[0];
+        $this->detect();
+        $this->assertSame([['Streamflix', 'monthly', 'proposed', null, true]], $this->recurrences());
+        $this->assertSame(['frequency' => 'monthly', 'name' => 'Streamflix', 'payments' => 5, 'steady' => true], $this->details(Alert::query()->sole()));
+        $twice->delete();
+
+        // Five purchases of 10,00, then 10,00 and 60,00 on the same day: 60,00 is compared with the five days before,
+        // never with its neighbour of the day — whichever of the two lines was written first.
+        foreach ([[-1000, -6000], [-6000, -1000]] as $at => $order) {
+            $label = 'CARTE KIOSQUE '.['NORD', 'SUD'][$at];
+            $this->pay($this->checking, $label, ['2026-01-12' => -1000, '2026-02-12' => -1000, '2026-03-17' => -1000, '2026-04-21' => -1000, '2026-05-30' => -1000]);
+            foreach ($order as $cents) {
+                $this->pay($this->checking, $label, ['2026-06-10' => $cents]);
+            }
+        }
+        $this->detect();
+        $unusual = Alert::query()->where('type', 'unusual_payment')->orderBy('id')->get();
+        $this->assertSame([[-6000, ['count' => 5, 'highest' => 1000, 'median' => 1000]], [-6000, ['count' => 5, 'highest' => 1000, 'median' => 1000]]], $unusual->map(fn (Alert $alert) => [$alert->amount_cents, $this->details($alert)])->all());
+    }
+
+    public function test_a_line_dated_after_today_is_not_a_payment_yet(): void
+    {
+        // Four payments of 13,49, and a line entered in advance for the 6th of July, at 15,99.
+        $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-03-05' => -1349, '2026-04-06' => -1349, '2026-05-05' => -1349, '2026-06-05' => -1349, '2026-07-06' => -1599]);
+        $this->detect();
+        Recurrence::query()->sole()->confirm(fixedCharge: true, subscription: true);
+        $this->detect();
+        // Nothing is asked about a price nobody paid yet, and what the pages tell stops today: 4 × 13,49 paid.
+        $this->assertSame([], $this->alerts());
+        $row = Overview::of(null, $this->today)[0];
+        $this->assertSame([4, '2026-06-05', 1349, 5396, 1349, 16188, []], [$row['count'], $row['last_on'], $row['last'], $row['paid'], $row['monthly'], $row['yearly'], $row['changes']]);
+        // The register is not changed by that: the line of July is a fixed charge of July, like any line of its period (R-20).
+        $this->assertSame(-1599, Analysis::totals(Period::month(2026, 7))['fixed_charges']);
+
+        // On its day it is a payment, and its price a question — without anything being written in between.
+        // The day changed: her three accounts are due, once.
+        $this->travelTo('2026-07-06 09:00');
+        $this->assertSame(3, Detector::refreshVisible());
+        $this->assertSame([['price_increase', 'open', '2026-07-06', -1599]], $this->alerts());
+        $this->assertSame(0, Detector::refreshVisible(), 'Worked out today already: nothing is due.');
+    }
+
+    public function test_time_alone_makes_an_account_due_once_a_day(): void
+    {
+        $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-04-06' => -1349, '2026-05-05' => -1349, '2026-06-05' => -1349]);
+        // Her three accounts are worked out once; asked again the same day, nothing is due.
+        $this->assertSame(3, Detector::refreshVisible());
+        $this->assertSame([[['Streamflix', 'monthly', 'proposed', null, true]], 0], [$this->recurrences(), Detector::refreshVisible()]);
+
+        // 88 days after its last payment — more than twice 35 —, the proposal is no longer one, and its question goes:
+        // nothing was written in the register, the day alone made the accounts due.
+        $this->travelTo('2026-09-01 08:00');
+        $this->assertSame(3, Detector::refreshVisible());
+        $this->assertSame([[], []], [$this->recurrences(), $this->alerts()]);
+    }
+
+    public function test_a_question_answered_about_a_proposal_is_not_asked_again_when_the_proposal_comes_back(): void
+    {
+        $lines = $this->pay($this->joint, 'PRLV SEPA BAILLEUR EXEMPLE', ['2026-04-06' => -78000, '2026-05-05' => -78000, '2026-06-05' => -78000]);
+        $this->detect($this->joint);
+        $alert = Alert::query()->sole();
+        $proposal = Recurrence::query()->sole();
+        // Bob has seen it, and leaves the decision for later.
+        $this->actingAs($this->bob);
+        $alert->decide(AlertState::Handled);
+        $this->actingAs($this->alice);
+
+        // A payment removed: two are too few, the proposal goes — not what Bob answered.
+        $lines[0]->delete();
+        $this->detect($this->joint);
+        $this->assertSame([[], [['subscription', 'handled', '2026-06-05', -78000]]], [$this->recurrences($this->joint), $this->alerts($this->joint)]);
+        // Restored: proposed again, by another row; the same alert, still answered by Bob, points to it.
+        $lines[0]->restore();
+        $this->detect($this->joint);
+        $again = Recurrence::query()->sole();
+        $this->assertNotSame($proposal->id, $again->id);
+        $this->assertSame([[$alert->id, 'handled', $this->bob->id, $again->id]], DB::table('alerts')->get()->map(fn (object $row) => [$row->id, $row->state, $row->decided_by, $row->recurrence_id])->all());
+    }
+
+    public function test_an_alert_does_not_stay_on_an_account_its_line_left(): void
+    {
+        $this->pay($this->checking, 'CARTE HYPER DU CENTRE', ['2026-01-10' => -3500, '2026-02-07' => -6000, '2026-02-28' => -8000, '2026-03-21' => -12000, '2026-04-11' => -4500, '2026-05-23' => -7000]);
+        $high = $this->pay($this->checking, 'CARTE HYPER DU CENTRE', ['2026-06-13' => -30000])[0];
+        $this->detect();
+        $this->assertSame([['unusual_payment', 'open', '2026-06-13', -30000]], $this->alerts());
+        $move = function (Account $to) use ($high): void {
+            $high->refresh()->account_id = $to->id;
+            $high->save();
+        };
+
+        // The line belonged to her savings account: moved there, it has no history to stand out from, and the
+        // question asked on the first account goes — whichever of the two accounts is worked out first.
+        $move($this->savings);
+        Detector::refreshVisible();
+        $this->assertSame([[], []], [$this->alerts(), $this->alerts($this->savings)]);
+
+        // Answered before the line left, an alert is kept, out of sight while the line is away.
+        $move($this->checking);
+        Detector::refreshVisible();
+        Alert::query()->sole()->decide(AlertState::Confirmed);
+        $move($this->savings);
+        Detector::refreshVisible();
+        $this->assertSame([[['unusual_payment', 'confirmed', '2026-06-13', -30000]], 0], [$this->alerts(), Alert::query()->standing()->count()]);
+        $move($this->checking);
+        $this->assertSame(1, Alert::query()->standing()->count());
+    }
+
+    public function test_a_payment_belongs_to_one_followed_expense_at_most(): void
+    {
+        // Two phone plans under one label: 19,99 on the 5th, 20,99 on the 20th.
+        $this->pay($this->checking, 'PRLV SEPA TELCO MOBILE', ['2026-03-05' => -1999, '2026-04-06' => -1999, '2026-05-05' => -1999, '2026-06-05' => -1999]);
+        $this->pay($this->checking, 'PRLV SEPA TELCO MOBILE', ['2026-02-20' => -2099, '2026-03-20' => -2099, '2026-04-20' => -2099, '2026-05-20' => -2099]);
+        $this->detect();
+        $this->assertSame([['Telco Mobile', 'monthly', 'proposed', -2099, true], ['Telco Mobile', 'monthly', 'proposed', -1999, true]], $this->recurrences());
+        Recurrence::query()->get()->each->confirm(fixedCharge: true, subscription: true);
+
+        // Each has its four payments, its last amount and its cost: 4 × 20,99 and 4 × 19,99. May: 19,99 + 20,99, two payments.
+        $rows = collect(Overview::of(null, $this->today))->sortBy('last')->values();
+        $this->assertSame([[4, 1999, 7996], [4, 2099, 8396]], $rows->map(fn (array $row) => [$row['count'], $row['last'], $row['paid']])->all());
+        $may = Analysis::totals(Period::month(2026, 5));
+        $this->assertSame([-4098, 2, -4098, 2], [$may['fixed_charges'], $may['fixed_count'], $may['subscriptions'], $may['subscription_count']]);
+
+        // The whole label cannot be followed beside them, nor one amount beside a label followed whole.
+        $whole = new Recurrence(['name' => 'Tout Telco', 'frequency' => Frequency::Monthly]);
+        $whole->forceFill(['account_id' => $this->checking->id, 'label_key' => 'TELCO MOBILE', 'amount_cents' => null, 'state' => RecurrenceState::Proposed, 'origin' => 'manual']);
+        try {
+            $whole->confirm(fixedCharge: false, subscription: true);
+            $this->fail('A label followed amount by amount was followed whole as well.');
+        } catch (DomainException $refusal) {
+            $this->assertStringContainsString('déjà suivis à part', $refusal->getMessage());
+        }
+        $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-04-06' => -1349, '2026-05-05' => -1349, '2026-06-05' => -1349]);
+        $this->detect();
+        Recurrence::query()->where('label_key', 'STREAMFLIX')->sole()->confirm(fixedCharge: false, subscription: true);
+        $one = new Recurrence(['name' => 'Streamflix seul', 'frequency' => Frequency::Monthly]);
+        $one->forceFill(['account_id' => $this->checking->id, 'label_key' => 'STREAMFLIX', 'amount_cents' => -1349, 'state' => RecurrenceState::Proposed, 'origin' => 'manual']);
+        try {
+            $one->confirm(fixedCharge: false, subscription: true);
+            $this->fail('A label followed whole was followed for one amount as well.');
+        } catch (DomainException $refusal) {
+            $this->assertStringContainsString('Tous les paiements de ce libellé sont déjà suivis par « Streamflix »', $refusal->getMessage());
+        }
+        $this->assertSame(3, DB::table('recurrences')->count());
     }
 
     public function test_what_is_no_price_increase(): void
@@ -452,6 +654,18 @@ class DetectorTest extends TestCase
         $next->restore();
         $this->detect();
         $this->assertSame([$id], Alert::query()->standing()->pluck('id')->all());
+
+        // Still a question, the alert tells the facts as they are now: the payment of 120,00 said exceptional,
+        // six are left to compare with — 35, 45, 60, 70, 80 and 150: median 65,00.
+        Transaction::query()->where('amount_cents', -12000)->sole()->forceFill(['exceptional' => true])->save();
+        $this->detect();
+        $this->assertSame([[$id], ['count' => 6, 'highest' => 15000, 'median' => 6500]], [Alert::query()->pluck('id')->all(), $this->details(Alert::query()->sole())]);
+        // Answered, it keeps the figures it was answered on, whatever the lines become.
+        Alert::query()->sole()->decide(AlertState::Handled);
+        Transaction::query()->where('amount_cents', -4500)->sole()->forceFill(['exceptional' => true])->save();
+        $this->detect();
+        $this->assertSame([['unusual_payment', 'handled', '2026-06-14', -15500]], $this->alerts());
+        $this->assertSame(['count' => 6, 'highest' => 15000, 'median' => 6500], $this->details(Alert::query()->sole()));
     }
 
     public function test_a_category_that_stands_out_in_a_month_is_one_alert_per_account(): void
@@ -519,7 +733,7 @@ class DetectorTest extends TestCase
 
         // Bob asks for everything he sees to be worked out: the joint account and his own, not Alice's.
         $this->assertSame(2, Detector::refreshVisible(today: $this->today));
-        $this->assertSame(['Compte commun' => false, 'Courant Alice' => true, 'Courant Bob' => false], DB::table('accounts')->whereIn('id', [$this->checking->id, $this->joint->id, $this->bobChecking->id])->orderBy('name')->pluck('detection_due', 'name')->all());
+        $this->assertSame(['Compte commun' => '2026-06-15', 'Courant Alice' => null, 'Courant Bob' => '2026-06-15'], DB::table('accounts')->whereIn('id', [$this->checking->id, $this->joint->id, $this->bobChecking->id])->orderBy('name')->pluck('detected_on', 'name')->all());
         // Each account is read alone: one payment on the joint account and two on Bob's say nothing, whatever Alice's holds.
         $this->assertSame([['Electra Energie', 'monthly', 'proposed', null, false]], $this->recurrences($this->joint));
         $this->assertSame([[], []], [$this->recurrences($this->bobChecking), $this->recurrences($this->checking)]);

@@ -132,6 +132,9 @@
             </div>
             <button type="button" class="secondary" wire:click="clearFilters">Effacer les filtres</button>
         </div>
+        @if ($this->label !== '')
+            <p class="hint">Seules les opérations du libellé « {{ $this->label }} » sont listées. <button type="button" class="link" wire:click="$set('label', '')">Voir tous les libellés</button></p>
+        @endif
         @error('min') <p class="error" role="alert">Montant minimal : {{ $message }}</p> @enderror
         @error('max') <p class="error" role="alert">Montant maximal : {{ $message }}</p> @enderror
     </section>

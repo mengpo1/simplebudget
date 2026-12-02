@@ -5,7 +5,9 @@ namespace App\Livewire;
 use App\Enums\AlertState;
 use App\Enums\AlertType;
 use App\Enums\RecurrenceState;
+use App\Enums\TransactionNature;
 use App\Models\Alert;
+use App\Models\Transaction;
 use App\Recurring\Detector;
 use DomainException;
 use Illuminate\Contracts\View\View;
@@ -55,13 +57,17 @@ class Alerts extends Component
         $state = AlertState::tryFrom($answer);
         abort_if($state === null || $state === AlertState::Open, 404);
 
-        DB::transaction(function () use ($alert, $state) {
-            $proposal = in_array($alert->type, [AlertType::Recurrence, AlertType::Subscription], true) ? $alert->recurrence : null;
-            if ($proposal !== null && $proposal->state === RecurrenceState::Proposed && $state !== AlertState::Handled) {
-                $state === AlertState::Confirmed ? $proposal->confirm(fixedCharge: false, subscription: $proposal->subscription) : $proposal->reject();
-            }
-            $alert->decide($state);
-        });
+        try {
+            DB::transaction(function () use ($alert, $state) {
+                $proposal = in_array($alert->type, [AlertType::Recurrence, AlertType::Subscription], true) ? $alert->recurrence : null;
+                if ($proposal !== null && $proposal->state === RecurrenceState::Proposed && $state !== AlertState::Handled) {
+                    $state === AlertState::Confirmed ? $proposal->confirm(fixedCharge: false, subscription: $proposal->subscription) : $proposal->reject();
+                }
+                $alert->decide($state);
+            });
+        } catch (DomainException $refusal) {
+            throw ValidationException::withMessages(['alerts' => $refusal->getMessage()]);
+        }
         $this->notice = 'Alerte '.$state->label().'.';
     }
 
@@ -71,8 +77,13 @@ class Alerts extends Component
     public function exceptional(string $id): void
     {
         $alert = $this->answerable($id);
-        $line = $alert->transaction;
-        abort_if($alert->type !== AlertType::UnusualPayment || $line === null, 404);
+        abort_if($alert->type !== AlertType::UnusualPayment || $alert->transaction_id === null, 404);
+        // As in the register: only what counts as an expense is an exceptional expense (R-25).
+        $line = Transaction::query()->withNature()->find($alert->transaction_id);
+        abort_if($line === null, 404);
+        if ($line->nature() !== TransactionNature::Expense) {
+            throw ValidationException::withMessages(['alerts' => 'Seule une dépense se marque comme exceptionnelle : cette opération n’en est plus une.']);
+        }
         try {
             DB::transaction(function () use ($alert, $line) {
                 $line->exceptional = true;
@@ -97,12 +108,12 @@ class Alerts extends Component
         ]);
     }
 
-    /** An alert the current user sees and may answer, or "not found". */
+    /** An alert the current user sees and may answer — one that still waits: an answer is given once —, or "not found". */
     private function answerable(string $id): Alert
     {
         $this->resetErrorBag();
         $this->notice = null;
-        $alert = Str::isUuid($id) ? Alert::query()->standing()->with(['account', 'recurrence', 'transaction'])->find($id) : null;
+        $alert = Str::isUuid($id) ? Alert::query()->standing()->where('state', AlertState::Open)->with(['account', 'recurrence'])->find($id) : null;
         abort_if($alert === null, 404);
         Gate::authorize('update', $alert->account);
 

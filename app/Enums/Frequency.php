@@ -80,7 +80,7 @@ enum Frequency: string
     public function monthlyEquivalent(int $cents): int
     {
         $year = abs($this->yearlyEquivalent($cents));
-        $month = intdiv($year * 2 + 12, 24);
+        $month = intdiv($year + 6, 12);
 
         return $cents < 0 ? -$month : $month;
     }

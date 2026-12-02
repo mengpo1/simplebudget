@@ -28,8 +28,8 @@ use stdClass;
  * What a person decided — a confirmation, a refusal, an alert dealt with — is never undone here;
  * only proposals and open alerts that the lines no longer support go away.
  *
- * It runs when the register of an account has changed (Account::detection_due) and its results
- * are about to be shown, after an import, or on request — never on each display.
+ * It runs when the register of an account has changed, or once a day has passed, and its results
+ * are about to be shown (Account::detected_on), or on request — never on each display.
  */
 final class Detector
 {
@@ -47,9 +47,14 @@ final class Detector
     public static function due(array $accountIds): void
     {
         $ids = array_values(array_unique(array_filter($accountIds)));
-        if ($ids !== []) {
-            DB::table('accounts')->whereIn('id', $ids)->where('detection_due', false)->update(['detection_due' => true]);
+        if ($ids === []) {
+            return;
         }
+        // A change made while an account is being worked out waits for that to end, then counts: the shared lock
+        // waits for refresh(), which holds the row. It writes nothing, and the row is written only when it was
+        // not due yet: a thousand lines entered at once leave one mark.
+        DB::table('accounts')->whereIn('id', $ids)->orderBy('id')->lock('for key share')->pluck('id');
+        DB::table('accounts')->whereIn('id', $ids)->whereNotNull('detected_on')->update(['detected_on' => null]);
     }
 
     /**
@@ -59,7 +64,11 @@ final class Detector
      */
     public static function refreshVisible(bool $all = false, ?CarbonImmutable $today = null): int
     {
-        $accounts = Account::query()->when(! $all, fn ($query) => $query->where('detection_due', true))->orderBy('id')->get();
+        $today ??= CarbonImmutable::today();
+        // Due: the register changed, or the day did — a month may have ended, a payment may be late.
+        $accounts = Account::query()->orderBy('id')
+            ->when(! $all, fn ($query) => $query->where(fn ($due) => $due->whereNull('detected_on')->orWhere('detected_on', '<', $today->toDateString())))
+            ->get();
         $accounts->each(fn (Account $account) => self::refresh($account, $today));
 
         return $accounts->count();
@@ -73,9 +82,12 @@ final class Detector
             // One at a time for an account: two readers asking at once work out the same thing, once each.
             DB::table('accounts')->where('id', $account->id)->lockForUpdate()->value('id');
 
+            // A line dated after today is not paid yet. On one day, the smaller payment comes first:
+            // nothing depends on the order of identifiers.
             $payments = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)
                 ->where('account_id', $account->id)->where('amount_cents', '<', 0)->where('label_key', '!=', '')->ordinary()
-                ->orderBy('booked_on')->orderBy('created_at')->orderBy('id')->toBase()
+                ->where('booked_on', '<=', $today->toDateString())
+                ->orderBy('booked_on')->orderByDesc('amount_cents')->orderBy('created_at')->orderBy('id')->toBase()
                 ->get(['id', 'label_key', 'amount_cents', 'booked_on', 'exceptional'])
                 ->map(fn (stdClass $line) => new Payment((string) $line->id, (string) $line->label_key, (int) $line->amount_cents, substr((string) $line->booked_on, 0, 10), (bool) $line->exceptional))
                 ->groupBy('key');
@@ -94,12 +106,13 @@ final class Detector
                 ->whereNotIn('label_key', $payments->keys()->all())->delete();
             $standing = [...$standing, ...self::watchCategories($account, $today, $since)];
 
-            // Open alerts about recent facts that the lines no longer support go away; older ones wait for a person.
-            DB::table('alerts')->where('account_id', $account->id)->where('state', AlertState::Open->value)
-                ->whereIn('type', [AlertType::PriceIncrease->value, AlertType::UnusualPayment->value, AlertType::CategoryIncrease->value])
-                ->where('occurred_on', '>=', $since)->whereNotIn('fingerprint', $standing)->delete();
+            // Open alerts that the lines no longer support go away: a proposal that is no longer made, a recent
+            // fact that is no longer one. Older facts wait for a person; what a person answered always stays.
+            DB::table('alerts')->where('account_id', $account->id)->where('state', AlertState::Open->value)->whereNotIn('fingerprint', $standing)
+                ->where(fn ($gone) => $gone->whereIn('type', [AlertType::Recurrence->value, AlertType::Subscription->value])->orWhere('occurred_on', '>=', $since))
+                ->delete();
 
-            DB::table('accounts')->where('id', $account->id)->update(['detection_due' => false]);
+            DB::table('accounts')->where('id', $account->id)->update(['detected_on' => $today->toDateString()]);
         });
     }
 
@@ -107,10 +120,11 @@ final class Detector
      * Proposes the recurring expenses of one label that nobody decided about yet, and withdraws the
      * proposals its payments no longer support (R-22).
      *
-     * The payments of the label that no decided recurring expense holds are read together first:
-     * if their latest ones follow one frequency, the label is one recurring expense. Otherwise the
-     * payments of exactly the same amount are read apart: a label may carry a subscription among
-     * other purchases, or several subscriptions.
+     * The payments of the label are read together first: if their latest ones follow one frequency,
+     * the label is one recurring expense. Otherwise the payments of exactly the same amount are read
+     * apart: a label may carry a subscription among other purchases, or several subscriptions.
+     * Nothing is proposed that would share a payment with what a person decided: a label decided
+     * whole is left alone, and a label decided for some amounts is read amount by amount.
      *
      * @param  Collection<int, Payment>  $payments  of one label, oldest first
      * @param  Collection<int, Recurrence>  $known  the recurring expenses of that label
@@ -121,7 +135,7 @@ final class Detector
         [$proposed, $decided] = $known->partition(fn (Recurrence $recurrence) => $recurrence->state === RecurrenceState::Proposed);
         $found = [];   // '' for the whole label, or the amount that tells its payments apart => [frequency, payments]
         if (! $decided->contains(fn (Recurrence $recurrence) => $recurrence->amount_cents === null)) {
-            $free = $payments->reject(fn (Payment $line) => $decided->contains(fn (Recurrence $recurrence) => Patterns::about($line->cents, (int) $recurrence->amount_cents)))->values();
+            $free = $payments->reject(fn (Payment $line) => $decided->contains(fn (Recurrence $recurrence) => $line->cents === $recurrence->amount_cents))->values();
             $whole = $decided->isEmpty() ? self::rhythm($free, $today) : null;
             if ($whole !== null) {
                 $found[''] = $whole;
@@ -145,10 +159,12 @@ final class Detector
                 $recurrence->forceFill(['frequency' => $frequency])->save();
             }
             $last = $following->last();
-            self::raise($account, $recurrence->subscription ? AlertType::Subscription : AlertType::Recurrence, 'recurrence:'.$recurrence->id, $last->on, $last->cents, [
+            // The alert is about the payments, not about this proposal: withdrawn and made again, it is not asked twice.
+            $fingerprint = 'recurrence:'.$account->id.':'.hash('sha256', $key.'|'.$amount);
+            self::raise($account, $recurrence->subscription ? AlertType::Subscription : AlertType::Recurrence, $fingerprint, $last->on, $last->cents, [
                 'name' => $recurrence->name, 'frequency' => $frequency->value, 'payments' => $following->count(), 'steady' => $steady,
             ], recurrenceId: $recurrence->id);
-            $standing[] = 'recurrence:'.$recurrence->id;
+            $standing[] = $fingerprint;
         }
         $proposed->reject(fn (Recurrence $each) => array_key_exists((string) ($each->amount_cents ?? ''), $found))->each->delete();
 
@@ -156,29 +172,34 @@ final class Detector
     }
 
     /**
-     * The frequency the latest of these payments follow, when it is worth proposing: enough
-     * payments in a row (Patterns::frequency), still running — the last one is not older than two
-     * periods —, and, from two payments only, of about the same amount.
+     * The frequency the latest of these payments follow, when it is worth proposing: enough days
+     * of payment in a row (Patterns::frequency) — two payments on one day are one day: a double
+     * debit breaks no rhythm —, still running — the last one is not older than twice the longest
+     * gap of its frequency —, and, from two days only, of about the same amount.
      *
-     * @param  Collection<int, Payment>  $payments
+     * @param  Collection<int, Payment>  $payments  oldest first
      * @return array{0: Frequency, 1: Collection<int, Payment>}|null the frequency and the payments that follow it
      */
     private static function rhythm(Collection $payments, CarbonImmutable $today): ?array
     {
-        $found = Patterns::frequency($payments->pluck('on')->all());
+        $days = array_values(array_unique($payments->pluck('on')->all()));
+        $found = Patterns::frequency($days);
         if ($found === null) {
             return null;
         }
         [$frequency, $count] = $found;
-        $following = $payments->slice(-$count)->values();
-        $stale = Patterns::gap($following->last()->on, $today->toDateString()) > 2 * $frequency->window()[1] && $following->last()->on < $today->toDateString();
-        $thin = $count === 2 && ! Patterns::about($following[0]->cents, $following[1]->cents);
+        $from = $days[count($days) - $count];
+        $following = $payments->filter(fn (Payment $line) => $line->on >= $from)->values();
+        $stale = Patterns::gap($following->last()->on, $today->toDateString()) > 2 * $frequency->window()[1];
+        $thin = $count === 2 && ! Patterns::about($following->first()->cents, $following->last()->cents);
 
         return $stale || $thin ? null : [$frequency, $following];
     }
 
     /**
-     * Raises an alert when the established price of a followed recurring expense went up lately (R-24).
+     * Raises an alert when the established price of a followed recurring expense went up lately
+     * (R-24): its latest increase that was no one-off, as long as what is paid now is still more
+     * than the old price — a later, lower payment does not hide it; a return to the old price does.
      *
      * @param  Collection<int, Payment>  $payments  of one label
      * @param  Collection<int, Recurrence>  $followed
@@ -188,11 +209,15 @@ final class Detector
     {
         $raised = [];
         foreach ($followed as $recurrence) {
-            $own = $payments->filter(fn (Payment $line) => $recurrence->amount_cents === null || Patterns::about($line->cents, $recurrence->amount_cents))->values();
-            $changes = Patterns::priceChanges($own->map(fn (Payment $line) => [$line->on, $line->cents, $line->id])->all());
-            $latest = end($changes);
+            // One amount only has no price to change: a label followed amount by amount is not watched (R-24).
+            if ($recurrence->amount_cents !== null) {
+                continue;
+            }
+            $changes = Patterns::priceChanges($payments->map(fn (Payment $line) => [$line->on, $line->cents, $line->id])->all());
             // Paying more is a lower amount in the register: lines of money going out are negative.
-            if ($latest === false || $latest['to'] >= $latest['from'] || $latest['lasting'] === false || $latest['on'] < $since) {
+            $increases = array_filter($changes, fn (array $change) => $change['to'] < $change['from'] && $change['lasting'] !== false);
+            $latest = end($increases);
+            if ($latest === false || $latest['on'] < $since || $payments->last()->cents >= $latest['from']) {
                 continue;
             }
             [$old, $new] = [-$latest['from'], -$latest['to']];
@@ -225,12 +250,15 @@ final class Detector
             if ($line->on < $since || in_array($line->id, $alreadyAbout, true)) {
                 continue;
             }
+            // Compared with the payments of earlier days only: two payments of one day are not each other's history.
             $from = CarbonImmutable::parse($line->on)->subDays(self::HABIT_DAYS)->toDateString();
-            $earlier = $ordinary->take($at)->filter(fn (Payment $before) => $before->on >= $from)->map(fn (Payment $before) => -$before->cents)->values()->all();
+            $earlier = $ordinary->filter(fn (Payment $before) => $before->on >= $from && $before->on < $line->on)->map(fn (Payment $before) => -$before->cents)->values()->all();
             $beside = Patterns::unusual(-$line->cents, $earlier);
             if ($beside !== null) {
-                self::raise($account, AlertType::UnusualPayment, 'unusual:'.$line->id, $line->on, $line->cents, $beside, transactionId: $line->id);
-                $standing[] = 'unusual:'.$line->id;
+                // A line moved to another account is another fact there.
+                $fingerprint = 'unusual:'.$account->id.':'.$line->id;
+                self::raise($account, AlertType::UnusualPayment, $fingerprint, $line->on, $line->cents, $beside, transactionId: $line->id);
+                $standing[] = $fingerprint;
             }
         }
 
@@ -290,17 +318,28 @@ final class Detector
 
     /**
      * Writes an alert unless one already stands for the same fact, whatever a person made of it.
+     * One that still waits for an answer tells the facts as they are now; answered, it keeps the
+     * figures it was answered on.
      *
      * @param  array<string, mixed>  $details
      */
     private static function raise(Account $account, AlertType $type, string $fingerprint, string $on, int $cents, array $details, ?string $recurrenceId = null, ?string $transactionId = null, ?string $categoryId = null): void
     {
         $now = CarbonImmutable::now();
-        DB::table('alerts')->insertOrIgnore([
+        $figures = ['occurred_on' => $on, 'amount_cents' => $cents, 'details' => json_encode($details, JSON_THROW_ON_ERROR)];
+        $written = DB::table('alerts')->insertOrIgnore([
             'id' => (new Alert)->newUniqueId(), 'account_id' => $account->id, 'type' => $type->value, 'fingerprint' => $fingerprint,
             'recurrence_id' => $recurrenceId, 'transaction_id' => $transactionId, 'category_id' => $categoryId,
-            'occurred_on' => $on, 'amount_cents' => $cents, 'details' => json_encode($details, JSON_THROW_ON_ERROR),
             'state' => AlertState::Open->value, 'created_at' => $now, 'updated_at' => $now,
-        ]);
+        ] + $figures);
+        if ($written === 0) {
+            DB::table('alerts')->where('fingerprint', $fingerprint)->where('state', AlertState::Open->value)
+                ->where(fn ($moved) => $moved->where('occurred_on', '!=', $on)->orWhere('amount_cents', '!=', $cents)->orWhereRaw('details != ?::jsonb', [$figures['details']]))
+                ->update($figures + ['updated_at' => $now]);
+            // A proposal made again is another row: the alert about the same payments points to it, answered or not.
+            if ($recurrenceId !== null) {
+                DB::table('alerts')->where('fingerprint', $fingerprint)->whereRaw('recurrence_id is distinct from ?', [$recurrenceId])->update(['recurrence_id' => $recurrenceId]);
+            }
+        }
     }
 }

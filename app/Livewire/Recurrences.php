@@ -84,10 +84,10 @@ class Recurrences extends Component
         if (! in_array($as, ['fixed', 'subscription', 'both', 'plain'], true)) {
             abort(404);
         }
-        DB::transaction(function () use ($recurrence, $as) {
+        $this->decided(fn () => DB::transaction(function () use ($recurrence, $as) {
             $recurrence->confirm(fixedCharge: in_array($as, ['fixed', 'both'], true), subscription: in_array($as, ['subscription', 'both'], true));
             $this->settle($recurrence, AlertState::Confirmed);
-        });
+        }));
         $this->notice = "« {$recurrence->name} » est suivie".match ($as) {
             'fixed' => ' comme charge fixe : ses paiements comptent dans le reste à vivre.',
             'subscription' => ' comme abonnement.',
@@ -131,7 +131,7 @@ class Recurrences extends Component
         if (! in_array($recurrence->state, [RecurrenceState::Stopped, RecurrenceState::Rejected], true)) {
             abort(404);
         }
-        $recurrence->resume();
+        $this->decided(fn () => $recurrence->resume());
         $this->notice = "« {$recurrence->name} » est de nouveau suivie.";
     }
 
@@ -157,7 +157,8 @@ class Recurrences extends Component
 
     /**
      * A person follows, by hand, the payments of the label of a line of the register (R-22): all of
-     * them, or only those of about its amount.
+     * them, or only those of exactly its amount. A payment is followed once: a label already
+     * followed otherwise is refused, with the name of what follows it.
      */
     public function follow(): void
     {
@@ -181,7 +182,7 @@ class Recurrences extends Component
                 $this->settle($recurrence, AlertState::Confirmed);
             });
         } catch (DomainException $refusal) {
-            throw ValidationException::withMessages(['form.name' => $refusal->getMessage()]);
+            throw ValidationException::withMessages(['recurrences' => $refusal->getMessage()]);
         }
         $this->from = '';
         $this->openId = $recurrence->id;
@@ -215,15 +216,26 @@ class Recurrences extends Component
             'proposals' => $rows->filter($is(RecurrenceState::Proposed))->values(),
             'listed' => $listed->values(),
             'open' => $open,
-            'payments' => $open === null ? collect() : $open['recurrence']->payments()->reorder()->orderByDesc('transactions.booked_on')->orderByDesc('transactions.created_at')->limit(24)->get(),
+            'payments' => $open === null ? collect() : $open['recurrence']->payments()->where('transactions.booked_on', '<=', CarbonImmutable::today()->toDateString())
+                ->reorder()->orderByDesc('transactions.booked_on')->orderBy('transactions.amount_cents')->orderByDesc('transactions.created_at')->limit(24)->get(),
             'toFollow' => $this->lineToFollow(),
             'frequencies' => Frequency::cases(),
-            // Equivalents of what is followed and still runs: estimates, never payments.
+            // Equivalents of what is followed, whether its last payment is recent or late: estimates, never payments.
             'monthly' => [
                 'subscriptions' => (int) $followed->filter(fn (array $row) => $row['recurrence']->subscription)->sum('monthly'),
                 'fixed' => (int) $followed->filter(fn (array $row) => $row['recurrence']->fixed_charge)->sum('monthly'),
             ],
         ]);
+    }
+
+    /** What the model refuses — a payment followed twice — is said on the page. */
+    private function decided(callable $decision): void
+    {
+        try {
+            $decision();
+        } catch (DomainException $refusal) {
+            throw ValidationException::withMessages(['recurrences' => $refusal->getMessage()]);
+        }
     }
 
     /** A recurring expense the current user sees and may decide about, or "not found". */

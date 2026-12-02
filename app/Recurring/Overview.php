@@ -2,6 +2,7 @@
 
 namespace App\Recurring;
 
+use App\Enums\RecurrenceState;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Recurrence;
@@ -24,18 +25,23 @@ final class Overview
      * months), category (of the latest payment, when the reader sees it) and changes (of an
      * established price). Amounts are positive numbers of cents; most recently paid first.
      *
+     * A line dated after today is not a payment yet: nothing here reads it before its day.
+     *
      * @param  iterable<Account>|null  $accounts  those of these accounts the current user sees; null for all of them
+     * @param  bool  $subscriptionsOnly  only the subscriptions that are followed: what a summary needs
      * @return list<array<string, mixed>>
      */
-    public static function of(?iterable $accounts, CarbonImmutable $today): array
+    public static function of(?iterable $accounts, CarbonImmutable $today, bool $subscriptionsOnly = false): array
     {
         $recurrences = Recurrence::query()->with('account')
             ->when($accounts !== null, fn ($query) => $query->whereIn('account_id', collect($accounts)->map(fn (Account $account) => $account->id)->all()))
+            ->when($subscriptionsOnly, fn ($query) => $query->where('state', RecurrenceState::Confirmed)->where('subscription', true))
             ->get();
         $since = $today->subYearNoOverflow()->toDateString();
 
         $rows = $recurrences->map(function (Recurrence $recurrence) use ($today, $since) {
-            $payments = $recurrence->payments()->get(['transactions.id', 'transactions.amount_cents', 'transactions.booked_on', 'transactions.category_id']);
+            $payments = $recurrence->payments()->where('transactions.booked_on', '<=', $today->toDateString())
+                ->get(['transactions.id', 'transactions.amount_cents', 'transactions.booked_on', 'transactions.category_id']);
             $last = $payments->last();
             $amounts = $payments->map(fn (Transaction $line) => $line->amount_cents)->all();
 
