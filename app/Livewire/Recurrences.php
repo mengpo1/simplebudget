@@ -199,7 +199,7 @@ class Recurrences extends Component
 
     public function render(): View
     {
-        $rows = Overview::of(null, CarbonImmutable::today());
+        $rows = collect(Overview::of(null, CarbonImmutable::today()));
         $is = fn (RecurrenceState $state) => fn (array $row): bool => $row['recurrence']->state === $state;
         $followed = $rows->filter($is(RecurrenceState::Confirmed));
         $listed = match ($this->view) {
@@ -254,7 +254,7 @@ class Recurrences extends Component
         $name = is_string($typed = Arr::get($this->form, 'name')) ? trim($typed) : '';
         $frequency = is_string($chosen = Arr::get($this->form, 'frequency')) ? Frequency::tryFrom($chosen) : null;
         $this->form['name'] = $name;
-        $this->form['frequency'] = $frequency?->value ?? '';
+        $this->form['frequency'] = $frequency === null ? '' : $frequency->value;
         $this->validate(['form.name' => ['required', 'string', 'max:80'], 'form.frequency' => ['required', Rule::enum(Frequency::class)]], ['form.name.required' => 'Donnez un nom.']);
 
         return [$name, $frequency ?? Frequency::Monthly];

@@ -84,7 +84,7 @@ class Dashboard extends Component
             // What is followed or waits, on the same accounts (R-22, R-26).
             'pending' => Recurrence::query()->where('state', RecurrenceState::Proposed)->when($accounts !== null, fn ($query) => $query->whereIn('account_id', $accounts->modelKeys()))->count(),
             'alerts' => Alert::query()->standing()->where('state', AlertState::Open)->when($accounts !== null, fn ($query) => $query->whereIn('account_id', $accounts->modelKeys()))->count(),
-            'subscriptionsMonthly' => (int) Overview::of($accounts, $today)
+            'subscriptionsMonthly' => (int) collect(Overview::of($accounts, $today))
                 ->filter(fn (array $row) => $row['recurrence']->state === RecurrenceState::Confirmed && $row['recurrence']->subscription)->sum('monthly'),
             // The register, on the same accounts and days: the lines behind a figure.
             'filters' => array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]),

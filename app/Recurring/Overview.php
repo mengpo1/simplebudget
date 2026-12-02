@@ -7,7 +7,6 @@ use App\Models\Category;
 use App\Models\Recurrence;
 use App\Models\Transaction;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
 
 /**
  * What the screens show of the recurring expenses a reader sees (docs/FINANCE.md R-22, R-24): for
@@ -26,9 +25,9 @@ final class Overview
      * established price). Amounts are positive numbers of cents; most recently paid first.
      *
      * @param  iterable<Account>|null  $accounts  those of these accounts the current user sees; null for all of them
-     * @return Collection<int, array<string, mixed>>
+     * @return list<array<string, mixed>>
      */
-    public static function of(?iterable $accounts, CarbonImmutable $today): Collection
+    public static function of(?iterable $accounts, CarbonImmutable $today): array
     {
         $recurrences = Recurrence::query()->with('account')
             ->when($accounts !== null, fn ($query) => $query->whereIn('account_id', collect($accounts)->map(fn (Account $account) => $account->id)->all()))
@@ -63,6 +62,6 @@ final class Overview
             unset($row['category_id']);
 
             return $row;
-        })->sortBy([fn (array $a, array $b) => ($b['last_on'] ?? '') <=> ($a['last_on'] ?? ''), fn (array $a, array $b) => strcmp($a['recurrence']->name, $b['recurrence']->name)])->values();
+        })->sortBy([fn (array $a, array $b) => ($b['last_on'] ?? '') <=> ($a['last_on'] ?? ''), fn (array $a, array $b) => strcmp($a['recurrence']->name, $b['recurrence']->name)])->values()->all();
     }
 }
