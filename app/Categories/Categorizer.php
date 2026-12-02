@@ -119,7 +119,7 @@ final class Categorizer
                             continue;
                         }
                         if ($line->category_id !== $category || $line->category_source !== $source) {
-                            $groups[($category ?? '').'|'.($source?->value ?? '')][] = $line;
+                            $groups[($category ?? '').'|'.($source->value ?? '')][] = $line;
                         }
                     }
                     foreach ($groups as $group => $members) {

@@ -104,9 +104,9 @@ class Analyses extends Component
             'expenses' => $this->shown(Analysis::sideBySide($categoriesFirst['expense'], $categoriesSecond['expense']), -1),
             'income' => $this->shown(Analysis::sideBySide($categoriesFirst['income'], $categoriesSecond['income']), 1),
             'split' => array_map(fn (array $row) => [
-                'name' => $row['category']?->name ?? 'Non catégorisé',
+                'name' => $row['category']->name ?? 'Non catégorisé',
                 'amount' => -$row['total'],
-                'href' => route('transactions', $filters($second) + ['type' => 'expense', 'categorie' => $row['category']?->id ?? 'none']),
+                'href' => route('transactions', $filters($second) + ['type' => 'expense', 'categorie' => $row['category']->id ?? 'none']),
             ], $categoriesSecond['expense']),
             'months' => $months,
             'columns' => fn (string $what, string $type): array => array_map(fn (array $month) => [
@@ -169,13 +169,13 @@ class Analyses extends Component
     private function shown(array $rows, int $sign): array
     {
         return array_map(fn (array $row) => [
-            'name' => $row['category']?->name ?? 'Non catégorisé',
-            'id' => $row['category']?->id ?? 'none',
+            'name' => $row['category']->name ?? 'Non catégorisé',
+            'id' => $row['category']->id ?? 'none',
             'first' => $sign * $row['first'],
             'second' => $sign * $row['second'],
             // Lines put on the category itself make a row of their own beside its sub-categories.
             'subs' => collect($row['subs'])->contains(fn (array $sub) => $sub['category'] !== null)
-                ? array_map(fn (array $sub) => ['name' => $sub['category']?->name ?? 'Sans sous-catégorie', 'id' => $sub['category']?->id, 'first' => $sign * $sub['first'], 'second' => $sign * $sub['second']], $row['subs'])
+                ? array_map(fn (array $sub) => ['name' => $sub['category']->name ?? 'Sans sous-catégorie', 'id' => $sub['category']?->id, 'first' => $sign * $sub['first'], 'second' => $sign * $sub['second']], $row['subs'])
                 : [],
         ], $rows);
     }

@@ -7,6 +7,7 @@ use App\Models\Category;
 use App\Models\User;
 use DomainException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -44,8 +45,9 @@ class Categories extends Component
         $this->begin();
         /** @var User $user */
         $user = Auth::user();
-        // A form that lost its fields is refused like an empty one.
-        $this->entry = ['name' => trim((string) ($this->entry['name'] ?? '')), 'kind' => $this->entry['kind'] ?? '', 'parent' => (string) ($this->entry['parent'] ?? ''), 'sharing' => $this->entry['sharing'] ?? ''];
+        // A form that lost its fields, or whose fields are no text, is refused like an empty one.
+        $text = fn (string $field): string => is_string($value = Arr::get($this->entry, $field)) ? $value : '';
+        $this->entry = ['name' => trim($text('name')), 'kind' => $text('kind'), 'parent' => $text('parent'), 'sharing' => $text('sharing')];
         $this->validate([
             'entry.name' => ['required', 'string', 'max:80'],
             'entry.kind' => ['required', Rule::enum(CategoryKind::class)],
@@ -139,7 +141,7 @@ class Categories extends Component
             'tree' => collect(CategoryKind::cases())->mapWithKeys(fn (CategoryKind $kind) => [$kind->value => $categories
                 ->where('kind', $kind)->whereNull('parent_id')->values()
                 ->map(fn (Category $top) => [$top, $categories->where('parent_id', $top->id)->values()])]),
-            'parents' => Category::query()->inService()->whereNull('parent_id')->where('kind', (is_string($this->entry['kind'] ?? null) ? CategoryKind::tryFrom($this->entry['kind']) : null) ?? CategoryKind::Expense)->orderBy('name')->get(),
+            'parents' => Category::query()->inService()->whereNull('parent_id')->where('kind', (is_string($kind = Arr::get($this->entry, 'kind')) ? CategoryKind::tryFrom($kind) : null) ?? CategoryKind::Expense)->orderBy('name')->get(),
             'hasHousehold' => $user->household_id !== null,
             'archivedCount' => Category::query()->whereNotNull('archived_at')->count(),
         ]);

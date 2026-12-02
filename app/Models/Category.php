@@ -109,7 +109,7 @@ class Category extends Model
      */
     public function path(): string
     {
-        return $this->parent_id === null ? $this->name : ($this->parent?->name ?? '…').' › '.$this->name;
+        return $this->parent_id === null ? $this->name : ($this->parent->name ?? '…').' › '.$this->name;
     }
 
     /**
@@ -151,7 +151,9 @@ class Category extends Model
     public static function seedFor(Household|User $owner): void
     {
         $column = $owner instanceof Household ? 'household_id' : 'user_id';
-        DB::transaction(function () use ($owner, $column) {
+        // One owner, the other column empty.
+        $owners = ['household_id' => $owner instanceof Household ? $owner->id : null, 'user_id' => $owner instanceof User ? $owner->id : null];
+        DB::transaction(function () use ($owner, $column, $owners) {
             $existing = DB::table('categories')->where($column, $owner->id)->whereNotNull('code')->pluck('id', 'code');
             $now = CarbonImmutable::now();
             $ids = $rows = [];
@@ -159,7 +161,7 @@ class Category extends Model
                 $ids[$code] = $existing[$code] ?? (new self)->newUniqueId();
                 if (! isset($existing[$code])) {
                     $rows[] = [
-                        'id' => $ids[$code], 'household_id' => null, 'user_id' => null, $column => $owner->id,
+                        'id' => $ids[$code], ...$owners,
                         'parent_id' => $parent === null ? null : $ids[$parent], 'kind' => $kind, 'name' => $name, 'code' => $code,
                         'created_at' => $now, 'updated_at' => $now,
                     ];

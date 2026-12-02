@@ -11,6 +11,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
@@ -101,7 +102,7 @@ class Accounts extends Component
             'edit.available' => ['boolean'],
         ]);
 
-        $account->update(['name' => trim($this->edit['name']), 'type' => $this->edit['type'], 'available' => (bool) ($this->edit['available'] ?? $account->available)] + $this->opening('edit'));
+        $account->update(['name' => trim($this->edit['name']), 'type' => $this->edit['type'], 'available' => (bool) Arr::get($this->edit, 'available', $account->available)] + $this->opening('edit'));
 
         $this->reset('editingId', 'edit');
         $this->notice = "Compte « {$account->name} » modifié.";

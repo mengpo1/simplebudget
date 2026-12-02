@@ -74,8 +74,8 @@ final class Analysis
             $top = $category === null || $category->parent_id === null ? $category : ($visible->get($category->parent_id) ?? $category);
             $sub = $category !== null && $top !== null && $top->id !== $category->id ? $category : null;
 
-            $topKey = $top?->id ?? '';
-            $subKey = $sub?->id ?? '';
+            $topKey = $top->id ?? '';
+            $subKey = $sub->id ?? '';
             $tree[$kind][$topKey] ??= ['category' => $top, 'total' => 0, 'count' => 0, 'subs' => []];
             $tree[$kind][$topKey]['total'] += (int) $row->total;
             $tree[$kind][$topKey]['count'] += (int) $row->lines;
@@ -213,11 +213,11 @@ final class Analysis
         $rows = [];
         foreach (['first' => $first, 'second' => $second] as $side => $period) {
             foreach ($period as $row) {
-                $key = $row['category']?->id ?? '';
+                $key = $row['category']->id ?? '';
                 $rows[$key] ??= ['category' => $row['category'], 'first' => 0, 'second' => 0, 'subs' => []];
                 $rows[$key][$side] = $row['total'];
                 foreach ($row['subs'] as $sub) {
-                    $subKey = $sub['category']?->id ?? '';
+                    $subKey = $sub['category']->id ?? '';
                     $rows[$key]['subs'][$subKey] ??= ['category' => $sub['category'], 'first' => 0, 'second' => 0];
                     $rows[$key]['subs'][$subKey][$side] = $sub['total'];
                 }
@@ -296,7 +296,7 @@ final class Analysis
      */
     private static function byName(array $a, array $b): int
     {
-        return strcmp(Str::lower(Str::ascii($a['category']?->name ?? '')), Str::lower(Str::ascii($b['category']?->name ?? '')));
+        return strcmp(Str::lower(Str::ascii($a['category']->name ?? '')), Str::lower(Str::ascii($b['category']->name ?? '')));
     }
 
     /**

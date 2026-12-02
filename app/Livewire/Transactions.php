@@ -327,7 +327,7 @@ class Transactions extends Component
     public function tickPage(): void
     {
         $ids = $this->filtered()->paginate(self::PER_PAGE)->pluck('id')->all();
-        $this->selected = array_diff($ids, array_filter($this->selected, is_string(...))) === [] ? [] : $ids;
+        $this->selected = array_diff($ids, array_filter($this->selected, fn (mixed $id) => is_string($id))) === [] ? [] : $ids;
     }
 
     /**
