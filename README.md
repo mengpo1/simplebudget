@@ -4,10 +4,11 @@ Application libre et auto-hébergée pour observer, comprendre et analyser ses f
 revenus, dépenses ligne par ligne, charges fixes, abonnements, santé, crédits, patrimoine, foyer.
 Laravel et PostgreSQL ; utilisable avec de simples imports de fichiers bancaires.
 
-**État : comptes, registre, imports, catégories et analyses (LOT-01 à LOT-04).** On peut se connecter,
-administrer les utilisateurs et les foyers, tenir ses comptes, importer ses relevés, classer ses opérations et
-comprendre ses dépenses réelles, mois par mois et année par année. Ce n'est pas un outil de budget
-prévisionnel ni d'enveloppes. Suite : [docs/ROADMAP.md](docs/ROADMAP.md).
+**État : comptes, registre, imports, catégories, analyses, charges fixes et abonnements (LOT-01 à LOT-05).**
+On peut se connecter, administrer les utilisateurs et les foyers, tenir ses comptes, importer ses relevés,
+classer ses opérations, comprendre ses dépenses réelles mois par mois et année par année, suivre ses charges
+fixes et ses abonnements, et vérifier ce que l'application trouve d'inhabituel. Ce n'est pas un outil de budget
+prévisionnel ni d'enveloppes : aucune opération future n'est créée. Suite : [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Démarrer
 
@@ -89,6 +90,12 @@ Après la mise à jour vers le LOT-04, chaque foyer reçoit la nomenclature de c
 d'épargne sortent des liquidités disponibles (réglable dans « Comptes »). Les opérations déjà présentes
 ne sont pas classées d'office : dans « Transactions », le bouton « Classer automatiquement » le fait pour
 toutes celles que personne n'a classées à la main.
+
+Après la mise à jour vers le LOT-05, les charges fixes déjà marquées à la main restent marquées. À la première
+ouverture de l'accueil, de « Charges et abonnements » ou de « Alertes », l'application lit le registre de
+chaque compte et **propose** les dépenses récurrentes qu'elle y trouve : rien ne compte comme charge fixe ou
+comme abonnement tant qu'une personne ne l'a pas confirmé. Les alertes ne portent que sur les 90 derniers
+jours, et se lisent dans l'application seulement.
 
 Sauvegardez la base avant une mise à jour (la sauvegarde intégrée viendra au LOT-08). Les commandes qui
 effacent la base (`docker compose down -v`, `php artisan migrate:fresh`) sont réservées aux essais sur des

@@ -321,8 +321,9 @@ class TransferPrivacyTest extends TestCase
         $this->assertSame(
             [
                 'account_id' => $this->joint->id, 'kind' => 'ordinary', 'amount_cents' => 80000, 'label' => 'Alimentation du compte joint', 'deleted_at' => null,
-                // Since LOT-04: no category (no word of this label names one), the key of its own label, not a fixed charge.
-                'category_id' => null, 'category_source' => null, 'label_key' => 'ALIMENTATION DU COMPTE JOINT', 'fixed_charge' => false,
+                // Since LOT-04: no category (no word of this label names one), the key of its own label.
+                // Since LOT-05: nothing said of it as a fixed charge, and not an exceptional expense.
+                'category_id' => null, 'category_source' => null, 'label_key' => 'ALIMENTATION DU COMPTE JOINT', 'fixed_charge' => null, 'exceptional' => false,
             ],
             $february['line as an array'],
         );

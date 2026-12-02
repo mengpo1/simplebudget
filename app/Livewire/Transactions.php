@@ -45,7 +45,7 @@ class Transactions extends Component
 
     private const PER_PAGE = 50;
 
-    private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'search', 'sort', 'direction'];
+    private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'exceptional', 'label', 'search', 'sort', 'direction'];
 
     #[Url(as: 'compte')]
     public string $account = '';
@@ -73,6 +73,14 @@ class Transactions extends Component
     /** '1' for the lines marked as fixed charges only */
     #[Url(as: 'fixe')]
     public string $fixed = '';
+
+    /** '1' for the lines said to be exceptional expenses only */
+    #[Url(as: 'exceptionnelle')]
+    public string $exceptional = '';
+
+    /** The lines of one label key: the payments of a recurring expense, as its page links to them */
+    #[Url(as: 'libelle')]
+    public string $label = '';
 
     #[Url(as: 'q')]
     public string $search = '';
@@ -323,6 +331,19 @@ class Transactions extends Component
         $this->selected = [];
     }
 
+    public function markExceptional(string $id, bool $exceptional): void
+    {
+        $this->begin();
+        $this->setExceptional(new Collection([$this->line($id)]), $exceptional);
+    }
+
+    public function markSelectedExceptional(bool $exceptional): void
+    {
+        $this->begin();
+        $this->setExceptional($this->ticked(), $exceptional);
+        $this->selected = [];
+    }
+
     /** Ticks every line of the page shown, or none if they all are. */
     public function tickPage(): void
     {
@@ -425,7 +446,13 @@ class Transactions extends Component
         }
         if ($this->fixed === '1') {
             // What the indicator counts: a mark only holds while its line is an expense (R-20).
-            $query->where('transactions.fixed_charge', true)->countedAs(CategoryKind::Expense);
+            $query->whereRaw(Transaction::fixedSql())->countedAs(CategoryKind::Expense);
+        }
+        if ($this->exceptional === '1') {
+            $query->where('transactions.exceptional', true)->countedAs(CategoryKind::Expense);
+        }
+        if ($this->label !== '') {
+            $query->where('transactions.label_key', $this->label);
         }
         match ($this->type) {
             'expense' => $query->countedAs(CategoryKind::Expense),
@@ -499,18 +526,41 @@ class Transactions extends Component
      */
     private function setFixed(Collection $lines, bool $fixed): void
     {
-        // Only an expense is marked; a mark is taken off any line that has one, whatever it has become since.
-        [$expenses, $others] = $lines->partition(fn (Transaction $line) => $fixed ? $line->nature() === TransactionNature::Expense : $line->fixed_charge);
+        // Only an expense is marked; a mark is taken off any line that has one — its own, or the one
+        // of the recurring expense that holds it —, whatever the line has become since (R-23).
+        [$expenses, $others] = $lines->partition(fn (Transaction $line) => $fixed
+            ? $line->nature() === TransactionNature::Expense
+            : $line->fixed_charge === true || $line->isFixedCharge());
         if ($expenses->isEmpty()) {
             throw ValidationException::withMessages(['register' => $fixed ? 'Seule une dépense se marque comme charge fixe.' : 'Aucune de ces opérations n’est marquée charge fixe.']);
         }
         $expenses->each(function (Transaction $line) use ($fixed) {
             Gate::authorize('update', $line->account);
-            $line->fixed_charge = $fixed;
-            $this->attempt('register', fn () => $line->save());
+            $this->attempt('register', fn () => $line->markFixed($fixed));
         });
         $this->notice = $expenses->count().($fixed ? ' opération(s) marquée(s) charge fixe.' : ' opération(s) ne sont plus des charges fixes.')
             .($fixed && $others->isNotEmpty() ? ' '.$others->count().' laissée(s) : ce ne sont pas des dépenses.' : '');
+    }
+
+    /**
+     * Says of lines that they are exceptional expenses, or takes that back (R-25): by hand, and only
+     * of what counts as an expense. They stay in every total; the syntheses show them apart.
+     *
+     * @param  Collection<int, Transaction>  $lines
+     */
+    private function setExceptional(Collection $lines, bool $exceptional): void
+    {
+        [$expenses, $others] = $lines->partition(fn (Transaction $line) => $exceptional ? $line->nature() === TransactionNature::Expense : $line->exceptional);
+        if ($expenses->isEmpty()) {
+            throw ValidationException::withMessages(['register' => $exceptional ? 'Seule une dépense se marque comme exceptionnelle.' : 'Aucune de ces opérations n’est marquée exceptionnelle.']);
+        }
+        $expenses->each(function (Transaction $line) use ($exceptional) {
+            Gate::authorize('update', $line->account);
+            $line->exceptional = $exceptional;
+            $this->attempt('register', fn () => $line->save());
+        });
+        $this->notice = $expenses->count().($exceptional ? ' opération(s) marquée(s) dépense exceptionnelle.' : ' opération(s) ne sont plus des dépenses exceptionnelles.')
+            .($exceptional && $others->isNotEmpty() ? ' '.$others->count().' laissée(s) : ce ne sont pas des dépenses.' : '');
     }
 
     /** An account in service on which the current user may record lines, or an error on the field. */

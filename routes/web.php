@@ -3,10 +3,12 @@
 use App\Http\Controllers\HomeController;
 use App\Livewire\Accounts;
 use App\Livewire\Admin\Users;
+use App\Livewire\Alerts;
 use App\Livewire\Analyses;
 use App\Livewire\Categories;
 use App\Livewire\ImportPage;
 use App\Livewire\Imports;
+use App\Livewire\Recurrences;
 use App\Livewire\Transactions;
 use App\Livewire\Transfers;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +25,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/imports/{id}', ImportPage::class)->name('imports.show');
     Route::get('/categories', Categories::class)->name('categories');
     Route::get('/analyses', Analyses::class)->name('analyses');
+    Route::get('/charges', Recurrences::class)->name('recurrences');
+    Route::get('/alertes', Alerts::class)->name('alerts');
     Route::view('/profil/securite', 'profile.security')->name('profile.security');
 
     Route::get('/administration/utilisateurs', Users::class)->middleware('can:admin')->name('admin.users');

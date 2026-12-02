@@ -37,11 +37,31 @@
                         @endforeach
                     </select>
                 </div>
+                @if ($inProgress)
+                    <div>
+                        <label for="analysis-equal">Période en cours</label>
+                        <select id="analysis-equal" wire:model.live="equal">
+                            <option value="">comparer les périodes entières</option>
+                            <option value="1">comparer à date égale</option>
+                        </select>
+                    </div>
+                @endif
             </div>
             @include('livewire.partials.perimeter', ['listed' => $visible])
         </section>
 
-        <h2>{{ Str::ucfirst($second->label()) }} comparé à {{ $first->label() }}</h2>
+        <h2>{{ Str::ucfirst($second->label()) }} comparé à {{ str_starts_with($first->label(), 'du ') ? 'la période ' : '' }}{{ $first->label() }}</h2>
+
+        @if ($atEqualDates)
+            <p class="notice" role="status">
+                <strong>Comparaison à date égale.</strong>
+                {{ $second->days() }} jour(s) terminé(s) de la période en cours, {{ $second->label() }}, comparé(s) à la même partie de la période de référence, {{ $first->label() }}.
+                La journée en cours n'est pas comptée : ses opérations ne sont pas toutes connues.
+                @if ($atEqualDates['shorter']) La période de référence est plus courte ({{ $first->days() }} jours) : elle est prise en entier. @endif
+            </p>
+        @elseif ($this->equal === '1' && $inProgress)
+            <p class="notice" role="status">Aucun jour de la période en cours n'est encore terminé : la comparaison porte sur les périodes entières.</p>
+        @endif
 
         @foreach ([[$first, $gapsFirst], [$second, $gapsSecond]] as [$period, $gaps])
             @if ($gaps !== [])
@@ -66,11 +86,11 @@
                     <tr><th></th><th class="amount">{{ $heads[0] }}</th><th class="amount">{{ $heads[1] }}</th><th class="amount">Écart</th><th class="amount">Variation</th></tr>
                 </thead>
                 <tbody>
-                    @foreach ($totals as [$name, $before, $after, $type])
-                        <tr>
+                    @foreach ($totals as [$name, $before, $after, $listing])
+                        <tr @class(['sub' => str_starts_with($name, 'dont ')])>
                             <td>{{ $name }}</td>
-                            <td class="amount">@if ($type)<a href="{{ route('transactions', $filtersFirst + ['type' => $type]) }}">{{ Money::format($before) }}</a>@else{{ Money::format($before) }}@endif</td>
-                            <td class="amount">@if ($type)<a href="{{ route('transactions', $filtersSecond + ['type' => $type]) }}">{{ Money::format($after) }}</a>@else{{ Money::format($after) }}@endif</td>
+                            <td class="amount">@if ($listing)<a href="{{ route('transactions', $filtersFirst + $listing) }}">{{ Money::format($before) }}</a>@else{{ Money::format($before) }}@endif</td>
+                            <td class="amount">@if ($listing)<a href="{{ route('transactions', $filtersSecond + $listing) }}">{{ Money::format($after) }}</a>@else{{ Money::format($after) }}@endif</td>
                             <td class="amount">{{ Money::format($after - $before) }}</td>
                             <td class="amount">{{ Analysis::percent(Analysis::variation($before, $after)) }}</td>
                         </tr>

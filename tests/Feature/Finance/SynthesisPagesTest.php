@@ -152,7 +152,7 @@ class SynthesisPagesTest extends TestCase
             ->assertSeeInOrder(['Revenus encaissés', $this->euros('2 000,00'), 'Dépenses effectuées', $this->euros('810,50')])
             // 2 000,00 - 810,50; 2 129,50 + 160,00 at the end of February; 2 000,00 - the rent marked as fixed.
             ->assertSeeInOrder(['Solde des flux', $this->euros('1 189,50'), 'Liquidités disponibles au 28/02/2026', $this->euros('2 289,50'), 'Reste à vivre après charges fixes', $this->euros('1 300,00')])
-            ->assertSee('1 charge(s) fixe(s) marquée(s)')
+            ->assertSee('1 charge(s) fixe(s) payée(s)')
             ->assertSee('s\'il en manque, ce reste est surestimé', false)
             // The transfer to the savings is neither an expense nor funds leaving what Alice sees.
             ->assertSeeInOrder(['Sorties de fonds', $this->euros('0,00')])
@@ -300,6 +300,95 @@ class SynthesisPagesTest extends TestCase
             ->assertDontSee('555,55')->assertDontSee('Courant Bob');
     }
 
+    public function test_a_period_in_progress_is_compared_at_equal_dates(): void
+    {
+        // The 10th of March: nine days of March are over. Whole periods unless asked otherwise.
+        $this->analyses($this->alice)->assertSee('comparer à date égale')->assertDontSee('Comparaison à date égale.')
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('810,50'), $this->euros('725,75')]);
+
+        // Asked: the first nine days of March beside the first nine of February — 2 000,00 received and the rent
+        // of 700,00, nothing else yet. The dates are written; the day in progress is said to be left out.
+        $this->analyses($this->alice, ['date-egale' => '1'])
+            ->assertSee('Du 01/03/2026 au 09/03/2026 comparé à la période du 01/02/2026 au 09/02/2026')
+            ->assertSeeInOrder(['Comparaison à date égale.', '9 jour(s) terminé(s) de la période en cours, du 01/03/2026 au 09/03/2026, comparé(s) à la même partie de la période de référence, du 01/02/2026 au 09/02/2026.', 'La journée en cours n\'est pas comptée'], false)
+            ->assertDontSee('période incomplète')->assertDontSee('elle est prise en entier')
+            ->assertSeeInOrder(['Du 01/02/2026 au 09/02/2026', 'Du 01/03/2026 au 09/03/2026', 'Écart', 'Variation'])
+            ->assertSeeInOrder(['Revenus encaissés', $this->euros('2 000,00'), $this->euros('2 100,00'), $this->euros('100,00'), "+5,0\u{00A0}%"])
+            // 25,75 more on 700,00: 3,7 % (3,68); 74,25 more on 1 300,00: 5,7 % (5,71).
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('700,00'), $this->euros('725,75'), $this->euros('25,75'), "+3,7\u{00A0}%"])
+            ->assertSeeInOrder(['Solde des flux', $this->euros('1 300,00'), $this->euros('1 374,25'), $this->euros('74,25'), "+5,7\u{00A0}%"])
+            ->assertSeeInOrder(['Dépenses par catégorie', 'Logement', $this->euros('700,00'), $this->euros('700,00'), 'Non catégorisé', $this->euros('0,00'), $this->euros('25,75')])
+            ->assertDontSee('Alimentation')
+            // Each figure leads to the lines of the days compared, and the twelve months stay whole months.
+            ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-09&amp;type=expense')
+            ->assertSeeHtml('/transactions?du=2026-03-01&amp;au=2026-03-09&amp;type=expense')
+            ->assertSee('Février 2026 : '.$this->euros('810,50'))
+            ->assertSee('Mars 2026 : '.$this->euros('725,75').' (mois non terminé)');
+        // The same nine days a year earlier: nothing was spent then.
+        $this->analyses($this->alice, ['date-egale' => '1', 'reference' => 'year-before'])
+            ->assertSee('Du 01/03/2026 au 09/03/2026 comparé à la période du 01/03/2025 au 09/03/2025')
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('0,00'), $this->euros('725,75'), $this->euros('725,75'), '—']);
+        // The year so far beside the year before up to the same day: 50,00 spent on 10 February 2025; 810,50 + 725,75 in 2026.
+        $this->analyses($this->alice, ['date-egale' => '1', 'par' => 'year'])
+            ->assertSee('Du 01/01/2026 au 09/03/2026 comparé à la période du 01/01/2025 au 09/03/2025')
+            ->assertSeeInOrder(['Comparaison à date égale.', '68 jour(s) terminé(s)'])
+            ->assertSeeInOrder(['Revenus encaissés', $this->euros('0,00'), $this->euros('4 100,00'), $this->euros('4 100,00'), '—'])
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('50,00'), $this->euros('1 536,25'), $this->euros('1 486,25')]);
+
+        // A finished period is compared whole, whatever the address asks: there is nothing to cut.
+        $this->analyses($this->alice, ['date-egale' => '1', 'periode' => '2026-02'])
+            ->assertSee('Février 2026 comparé à janvier 2026')->assertDontSee('Comparaison à date égale.')->assertDontSee('comparer à date égale')
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('0,00'), $this->euros('810,50')]);
+        $this->analyses($this->alice, ['date-egale' => "\xff"])->assertOk()->assertSee('Mars 2026 comparé à février 2026');
+        // Bob at equal dates: the joint account and his own, on which nothing moved in those nine days.
+        $this->analyses($this->bob, ['date-egale' => '1'])->assertSee('Comparaison à date égale.')
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('0,00'), $this->euros('0,00')])
+            ->assertDontSee('700,00')->assertDontSee('725,75')->assertDontSee('Courant Alice');
+    }
+
+    public function test_equal_dates_at_the_edges_of_a_month(): void
+    {
+        // The first day of a month: none of its days is over, the whole periods are compared and it is said.
+        $this->travelTo(CarbonImmutable::parse('2026-04-01 09:00'));
+        $this->analyses($this->alice, ['date-egale' => '1'])
+            ->assertSee('Avril 2026 comparé à mars 2026')
+            ->assertSee('Aucun jour de la période en cours n\'est encore terminé : la comparaison porte sur les périodes entières.', false)
+            ->assertDontSee('Comparaison à date égale.')
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('725,75'), $this->euros('0,00')]);
+
+        // The last day of March: thirty days are over; February has twenty-eight and is taken whole.
+        $this->travelTo(CarbonImmutable::parse('2026-03-31 09:00'));
+        $this->analyses($this->alice, ['date-egale' => '1'])
+            ->assertSee('Du 01/03/2026 au 30/03/2026 comparé à février 2026')
+            ->assertSeeInOrder(['Comparaison à date égale.', '30 jour(s) terminé(s)', 'La période de référence est plus courte (28 jours) : elle est prise en entier.'])
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('810,50'), $this->euros('725,75'), '-'.$this->euros('84,75')]);
+
+        // The second day: one day over, beside the first day of the month before.
+        $this->travelTo(CarbonImmutable::parse('2026-03-02 09:00'));
+        $this->analyses($this->alice, ['date-egale' => '1'])
+            ->assertSee('Du 01/03/2026 au 01/03/2026 comparé à la période du 01/02/2026 au 01/02/2026')
+            ->assertSeeInOrder(['Comparaison à date égale.', '1 jour(s) terminé(s)'])
+            ->assertSeeInOrder(['Revenus encaissés', $this->euros('0,00'), $this->euros('0,00')]);
+    }
+
+    public function test_exceptional_expenses_are_shown_apart_and_stay_in_the_expenses(): void
+    {
+        // The purchase of 25,75 of March is said exceptional: still spent, and shown apart.
+        $purchase = Transaction::query()->where('label', 'Oph')->sole();
+        $purchase->exceptional = true;
+        $purchase->save();
+
+        $this->analyses($this->alice)
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('810,50'), $this->euros('725,75'), '-'.$this->euros('84,75')])
+            ->assertSeeInOrder(['dont dépenses ordinaires', $this->euros('810,50'), $this->euros('700,00'), '-'.$this->euros('110,50')])
+            ->assertSeeInOrder(['dont dépenses exceptionnelles', $this->euros('0,00'), $this->euros('25,75'), $this->euros('25,75'), '—', 'Entrées de fonds'])
+            ->assertSeeInOrder(['Solde des flux', $this->euros('1 189,50'), $this->euros('1 374,25')])
+            ->assertSeeHtml('/transactions?du=2026-03-01&amp;au=2026-03-31&amp;exceptionnelle=1');
+        $listed = Livewire::actingAs($this->alice)->withQueryParams(['du' => '2026-03-01', 'au' => '2026-03-31', 'exceptionnelle' => '1'])->test(Transactions::class)->viewData('lines');
+        $this->assertSame([$purchase->id], $listed->pluck('id')->all());
+        $this->dashboard($this->alice)->assertSeeInOrder(['Dépenses exceptionnelles', $this->euros('25,75'), '1 opération(s)']);
+    }
+
     public function test_a_month_beside_the_same_month_a_year_earlier_and_a_year_beside_another(): void
     {
         // February 2026 and February 2025, when only 50,00 of groceries are known — and not the whole month.
@@ -412,7 +501,7 @@ class SynthesisPagesTest extends TestCase
         // Income 2 000,00 - 50,00 given back; the only fixed charge left is the rent; 300,00 went out, 20,00 came in.
         $this->dashboard($this->alice, ['periode' => 'last-month'])
             ->assertSeeInOrder(['Revenus encaissés', $this->euros('1 950,00'), 'Dépenses effectuées', $this->euros('810,50'), 'Entrées de fonds', $this->euros('20,00'), 'Sorties de fonds', $this->euros('300,00')])
-            ->assertSeeInOrder(['Reste à vivre après charges fixes', $this->euros('1 250,00'), '1 charge(s) fixe(s) marquée(s)', $this->euros('700,00')])
+            ->assertSeeInOrder(['Reste à vivre après charges fixes', $this->euros('1 250,00'), '1 charge(s) fixe(s) payée(s)', $this->euros('700,00')])
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=funds_in')
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=funds_out')
             ->assertDontSee('Autres catégories');
@@ -456,7 +545,7 @@ class SynthesisPagesTest extends TestCase
         $register->call('markFixed', $sent->id, true)->assertHasErrors('register');
         $register->call('markFixed', $sent->id, false)->assertHasNoErrors();
         $register->set('selected', [$givenBack->id])->call('markSelectedFixed', false)->assertHasNoErrors();
-        $this->assertSame([false, false], [$sent->refresh()->fixed_charge, $givenBack->refresh()->fixed_charge]);
+        $this->assertSame([null, null], [$sent->refresh()->fixed_charge, $givenBack->refresh()->fixed_charge]);
         $register->call('markFixed', $sent->id, false)->assertHasErrors('register');
         // A refund marked as a fixed charge lowers them: 700,00 - 10,00, and what is left grows by as much.
         $refund = Transaction::query()->where('label', 'Ope')->sole();

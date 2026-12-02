@@ -120,11 +120,21 @@
                 <label for="filter-fixed">Charges fixes</label>
                 <select id="filter-fixed" wire:model.live="fixed">
                     <option value="">Indifférent</option>
-                    <option value="1">Marquées charges fixes</option>
+                    <option value="1">Charges fixes</option>
+                </select>
+            </div>
+            <div>
+                <label for="filter-exceptional">Exceptionnelles</label>
+                <select id="filter-exceptional" wire:model.live="exceptional">
+                    <option value="">Indifférent</option>
+                    <option value="1">Dépenses exceptionnelles</option>
                 </select>
             </div>
             <button type="button" class="secondary" wire:click="clearFilters">Effacer les filtres</button>
         </div>
+        @if ($this->label !== '')
+            <p class="hint">Seules les opérations du libellé « {{ $this->label }} » sont listées. <button type="button" class="link" wire:click="$set('label', '')">Voir tous les libellés</button></p>
+        @endif
         @error('min') <p class="error" role="alert">Montant minimal : {{ $message }}</p> @enderror
         @error('max') <p class="error" role="alert">Montant maximal : {{ $message }}</p> @enderror
     </section>
@@ -156,6 +166,8 @@
                 <button type="button" wire:click="categoriseSelected">Appliquer aux cochées</button>
                 <button type="button" class="secondary" wire:click="markSelectedFixed(true)">Marquer charges fixes</button>
                 <button type="button" class="secondary" wire:click="markSelectedFixed(false)">Retirer la marque</button>
+                <button type="button" class="secondary" wire:click="markSelectedExceptional(true)">Marquer exceptionnelles</button>
+                <button type="button" class="secondary" wire:click="markSelectedExceptional(false)">Retirer « exceptionnelle »</button>
                 <button type="button" class="secondary" wire:click="recategorise" title="Applique de nouveau le dictionnaire et vos choix aux opérations que personne n'a classées à la main">Classer automatiquement</button>
             </div>
             <p class="hint">Classer une opération classe aussi les autres opérations de même libellé que personne n'a classées à la main.
@@ -210,7 +222,8 @@
                         </td>
                         <td>
                             {{ $line->nature()->value === 'expense' && $line->amount_cents > 0 ? 'Remboursement' : $line->nature()->label() }}
-                            @if ($line->fixed_charge && $line->nature()->value === 'expense') <span class="hint">· charge fixe</span> @endif
+                            @if ($line->isFixedCharge()) <span class="hint">· charge fixe</span> @endif
+                            @if ($line->exceptional && $line->nature()->value === 'expense') <span class="hint">· exceptionnelle</span> @endif
                         </td>
                         <td class="amount">{{ Money::format($line->amount_cents) }}</td>
                         <td class="actions">
@@ -219,7 +232,14 @@
                             @else
                                 <button type="button" class="link" wire:click="startEditing('{{ $line->id }}')">{{ $line->nature()->value === 'adjustment' ? 'Historique' : 'Modifier' }}</button>
                                 @if ($line->nature()->value === 'expense' || $line->fixed_charge)
-                                    <button type="button" class="link" wire:click="markFixed('{{ $line->id }}', {{ $line->fixed_charge ? 'false' : 'true' }})">{{ $line->fixed_charge ? 'N\'est plus une charge fixe' : 'Charge fixe' }}</button>
+                                    @php($marked = $line->isFixedCharge() || $line->fixed_charge === true)
+                                    <button type="button" class="link" wire:click="markFixed('{{ $line->id }}', {{ $marked ? 'false' : 'true' }})">{{ $marked ? 'N\'est plus une charge fixe' : 'Charge fixe' }}</button>
+                                @endif
+                                @if ($line->nature()->value === 'expense' && $line->amount_cents < 0)
+                                    <a href="{{ route('recurrences', ['depuis' => $line->id]) }}" title="Suivre les paiements de ce libellé comme charge fixe ou abonnement">Suivre</a>
+                                @endif
+                                @if ($line->nature()->value === 'expense' || $line->exceptional)
+                                    <button type="button" class="link" wire:click="markExceptional('{{ $line->id }}', {{ $line->exceptional ? 'false' : 'true' }})">{{ $line->exceptional ? 'N\'est plus exceptionnelle' : 'Exceptionnelle' }}</button>
                                 @endif
                                 @if (in_array($line->nature()->value, ['income', 'expense', 'adjustment', 'nil'], true))
                                     <button type="button" class="link danger" wire:click="remove('{{ $line->id }}')" wire:confirm="Supprimer cette opération ? Elle pourra être restaurée.">Supprimer</button>

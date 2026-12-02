@@ -103,6 +103,8 @@
                         {{ $version->category?->path() ?? ($version->category_id ? 'Catégorie non visible' : '—') }}
                         @if ($version->category_source) <span class="hint">({{ $version->category_source->label() }})</span> @endif
                         @if ($version->fixed_charge) <span class="hint">· charge fixe</span> @endif
+                        @if ($version->fixed_charge === false) <span class="hint">· dite non fixe</span> @endif
+                        @if ($version->exceptional) <span class="hint">· exceptionnelle</span> @endif
                     </td>
                     <td class="amount">{{ Money::format($version->amount_cents) }}</td>
                 </tr>
