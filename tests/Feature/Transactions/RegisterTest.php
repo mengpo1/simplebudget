@@ -270,10 +270,13 @@ class RegisterTest extends TestCase
         }
         $this->assertSame(0, DB::table('transactions')->count());
 
-        // The first and the last day accepted.
+        // The first and the last day accepted. The last one is today: no line is dated after it (AD-022),
+        // so the last day of the calendar, accepted until then, is refused like any day to come.
+        $today = CarbonImmutable::today()->toDateString();
         $this->enter($page, 'expense', $this->courant->id, '10', 'Premier jour', '1900-01-02')->assertHasNoErrors();
-        $this->enter($page, 'expense', $this->courant->id, '10', 'Dernier jour', '2199-12-31')->assertHasNoErrors();
-        $this->assertSame(['1900-01-02', '2199-12-31'], DB::table('transactions')->orderBy('booked_on')->pluck('booked_on')->all());
+        $this->enter($page, 'expense', $this->courant->id, '10', 'Jour à venir', '2199-12-31')->assertHasErrors('entry.on');
+        $this->enter($page, 'expense', $this->courant->id, '10', 'Dernier jour', $today)->assertHasNoErrors();
+        $this->assertSame(['1900-01-02', $today], DB::table('transactions')->orderBy('booked_on')->pluck('booked_on')->all());
 
         // The same bounds hold when a line is corrected.
         $id = DB::table('transactions')->orderBy('booked_on')->value('id');

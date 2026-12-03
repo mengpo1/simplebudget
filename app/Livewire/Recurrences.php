@@ -216,7 +216,7 @@ class Recurrences extends Component
             'proposals' => $rows->filter($is(RecurrenceState::Proposed))->values(),
             'listed' => $listed->values(),
             'open' => $open,
-            'payments' => $open === null ? collect() : $open['recurrence']->payments()->where('transactions.booked_on', '<=', CarbonImmutable::today()->toDateString())
+            'payments' => $open === null ? collect() : $open['recurrence']->payments()
                 ->reorder()->orderByDesc('transactions.booked_on')->orderBy('transactions.amount_cents')->orderByDesc('transactions.created_at')->limit(24)->get(),
             'toFollow' => $this->lineToFollow(),
             'frequencies' => Frequency::cases(),

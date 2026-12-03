@@ -251,9 +251,14 @@ class Import extends Model
             };
             // Known before the lines are compared: whether their references may be trusted depends on it.
             $this->settings = $profile?->toArray();
+            // A line dated after today is not an operation yet (AD-022): invalid, with its reason, like
+            // a line that cannot be read. The other lines of the statement are imported without it.
+            $read = array_map(fn (StatementLine $line) => $line->isValid() && $line->bookedOn !== null && Transaction::isFutureDay($line->bookedOn->toDateString())
+                ? new StatementLine($line->position, null, null, $line->label, $line->reference, $line->raw, self::notYet($line->bookedOn))
+                : $line, $statement->lines);
 
             $lines = [];
-            foreach ($statement->lines as $line) {
+            foreach ($read as $line) {
                 if ($line->isValid()) {
                     $lines[] = [
                         'position' => $line->position, 'booked_on' => $line->bookedOn->toDateString(),
@@ -264,7 +269,7 @@ class Import extends Model
             $matches = $this->matches($lines);
 
             ImportRow::query()->where('import_id', $this->id)->delete();
-            foreach (array_chunk($statement->lines, 500) as $chunk) {
+            foreach (array_chunk($read, 500) as $chunk) {
                 ImportRow::query()->insert(array_map(function (StatementLine $line) use ($matches) {
                     [$match, $candidates] = $line->isValid() ? $matches[$line->position] : [RowMatch::Invalid, []];
 
@@ -294,11 +299,20 @@ class Import extends Model
     /**
      * Compares the lines again with the register as it is now, and records what changed: the
      * choices made on a line whose comparison changed are forgotten. Returns how many lines changed.
+     * The day of each line is checked again too (AD-022): one that is after today — the preview is
+     * older than this rule, or the day is not the one the preview saw — becomes invalid, and counts
+     * as changed, so that confirming never writes it.
      */
     public function classify(): int
     {
         return DB::transaction(function () {
             $rows = $this->rows()->get(self::LIGHT);
+            foreach ($rows as $row) {
+                if ($row->error === null && $row->booked_on !== null && Transaction::isFutureDay($row->booked_on->toDateString())) {
+                    // Like any invalid line: nothing half-read is kept, the fields of the file are.
+                    $row->forceFill(['error' => self::notYet($row->booked_on), 'booked_on' => null, 'amount_cents' => null]);
+                }
+            }
             $matches = $this->matches($rows->filter(fn (ImportRow $row) => $row->error === null)->map(fn (ImportRow $row) => [
                 'position' => $row->position, 'booked_on' => $row->booked_on->toDateString(),
                 'amount_cents' => $row->amount_cents, 'label' => $row->label, 'reference' => $row->reference,
@@ -359,8 +373,8 @@ class Import extends Model
     /**
      * Writes the import in the register, at once or not at all. The account is locked meanwhile:
      * two imports into one account follow each other, and the second is compared with what the
-     * first wrote. If the register changed since the preview, nothing is written: the preview is
-     * refreshed and the user looks at it again.
+     * first wrote. If the register changed since the preview, or if one of its lines is by now dated
+     * after today (AD-022), nothing is written: the preview is refreshed and the user looks at it again.
      */
     public function confirm(?string $seen = null): void
     {
@@ -437,7 +451,7 @@ class Import extends Model
         });
 
         if ($stale) {
-            throw new DomainException('Le registre de ce compte a changé depuis la prévisualisation : vérifiez-la de nouveau avant de confirmer.');
+            throw new DomainException('Cette prévisualisation n’est plus à jour — le registre de ce compte a changé, ou l’une de ses lignes est désormais datée dans le futur : vérifiez-la de nouveau avant de confirmer.');
         }
     }
 
@@ -532,6 +546,14 @@ class Import extends Model
 
             return $fate;
         });
+    }
+
+    /**
+     * Why a line dated after today is not imported, with its day: what the preview and the report say of it.
+     */
+    private static function notYet(CarbonImmutable $day): string
+    {
+        return 'Datée dans le futur ('.$day->format('d/m/Y').') : une opération n’est importée qu’à partir de son jour.';
     }
 
     /**

@@ -18,6 +18,7 @@ use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -36,6 +37,9 @@ use Livewire\WithPagination;
  * Every line and account is found through the visibility filter; what is not visible answers
  * "not found" and matches no filter. A line of a confirmed transfer shows the same thing and
  * accepts the same changes whether its other line is hidden, untracked or unknown.
+ *
+ * A line dated after today is listed like any other, and says that it does not count yet (AD-022).
+ * The filters that list what makes a figure leave it out until its day; one filter lists these lines.
  */
 #[Layout('components.layout')]
 #[Title('Transactions')]
@@ -45,7 +49,10 @@ class Transactions extends Component
 
     private const PER_PAGE = 50;
 
-    private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'exceptional', 'label', 'search', 'sort', 'direction'];
+    private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'exceptional', 'future', 'label', 'search', 'sort', 'direction'];
+
+    /** The types that list what a total is made of: lines that count, hence none dated after today. */
+    private const COUNTED_TYPES = ['expense', 'income', 'funds_in', 'funds_out', 'adjustment'];
 
     #[Url(as: 'compte')]
     public string $account = '';
@@ -77,6 +84,10 @@ class Transactions extends Component
     /** '1' for the lines said to be exceptional expenses only */
     #[Url(as: 'exceptionnelle')]
     public string $exceptional = '';
+
+    /** '1' for the lines dated after today only: kept, shown, and counted nowhere until their day (AD-022) */
+    #[Url(as: 'futur')]
+    public string $future = '';
 
     /** The lines of one label key: the payments of a recurring expense, as its page links to them */
     #[Url(as: 'libelle')]
@@ -160,7 +171,7 @@ class Transactions extends Component
             'entry.to' => ['nullable', 'string'],
             'entry.amount' => ['required', 'string'],
             'entry.label' => ['required', 'string', 'max:255'],
-        ]);
+        ], ['entry.on.before_or_equal' => Transaction::NOT_AFTER_TODAY]);
         $amount = $this->unsignedCents('entry.amount', $this->entry['amount'], zeroAllowed: $this->entry['type'] !== 'transfer');
         $account = $this->recordable('entry.account', (string) $this->entry['account']);
         $label = trim($this->entry['label']);
@@ -213,11 +224,12 @@ class Transactions extends Component
         $line = $this->line($this->editingId);
         Gate::authorize('update', $line->account);
         $this->validate([
-            'edit.on' => $this->day(),
+            // A line dated after today keeps its day while the rest of it is corrected; a day that changes is today or before (AD-022).
+            'edit.on' => $this->day(upToToday: Arr::get($this->edit, 'on') !== $line->booked_on->toDateString()),
             'edit.account' => ['nullable', 'string'],
             'edit.amount' => ['nullable', 'string'],
             'edit.label' => ['required', 'string', 'max:255'],
-        ]);
+        ], ['edit.on.before_or_equal' => Transaction::NOT_AFTER_TODAY]);
         $changes = ['booked_on' => $this->edit['on'], 'label' => trim($this->edit['label'])];
 
         if ($this->editMode === 'transfer') {
@@ -450,6 +462,14 @@ class Transactions extends Component
         }
         if ($this->exceptional === '1') {
             $query->where('transactions.exceptional', true)->countedAs(CategoryKind::Expense);
+        }
+        if ($this->future === '1') {
+            $query->futureDated();
+        }
+        // A filter that lists what a figure is made of lists lines that count: none dated after today,
+        // so that every figure leads to exactly its lines (AD-022). Asked with the filter above, nothing matches.
+        if (in_array($this->type, self::COUNTED_TYPES, true) || $this->category !== '' || $this->fixed === '1' || $this->exceptional === '1') {
+            $query->effective();
         }
         if ($this->label !== '') {
             $query->where('transactions.label_key', $this->label);

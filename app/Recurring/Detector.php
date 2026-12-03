@@ -82,11 +82,10 @@ final class Detector
             // One at a time for an account: two readers asking at once work out the same thing, once each.
             DB::table('accounts')->where('id', $account->id)->lockForUpdate()->value('id');
 
-            // A line dated after today is not paid yet. On one day, the smaller payment comes first:
-            // nothing depends on the order of identifiers.
-            $payments = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)
+            // A line dated after today is not paid yet (AD-022). On one day, the smaller payment comes
+            // first: nothing depends on the order of identifiers.
+            $payments = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->effective()
                 ->where('account_id', $account->id)->where('amount_cents', '<', 0)->where('label_key', '!=', '')->ordinary()
-                ->where('booked_on', '<=', $today->toDateString())
                 ->orderBy('booked_on')->orderByDesc('amount_cents')->orderBy('created_at')->orderBy('id')->toBase()
                 ->get(['id', 'label_key', 'amount_cents', 'booked_on', 'exceptional'])
                 ->map(fn (stdClass $line) => new Payment((string) $line->id, (string) $line->label_key, (int) $line->amount_cents, substr((string) $line->booked_on, 0, 10), (bool) $line->exceptional))
@@ -276,7 +275,8 @@ final class Detector
      */
     private static function watchCategories(Account $account, CarbonImmutable $today, string $since): array
     {
-        $oldest = DB::table('transactions')->where('account_id', $account->id)->whereNull('deleted_at')->min('booked_on');
+        // Only lines that count are read, here and in the sums below: none dated after today (AD-022).
+        $oldest = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->effective()->where('account_id', $account->id)->min('booked_on');
         $starts = array_filter([$account->opening_balance_on?->toDateString(), $oldest === null ? null : substr((string) $oldest, 0, 10)]);
         if ($starts === []) {
             return [];
@@ -287,7 +287,7 @@ final class Detector
         $standing = [];
         for ($month = $latest; $month->endOfMonth()->toDateString() >= $since; $month = $month->subMonthNoOverflow()) {
             $first = $month->subMonthsNoOverflow(Patterns::CATEGORY_MONTHS);
-            $sums = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('transactions.account_id', $account->id)->ordinary()
+            $sums = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->effective()->where('transactions.account_id', $account->id)->ordinary()
                 ->where('transactions.exceptional', false)->whereBetween('transactions.booked_on', [$first->toDateString(), $month->endOfMonth()->toDateString()])
                 ->join('categories', 'categories.id', '=', 'transactions.category_id')->where('categories.kind', 'expense')->toBase()
                 ->selectRaw("coalesce(categories.parent_id, categories.id) as category, to_char(transactions.booked_on, 'YYYY-MM') as month, sum(transactions.amount_cents) as total")

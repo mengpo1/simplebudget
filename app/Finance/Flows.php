@@ -27,7 +27,9 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  * The same transfer is therefore internal for one reader and a movement of funds for another. The
  * answer only depends on the lines of the perimeter: it is the same whether the other leg is
  * hidden from the reader or does not exist, so it reveals nothing about it. Removed lines count
- * nowhere.
+ * nowhere. Neither does a line dated after today, until its day (AD-022): the other line of its
+ * transfer, once effective, counts as it would with any other line beside it — internal while the
+ * perimeter holds both accounts, funds entering or leaving it otherwise.
  */
 final class Flows
 {
@@ -58,6 +60,8 @@ final class Flows
     /**
      * Narrows lines to those of a confirmed transfer whose other line is not in the perimeter: the
      * funds entering it (positive) or leaving it (negative). The register lists them with the same rule.
+     * The other line is looked for whatever its day: one dated after today is in the perimeter
+     * already, so the line that came first stays internal instead of passing for funds going out.
      *
      * @param  Builder<Transaction>  $lines
      * @param  iterable<Account>|null  $accounts
@@ -76,8 +80,9 @@ final class Flows
     }
 
     /**
-     * The lines of a perimeter over a period, removed ones left out, through the visibility filter:
-     * a perimeter is never wider than what the reader may see.
+     * The lines of a perimeter that count over a period: removed ones and those dated after today
+     * left out (AD-022), through the visibility filter — a perimeter is never wider than what the
+     * reader may see. Every flow and every analysis starts from here.
      *
      * @param  iterable<Account>|null  $accounts
      * @return Builder<Transaction>
@@ -85,6 +90,7 @@ final class Flows
     public static function lines(DateTimeInterface $from, DateTimeInterface $to, ?iterable $accounts = null): Builder
     {
         return Transaction::query()
+            ->effective()
             ->whereIn('transactions.account_id', self::perimeter($accounts))
             ->whereBetween('transactions.booked_on', [$from->format('Y-m-d'), $to->format('Y-m-d')]);
     }

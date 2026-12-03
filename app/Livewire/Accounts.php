@@ -102,7 +102,7 @@ class Accounts extends Component
             'edit.available' => ['boolean'],
         ]);
 
-        $account->update(['name' => trim($this->edit['name']), 'type' => $this->edit['type'], 'available' => (bool) Arr::get($this->edit, 'available', $account->available)] + $this->opening('edit'));
+        $account->update(['name' => trim($this->edit['name']), 'type' => $this->edit['type'], 'available' => (bool) Arr::get($this->edit, 'available', $account->available)] + $this->opening('edit', $account));
 
         $this->reset('editingId', 'edit');
         $this->notice = "Compte « {$account->name} » modifié.";
@@ -191,7 +191,7 @@ class Accounts extends Component
         $account = $this->recordable($this->reconcilingId);
         $this->resetErrorBag();
         // A balance is observed at the bank: never on a day that has not come yet.
-        $this->validate(['reconciliation.on' => [...$this->day(), 'before_or_equal:today'], 'reconciliation.observed' => ['required', 'string']]);
+        $this->validate(['reconciliation.on' => $this->day(), 'reconciliation.observed' => ['required', 'string']]);
         $observed = $this->cents('reconciliation.observed', $this->reconciliation['observed']);
         $on = CarbonImmutable::parse($this->reconciliation['on']);
 
@@ -206,9 +206,12 @@ class Accounts extends Component
     }
 
     /**
+     * The opening balance typed in a form. Its day is today or before (AD-022); the day the account
+     * already has may stay, even after today, while the rest of the account is corrected.
+     *
      * @return array{opening_balance_cents: int|null, opening_balance_on: string|null}
      */
-    private function opening(string $form): array
+    private function opening(string $form, ?Account $account = null): array
     {
         $this->validate(["{$form}.opening_balance" => ['nullable', 'string'], "{$form}.opening_on" => ['nullable', 'string']]);
         $balance = trim((string) $this->{$form}['opening_balance']);
@@ -219,7 +222,10 @@ class Accounts extends Component
         if ($balance === '' || $on === '') {
             throw ValidationException::withMessages(["{$form}.opening_on" => 'Un solde initial a un montant et une date : renseignez les deux, ou aucun.']);
         }
-        $this->validate(["{$form}.opening_on" => $this->day()]);
+        $this->validate(
+            ["{$form}.opening_on" => $this->day(upToToday: $on !== $account?->opening_balance_on?->toDateString())],
+            ["{$form}.opening_on.before_or_equal" => Account::OPENING_NOT_AFTER_TODAY],
+        );
 
         return ['opening_balance_cents' => $this->cents("{$form}.opening_balance", $balance), 'opening_balance_on' => $on];
     }

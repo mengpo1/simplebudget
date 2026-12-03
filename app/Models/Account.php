@@ -38,6 +38,8 @@ class Account extends Model
     /** @use HasFactory<AccountFactory> */
     use HasFactory, IdentifiedByUuid;
 
+    public const OPENING_NOT_AFTER_TODAY = 'La date du solde initial ne peut pas être postérieure à aujourd’hui : un solde initial est un solde constaté.';
+
     protected static function booted(): void
     {
         // Unless its owner says otherwise, a current account counts as available cash and savings do not.
@@ -50,6 +52,11 @@ class Account extends Model
             }
             if ($account->exists && $account->isDirty(['owner_id', 'household_id'])) {
                 throw new DomainException('Le titulaire et le partage d’un compte ne changent pas après sa création.');
+            }
+            // An opening balance is a balance that was observed: its day is never set, nor moved, after
+            // today (AD-022). One that already is after today stays as it is, with the rest of its account.
+            if ($account->isDirty('opening_balance_on') && $account->opening_balance_on !== null && Transaction::isFutureDay($account->opening_balance_on->toDateString())) {
+                throw new DomainException(self::OPENING_NOT_AFTER_TODAY);
             }
         });
     }
@@ -131,7 +138,8 @@ class Account extends Model
      * The opening balance is the balance at the end of its own date, as on a bank statement: the
      * transactions booked strictly after that date are added to it. Null when the balance cannot be
      * known: no opening balance, or a day before it. Unknown is never reported as zero (INV-16).
-     * Removed lines do not count; restoring one makes it count again.
+     * Removed lines do not count; restoring one makes it count again. Lines dated after today do
+     * not count either (AD-022): asked for a day to come, the balance holds the lines up to today.
      *
      * Holding the Account instance means access was already granted when it was loaded, so the
      * sum is not filtered again: a balance never depends on who computes it.
@@ -146,6 +154,7 @@ class Account extends Model
         }
 
         $movements = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)
+            ->effective()
             ->where('account_id', $this->id)
             ->where('booked_on', '>', $openedOn)
             ->where('booked_on', '<=', $day)

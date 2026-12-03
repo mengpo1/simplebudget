@@ -472,8 +472,11 @@ class DetectorTest extends TestCase
 
     public function test_a_line_dated_after_today_is_not_a_payment_yet(): void
     {
-        // Four payments of 13,49, and a line entered in advance for the 6th of July, at 15,99.
-        $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-03-05' => -1349, '2026-04-06' => -1349, '2026-05-05' => -1349, '2026-06-05' => -1349, '2026-07-06' => -1599]);
+        // Four payments of 13,49, and a line entered in advance for the 6th of July, at 15,99: one of those
+        // entered before a day to come was refused (AD-022). No path writes one any more, so it is entered
+        // on a past day, then dated straight in the database.
+        $lines = $this->pay($this->checking, 'PRLV SEPA STREAMFLIX', ['2026-03-05' => -1349, '2026-04-06' => -1349, '2026-05-05' => -1349, '2026-06-05' => -1349, '2026-06-14' => -1599]);
+        DB::table('transactions')->where('id', $lines[4]->id)->update(['booked_on' => '2026-07-06']);
         $this->detect();
         Recurrence::query()->sole()->confirm(fixedCharge: true, subscription: true);
         $this->detect();
@@ -481,12 +484,14 @@ class DetectorTest extends TestCase
         $this->assertSame([], $this->alerts());
         $row = Overview::of(null, $this->today)[0];
         $this->assertSame([4, '2026-06-05', 1349, 5396, 1349, 16188, []], [$row['count'], $row['last_on'], $row['last'], $row['paid'], $row['monthly'], $row['yearly'], $row['changes']]);
-        // The register is not changed by that: the line of July is a fixed charge of July, like any line of its period (R-20).
-        $this->assertSame(-1599, Analysis::totals(Period::month(2026, 7))['fixed_charges']);
+        // The line is kept as it is, and counts nowhere before its day: July has no fixed charge yet (AD-022).
+        $this->assertSame('2026-07-06', DB::table('transactions')->where('id', $lines[4]->id)->value('booked_on'));
+        $this->assertSame(0, Analysis::totals(Period::month(2026, 7))['fixed_charges']);
 
-        // On its day it is a payment, and its price a question — without anything being written in between.
-        // The day changed: her three accounts are due, once.
+        // On its day it is a payment, a fixed charge of July, and its price a question — without anything
+        // being written in between. The day changed: her three accounts are due, once.
         $this->travelTo('2026-07-06 09:00');
+        $this->assertSame(-1599, Analysis::totals(Period::month(2026, 7))['fixed_charges']);
         $this->assertSame(3, Detector::refreshVisible());
         $this->assertSame([['price_increase', 'open', '2026-07-06', -1599]], $this->alerts());
         $this->assertSame(0, Detector::refreshVisible(), 'Worked out today already: nothing is due.');

@@ -25,7 +25,8 @@ final class Overview
      * months), category (of the latest payment, when the reader sees it) and changes (of an
      * established price). Amounts are positive numbers of cents; most recently paid first.
      *
-     * A line dated after today is not a payment yet: nothing here reads it before its day.
+     * A line dated after today is not a payment yet: nothing here reads it before its day
+     * (Recurrence::payments()).
      *
      * @param  iterable<Account>|null  $accounts  those of these accounts the current user sees; null for all of them
      * @param  bool  $subscriptionsOnly  only the subscriptions that are followed: what a summary needs
@@ -40,8 +41,7 @@ final class Overview
         $since = $today->subYearNoOverflow()->toDateString();
 
         $rows = $recurrences->map(function (Recurrence $recurrence) use ($today, $since) {
-            $payments = $recurrence->payments()->where('transactions.booked_on', '<=', $today->toDateString())
-                ->get(['transactions.id', 'transactions.amount_cents', 'transactions.booked_on', 'transactions.category_id']);
+            $payments = $recurrence->payments()->get(['transactions.id', 'transactions.amount_cents', 'transactions.booked_on', 'transactions.category_id']);
             $last = $payments->last();
             $amounts = $payments->map(fn (Transaction $line) => $line->amount_cents)->all();
 

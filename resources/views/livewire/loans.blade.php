@@ -1,0 +1,333 @@
+@use('App\Finance\Money')
+@use('App\Livewire\Loans')
+
+<div>
+    <h1>Crédits</h1>
+
+    @if ($notice)
+        <p class="notice" role="status">{{ $notice }}</p>
+    @endif
+    @error('loans') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+    <p class="hint">
+        Chaque mensualité reste une seule opération bancaire, comptée une fois dans vos dépenses : un crédit n'ajoute aucune opération et ne change aucun total.
+        Son échéancier dit, pour information, quelle part de chaque échéance rembourse le capital et quelle part paie les intérêts, l'assurance et les frais.
+        Une échéance à venir n'est pas une opération, et n'est jamais « payée » sans un paiement réel rapproché.
+    </p>
+    <p class="hint">
+        Seuls les prêts amortissables à taux fixe et à échéances constantes sont calculés ici, et ce calcul est une <strong>estimation</strong>, jamais l'échéancier de votre banque.
+        Ne sont pas calculés : taux variable ou révisable, différé, prêt in fine, paliers, lissage, assurance calculée sur le capital restant dû,
+        première échéance majorée d'intérêts intercalaires. Dans ces cas, importez l'échéancier du prêteur (CSV) ou corrigez les échéances : il est suivi tel quel.
+    </p>
+
+    @if ($accounts->isEmpty() && $loans->isEmpty())
+        <p class="card">Aucun compte à suivre. <a href="{{ route('accounts') }}">Créer un compte</a></p>
+    @else
+        @if ($editing === '')
+            <p><button type="button" wire:click="startCreating">Ajouter un crédit</button></p>
+        @else
+            <form wire:submit="save" class="card" wire:key="loan-form-{{ $editing }}">
+                <h2>{{ $editing === 'new' ? 'Nouveau crédit' : 'Modifier le crédit' }}</h2>
+                <div class="row">
+                    <div class="wide">
+                        <label for="loan-name">Nom</label>
+                        <input id="loan-name" type="text" wire:model="form.name" maxlength="80" required>
+                    </div>
+                    <div>
+                        <label for="loan-lender">Prêteur (facultatif)</label>
+                        <input id="loan-lender" type="text" wire:model="form.lender" maxlength="80">
+                    </div>
+                    <div>
+                        <label for="loan-account">Compte de prélèvement</label>
+                        @if ($editing === 'new')
+                            <select id="loan-account" wire:model="form.account" required>
+                                <option value="">Choisir…</option>
+                                @foreach ($accounts as $account)
+                                    <option value="{{ $account->id }}">{{ $account->name }}</option>
+                                @endforeach
+                            </select>
+                        @else
+                            <input id="loan-account" type="text" value="{{ $edited?->account->name }}" disabled>
+                        @endif
+                    </div>
+                </div>
+                <div class="row">
+                    <div>
+                        <label for="loan-principal">Capital emprunté</label>
+                        <input id="loan-principal" type="text" inputmode="decimal" wire:model="form.principal" placeholder="10 000,00" required>
+                    </div>
+                    <div>
+                        <label for="loan-rate">Taux annuel fixe (%)</label>
+                        <input id="loan-rate" type="text" inputmode="decimal" wire:model="form.rate" placeholder="3,45" required>
+                    </div>
+                    <div>
+                        <label for="loan-instalments">Nombre d'échéances</label>
+                        <input id="loan-instalments" type="text" inputmode="numeric" wire:model="form.instalments" placeholder="240" required>
+                    </div>
+                    <div>
+                        <label for="loan-frequency">Périodicité</label>
+                        <select id="loan-frequency" wire:model="form.frequency">
+                            @foreach ($frequencies as $frequency)
+                                <option value="{{ $frequency->value }}">{{ $frequency->label() }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+                <div class="row">
+                    <div>
+                        <label for="loan-payment">Échéance hors assurance (facultatif)</label>
+                        <input id="loan-payment" type="text" inputmode="decimal" wire:model="form.payment" placeholder="calculée si vide">
+                    </div>
+                    <div>
+                        <label for="loan-insurance">Assurance par échéance</label>
+                        <input id="loan-insurance" type="text" inputmode="decimal" wire:model="form.insurance" placeholder="0,00">
+                    </div>
+                    <div>
+                        <label for="loan-fees">Frais de dossier</label>
+                        <input id="loan-fees" type="text" inputmode="decimal" wire:model="form.fees" placeholder="0,00">
+                    </div>
+                </div>
+                <div class="row">
+                    <div>
+                        <label for="loan-started">Date du prêt</label>
+                        <input id="loan-started" type="date" wire:model="form.started_on" required>
+                    </div>
+                    <div>
+                        <label for="loan-first-due">Première échéance</label>
+                        <input id="loan-first-due" type="date" wire:model="form.first_due_on" required>
+                    </div>
+                    <div>
+                        <label for="loan-followed">Suivi à partir du (facultatif)</label>
+                        <input id="loan-followed" type="date" wire:model="form.followed_from">
+                    </div>
+                </div>
+                @foreach (['account', 'name', 'lender', 'principal', 'rate', 'instalments', 'frequency', 'payment', 'insurance', 'fees', 'started_on', 'first_due_on', 'followed_from'] as $field)
+                    @error('form.'.$field) <p class="error" role="alert">{{ $message }}</p> @enderror
+                @endforeach
+                <p class="hint">
+                    Laissez l'échéance vide pour qu'elle soit calculée ; saisissez celle de votre contrat si vous la connaissez. Les frais de dossier sont payés une fois :
+                    ils ne sont pas dans l'échéancier, et comptent dans le coût total. Avec « Suivi à partir du », les échéances antérieures sont réputées payées
+                    sans que leurs paiements soient au registre : un crédit ancien se suit sans tout son historique bancaire.
+                    @if ($editing !== 'new') Modifier ces conditions ne recalcule pas l'échéancier : c'est à demander ensuite, par « Recalculer l'échéancier ». @endif
+                </p>
+                <button type="submit">{{ $editing === 'new' ? 'Créer le crédit et calculer son échéancier' : 'Enregistrer' }}</button>
+                <button type="button" class="secondary" wire:click="cancel">Annuler</button>
+            </form>
+        @endif
+
+        <section class="card">
+            <h2>Vos crédits</h2>
+            @if ($loans->isEmpty())
+                <p class="hint">Aucun crédit n'est suivi sur les comptes que vous voyez.</p>
+            @else
+                <div class="scroll"><table class="plain">
+                    <thead>
+                        <tr>
+                            <th>Crédit</th><th>Compte</th><th class="amount">Capital restant dû confirmé</th><th class="amount">Capital restant dû théorique</th>
+                            <th class="amount">Échéance</th><th>Prochaine échéance</th><th>État</th><th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($loans as $entry)
+                            @php([$loan, $sums] = [$entry['loan'], $entry['figures']])
+                            <tr wire:key="loan-{{ $loan->id }}">
+                                <td>{{ $loan->name }}<br><span class="hint">{{ $loan->lender ?? 'prêteur non précisé' }}</span></td>
+                                <td>{{ $loan->account->name }}</td>
+                                <td class="amount">{{ Money::format($sums['outstanding']) }}</td>
+                                <td class="amount">{{ Money::format($sums['theoretical']) }}</td>
+                                <td class="amount">
+                                    {{ Money::format($loan->payment_cents + $loan->insurance_cents) }}
+                                    <br><span class="hint">{{ $loan->frequency->label() }}{{ $loan->insurance_cents > 0 ? ', assurance comprise' : '' }}</span>
+                                </td>
+                                <td>
+                                    @if ($sums['next'] === null)
+                                        <span class="unknown">aucune</span>
+                                    @else
+                                        {{ $sums['next']['on']->format('d/m/Y') }}<br><span class="hint">{{ Money::format($sums['next']['total']) }} — pour information</span>
+                                    @endif
+                                </td>
+                                <td>
+                                    {{ $loan->isEnded() ? 'terminé le '.$loan->ended_on->format('d/m/Y') : 'en cours' }}
+                                    @if ($sums['overdue'] > 0) <br><span class="hint">{{ $sums['overdue'] }} échéance(s) échue(s) non rapprochée(s)</span> @endif
+                                </td>
+                                <td class="actions">
+                                    <button type="button" class="link" wire:click="open('{{ $loan->id }}')">{{ $open && $open->is($loan) ? 'Fermer' : 'Détail' }}</button>
+                                    <button type="button" class="link" wire:click="startEditing('{{ $loan->id }}')">Modifier</button>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table></div>
+                <p class="hint">
+                    <strong>Confirmé</strong> : capital emprunté moins le capital des échéances payées — un paiement réel couvre leur total attendu — et moins celui des
+                    échéances réputées payées avant le suivi, qui est toujours une estimation. Une échéance partiellement payée ne le diminue pas.
+                    <strong>Théorique</strong> : ce que l'échéancier laisse après la dernière échéance échue, que son paiement soit rapproché ou non.
+                </p>
+            @endif
+        </section>
+
+        @if ($open)
+            <section class="card" wire:key="open-{{ $open->id }}">
+                <h2>{{ $open->name }} — chiffres et échéancier</h2>
+                {{-- Where the instalments of the schedule come from, counted: what the terms say of an instalment describes those worked out here only. --}}
+                @php($origins = $figures['planned']['sources'])
+                @php($followsTerms = $rows === [] || $origins['computed'] > 0)
+                <p>
+                    {{ Money::format($open->principal_cents) }} empruntés{{ $open->lender ? ' auprès de '.$open->lender : '' }} le {{ $open->started_on->format('d/m/Y') }},
+                    au taux fixe de {{ Loans::rate($open->rate_milli_percent) }} % l'an, sur {{ $open->instalments }} échéance(s) {{ $open->frequency->label() }}(s)
+                    à partir du {{ $open->first_due_on->format('d/m/Y') }}, prélevées sur « {{ $open->account->name }} ».
+                    Échéance hors assurance{{ $followsTerms ? '' : ' retenue pour un recalcul' }} : <strong>{{ Money::format($open->payment_cents) }}</strong>
+                    ({{ $open->payment_given ? 'fournie par le prêteur' : 'calculée : une estimation' }}){{ $open->insurance_cents > 0 ? ', plus '.Money::format($open->insurance_cents).' d’assurance' : '' }}.
+                    @if (! $followsTerms) L'échéancier ci-dessous ne la suit pas : ses échéances sont fournies par le prêteur ou corrigées à la main, et suivies telles quelles. @endif
+                    Frais de dossier : {{ Money::format($open->fees_cents) }}, payés une fois, hors échéancier.
+                    @if ($open->followed_from) Suivi à partir du {{ $open->followed_from->format('d/m/Y') }}. @endif
+                    @if ($open->isEnded()) <strong>Terminé le {{ $open->ended_on->format('d/m/Y') }}</strong> : il n'est plus compté dans le capital restant dû. @endif
+                </p>
+                @if (! $figures['settles'])
+                    <p class="error" role="alert">
+                        L'échéancier ne solde pas le capital : la somme des capitaux remboursés est de {{ Money::format($figures['planned']['principal']) }} pour
+                        {{ Money::format($open->principal_cents) }} empruntés, et il resterait {{ Money::format($rows === [] ? $open->principal_cents : end($rows)['instalment']->balance_after_cents) }} après la dernière échéance.
+                        Corrigez les échéances, ou recalculez la suite.
+                    </p>
+                @endif
+
+                <div class="tiles">
+                    <div class="tile">
+                        <p class="label">Capital restant dû confirmé</p>
+                        <p class="value">{{ Money::format($figures['outstanding']) }}</p>
+                        <p class="hint">
+                            Capital emprunté moins le capital de {{ $figures['confirmed']['count'] }} échéance(s) payée(s)
+                            ({{ $figures['confirmed']['sources']['computed'] }} calculée(s), donc de ventilation estimée ; {{ $figures['confirmed']['sources']['imported'] }} fournie(s) par le prêteur ;
+                            {{ $figures['confirmed']['sources']['manual'] }} corrigée(s) à la main) et moins {{ Money::format($figures['deemed']['principal']) }} de capital réputé remboursé
+                            avant le suivi (toujours une estimation). Une échéance partiellement payée ne le diminue pas.
+                        </p>
+                    </div>
+                    <div class="tile">
+                        <p class="label">Capital restant dû théorique au {{ now()->format('d/m/Y') }}</p>
+                        <p class="value">{{ Money::format($figures['theoretical']) }}</p>
+                        <p class="hint">D'après l'échéancier seul, après la dernière échéance échue.</p>
+                    </div>
+                    <div class="tile">
+                        <p class="label">Échéances échues non rapprochées</p>
+                        <p class="value">{{ $figures['overdue'] }}</p>
+                        <p class="hint">Échues sans paiement rapproché : à rapprocher d'une opération du compte, ou à corriger.</p>
+                    </div>
+                    <div class="tile">
+                        <p class="label">Prochaine échéance</p>
+                        @if ($figures['next'] === null)
+                            <p class="value unknown">aucune</p>
+                        @else
+                            <p class="value">{{ Money::format($figures['next']['total']) }}</p>
+                            <p class="hint">Le {{ $figures['next']['on']->format('d/m/Y') }}. Une information : elle n'est comptée nulle part avant d'être réellement payée.</p>
+                        @endif
+                    </div>
+                </div>
+
+                <h3>Payé, remboursé, coût</h3>
+                <div class="scroll"><table class="plain">
+                    <thead>
+                        <tr>
+                            <th>Origine du chiffre</th><th class="amount">Mensualités réellement payées</th><th class="amount">Capital remboursé</th>
+                            <th class="amount">Intérêts</th><th class="amount">Assurance</th><th class="amount">Frais</th><th class="amount">Coût financier</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>
+                                <strong>Confirmé</strong><br><span class="hint">{{ $figures['confirmed']['count'] }} échéance(s) rapprochée(s) d'un paiement réel qui couvre leur total attendu</span>
+                                @if ($figures['partial']['count'] > 0)
+                                    <br><span class="hint">{{ $figures['partial']['count'] }} échéance(s) partiellement payée(s) : {{ Money::format($figures['partial']['paid']) }} payés
+                                        pour {{ Money::format($figures['partial']['expected']) }} attendus — parts non confirmées</span>
+                                @endif
+                            </td>
+                            <td class="amount">{{ Money::format($figures['confirmed']['paid']) }}</td>
+                            @foreach (['principal', 'interest', 'insurance', 'fees', 'cost'] as $part)
+                                <td class="amount">{{ Money::format($figures['confirmed'][$part]) }}</td>
+                            @endforeach
+                        </tr>
+                        <tr>
+                            <td>Réputé payé avant le suivi<br><span class="hint">{{ $figures['deemed']['count'] }} échéance(s) — estimation, aucun paiement au registre</span></td>
+                            <td class="amount"><span class="unknown">—</span></td>
+                            @foreach (['principal', 'interest', 'insurance', 'fees', 'cost'] as $part)
+                                <td class="amount">{{ Money::format($figures['deemed'][$part]) }}</td>
+                            @endforeach
+                        </tr>
+                        <tr>
+                            <td>
+                                Prévu sur tout l'échéancier<br>
+                                <span class="hint">{{ $figures['planned']['count'] }} échéance(s){{ match (true) {
+                                    $origins['computed'] === $figures['planned']['count'] => ' — estimation',
+                                    $origins['computed'] > 0 => ', dont '.$origins['computed'].' calculée(s) (estimation)',
+                                    $origins['manual'] === 0 => ' — fournie(s) par le prêteur',
+                                    $origins['imported'] === 0 => ' — corrigée(s) à la main',
+                                    default => ' — fournie(s) par le prêteur ou corrigée(s) à la main',
+                                } }}</span>
+                            </td>
+                            <td class="amount"><span class="unknown">—</span></td>
+                            @foreach (['principal', 'interest', 'insurance', 'fees', 'cost'] as $part)
+                                <td class="amount">{{ Money::format($figures['planned'][$part]) }}</td>
+                            @endforeach
+                        </tr>
+                    </tbody>
+                </table></div>
+                <p class="hint">
+                    Coût financier = intérêts + assurance + frais. Les mensualités payées sont celles des opérations bancaires rapprochées, y compris pour une échéance
+                    partiellement payée ; la répartition des échéances payées est lue dans
+                    l'échéancier : {{ $figures['confirmed']['sources']['computed'] }} échéance(s) calculée(s) — une estimation —,
+                    {{ $figures['confirmed']['sources']['imported'] }} fournie(s) par le prêteur, {{ $figures['confirmed']['sources']['manual'] }} corrigée(s) à la main.
+                    @if ($figures['confirmed']['gap'] !== 0) Écart entre les paiements et le total attendu des échéances payées : {{ Money::format($figures['confirmed']['gap']) }}. @endif
+                    Frais de dossier payés à part : {{ Money::format($open->fees_cents) }}.
+                    Coût total prévu du crédit, frais de dossier compris : <strong>{{ Money::format($figures['planned']['cost_with_fees']) }}</strong> — une estimation,
+                    pour {{ Money::format($figures['planned']['total']) }} d'échéances prévues.
+                </p>
+
+                <div class="row">
+                    <button type="button" class="secondary" wire:click="recalculate('{{ $open->id }}')"
+                        wire:confirm="Recalculer tout l'échéancier ? Toutes les échéances, y compris celles importées ou corrigées à la main, sont remplacées par un calcul au taux et à l'échéance du crédit.">Recalculer l'échéancier</button>
+                    @if ($open->isEnded())
+                        <button type="button" class="secondary" wire:click="reopen('{{ $open->id }}')">Rouvrir le crédit</button>
+                    @else
+                        <button type="button" class="secondary" wire:click="end('{{ $open->id }}')" wire:confirm="Dire que « {{ $open->name }} » est terminé ? Son échéancier et son historique sont conservés.">Terminer le crédit</button>
+                    @endif
+                </div>
+
+                <form wire:submit="repayEarly('{{ $open->id }}')">
+                    <h3>Remboursement anticipé</h3>
+                    <div class="row">
+                        <div>
+                            <label for="early-on">Date</label>
+                            <input id="early-on" type="date" wire:model="early.on" required>
+                        </div>
+                        <div>
+                            <label for="early-principal">Capital remboursé</label>
+                            <input id="early-principal" type="text" inputmode="decimal" wire:model="early.principal" placeholder="2 000,00" required>
+                        </div>
+                        <div>
+                            <label for="early-fees">Frais (facultatif)</label>
+                            <input id="early-fees" type="text" inputmode="decimal" wire:model="early.fees" placeholder="0,00">
+                        </div>
+                        <button type="submit" class="secondary">Ajouter et recalculer la suite</button>
+                    </div>
+                    @foreach (['on', 'principal', 'fees'] as $field)
+                        @error('early.'.$field) <p class="error" role="alert">{{ $message }}</p> @enderror
+                    @endforeach
+                    <p class="hint">
+                        Traitement minimal : une échéance saisie à la main est placée à sa date, puis toutes les échéances suivantes sont recalculées à échéance constante —
+                        le crédit se termine plus tôt. Les intérêts de la période en cours ne sont pas proratisés : si votre banque vous remet un nouvel échéancier, importez-le.
+                    </p>
+                </form>
+
+                @include('livewire.partials.loan-import')
+                @include('livewire.partials.loan-schedule')
+
+                <h3>Décisions</h3>
+                <ul class="hint">
+                    @foreach ($open->history as $entry)
+                        <li>{{ \Carbon\CarbonImmutable::parse($entry['at'])->setTimezone(config('app.timezone'))->format('d/m/Y H:i') }} — {{ $entry['action'] }}{{ ($entry['name'] ?? null) ? ', par '.$entry['name'] : '' }}</li>
+                    @endforeach
+                </ul>
+                <button type="button" class="secondary" wire:click="open('{{ $open->id }}')">Fermer</button>
+            </section>
+        @endif
+    @endif
+</div>
