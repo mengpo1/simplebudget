@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Enums\AdminActionType;
+use App\Households\Transition;
 use App\Models\AdminAction;
 use App\Models\Household;
 use App\Models\User;
@@ -59,6 +60,7 @@ class CreateAdmin extends Command
             AdminAction::record(AdminActionType::UserCreated, $user, $household === null ? 'administrateur' : "administrateur ; foyer « {$household->name} »");
             if ($household !== null) {
                 AdminAction::recordNewHouseholdMember($household, $user);
+                Transition::arrived($household);
             }
 
             return $user;

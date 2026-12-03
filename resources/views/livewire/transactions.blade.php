@@ -137,6 +137,16 @@
                     <option value="1">Datées dans le futur (non comptées)</option>
                 </select>
             </div>
+            @if ($members->isNotEmpty())
+                <div>
+                    <label for="filter-sharing">Répartition</label>
+                    <select id="filter-sharing" wire:model.live="sharing">
+                        <option value="">Indifférent</option>
+                        <option value="none">Dépenses communes non réparties</option>
+                        <option value="corrected">Répartition corrigée</option>
+                    </select>
+                </div>
+            @endif
             <button type="button" class="secondary" wire:click="clearFilters">Effacer les filtres</button>
         </div>
         @if ($this->label !== '')
@@ -147,6 +157,15 @@
                 les filtres qui listent ce qui est compté — dépenses, revenus, entrées et sorties de fonds, ajustements, catégorie, charges fixes, dépenses exceptionnelles — ne les listent pas.
                 <button type="button" class="link" wire:click="$set('future', '')">Voir toutes les opérations</button></p>
         @endif
+        @if ($this->sharing !== '')
+            <p class="hint">
+                {{ $this->sharing === 'corrected'
+                    ? 'Seules les dépenses des comptes joints de votre foyer dont la répartition a été corrigée à la main sont listées.'
+                    : 'Seules les dépenses des comptes joints de votre foyer qu\'aucune clé de répartition ne couvre sont listées : elles ne sont dans la part de personne.' }}
+                <a href="{{ route('household') }}">Clés de répartition du foyer</a>
+                <button type="button" class="link" wire:click="$set('sharing', '')">Voir toutes les opérations</button>
+            </p>
+        @endif
         @error('min') <p class="error" role="alert">Montant minimal : {{ $message }}</p> @enderror
         @error('max') <p class="error" role="alert">Montant maximal : {{ $message }}</p> @enderror
     </section>
@@ -154,6 +173,9 @@
     @php($editingIsListed = $editing && $lines->contains('id', $editing->id))
     @if ($editing && ! $editingIsListed)
         @include('livewire.partials.transaction-edit')
+    @endif
+    @if ($splitting && ! $lines->contains('id', $splitting->id))
+        @include('livewire.partials.transaction-split')
     @endif
 
     @if ($lines->isEmpty())
@@ -238,6 +260,20 @@
                             @if ($line->exceptional && $line->nature()->value === 'expense') <span class="hint">· exceptionnelle</span> @endif
                             {{-- Kept and shown, but counted nowhere before its day (AD-022). --}}
                             @if (! $line->trashed() && $line->isFutureDated()) <span class="hint">· datée dans le futur · non comptée avant le {{ $line->booked_on->format('d/m/Y') }}</span> @endif
+                            {{-- A common expense of the household of the reader: how it is split, or that it is not (AD-024). --}}
+                            @if (isset($splits[$line->id]))
+                                @php($split = $splits[$line->id])
+                                <span class="hint">
+                                    @if ($split['parts'] === null)
+                                        · non répartie
+                                    @else
+                                        · répartie : {{ collect($split['parts'])->map(fn (int $part, int $member) => ($people[$member] ?? 'Ancien membre').' '.Money::format($part))->implode(', ') }}
+                                        ({{ $split['correction'] !== null
+                                            ? 'corrigée par '.($split['correction']->author?->name ?? '—').' le '.$split['correction']->created_at->format('d/m/Y')
+                                            : 'clé du '.$split['key']?->starts_on->format('d/m/Y') }})
+                                    @endif
+                                </span>
+                            @endif
                         </td>
                         <td class="amount">{{ Money::format($line->amount_cents) }}</td>
                         <td class="actions">
@@ -255,6 +291,12 @@
                                 @if ($line->nature()->value === 'expense' || $line->exceptional)
                                     <button type="button" class="link" wire:click="markExceptional('{{ $line->id }}', {{ $line->exceptional ? 'false' : 'true' }})">{{ $line->exceptional ? 'N\'est plus exceptionnelle' : 'Exceptionnelle' }}</button>
                                 @endif
+                                @if (isset($splits[$line->id]))
+                                    <button type="button" class="link" wire:click="startSplitting('{{ $line->id }}')">Corriger la répartition</button>
+                                    @if ($splits[$line->id]['correction'] !== null)
+                                        <button type="button" class="link" wire:click="revertSplit('{{ $line->id }}')">Revenir à la clé</button>
+                                    @endif
+                                @endif
                                 @if (in_array($line->nature()->value, ['income', 'expense', 'adjustment', 'nil'], true))
                                     <button type="button" class="link danger" wire:click="remove('{{ $line->id }}')" wire:confirm="Supprimer cette opération ? Elle pourra être restaurée.">Supprimer</button>
                                 @endif
@@ -264,6 +306,11 @@
                     @if ($editing && $editing->id === $line->id)
                         <tr wire:key="edit-{{ $line->id }}">
                             <td colspan="7">@include('livewire.partials.transaction-edit')</td>
+                        </tr>
+                    @endif
+                    @if ($splitting && $splitting->id === $line->id)
+                        <tr wire:key="split-{{ $line->id }}">
+                            <td colspan="7">@include('livewire.partials.transaction-split')</td>
                         </tr>
                     @endif
                 @endforeach

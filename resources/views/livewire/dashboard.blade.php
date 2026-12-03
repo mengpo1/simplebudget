@@ -187,6 +187,21 @@
                         <a href="{{ route('wealth') }}">Patrimoine</a>
                     </p>
                 </div>
+                @if ($household !== null)
+                    @php($days = ['du' => $span->from->toDateString(), 'au' => $span->to->toDateString()])
+                    <div class="tile">
+                        <p class="label">Ma quote-part des dépenses communes</p>
+                        <p class="value">{{ Money::format(-$household['own']) }}</p>
+                        <p class="hint">
+                            Votre part des dépenses des comptes joints du foyer sur la période, quels que soient les comptes cochés : une répartition, ni un virement ni une dette.
+                            @if ($household['unassigned']['lines'] > 0)
+                                <a href="{{ route('transactions', ['repartition' => 'none'] + $days) }}">{{ $household['unassigned']['lines'] }} dépense(s) commune(s) non répartie(s)</a>
+                                ({{ Money::format(-$household['unassigned']['cents']) }}) : elles ne sont dans la part de personne.
+                            @endif
+                            <a href="{{ route('household', ['periode' => 'custom'] + $days) }}">Foyer</a>
+                        </p>
+                    </div>
+                @endif
             </div>
 
             <section class="card">

@@ -4,12 +4,13 @@ Application libre et auto-hébergée pour observer, comprendre et analyser ses f
 revenus, dépenses ligne par ligne, charges fixes, abonnements, santé, crédits, patrimoine, foyer.
 Laravel et PostgreSQL ; utilisable avec de simples imports de fichiers bancaires.
 
-**État : comptes, registre, imports, catégories, analyses, charges fixes, abonnements, santé et crédits
-(LOT-01 à LOT-06).** On peut se connecter, administrer les utilisateurs et les foyers, tenir ses comptes,
+**État : comptes, registre, imports, catégories, analyses, charges fixes, abonnements, santé, crédits,
+patrimoine et finances du foyer (LOT-01 à LOT-07).** On peut se connecter, administrer les utilisateurs et les foyers, tenir ses comptes,
 importer ses relevés, classer ses opérations, comprendre ses dépenses réelles mois par mois et année par
 année, suivre ses charges fixes et ses abonnements, vérifier ce que l'application trouve d'inhabituel,
-rapprocher ses remboursements de santé de ses dépenses, et suivre ses crédits avec leur tableau
-d'amortissement. Ce n'est pas un outil de budget prévisionnel ni d'enveloppes : aucune opération future
+rapprocher ses remboursements de santé de ses dépenses, suivre ses crédits avec leur tableau
+d'amortissement, lire son patrimoine brut et net à une date — comptes, épargne, actifs valorisés à la main,
+crédits — et répartir les dépenses des comptes joints entre les membres du foyer. Ce n'est pas un outil de budget prévisionnel ni d'enveloppes : aucune opération future
 n'est créée, ni acceptée. Suite : [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Démarrer
@@ -104,6 +105,13 @@ comme à l'import. Celles qui le sont déjà sont conservées : le registre les 
 filtre, et elles ne comptent dans aucun solde ni total avant leur jour. Les remboursements de santé et les
 crédits ne changent aucun total existant : un remboursement rapproché est seulement classé en Santé, et
 une mensualité reste la dépense qu'elle était.
+
+Après la mise à jour vers le LOT-07, la migration dénoue ce que d'anciens changements de foyer avaient laissé
+hors de portée (virements scindés, rapprochements de santé défaits), sans supprimer ni modifier aucune
+opération. Le patrimoine se lit dans « Patrimoine » : un actif saisi sans valorisation a une valeur inconnue,
+jamais nulle, et le total est alors dit incomplet. Les dépenses des comptes joints restent « non réparties »
+tant qu'un membre n'a pas défini la clé du foyer dans « Foyer » : aucune clé n'est appliquée d'office. Aucun
+total existant ne change.
 
 Sauvegardez la base avant une mise à jour (la sauvegarde intégrée viendra au LOT-08). Les commandes qui
 effacent la base (`docker compose down -v`, `php artisan migrate:fresh`) sont réservées aux essais sur des

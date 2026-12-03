@@ -116,6 +116,10 @@ class MigrationsPreserveDataTest extends TestCase
         // It adds the two tables of the assets valued by hand as well, empty: nothing is owned beside the accounts, and
         // nothing is valued, that a person did not enter — and no wealth is stored anywhere.
         $this->assertSame([true, true, 0, 0], [Schema::hasTable('assets'), Schema::hasTable('asset_valuations'), DB::table('assets')->count(), DB::table('asset_valuations')->count()]);
+        // And the four tables of the split of the common expenses, empty: no key, no share and no split of a line that a
+        // member did not decide — the household that existed has no key, its common expenses are unsplit, and no part is stored.
+        $split = ['split_keys', 'split_key_shares', 'transaction_splits', 'transaction_split_shares'];
+        $this->assertSame([true, true, true, true, 0, 0, 0, 0], [...array_map(Schema::hasTable(...), $split), ...array_map(fn (string $table) => DB::table($table)->count(), $split)]);
         unset($line, $version, $account);
         $this->assertSame($before, $after);
 
@@ -308,6 +312,75 @@ class MigrationsPreserveDataTest extends TestCase
         DB::table('assets')->whereIn('id', [$asset['id'], $common['id']])->delete();   // their valuations go with them, and nothing else
         $this->assertSame([0, 0, 7], [DB::table('assets')->count(), DB::table('asset_valuations')->count(), DB::table('transactions')->count()]);
 
+        // What the tables of the split of the common expenses hold is constrained as well. A key: of a household that
+        // exists, of a reason that exists, defined by a person who exists — or, when it closes a key, by nobody —, and
+        // replaced by a person only once it is replaced; one entry stands for a household and a day.
+        $key = ['id' => '23232323-2323-4323-8323-232323232323', 'household_id' => 1, 'starts_on' => '2026-02-01', 'reason' => 'defined', 'created_by' => 1,
+            'replaced_at' => null, 'replaced_by' => null, 'created_at' => '2026-12-09 10:00:00'];
+        foreach ([['reason' => 'automatic'], ['created_by' => null], ['reason' => 'member_left'], ['reason' => 'member_joined'], ['replaced_by' => 2]] as $wrong) {
+            $this->assertSame('23514', $this->sqlState(fn () => DB::table('split_keys')->insert($wrong + $key)), 'A key out of bounds: '.json_encode($wrong));
+        }
+        foreach ([['household_id' => 999999], ['created_by' => 999999], ['replaced_at' => '2026-12-09 11:00:00', 'replaced_by' => 999999]] as $wrong) {
+            $this->assertSame('23503', $this->sqlState(fn () => DB::table('split_keys')->insert($wrong + $key)), 'A key of nobody who exists: '.json_encode($wrong));
+        }
+        foreach (['household_id', 'starts_on', 'reason', 'created_at'] as $required) {
+            $this->assertSame('23502', $this->sqlState(fn () => DB::table('split_keys')->insert([$required => null] + $key)), "A key without its {$required}.");
+        }
+        DB::table('split_keys')->insert($key);
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('split_keys')->insert(['id' => '24242424-2424-4424-8424-242424242424', 'created_by' => 2] + $key)), 'Two keys stand for one day.');
+        // Replaced, it makes way for another one — or for the entry that closes it, written by nobody; another day is another entry.
+        DB::table('split_keys')->where('id', $key['id'])->update(['replaced_at' => '2026-12-09 11:00:00', 'replaced_by' => 2]);
+        $closing = ['id' => '24242424-2424-4424-8424-242424242424', 'reason' => 'member_left', 'created_by' => null] + $key;
+        DB::table('split_keys')->insert($closing);
+        DB::table('split_keys')->insert(['id' => '25252525-2525-4525-8525-252525252525', 'starts_on' => '2026-03-01'] + $key);
+        // A share: of a key and of a person who exist, from nothing to a whole, one for a person in a key.
+        $share = ['split_key_id' => $key['id'], 'user_id' => 1, 'share' => 6000];
+        foreach ([-1, 10001] as $wrong) {
+            $this->assertSame('23514', $this->sqlState(fn () => DB::table('split_key_shares')->insert(['share' => $wrong] + $share)), "A share of {$wrong}.");
+        }
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('split_key_shares')->insert(['split_key_id' => '88888888-8888-4888-8888-888888888888'] + $share)), 'A share of no key.');
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('split_key_shares')->insert(['user_id' => 999999] + $share)), 'A share of nobody who exists.');
+        $this->assertSame('23502', $this->sqlState(fn () => DB::table('split_key_shares')->insert(['share' => null] + $share)), 'A share that says nothing.');
+        DB::table('split_key_shares')->insert([$share, ['user_id' => 2, 'share' => 4000] + $share, ['split_key_id' => '25252525-2525-4525-8525-252525252525', 'share' => 10000] + $share]);
+        DB::table('split_key_shares')->insert(['split_key_id' => '25252525-2525-4525-8525-252525252525', 'user_id' => 2, 'share' => 0]);   // a member may have nothing
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('split_key_shares')->insert(['share' => 1] + $share)), 'Two shares of one person in one key.');
+        // A person a key names, or who defined or replaced one, is not erased; nor is a household that has keys.
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('users')->where('id', 2)->delete()), 'A person a key names is not erased.');
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('households')->where('id', 1)->delete()), 'A household that has keys is not erased.');
+
+        // The split a person gave one line: of a line and by a person who exist, taken back by a person at a moment —
+        // both or neither —, one standing for a line.
+        $joint = '00000000-0000-4000-8000-000000000007';
+        $given = ['id' => '26262626-2626-4626-8626-262626262626', 'transaction_id' => $joint, 'created_by' => 2, 'removed_at' => null, 'removed_by' => null, 'created_at' => '2026-12-09 10:00:00'];
+        foreach ([['removed_at' => '2026-12-09 11:00:00'], ['removed_by' => 1]] as $wrong) {
+            $this->assertSame('23514', $this->sqlState(fn () => DB::table('transaction_splits')->insert($wrong + $given)), 'A split taken back by halves: '.json_encode($wrong));
+        }
+        foreach ([['transaction_id' => '88888888-8888-4888-8888-888888888888'], ['created_by' => 999999], ['removed_at' => '2026-12-09 11:00:00', 'removed_by' => 999999]] as $wrong) {
+            $this->assertSame('23503', $this->sqlState(fn () => DB::table('transaction_splits')->insert($wrong + $given)), 'A split of nothing that exists: '.json_encode($wrong));
+        }
+        foreach (['transaction_id', 'created_by', 'created_at'] as $required) {
+            $this->assertSame('23502', $this->sqlState(fn () => DB::table('transaction_splits')->insert([$required => null] + $given)), "A split without its {$required}.");
+        }
+        DB::table('transaction_splits')->insert($given);
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('transaction_splits')->insert(['id' => '27272727-2727-4727-8727-272727272727'] + $given)), 'Two splits stand for one line.');
+        DB::table('transaction_splits')->where('id', $given['id'])->update(['removed_at' => '2026-12-09 11:00:00', 'removed_by' => 1]);
+        DB::table('transaction_splits')->insert(['id' => '27272727-2727-4727-8727-272727272727'] + $given);   // the one taken back is history; another stands
+        $part = ['transaction_split_id' => $given['id'], 'user_id' => 1, 'share' => 10000];
+        foreach ([-1, 10001] as $wrong) {
+            $this->assertSame('23514', $this->sqlState(fn () => DB::table('transaction_split_shares')->insert(['share' => $wrong] + $part)), "A share of {$wrong} in the split of a line.");
+        }
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('transaction_split_shares')->insert(['transaction_split_id' => '88888888-8888-4888-8888-888888888888'] + $part)), 'A share of no split.');
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('transaction_split_shares')->insert(['user_id' => 999999] + $part)), 'A share of nobody who exists, in the split of a line.');
+        DB::table('transaction_split_shares')->insert([$part, ['user_id' => 2, 'share' => 0] + $part]);
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('transaction_split_shares')->insert(['share' => 1] + $part)), 'Two shares of one person in one split.');
+        // A line that has a split is not erased; and a split is no line of the register: the lines are the seven that were.
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('transactions')->where('id', $joint)->delete()), 'A line that was given a split is not erased.');
+        $this->assertSame([3, 4, 2, 2, 7, 8], array_map(fn (string $table) => DB::table($table)->count(), [...$split, 'transactions', 'transaction_versions']));
+        // The shares go with their key or their split, and nothing else does.
+        DB::table('transaction_splits')->delete();
+        DB::table('split_keys')->delete();
+        $this->assertSame([0, 0, 0, 0, 7, 3, 1], array_map(fn (string $table) => DB::table($table)->count(), [...$split, 'transactions', 'users', 'households']));
+
         // The journal of administration actions is still protected by its trigger.
         try {
             DB::table('admin_actions')->delete();
@@ -363,7 +436,14 @@ class MigrationsPreserveDataTest extends TestCase
         $february = Analysis::totals(Period::month(2026, 2));
         $this->assertSame([-4590, 1], [$february['fixed_charges'], $february['fixed_count']]);
 
-        // The assets valued by hand came last (LOT-07): they are undone first. Their two tables go, and nothing else moves.
+        // The split of the common expenses came last (LOT-07): it is undone first. Its four tables go, and nothing else moves.
+        $split = ['split_keys', 'split_key_shares', 'transaction_splits', 'transaction_split_shares'];
+        $this->assertSame([true, true, true, true], array_map(Schema::hasTable(...), $split));
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertSame([false, false, false, false, true, true], [...array_map(Schema::hasTable(...), $split), Schema::hasTable('assets'), Schema::hasTable('asset_valuations')]);
+        $this->assertSame([true, null, null, null, null, true, null], $marks('transactions', 'id'));
+
+        // The assets valued by hand came before it: they are undone next. Their two tables go, and nothing else moves.
         $this->assertSame([true, true], [Schema::hasTable('assets'), Schema::hasTable('asset_valuations')]);
         $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
         $this->assertSame([false, false, true, true, true], [Schema::hasTable('assets'), Schema::hasTable('asset_valuations'), Schema::hasTable('loan_observations'), Schema::hasTable('loans'), Schema::hasTable('loan_instalments')]);
@@ -516,6 +596,8 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame([$loans, 0], [[$rows('loans'), $rows('loan_instalments')], DB::table('loan_observations')->count()]);
         // And nothing is owned beside the accounts that a person did not enter: the tables of the assets are there, empty.
         $this->assertSame([0, 0], [DB::table('assets')->count(), DB::table('asset_valuations')->count()]);
+        // Nor is anything split that a member did not decide: no key was made up for the households whose members changed.
+        $this->assertSame([0, 0, 0, 0], array_map(fn (string $table) => DB::table($table)->count(), ['split_keys', 'split_key_shares', 'transaction_splits', 'transaction_split_shares']));
         $this->actingAs($alice);
         $left = Overview::outstandingOn(Overview::read(Loan::query()->findOrFail($loan->id), CarbonImmutable::today()), CarbonImmutable::today());
         $this->assertSame([1000000, 'payments', null, null, 589391, 5], [$left['cents'], $left['origin'], $left['observed'], $left['observed_on'], $left['theoretical'], $left['missing']]);

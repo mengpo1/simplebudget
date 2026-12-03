@@ -3,9 +3,11 @@
 namespace App\Households;
 
 use App\Enums\AdminActionType;
+use App\Enums\SplitKeyReason;
 use App\Models\AdminAction;
 use App\Models\Category;
 use App\Models\Household;
+use App\Models\SplitKey;
 use App\Models\Transfer;
 use App\Models\User;
 use App\Recurring\Detector;
@@ -34,6 +36,11 @@ use stdClass;
  * anything to a screen. And it is told by the state it finds, not by the change that led to it: run
  * again, it finds nothing left to do, and it repairs what earlier changes of household left behind
  * (the migration of LOT-07).
+ *
+ * One thing is told by the change itself, on the day it is made: the key by which a household
+ * splits its common expenses lists its members, so the key in force is closed in the household
+ * left and in the one joined (AD-024, D4) — written like the rest, and shown to the administrator
+ * no more than the rest. A person created straight into a household arrives in it as well (arrived()).
  */
 final class Transition
 {
@@ -60,6 +67,11 @@ final class Transition
                 throw new DomainException("Le foyer de {$user->username} ne peut pas être modifié pour le moment.");
             }
 
+            // The households left and joined, held in the order of their identifiers before any line is: a key or a
+            // split written by a member at the same moment comes before this change, or after it (SplitKey::hold()).
+            $left = $user->household_id;
+            DB::table('households')->whereIn('id', array_filter([$left, $household?->id]))->orderBy('id')->lock('for no key update')->pluck('id');
+
             $name = fn (?Household $any) => $any === null ? 'aucun foyer' : "« {$any->name} »";
             $details = $name($user->household).' → '.$name($household);
 
@@ -67,6 +79,8 @@ final class Transition
             $user->forceFill(['household_id' => $household?->id])->save();
             $user->unsetRelation('household');
             self::settle($user);
+            self::closeKey($left, SplitKeyReason::MemberLeft);
+            self::closeKey($household?->id, SplitKeyReason::MemberJoined);
 
             AdminAction::record(AdminActionType::HouseholdChanged, $user, $details);
             if ($household !== null) {
@@ -272,6 +286,49 @@ final class Transition
         ]);
 
         return $known[$category->id] = $copy;
+    }
+
+    /**
+     * A person is created straight into a household: for its key, an arrival like any other (AD-024,
+     * D4). Called in the database transaction that creates the person; the household is held as a
+     * change of household holds it, so that a key written by a member at the same moment comes
+     * before — and is closed — or after, and then lists the newcomer. Nothing is returned or said.
+     */
+    public static function arrived(Household $household): void
+    {
+        DB::table('households')->where('id', $household->id)->lock('for no key update')->value('id');
+        self::closeKey($household->id, SplitKeyReason::MemberJoined);
+    }
+
+    /**
+     * The key by which a household splits its common expenses lists its members: when one arrives or
+     * leaves, the key in force that day is closed from that day on (AD-024, D4). An entry without
+     * any share is added to the keys of the household, dated today, by nobody: the lines booked from
+     * today on are unsplit until a member defines a key again. A key defined for today itself is
+     * replaced by it, and stays readable as every replaced key does.
+     *
+     * Nothing else is written: the keys of the past keep their members and their shares — those of
+     * the person who leaves as well —, and no part of any line is shared out again. A household
+     * without a key in force — none yet, or one already closed — is left as it is.
+     */
+    private static function closeKey(?int $household, SplitKeyReason $reason): void
+    {
+        if ($household === null) {
+            return;
+        }
+        $today = CarbonImmutable::today()->toDateString();
+        $now = CarbonImmutable::now();
+        $inForce = DB::table('split_keys')->where('household_id', $household)->whereNull('replaced_at')->where('starts_on', '<=', $today)
+            ->orderByDesc('starts_on')->first(['id', 'starts_on', 'reason']);
+        if ($inForce === null || $inForce->reason !== SplitKeyReason::Defined->value) {
+            return;
+        }
+
+        // One entry stands for a day: the key of today, if there is one, makes way.
+        DB::table('split_keys')->where('id', $inForce->id)->where('starts_on', $today)->update(['replaced_at' => $now]);
+        DB::table('split_keys')->insert([
+            'id' => (new SplitKey)->newUniqueId(), 'household_id' => $household, 'starts_on' => $today, 'reason' => $reason->value, 'created_at' => $now,
+        ]);
     }
 
     /**

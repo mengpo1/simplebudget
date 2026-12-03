@@ -67,6 +67,7 @@ class Users extends Component
             AdminAction::record(AdminActionType::UserCreated, $user, $details === [] ? null : implode(' ; ', $details));
             if ($household !== null) {
                 AdminAction::recordNewHouseholdMember($household, $user);
+                Transition::arrived($household);
             }
         });
 

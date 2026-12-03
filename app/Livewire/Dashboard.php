@@ -7,6 +7,7 @@ use App\Enums\RecurrenceState;
 use App\Finance\Analysis;
 use App\Finance\Period;
 use App\Health\Coverage;
+use App\Households\Sharing;
 use App\Livewire\Concerns\ChoosesAccounts;
 use App\Loans\Overview as LoanOverview;
 use App\Models\Account;
@@ -94,6 +95,9 @@ class Dashboard extends Component
             'loans' => LoanOverview::outstanding($accounts, $today),
             // The net wealth today of everything the reader sees, whatever the period and the accounts ticked: a state (App\Wealth\NetWorth).
             'wealth' => NetWorth::on(NetWorth::read('accessible', $today), $today),
+            // For a member of a household: their part of its common expenses over the period, and what is not split —
+            // whatever the accounts ticked. None for a person without household (App\Households\Sharing).
+            'household' => Sharing::shares($period),
             // The register, on the same accounts and days: the lines behind a figure.
             'filters' => array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]),
         ]);

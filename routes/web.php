@@ -7,6 +7,7 @@ use App\Livewire\Alerts;
 use App\Livewire\Analyses;
 use App\Livewire\Categories;
 use App\Livewire\Health;
+use App\Livewire\HouseholdPage;
 use App\Livewire\ImportPage;
 use App\Livewire\Imports;
 use App\Livewire\Loans;
@@ -33,6 +34,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/sante', Health::class)->name('health');
     Route::get('/credits', Loans::class)->name('loans');
     Route::get('/patrimoine', Wealth::class)->name('wealth');
+    Route::get('/foyer', HouseholdPage::class)->name('household');
     Route::view('/profil/securite', 'profile.security')->name('profile.security');
 
     Route::get('/administration/utilisateurs', Users::class)->middleware('can:admin')->name('admin.users');

@@ -16,7 +16,11 @@ use App\Models\LoanInstalment;
 use App\Models\LoanObservation;
 use App\Models\Recurrence;
 use App\Models\Reimbursement;
+use App\Models\SplitKey;
+use App\Models\SplitKeyShare;
 use App\Models\Transaction;
+use App\Models\TransactionSplit;
+use App\Models\TransactionSplitShare;
 use App\Models\TransactionVersion;
 use App\Models\Transfer;
 use App\Models\User;
@@ -41,6 +45,8 @@ use Illuminate\Support\Facades\Auth;
  * said was left to repay, follow it.
  * An asset valued by hand is visible to its holder when private, to the members of its household when
  * common; its valuations follow it.
+ * The keys by which a household splits its common expenses are visible to its members of the moment;
+ * the split a person gave one line follows that line. Their shares follow them.
  */
 class VisibleToCurrentUser implements Scope
 {
@@ -90,6 +96,15 @@ class VisibleToCurrentUser implements Scope
                 ->where($model->qualifyColumn('user_id'), $user->id)
                 ->when($user->household_id !== null, fn (Builder $common) => $common->orWhere($model->qualifyColumn('household_id'), $user->household_id))),
             $model instanceof AssetValuation => $builder->whereIn($model->qualifyColumn('asset_id'), Asset::query()->select('id')),
+            // The keys by which a household splits its common expenses: its members of the moment — a former member
+            // no longer, a new one from the first day, past keys included — and nobody without a household (AD-024, A3 and D).
+            $model instanceof SplitKey => $user->household_id === null
+                ? $builder->whereRaw('1 = 0')
+                : $builder->where($model->qualifyColumn('household_id'), $user->household_id),
+            $model instanceof SplitKeyShare => $builder->whereIn($model->qualifyColumn('split_key_id'), SplitKey::query()->select('id')),
+            // The split a person gave one line follows that line, removed or not: seen by whoever sees its account.
+            $model instanceof TransactionSplit => $builder->whereIn($model->qualifyColumn('transaction_id'), Transaction::withTrashed()->select('transactions.id')),
+            $model instanceof TransactionSplitShare => $builder->whereIn($model->qualifyColumn('transaction_split_id'), TransactionSplit::query()->select('id')),
             default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
         };
     }

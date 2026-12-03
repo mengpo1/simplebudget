@@ -8,11 +8,16 @@ use App\Enums\TransactionKind;
 use App\Enums\TransactionNature;
 use App\Finance\Flows;
 use App\Finance\Money;
+use App\Households\Sharing;
+use App\Households\Split;
+use App\Livewire\Concerns\EntersShares;
 use App\Livewire\Concerns\ParsesAmounts;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Transaction;
+use App\Models\TransactionSplit;
 use App\Models\Transfer;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Contracts\View\View;
@@ -40,16 +45,20 @@ use Livewire\WithPagination;
  *
  * A line dated after today is listed like any other, and says that it does not count yet (AD-022).
  * The filters that list what makes a figure leave it out until its day; one filter lists these lines.
+ *
+ * An expense of a joint account of the household of the reader shows how it is split between its
+ * members, or that it is not, and takes a split of its own (App\Households\Sharing, AD-024). Nothing
+ * of it is shown on any other line — never on a line of a private account.
  */
 #[Layout('components.layout')]
 #[Title('Transactions')]
 class Transactions extends Component
 {
-    use ParsesAmounts, WithPagination;
+    use EntersShares, ParsesAmounts, WithPagination;
 
     private const PER_PAGE = 50;
 
-    private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'exceptional', 'future', 'label', 'search', 'sort', 'direction'];
+    private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'exceptional', 'future', 'sharing', 'label', 'search', 'sort', 'direction'];
 
     /** The types that list what a total is made of: lines that count, hence none dated after today. */
     private const COUNTED_TYPES = ['expense', 'income', 'funds_in', 'funds_out', 'adjustment'];
@@ -89,6 +98,10 @@ class Transactions extends Component
     #[Url(as: 'futur')]
     public string $future = '';
 
+    /** '', none for the common expenses that are not split, or corrected for those a person split by hand (AD-024) */
+    #[Url(as: 'repartition')]
+    public string $sharing = '';
+
     /** The lines of one label key: the payments of a recurring expense, as its page links to them */
     #[Url(as: 'libelle')]
     public string $label = '';
@@ -116,6 +129,12 @@ class Transactions extends Component
 
     /** The line whose category is being chosen, one at a time. */
     public ?string $categorisingId = null;
+
+    /** The common expense whose split is being given by hand. */
+    public ?string $splittingId = null;
+
+    /** @var array<string, mixed> the percentage of each member of the household ("m" and their identifier), as the browser sends them */
+    public array $shares = [];
 
     /** @var array<int|string, mixed> the lines ticked for an action on several lines: identifiers, as the browser sends them — only those that are identifiers of lines the reader sees are used */
     public array $selected = [];
@@ -373,6 +392,52 @@ class Transactions extends Component
         $this->notice = $changed === 0 ? 'Aucune opération à classer automatiquement.' : "{$changed} opération(s) classée(s) ou reclassée(s) automatiquement.";
     }
 
+    /**
+     * Opens the form that gives a common expense a split of its own. It starts from the split the
+     * line has — by hand, or by the key of its day — when that one lists the members of the moment,
+     * from equal shares otherwise: a proposal, written nowhere until the person says so.
+     */
+    public function startSplitting(string $id): void
+    {
+        $this->begin();
+        $line = $this->splittable($id);
+        $split = Sharing::splits(Sharing::eligible()->whereKey($line->id))[$line->id] ?? null;
+        $key = $split === null || $split['key'] === null || $split['key']->isClosing() ? null : $split['key']->byMember();
+
+        $this->splittingId = $line->id;
+        $this->shares = $this->typedShares(Sharing::memberIds(), $split === null || $split['correction'] === null ? $key : $split['correction']->byMember());
+    }
+
+    /**
+     * A person gives a common expense its own split, in place of the key of its day. Nothing of the
+     * line changes: no amount, no version, no balance.
+     */
+    public function saveSplit(): void
+    {
+        $this->begin();
+        $line = $this->splittable($this->splittingId);
+        $shares = $this->readShares('split', $this->shares, Sharing::memberIds());
+        $this->attempt('split', fn () => TransactionSplit::correct($line, $shares));
+
+        $this->reset('splittingId', 'shares');
+        $this->notice = 'Répartition corrigée pour cette opération : '
+            .Sharing::members()->map(fn (User $member) => $member->name.' '.Split::percent($shares[$member->id] ?? 0))->implode(', ')
+            .'. L’opération n’est pas modifiée et aucun solde ne change : une répartition n’est ni un virement ni une dette.';
+    }
+
+    /**
+     * A person takes back the split a common expense had by hand: it follows the key of its day again.
+     */
+    public function revertSplit(string $id): void
+    {
+        $this->begin();
+        $line = $this->splittable($id);
+        $this->attempt('register', fn () => TransactionSplit::revert($line));
+
+        $this->reset('splittingId', 'shares');
+        $this->notice = 'L’opération suit de nouveau la clé de sa date — ou reste non répartie si aucune clé ne couvre cette date. La répartition corrigée reste dans son historique.';
+    }
+
     public function restore(string $id): void
     {
         $this->begin();
@@ -403,8 +468,24 @@ class Transactions extends Component
 
         $categories = Category::query()->with('parent')->get()->sortBy(fn (Category $category) => mb_strtolower($category->path()))->values();
 
+        // How the common expenses of the page are split, for a member of a household: nothing for anybody else, nor on any other line.
+        $members = Sharing::members();
+        $splits = $members->isEmpty() ? [] : Sharing::splits(Sharing::eligible()->whereKey($lines->pluck('id')->all()));
+        $splitting = $members->isNotEmpty() && $this->splittingId !== null && Str::isUuid($this->splittingId) ? Sharing::eligible()->with('account')->find($this->splittingId) : null;
+        // Who has a part on this page: the members, and those of the keys of the time who left since.
+        $named = Sharing::memberIds();
+        foreach ($splits as $split) {
+            $named = [...$named, ...array_keys($split['parts'] ?? [])];
+        }
+
         return view('livewire.transactions', [
             'lines' => $lines,
+            'members' => $members,
+            'splits' => $splits,
+            'people' => $members->isEmpty() ? [] : User::query()->whereKey(array_values(array_unique($named)))->pluck('name', 'id')->all(),
+            'splitting' => $splitting,
+            'splitHistory' => $splitting === null ? [] : TransactionSplit::query()->with(['shares.member', 'author', 'remover'])->where('transaction_id', $splitting->id)->orderBy('created_at')->orderBy('id')->get()->all(),
+            'sharesTotal' => $splitting === null ? null : $this->typedTotal($this->shares, Sharing::memberIds()),
             'accounts' => $accounts,
             'inService' => $accounts->reject->isArchived(),
             'editing' => $editing,
@@ -466,6 +547,14 @@ class Transactions extends Component
         if ($this->future === '1') {
             $query->futureDated();
         }
+        // Among the lines that are split at all — the expenses that count on the joint accounts of the household of
+        // the reader: those that no key covers, or those a person split by hand (AD-024). Anything else lists nothing.
+        match ($this->sharing) {
+            '' => null,
+            'none' => Sharing::unassigned($query),
+            'corrected' => Sharing::corrected($query),
+            default => $query->whereRaw('1 = 0'),
+        };
         // A filter that lists what a figure is made of lists lines that count: none dated after today,
         // so that every figure leads to exactly its lines (AD-022). Asked with the filter above, nothing matches.
         if (in_array($this->type, self::COUNTED_TYPES, true) || $this->category !== '' || $this->fixed === '1' || $this->exceptional === '1') {
@@ -511,6 +600,20 @@ class Transactions extends Component
     {
         $line = is_string($id) && Str::isUuid($id) ? Transaction::query()->withNature()->with('account')->find($id) : null;
         abort_if($line === null, 404);
+
+        return $line;
+    }
+
+    /**
+     * A line that is split — an expense that counts, on a joint account of the household of the
+     * current user — which that user may change, or "not found": the same answer for a line that is
+     * unknown, out of reach, private, or no expense.
+     */
+    private function splittable(?string $id): Transaction
+    {
+        $line = is_string($id) && Str::isUuid($id) ? Sharing::eligible()->with('account')->find($id) : null;
+        abort_if($line === null, 404);
+        Gate::authorize('update', $line->account);
 
         return $line;
     }
