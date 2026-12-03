@@ -113,6 +113,9 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame([0, 0], [DB::table('loans')->count(), DB::table('loan_instalments')->count()]);
         // LOT-07 adds the table of what lenders said was left to repay, empty: nothing was observed that a person did not enter.
         $this->assertSame([true, 0], [Schema::hasTable('loan_observations'), DB::table('loan_observations')->count()]);
+        // It adds the two tables of the assets valued by hand as well, empty: nothing is owned beside the accounts, and
+        // nothing is valued, that a person did not enter — and no wealth is stored anywhere.
+        $this->assertSame([true, true, 0, 0], [Schema::hasTable('assets'), Schema::hasTable('asset_valuations'), DB::table('assets')->count(), DB::table('asset_valuations')->count()]);
         unset($line, $version, $account);
         $this->assertSame($before, $after);
 
@@ -255,6 +258,56 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame([0, 7], [DB::table('loan_instalments')->count(), DB::table('transactions')->count()]);
         $this->assertSame(0, DB::table('loan_observations')->count());
 
+        // What the tables of the assets hold is constrained as well. An asset: private to a person or common to a household —
+        // one of the two, never both and never neither —, of a nature that exists, never archived from a day before it is
+        // followed, with its owner and the person who entered it both existing.
+        $asset = ['id' => '16161616-1616-4616-8616-161616161616', 'user_id' => 1, 'household_id' => null, 'name' => 'Actif synthétique', 'type' => 'securities',
+            'followed_from' => '2026-01-01', 'ended_on' => null, 'history' => '[]', 'created_by' => 1, 'created_at' => now(), 'updated_at' => now()];
+        $wrongAssets = [['user_id' => null], ['household_id' => 1], ['type' => 'bank_account'], ['ended_on' => '2025-12-31']];
+        foreach ($wrongAssets as $wrong) {
+            $this->assertSame('23514', $this->sqlState(fn () => DB::table('assets')->insert($wrong + $asset)), 'An asset out of bounds: '.json_encode($wrong));
+        }
+        foreach ([['user_id' => 999999], ['user_id' => null, 'household_id' => 999999], ['created_by' => 999999]] as $wrong) {
+            $this->assertSame('23503', $this->sqlState(fn () => DB::table('assets')->insert($wrong + $asset)), 'An asset of nobody who exists: '.json_encode($wrong));
+        }
+        foreach (['name', 'type', 'followed_from', 'history', 'created_by'] as $required) {
+            $this->assertSame('23502', $this->sqlState(fn () => DB::table('assets')->insert([$required => null] + $asset)), "An asset without its {$required}.");
+        }
+        DB::table('assets')->insert($asset);
+        // Common to the household, and archived from the very day it is followed from: both are allowed.
+        $common = ['id' => '17171717-1717-4717-8717-171717171717', 'user_id' => null, 'household_id' => 1, 'type' => 'real_estate', 'ended_on' => '2026-01-01'] + $asset;
+        DB::table('assets')->insert($common);
+        // A person who holds an asset, or entered one, is not erased with it: nothing else names this one.
+        DB::table('users')->insert(['id' => 4, 'name' => 'Dana Exemple', 'username' => 'dana', 'password' => 'not-a-real-hash', 'is_admin' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $held = ['id' => '22222222-1616-4616-8616-161616161616', 'user_id' => 4] + $asset;
+        DB::table('assets')->insert($held);
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('users')->where('id', 4)->delete()), 'A person who holds an asset is not erased.');
+        DB::table('assets')->where('id', $held['id'])->update(['user_id' => 1, 'created_by' => 4]);
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('users')->where('id', 4)->delete()), 'Nor is a person who entered one.');
+        DB::table('assets')->where('id', $held['id'])->delete();
+        $this->assertNull($this->sqlState(fn () => DB::table('users')->where('id', 4)->delete()));
+        // A valuation: of an asset that exists, entered by a person who exists, no negative value and none beyond what an
+        // asset may be worth, one for a day of its asset. Zero is a value: worth nothing, which is not "unknown".
+        $valuation = ['id' => '18181818-1818-4818-8818-181818181818', 'asset_id' => $asset['id'], 'valued_on' => '2026-03-31', 'value_cents' => 1234500, 'created_by' => 1,
+            'created_at' => now(), 'updated_at' => now()];
+        foreach ([['value_cents' => -1], ['value_cents' => 10000000000001]] as $wrong) {
+            $this->assertSame('23514', $this->sqlState(fn () => DB::table('asset_valuations')->insert($wrong + $valuation)), 'A valuation out of bounds: '.json_encode($wrong));
+        }
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('asset_valuations')->insert(['asset_id' => '88888888-8888-4888-8888-888888888888'] + $valuation)), 'A valuation of no asset.');
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('asset_valuations')->insert(['created_by' => 999999] + $valuation)), 'A valuation entered by nobody who exists.');
+        foreach (['asset_id', 'valued_on', 'value_cents', 'created_by'] as $required) {
+            $this->assertSame('23502', $this->sqlState(fn () => DB::table('asset_valuations')->insert([$required => null] + $valuation)), "A valuation without its {$required}.");
+        }
+        DB::table('asset_valuations')->insert($valuation);
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('asset_valuations')->insert(['id' => '19191919-1919-4919-8919-191919191919', 'value_cents' => 1] + $valuation)), 'Two valuations of one asset for the same day.');
+        DB::table('asset_valuations')->insert(['id' => '19191919-1919-4919-8919-191919191919', 'valued_on' => '2026-04-30', 'value_cents' => 0] + $valuation);
+        DB::table('asset_valuations')->insert(['id' => '20202020-2020-4020-8020-202020202020', 'valued_on' => '2026-05-31', 'value_cents' => 10000000000000] + $valuation);
+        DB::table('asset_valuations')->insert(['id' => '21212121-2121-4121-8121-212121212121', 'asset_id' => $common['id']] + $valuation);   // the same day, for another asset
+        // A valuation is no line of the register: four are held, and the lines are the seven that were.
+        $this->assertSame([4, 7, 8], [DB::table('asset_valuations')->count(), DB::table('transactions')->count(), DB::table('transaction_versions')->count()]);
+        DB::table('assets')->whereIn('id', [$asset['id'], $common['id']])->delete();   // their valuations go with them, and nothing else
+        $this->assertSame([0, 0, 7], [DB::table('assets')->count(), DB::table('asset_valuations')->count(), DB::table('transactions')->count()]);
+
         // The journal of administration actions is still protected by its trigger.
         try {
             DB::table('admin_actions')->delete();
@@ -310,7 +363,13 @@ class MigrationsPreserveDataTest extends TestCase
         $february = Analysis::totals(Period::month(2026, 2));
         $this->assertSame([-4590, 1], [$february['fixed_charges'], $february['fixed_count']]);
 
-        // The observations of what is left to repay of the loans came last (LOT-07): they are undone first. Their table
+        // The assets valued by hand came last (LOT-07): they are undone first. Their two tables go, and nothing else moves.
+        $this->assertSame([true, true], [Schema::hasTable('assets'), Schema::hasTable('asset_valuations')]);
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertSame([false, false, true, true, true], [Schema::hasTable('assets'), Schema::hasTable('asset_valuations'), Schema::hasTable('loan_observations'), Schema::hasTable('loans'), Schema::hasTable('loan_instalments')]);
+        $this->assertSame([true, null, null, null, null, true, null], $marks('transactions', 'id'));
+
+        // The observations of what is left to repay of the loans came before them: they are undone next. Their table
         // goes, and nothing else moves.
         $this->assertTrue(Schema::hasTable('loan_observations'));
         $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
@@ -455,6 +514,8 @@ class MigrationsPreserveDataTest extends TestCase
         // repay is still read by the payments — none is set, so the 10 000,00 borrowed, five instalments due waiting —
         // beside what the schedule leaves after the fifth: 5 893,91.
         $this->assertSame([$loans, 0], [[$rows('loans'), $rows('loan_instalments')], DB::table('loan_observations')->count()]);
+        // And nothing is owned beside the accounts that a person did not enter: the tables of the assets are there, empty.
+        $this->assertSame([0, 0], [DB::table('assets')->count(), DB::table('asset_valuations')->count()]);
         $this->actingAs($alice);
         $left = Overview::outstandingOn(Overview::read(Loan::query()->findOrFail($loan->id), CarbonImmutable::today()), CarbonImmutable::today());
         $this->assertSame([1000000, 'payments', null, null, 589391, 5], [$left['cents'], $left['origin'], $left['observed'], $left['observed_on'], $left['theoretical'], $left['missing']]);

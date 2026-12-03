@@ -13,6 +13,7 @@ use App\Livewire\Loans;
 use App\Livewire\Recurrences;
 use App\Livewire\Transactions;
 use App\Livewire\Transfers;
+use App\Livewire\Wealth;
 use Illuminate\Support\Facades\Route;
 
 // Sign-in, sign-out, password and two-factor routes are registered by Laravel Fortify (config/fortify.php).
@@ -31,6 +32,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/alertes', Alerts::class)->name('alerts');
     Route::get('/sante', Health::class)->name('health');
     Route::get('/credits', Loans::class)->name('loans');
+    Route::get('/patrimoine', Wealth::class)->name('wealth');
     Route::view('/profil/securite', 'profile.security')->name('profile.security');
 
     Route::get('/administration/utilisateurs', Users::class)->middleware('can:admin')->name('admin.users');

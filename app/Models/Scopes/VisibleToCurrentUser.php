@@ -4,6 +4,8 @@ namespace App\Models\Scopes;
 
 use App\Models\Account;
 use App\Models\Alert;
+use App\Models\Asset;
+use App\Models\AssetValuation;
 use App\Models\Category;
 use App\Models\HealthFollowup;
 use App\Models\Import;
@@ -37,6 +39,8 @@ use Illuminate\Support\Facades\Auth;
  * what is said of the health follow-up of a line follows that line.
  * A loan belongs to the account its instalments are paid from; its instalments, and what its lender
  * said was left to repay, follow it.
+ * An asset valued by hand is visible to its holder when private, to the members of its household when
+ * common; its valuations follow it.
  */
 class VisibleToCurrentUser implements Scope
 {
@@ -80,6 +84,12 @@ class VisibleToCurrentUser implements Scope
             $model instanceof Category => $builder->where(fn (Builder $category) => $category
                 ->where($model->qualifyColumn('user_id'), $user->id)
                 ->when($user->household_id !== null, fn (Builder $common) => $common->orWhere($model->qualifyColumn('household_id'), $user->household_id))),
+            // An asset valued by hand: its holder alone when it is private, the members of its household of the
+            // moment when it is common — a former member no longer, a new one from the first day (AD-024).
+            $model instanceof Asset => $builder->where(fn (Builder $asset) => $asset
+                ->where($model->qualifyColumn('user_id'), $user->id)
+                ->when($user->household_id !== null, fn (Builder $common) => $common->orWhere($model->qualifyColumn('household_id'), $user->household_id))),
+            $model instanceof AssetValuation => $builder->whereIn($model->qualifyColumn('asset_id'), Asset::query()->select('id')),
             default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
         };
     }

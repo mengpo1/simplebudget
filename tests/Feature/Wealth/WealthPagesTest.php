@@ -1,0 +1,500 @@
+<?php
+
+namespace Tests\Feature\Wealth;
+
+use App\Enums\AssetType;
+use App\Livewire\Dashboard;
+use App\Models\Account;
+use App\Models\Asset;
+use App\Models\AssetValuation;
+use App\Models\User;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+
+/**
+ * The page "Patrimoine" and the tile of the home page as their readers use them (REQ-21, AD-024):
+ * what is owned, what is owed and the net wealth of a perimeter on a day, what is missing, the
+ * assets that are no bank account — entered, valued, corrected, archived and brought back —, how
+ * the wealth changed, its history and the savings accounts. Amounts are worked out by hand from the
+ * table of WealthCase and written as a reader sees them, thin spaces included.
+ */
+class WealthPagesTest extends WealthCase
+{
+    /** What the page says of a date it does not show. */
+    private const REFUSED = "Cette date n'est pas un jour passé ou d'aujourd'hui : le patrimoine est montré à aujourd'hui.";
+
+    private const NOT_COMPARABLE = 'Ces deux dates ne sont pas directement comparables.';
+
+    /**
+     * The home page as a person reads it. What the address asks for is always said: a component
+     * under test keeps the address of the one tested before it.
+     *
+     * @param  array<string, string>  $query
+     */
+    private function home(User $user, array $query = []): Testable
+    {
+        return Livewire::actingAs($user)->withQueryParams($query)->test(Dashboard::class);
+    }
+
+    public function test_the_page_shows_what_is_owned_what_is_owed_and_the_net_wealth_of_each_perimeter(): void
+    {
+        [$register, $stored] = [$this->register(), $this->stored()];
+
+        $this->get('/patrimoine')->assertOk()
+            ->assertSee('<a href="'.route('wealth').'" class="current">Patrimoine</a>', false)
+            ->assertSeeInOrder(['>Crédits</a>', '>Patrimoine</a>', '>Alertes'], false)
+            ->assertSeeInOrder(['<h1>Patrimoine</h1>', 'Patrimoine au 15/06/2026', $this->euros('272 906,79'), $this->euros('11 096,60'), $this->euros('261 810,19')], false);
+
+        // Everything Alice sees, the perimeter shown unless another is asked for: 2 131,79 + 5 175,00 + 10 600,00 + 255 000,00
+        // owned, 3 550,00 + 7 546,60 owed.
+        $page = $this->page($this->alice)
+            ->assertSeeInOrder(['Périmètre accessible : ce que vous voyez', "C'est ce que vous voyez, pas ce que vous détenez juridiquement : aucune quote-part de propriété n'est calculée."], false)
+            ->assertSeeInOrder(['Patrimoine au 15/06/2026', 'Patrimoine brut', $this->euros('272 906,79'), 'Dettes', $this->euros('11 096,60'), 'Patrimoine net', $this->euros('261 810,19'),
+                "Ce n'est ni le solde des flux d'une période, ni les liquidités disponibles."], false)
+            // Class by class, each element with where its value comes from — and the day of its valuation.
+            ->assertSeeInOrder(['<h2>Ce qui est possédé</h2>', 'Comptes courants', $this->euros('2 131,79'), 'Compte commun', 'solde calculé', $this->euros('431,79'), 'Courant Alice', 'solde calculé', $this->euros('1 700,00'),
+                'Épargne', $this->euros('5 175,00'), 'Livret Alice', 'solde calculé', $this->euros('5 175,00'), 'Portefeuilles de titres', $this->euros('10 600,00'), 'PEA exemple', 'valorisation du 30/04/2026', $this->euros('10 600,00'),
+                'Immobilier', $this->euros('255 000,00'), 'Maison exemple', 'valorisation du 31/05/2026', $this->euros('255 000,00'), 'Patrimoine brut', $this->euros('272 906,79')], false)
+            // The loans, by what is kept as left to repay of each, with where it comes from and a link to their page.
+            ->assertSeeInOrder(['<h2>Ce qui est dû</h2>', 'Crédits', $this->euros('11 096,60'), '<a href="'.route('loans', ['detail' => $this->auto->id]).'">Prêt auto</a>', 'actualisé depuis le constat du 30/04/2026', '— estimation', $this->euros('3 550,00'),
+                '<a href="'.route('loans', ['detail' => $this->immo->id]).'">Prêt immobilier commun</a>', "d'après les paiements", '— estimation', '2 échéance(s) échue(s) sans paiement qui compte : dette peut-être surestimée', $this->euros('7 546,60'),
+                'Dettes', $this->euros('11 096,60'), 'Un crédit est compté pour son capital restant dû retenu', '<a href="'.route('loans').'">Crédits</a>', 'il ne se saisit pas ici'], false)
+            ->assertSeeInOrder(['<h2>Actifs hors comptes bancaires</h2>', 'Maison exemple', 'Immobilier', 'Commun au foyer', 'depuis le 01/01/2026', $this->euros('255 000,00'), 'valorisation du 31/05/2026',
+                'PEA exemple', 'Portefeuille de titres', 'Privé', 'depuis le 01/01/2026', $this->euros('10 600,00'), 'valorisation du 30/04/2026'], false)
+            ->assertDontSee('Découverts')->assertDontSee('Patrimoine incomplet.')->assertDontSee('Assurance-vie de Bob')->assertDontSee('Courant Bob');
+        // The three words are never used one for another, and two are never used at all.
+        $html = $page->html();
+        $this->assertStringContainsString('Patrimoine net', $html);
+        foreach (['rendement', 'capacité'] as $never) {
+            $this->assertStringNotContainsStringIgnoringCase($never, $html);
+        }
+
+        // What is private to her: 1 700,00 + 5 175,00 + 10 600,00 owned, 3 550,00 owed.
+        $private = $this->page($this->alice, ['perimetre' => 'private'])
+            ->assertSee('Périmètre privé : vos comptes privés, vos actifs privés et les crédits de ces comptes.')
+            ->assertSeeInOrder(['Patrimoine brut', $this->euros('17 475,00'), 'Dettes', $this->euros('3 550,00'), 'Patrimoine net', $this->euros('13 925,00')])
+            ->assertSeeInOrder(['Comptes courants', $this->euros('1 700,00'), 'Courant Alice', 'Épargne', $this->euros('5 175,00'), 'Portefeuilles de titres', $this->euros('10 600,00'), 'Crédits', $this->euros('3 550,00'), 'Prêt auto']);
+        foreach (['Compte commun', 'Maison exemple', 'Prêt immobilier commun', $this->euros('255 000,00'), $this->euros('7 546,60'), 'pas ce que vous détenez juridiquement', "Vous n'appartenez à aucun foyer"] as $absent) {
+            $private->assertDontSee($absent, false);
+        }
+
+        // What is common to her household: 431,79 + 255 000,00 owned, 7 546,60 owed. Chosen from the page.
+        $common = $this->page($this->alice)->set('scope', 'common')
+            ->assertSeeInOrder(['Périmètre commun : les comptes joints de votre foyer, ses actifs communs et les crédits de ces comptes.', "Il est le même pour chaque membre du foyer, et rien de ce qui est privé à l'un d'eux n'y entre."], false)
+            ->assertSeeInOrder(['Patrimoine brut', $this->euros('255 431,79'), 'Dettes', $this->euros('7 546,60'), 'Patrimoine net', $this->euros('247 885,19')])
+            ->assertSeeInOrder(['Comptes courants', $this->euros('431,79'), 'Compte commun', 'Immobilier', $this->euros('255 000,00'), 'Maison exemple', 'Crédits', $this->euros('7 546,60'), 'Prêt immobilier commun']);
+        foreach (['Courant Alice', 'Livret Alice', 'PEA exemple', 'Prêt auto', $this->euros('10 600,00'), $this->euros('3 550,00'), 'pas ce que vous détenez juridiquement'] as $absent) {
+            $common->assertDontSee($absent, false);
+        }
+        // A perimeter that is none reads as the one shown unless another is asked for.
+        $this->page($this->alice, ['perimetre' => 'tout'])->assertSee('Périmètre accessible : ce que vous voyez')->assertSee($this->euros('261 810,19'));
+
+        // On 31 January: 4 500,00 + 3 000,00 on current accounts, 5 075,00 of savings, the portfolio as valued that day and
+        // the house as valued on 1 January — never a later valuation —; both loans whole, nothing of them paid yet.
+        $this->page($this->alice, ['date' => '2026-01-31'])
+            ->assertSeeInOrder(['Patrimoine au 31/01/2026', 'Patrimoine brut', $this->euros('272 575,00'), 'Dettes', $this->euros('16 000,00'), 'Patrimoine net', $this->euros('256 575,00')])
+            ->assertSeeInOrder(['Comptes courants', $this->euros('7 500,00'), 'Compte commun', $this->euros('3 000,00'), 'Courant Alice', $this->euros('4 500,00'), 'Épargne', $this->euros('5 075,00'),
+                'PEA exemple', 'valorisation du 31/01/2026', $this->euros('10 000,00'), 'Maison exemple', 'valorisation du 01/01/2026', $this->euros('250 000,00'),
+                'Prêt auto', "d'après les paiements", $this->euros('6 000,00'), 'Prêt immobilier commun', "d'après les paiements", $this->euros('10 000,00')], false)
+            ->assertDontSee('— estimation')->assertDontSee('actualisé depuis le constat')->assertDontSee('valorisation du 30/04/2026')->assertDontSee(self::REFUSED, false)
+            // And another day chosen from the page: the end of April.
+            ->set('date', '2026-04-30')
+            ->assertSeeInOrder(['Patrimoine au 30/04/2026', 'Patrimoine brut', $this->euros('269 106,79'), 'Dettes', $this->euros('12 096,60'), 'Patrimoine net', $this->euros('257 010,19')])
+            ->assertSeeInOrder(['Prêt auto', 'constaté le 30/04/2026', $this->euros('4 550,00')]);
+
+        // A day to come, a day that is none, a text: today is shown, and the page says so — until a day is chosen again.
+        foreach (['2026-06-16', '2026-02-30', 'hier', '1899-12-31', '2026-6-1'] as $wrong) {
+            $this->page($this->alice, ['date' => $wrong])->assertSee(self::REFUSED, false)->assertSeeInOrder(['Patrimoine au 15/06/2026', $this->euros('272 906,79'), $this->euros('11 096,60'), $this->euros('261 810,19')]);
+        }
+        $this->page($this->alice)->assertDontSee(self::REFUSED, false)->set('date', '2026-06-16')->assertSee(self::REFUSED, false)->assertSee('Patrimoine au 15/06/2026')
+            ->set('date', '2026-05-31')->assertDontSee(self::REFUSED, false)->assertSee('Patrimoine au 31/05/2026')
+            ->set('date', '')->assertDontSee(self::REFUSED, false)->assertSee('Patrimoine au 15/06/2026');
+
+        // Every table is in a frame that scrolls, and never widens the page. With an asset open they are eleven: what is
+        // owned, what is owed, the assets, the valuations, the comparison, the months, the years, and four for the savings.
+        $wide = (string) $this->get('/patrimoine?actif='.$this->pea->id)->assertOk()->assertSee('PEA exemple — valorisations')->getContent();
+        $this->assertSame([11, 11, 11], [substr_count($wide, '<table'), substr_count($wide, '<div class="scroll"><table class="plain">'), substr_count($wide, '</table></div>')]);
+
+        // Reading writes nothing: neither a line, nor an asset, nor a valuation.
+        $this->assertSame([$register, $stored], [$this->register(), $this->stored()]);
+    }
+
+    public function test_what_is_not_known_is_listed_as_missing_and_never_shown_as_zero(): void
+    {
+        Account::factory()->ownedBy($this->alice)->opening(null, null)->create(['name' => 'Compte sans solde']);
+        $this->asset('Tableau exemple', AssetType::Other, '2026-03-01', false);
+
+        // Today: an account whose balance is not known and an asset never valued. The sums are those of what is known —
+        // the same as without them —, and say so.
+        $page = $this->page($this->alice)
+            ->assertSeeInOrder(['Patrimoine au 15/06/2026', 'Patrimoine incomplet.', "2 élément(s) de ce périmètre n'ont pas de valeur connue à cette date. Ils ne sont pas comptés pour zéro :",
+                'Compte « Compte sans solde » : aucun solde initial n’est renseigné : son solde n’est pas connu.',
+                'Actif « Tableau exemple » : aucune valorisation au 15/06/2026 ni avant : sa valeur n’est pas connue.',
+                'Patrimoine brut', $this->euros('272 906,79'), 'incomplet', 'Dettes', $this->euros('11 096,60'), 'incomplet', 'Patrimoine net', $this->euros('261 810,19'), 'incomplet'], false)
+            ->assertSeeInOrder(['<h2>Actifs hors comptes bancaires</h2>', 'Tableau exemple', 'Autre', 'Privé', 'depuis le 01/03/2026', 'inconnue', 'aucune valorisation à cette date'], false)
+            // Neither is in a class of what is owned, for any amount: the account is named once, among what is missing.
+            ->assertDontSee('Autres actifs')
+            ->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 31/05/2026 est incomplet : 2 élément(s) manquant(s).', 'Le patrimoine au 15/06/2026 est incomplet : 2 élément(s) manquant(s).'])
+            ->assertSee('Patrimoine incomplet à cette date : somme des seuls éléments connus');
+        $this->assertSame(1, substr_count($page->html(), 'Compte sans solde'));
+
+        // At the end of February the asset is not followed yet: neither counted, nor missing.
+        $this->page($this->alice, ['date' => '2026-02-28'])
+            ->assertSeeInOrder(['Patrimoine incomplet.', "1 élément(s) de ce périmètre n'ont pas de valeur connue à cette date.", 'Compte « Compte sans solde »', 'Patrimoine brut', $this->euros('271 218,93'), 'incomplet'], false)
+            ->assertSeeInOrder(['Tableau exemple', 'depuis le 01/03/2026', 'hors patrimoine à cette date'])
+            ->assertDontSee('Actif « Tableau exemple »');
+
+        // On 15 January the portfolio is followed and not valued yet — its first valuation is of the 31st, and a later
+        // valuation never counts. Known: 2 000,00 + 3 000,00 + 5 075,00 + 250 000,00 owned; 10 000,00 + 6 000,00 owed.
+        $this->page($this->alice, ['date' => '2026-01-15'])
+            ->assertSeeInOrder(["2 élément(s) de ce périmètre n'ont pas de valeur connue à cette date.", 'Compte « Compte sans solde »', 'Actif « PEA exemple » : aucune valorisation au 15/01/2026 ni avant : sa valeur n’est pas connue.',
+                'Patrimoine brut', $this->euros('260 075,00'), 'incomplet', 'Dettes', $this->euros('16 000,00'), 'incomplet', 'Patrimoine net', $this->euros('244 075,00'), 'incomplet'], false)
+            ->assertDontSee('Portefeuilles de titres')->assertDontSee($this->euros('10 600,00'));
+
+        // Before any opening balance, nothing is known: no sum is shown, and none is zero.
+        $this->page($this->alice, ['date' => '2025-11-30'])
+            ->assertSeeInOrder(["4 élément(s) de ce périmètre n'ont pas de valeur connue à cette date.", 'Compte « Compte commun » : son solde n’est pas connu avant son solde initial du 31/12/2025.',
+                'Compte « Compte sans solde » : aucun solde initial n’est renseigné : son solde n’est pas connu.', 'Compte « Courant Alice » : son solde n’est pas connu avant son solde initial du 31/12/2025.',
+                'Compte « Livret Alice » : son solde n’est pas connu avant son solde initial du 31/12/2025.',
+                'Patrimoine brut', 'inconnu', 'Dettes', 'inconnu', 'Patrimoine net', 'inconnu',
+                'Aucun élément possédé dont la valeur est connue dans ce périmètre à cette date.', 'Aucune dette connue dans ce périmètre à cette date : ni crédit en cours, ni découvert.'], false)
+            ->assertDontSee('Comptes courants')->assertDontSee('<strong>'.$this->euros('0,00'), false);
+
+        // The home page says it too, and counts nothing for zero.
+        $this->home($this->alice)
+            ->assertSeeInOrder(['Patrimoine net au 15/06/2026', $this->euros('261 810,19'), 'incomplet', 'Incomplet : 2 élément(s) sans valeur connue, qui ne sont pas comptés pour zéro.']);
+
+        // Somebody who follows nothing and belongs to no household: one perimeter, nothing to choose, and no sum.
+        $this->page($this->admin)
+            ->assertSeeInOrder(['Périmètre privé : vos comptes privés', "Vous n'appartenez à aucun foyer : il n'y a pas de patrimoine commun.", "Aucun compte, aucun actif et aucun crédit n'est suivi dans ce périmètre à cette date.",
+                'Patrimoine brut', 'aucun élément', 'Dettes', 'aucun élément', 'Patrimoine net', 'aucun élément', "Aucun actif hors compte bancaire n'est suivi dans ce périmètre.", "Aucun compte d'épargne dans ce périmètre."], false)
+            ->assertDontSee('wealth-scope')->assertDontSee('Patrimoine incomplet.')->assertDontSee('Périmètre accessible')->assertDontSee('Périmètre commun');
+        foreach (['accessible', 'common'] as $none) {
+            $this->page($this->admin, ['perimetre' => $none])->assertSee('Périmètre privé : vos comptes privés')->assertDontSee('Périmètre accessible')->assertDontSee('Périmètre commun')->assertDontSee('Maison exemple');
+        }
+    }
+
+    public function test_an_overdraft_is_owed_once_and_a_negative_net_wealth_is_shown_as_it_is(): void
+    {
+        // Carol's only account held 9 999,99; 12 000,00 leave it on 1 June: 2 000,01 overdrawn.
+        $this->actingAs($this->carol);
+        $this->line($this->carolCourant, '2026-06-01', -1200000, 'Opq');
+
+        $this->page($this->carol)
+            ->assertSeeInOrder(['Patrimoine au 15/06/2026', 'Patrimoine brut', $this->euros('0,00'), 'Dettes', $this->euros('2 000,01'), 'Patrimoine net', '-'.$this->euros('2 000,01'),
+                '<h2>Ce qui est possédé</h2>', 'Aucun élément possédé dont la valeur est connue dans ce périmètre à cette date.',
+                '<h2>Ce qui est dû</h2>', 'Découverts', $this->euros('2 000,01'), 'Courant Carol', 'solde calculé', $this->euros('2 000,01'), 'Dettes', $this->euros('2 000,01'),
+                "Un découvert est le solde négatif d'un compte : il est compté en dette, et n'est pas retranché une seconde fois de ce qui est possédé."], false)
+            // Since the end of May: 9 999,99 less on the side of what is owned, 2 000,01 more owed — 12 000,00 less in all.
+            ->assertSeeInOrder(['Du 31/05/2026 au 15/06/2026', 'Soldes bancaires (comptes courants et épargne, soldes positifs)', $this->euros('9 999,99'), $this->euros('0,00'), '-'.$this->euros('9 999,99'),
+                'dont découverts', $this->euros('0,00'), $this->euros('2 000,01'), '+'.$this->euros('2 000,01'), 'Patrimoine net', $this->euros('9 999,99'), '-'.$this->euros('2 000,01'), '-'.$this->euros('12 000,00')])
+            ->assertDontSee('Patrimoine incomplet.')->assertDontSee('Comptes courants')->assertDontSee(self::NOT_COMPARABLE);
+        $this->home($this->carol)->assertSeeInOrder(['Patrimoine net au 15/06/2026', '-'.$this->euros('2 000,01')])->assertDontSee('Incomplet :');
+    }
+
+    public function test_an_asset_is_entered_valued_corrected_archived_and_brought_back_from_the_page(): void
+    {
+        $register = $this->register();
+
+        // Entered: nothing is asked but a name, what it is, whose it is and since when — and the page says what is in the wealth already.
+        $page = $this->page($this->alice)->assertDontSee('Nouvel actif')->call('startCreating')
+            ->assertSeeInOrder(['Nouvel actif', 'Privé : vous seul le voyez', 'Commun au foyer : chaque membre le voit et peut le modifier',
+                "Un compte bancaire ou d'épargne suivi dans", 'Comptes</a>', 'fait déjà partie du patrimoine, par son solde : ne le saisissez pas ici, il serait compté deux fois.', 'Suivre cet actif'], false)
+            ->assertSet('form.sharing', 'private')
+            ->set(['form.name' => '  Assurance-vie exemple ', 'form.type' => 'life_insurance', 'form.followed_from' => '2026-02-01'])->call('save')->assertHasNoErrors();
+        $asset = Asset::query()->where('name', 'Assurance-vie exemple')->sole();
+        $this->assertSame([$this->alice->id, null, AssetType::LifeInsurance, '2026-02-01', null, $this->alice->id], [$asset->user_id, $asset->household_id, $asset->type, $asset->followed_from->toDateString(), $asset->ended_on, $asset->created_by]);
+        // Without a valuation its value is not known: it is missing, and the sums are those of everything else.
+        $page->assertSet('openId', $asset->id)->assertSet('editing', '')
+            ->assertSee('« Assurance-vie exemple » est suivi à partir du 01/02/2026, pour vous seul. Saisissez sa première valorisation : sans elle, sa valeur est inconnue — jamais comptée pour zéro — et le patrimoine est dit incomplet. Aucune opération n’est créée.')
+            ->assertSeeInOrder(['Patrimoine incomplet.', 'Actif « Assurance-vie exemple » : aucune valorisation au 15/06/2026 ni avant : sa valeur n’est pas connue.', $this->euros('272 906,79'), 'incomplet', $this->euros('261 810,19'), 'incomplet',
+                'Assurance-vie exemple — valorisations', "Aucune valorisation n'est saisie : la valeur de cet actif est inconnue, et le patrimoine qui le contient est incomplet.", 'Ajouter la valorisation',
+                "À une date donnée, la valeur retenue est la dernière valorisation de ce jour ou d'avant, jamais une valorisation postérieure."], false);
+
+        // Valued 12 345,67 at the end of March: 272 906,79 + 12 345,67 owned, and as much more of net wealth.
+        $page->set(['valuation.on' => '2026-03-31', 'valuation.value' => '12 345,67'])->call('saveValuation', $asset->id)->assertHasNoErrors()
+            ->assertSee('Valorisation enregistrée : « Assurance-vie exemple » vaut '.$this->euros('12 345,67').' à la fin du 31/03/2026. Aucune opération n’est créée : une valorisation n’est ni un revenu ni une dépense, et aucun total de revenus, de dépenses ou de liquidités ne change.')
+            ->assertSet('valuation', ['on' => '', 'value' => ''])
+            ->assertSeeInOrder(['Patrimoine brut', $this->euros('285 252,46'), 'Dettes', $this->euros('11 096,60'), 'Patrimoine net', $this->euros('274 155,86'),
+                'Assurance-vie', $this->euros('12 345,67'), 'Assurance-vie exemple', 'valorisation du 31/03/2026', $this->euros('12 345,67')])
+            ->assertDontSee('Patrimoine incomplet.');
+        $first = AssetValuation::query()->where('asset_id', $asset->id)->sole();
+        $this->assertSame(['2026-03-31', 1234567, $this->alice->id], [$first->valued_on->toDateString(), $first->value_cents, $first->created_by]);
+
+        // Corrected: it was of 15 April. Its amount comes back as it was typed, and stays what it was.
+        $page->call('startValuing', $first->id)->assertSet('valuingId', $first->id)->assertSet('valuation', ['on' => '2026-03-31', 'value' => "12\u{202F}345,67"])->assertSee('Enregistrer la correction')
+            ->set('valuation.on', '2026-04-15')->call('saveValuation', $asset->id)->assertHasNoErrors()->assertSet('valuingId', '')
+            ->assertSee('Valorisation corrigée : « Assurance-vie exemple » vaut '.$this->euros('12 345,67').' à la fin du 15/04/2026.')
+            ->assertSeeInOrder(['Patrimoine brut', $this->euros('285 252,46'), 'Patrimoine net', $this->euros('274 155,86'), 'Assurance-vie exemple', 'valorisation du 15/04/2026']);
+        $this->assertSame([1, '2026-04-15', 1234567], [AssetValuation::query()->where('asset_id', $asset->id)->count(), $first->refresh()->valued_on->toDateString(), $first->value_cents]);
+        // On 10 April it is followed and no valuation is of that day or before: missing, among sums worked out by hand —
+        // 2 700,00 + 431,79 + 5 375,00 + 10 000,00 + 250 000,00 owned; 7 546,60 + 4 500,00 owed.
+        $page->set('date', '2026-04-10')
+            ->assertSeeInOrder(['Patrimoine incomplet.', 'Actif « Assurance-vie exemple » : aucune valorisation au 10/04/2026 ni avant : sa valeur n’est pas connue.',
+                'Patrimoine brut', $this->euros('268 506,79'), 'incomplet', 'Dettes', $this->euros('12 046,60'), 'incomplet', 'Patrimoine net', $this->euros('256 460,19'), 'incomplet'])
+            ->set('date', '');
+
+        // A second valuation — 13 000,00 at the end of May —, then taken back: entered by mistake.
+        $page->set(['valuation.on' => '2026-05-31', 'valuation.value' => '13000'])->call('saveValuation', $asset->id)->assertHasNoErrors()
+            ->assertSeeInOrder(['Patrimoine brut', $this->euros('285 906,79'), 'Patrimoine net', $this->euros('274 810,19'), 'Assurance-vie exemple — valorisations', '31/05/2026', $this->euros('13 000,00'), '15/04/2026', $this->euros('12 345,67')]);
+        $second = AssetValuation::query()->where('asset_id', $asset->id)->where('valued_on', '2026-05-31')->sole();
+        $page->call('removeValuation', $second->id)->assertHasNoErrors()
+            ->assertSee('Valorisation du 31/05/2026 retirée : la valeur de l’actif est relue sans elle. Ce qu’elle disait reste dans l’historique de l’actif.')
+            ->assertSeeInOrder(['Patrimoine brut', $this->euros('285 252,46'), 'Patrimoine net', $this->euros('274 155,86')]);
+        $this->assertSame([$first->id], AssetValuation::query()->where('asset_id', $asset->id)->pluck('id')->all());
+
+        // Its name and what it is are corrected; whose it is never changes.
+        $page->call('startEditing', $asset->id)->assertSet('editing', $asset->id)
+            ->assertSet('form', ['name' => 'Assurance-vie exemple', 'type' => 'life_insurance', 'sharing' => 'private', 'followed_from' => '2026-02-01'])
+            ->assertSee("Modifier l'actif")->assertSeeInOrder(['value="Privé" disabled', "L'appartenance — privé ou commun au foyer — se choisit à la création et ne change plus."], false)
+            ->assertDontSee('Privé : vous seul le voyez')
+            ->set(['form.name' => 'Contrat exemple', 'form.type' => 'investment', 'form.sharing' => 'common'])->call('save')->assertHasNoErrors()
+            ->assertSee('« Contrat exemple » est modifié.')->assertSet('editing', '')
+            ->assertSeeInOrder(['Placements financiers', $this->euros('12 345,67'), 'Contrat exemple', 'valorisation du 15/04/2026'])
+            ->assertDontSee('<th>Assurance-vie</th>', false);
+        $this->assertSame(['Contrat exemple', AssetType::Investment, $this->alice->id, null], [$asset->refresh()->name, $asset->type, $asset->user_id, $asset->household_id]);
+
+        // Archived from 1 June: no longer part of the wealth from that day, still part of it before.
+        $page->set('archivedOn', '2026-06-01')->call('archive', $asset->id)->assertHasNoErrors()->assertSet('archivedOn', '')
+            ->assertSee('« Contrat exemple » est archivé à partir du 01/06/2026 : il n’est plus compté dans le patrimoine depuis ce jour, et le reste avant. Ses valorisations et son historique sont conservés ; il se réactive à tout moment.')
+            ->assertSeeInOrder(['Patrimoine brut', $this->euros('272 906,79'), 'Dettes', $this->euros('11 096,60'), 'Patrimoine net', $this->euros('261 810,19'),
+                'Contrat exemple', 'archivé à partir du 01/06/2026', 'hors patrimoine à cette date',
+                "Archivé à partir du 01/06/2026 : il n'est plus compté dans le patrimoine depuis ce jour.", "Réactiver l'actif"], false)
+            ->assertDontSee('Patrimoine incomplet.')->assertDontSee('<th>Placements financiers</th>', false)->assertDontSee("Archiver l'actif", false)
+            // At the end of May: 273 406,79 + 12 345,67 owned, 11 596,60 owed.
+            ->set('date', '2026-05-31')->assertSeeInOrder(['Patrimoine brut', $this->euros('285 752,46'), 'Dettes', $this->euros('11 596,60'), 'Patrimoine net', $this->euros('274 155,86'), 'Placements financiers', $this->euros('12 345,67')])
+            ->set('date', '');
+        $this->assertSame('2026-06-01', $asset->refresh()->ended_on?->toDateString());
+
+        // Brought back: counted again, as if it had never left.
+        $page->call('reactivate', $asset->id)->assertHasNoErrors()
+            ->assertSee('« Contrat exemple » est réactivé : il est de nouveau compté dans le patrimoine.')
+            ->assertSeeInOrder(['Patrimoine brut', $this->euros('285 252,46'), 'Patrimoine net', $this->euros('274 155,86'), "Archiver l'actif"], false);
+        $this->assertNull($asset->refresh()->ended_on);
+
+        // Everything that was decided is read under the asset, with who decided it; the detail closes and opens again.
+        $page->assertSeeInOrder(["Historique de l'actif",
+            '15/06/2026 12:00 — actif créé : « Assurance-vie exemple », assurance-vie, suivi à partir du 01/02/2026, privé, par Alice Martin',
+            'valorisation ajoutée : '.$this->euros('12 345,67').' au 31/03/2026, par Alice Martin',
+            'valorisation corrigée : '.$this->euros('12 345,67').' au 31/03/2026 devient '.$this->euros('12 345,67').' au 15/04/2026, par Alice Martin',
+            'valorisation ajoutée : '.$this->euros('13 000,00').' au 31/05/2026, par Alice Martin',
+            'valorisation retirée : '.$this->euros('13 000,00').' au 31/05/2026, par Alice Martin',
+            'actif modifié : nom : « Assurance-vie exemple » devient « Contrat exemple » ; nature : assurance-vie devient placement financier, par Alice Martin',
+            'actif archivé à partir du 01/06/2026, par Alice Martin', 'actif réactivé : il était archivé à partir du 01/06/2026, par Alice Martin'], false)
+            ->call('open', $asset->id)->assertSet('openId', '')->assertDontSee('— valorisations')->assertDontSee("Historique de l'actif", false)
+            ->call('open', $asset->id)->assertSet('openId', $asset->id)->assertSee('Contrat exemple — valorisations');
+        $this->assertSame(8, count($asset->refresh()->history));
+
+        // An asset common to the household, entered while reading what is private: it is shown where it is.
+        $this->page($this->alice, ['perimetre' => 'common'])->call('startCreating')->assertSet('form.sharing', 'common');
+        $this->page($this->alice, ['perimetre' => 'private'])->call('startCreating')->assertSet('form.sharing', 'private')
+            ->set(['form.name' => 'Garage exemple', 'form.type' => 'real_estate', 'form.sharing' => 'common', 'form.followed_from' => '2026-05-01'])->call('save')->assertHasNoErrors()
+            ->assertSet('scope', 'accessible')
+            ->assertSee('« Garage exemple » est suivi à partir du 01/05/2026, en commun avec votre foyer.')
+            ->assertSeeInOrder(['Garage exemple', 'Immobilier', 'Commun au foyer', 'depuis le 01/05/2026', 'inconnue']);
+        $garage = Asset::query()->where('name', 'Garage exemple')->sole();
+        $this->assertSame([null, $this->household->id, $this->alice->id], [$garage->user_id, $garage->household_id, $garage->created_by]);
+
+        // Not one line of the register was written, changed or removed by any of it.
+        $this->assertSame($register, $this->register());
+    }
+
+    public function test_what_is_typed_wrong_is_refused_on_its_field_and_writes_nothing(): void
+    {
+        [$register, $stored] = [$this->register(), $this->stored()];
+        $typed = ['form.name' => 'Bien exemple', 'form.type' => 'other', 'form.sharing' => 'private', 'form.followed_from' => '2026-03-01'];
+
+        // The asset itself.
+        foreach ([
+            [['form.name' => '   '], 'form.name', 'Donnez un nom à l’actif.'],
+            [['form.name' => ['Bien']], 'form.name', 'Donnez un nom à l’actif.'],
+            [['form.name' => str_repeat('a', 81)], 'form.name', 'Le nom d’un actif tient en 80 caractères.'],
+            [['form.type' => 'yacht'], 'form.type', 'Choisissez la nature de l’actif.'],
+            [['form.type' => 'checking'], 'form.type', 'Choisissez la nature de l’actif.'],
+            [['form.sharing' => 'everyone'], 'form.sharing', 'Choisissez si l’actif est privé ou commun au foyer.'],
+            [['form.followed_from' => ''], 'form.followed_from', 'Indiquez la date de début du suivi.'],
+            [['form.followed_from' => '01/03/2026'], 'form.followed_from', 'Indiquez la date de début du suivi.'],
+            [['form.followed_from' => '2026-02-30'], 'form.followed_from', 'Indiquez la date de début du suivi.'],
+            [['form.followed_from' => '2026-06-16'], 'form.followed_from', 'Le suivi d’un actif commence aujourd’hui au plus tard : rien n’est suivi pour un jour à venir.'],
+        ] as [$wrong, $field, $message]) {
+            $this->page($this->alice)->call('startCreating')->set($wrong + $typed)->call('save')->assertHasErrors($field)->assertSee($message)->assertSet('editing', 'new')->assertSee('Nouvel actif');
+        }
+        // Nothing is being entered: saving is no request of this page; and an identifier that names nothing finds nothing.
+        $this->page($this->alice)->call('save')->assertNotFound();
+        foreach ([['startEditing', ['abc']], ['startEditing', [(string) Str::uuid()]], ['saveValuation', [(string) Str::uuid()]], ['startValuing', ['1']], ['removeValuation', [(string) Str::uuid()]],
+            ['archive', ['']], ['reactivate', [(string) Str::uuid()]], ['startValuing', [$this->pea->id]], ['saveValuation', [$this->pea->valuations()->firstOrFail()->id]]] as [$action, $arguments]) {
+            $this->page($this->alice)->call($action, ...$arguments)->assertNotFound();
+        }
+        $this->page($this->alice)->call('open', 'abc')->assertSet('openId', '')->call('open', (string) Str::uuid())->assertDontSee('— valorisations');
+        // The day it is followed from never follows a valuation already entered.
+        $this->page($this->alice)->call('startEditing', $this->pea->id)->set('form.followed_from', '2026-02-15')->call('save')->assertHasErrors('wealth')
+            ->assertSee('Le début du suivi ne suit pas une valorisation déjà saisie (31/01/2026) : corrigez ou retirez d’abord cette valorisation.');
+
+        // A valuation: a day, today at the latest and never before the asset is followed; an amount, zero or more; one for a day.
+        foreach ([
+            [['valuation.on' => '', 'valuation.value' => '100'], 'valuation.on', 'Indiquez la date de la valorisation.'],
+            [['valuation.on' => 'demain', 'valuation.value' => '100'], 'valuation.on', 'Indiquez la date de la valorisation.'],
+            [['valuation.on' => '2026-06-16', 'valuation.value' => '100'], 'valuation.on', 'Une valorisation porte sur aujourd’hui au plus tard : une valeur à venir ne se constate pas.'],
+            [['valuation.on' => '2026-06-01', 'valuation.value' => ''], 'valuation.value', 'Indiquez la valeur de l’actif à cette date.'],
+            [['valuation.on' => '2026-06-01', 'valuation.value' => 'beaucoup'], 'valuation.value', 'Montant invalide : chiffres et deux décimales au plus, par exemple 1 234,56.'],
+            [['valuation.on' => '2026-06-01', 'valuation.value' => '10,555'], 'valuation.value', 'Montant invalide : chiffres et deux décimales au plus, par exemple 1 234,56.'],
+            [['valuation.on' => '2026-06-01', 'valuation.value' => '-5'], 'wealth', 'Une valorisation est positive ou nulle, et de '.$this->euros('100 000 000 000,00').' au plus.'],
+            [['valuation.on' => '2025-12-31', 'valuation.value' => '100'], 'wealth', 'Une valorisation ne précède pas le début du suivi de l’actif (01/01/2026).'],
+            [['valuation.on' => '2026-04-30', 'valuation.value' => '100'], 'wealth', 'Une valorisation existe déjà au 30/04/2026 : corrigez-la, ou retirez-la d’abord.'],
+        ] as [$wrong, $field, $message]) {
+            $this->page($this->alice, ['actif' => $this->pea->id])->set($wrong)->call('saveValuation', $this->pea->id)->assertHasErrors($field)->assertSee($message);
+        }
+        // A correction that would put two valuations on one day; and a valuation of another asset said to be of this one.
+        $january = $this->pea->valuations()->where('valued_on', '2026-01-31')->sole();
+        $this->page($this->alice, ['actif' => $this->pea->id])->call('startValuing', $january->id)->set('valuation.on', '2026-04-30')->call('saveValuation', $this->pea->id)->assertHasErrors('wealth')
+            ->assertSee('Une valorisation existe déjà au 30/04/2026 : corrigez-la, ou retirez-la d’abord.');
+        $this->page($this->alice, ['actif' => $this->maison->id])->set(['valuingId' => $january->id, 'valuation.on' => '2026-06-01', 'valuation.value' => '1'])->call('saveValuation', $this->maison->id)->assertNotFound();
+
+        // Archived from a day: today at the latest, and never before the asset is followed; brought back only when archived.
+        $this->page($this->alice, ['actif' => $this->pea->id])->set('archivedOn', '2026-06-16')->call('archive', $this->pea->id)->assertHasErrors('archivedOn')->assertSee('Un actif s’archive à partir d’aujourd’hui au plus tard.');
+        $this->page($this->alice, ['actif' => $this->pea->id])->set('archivedOn', 'un jour')->call('archive', $this->pea->id)->assertHasErrors('archivedOn')->assertSee('Date d’archivage invalide.');
+        $this->page($this->alice, ['actif' => $this->pea->id])->set('archivedOn', '2025-12-31')->call('archive', $this->pea->id)->assertHasErrors('wealth')->assertSee('Un actif ne s’archive pas avant le début de son suivi (01/01/2026).');
+        $this->page($this->alice)->call('reactivate', $this->pea->id)->assertHasErrors('wealth')->assertSee('Cet actif n’est pas archivé.');
+
+        // Without a household there is nothing common: the choice is not offered, and is refused when it is sent all the same.
+        $this->page($this->admin)->call('startCreating')->assertSeeInOrder(['Nouvel actif', 'value="Privé" disabled'], false)->assertDontSee('Commun au foyer')
+            ->set(['form.sharing' => 'common'] + $typed)->call('save')->assertHasErrors('wealth')->assertSee('Un actif commun appartient à un foyer : vous n’appartenez à aucun foyer.');
+
+        // Nothing of all that was kept.
+        $this->assertSame([$register, $stored], [$this->register(), $this->stored()]);
+        $this->assertSame(3, DB::table('assets')->count());
+    }
+
+    public function test_the_evolution_and_the_history_say_what_changed_and_when_two_days_do_not_compare(): void
+    {
+        [$register, $stored] = [$this->register(), $this->stored()];
+
+        // Since the end of the month before, unless another day is asked for. At the end of May: 2 200,00 + 431,79 + 5 175,00
+        // on the accounts, 10 600,00 + 255 000,00 of other assets, 7 546,60 + 4 050,00 owed. Since then one instalment of
+        // 500,00 left the current account and repaid as much: the net wealth did not move.
+        $page = $this->page($this->alice)
+            ->assertSeeInOrder(['<h2>Évolution</h2>', 'Comparer avec le', 'Du 31/05/2026 au 15/06/2026 (sans autre choix : la fin du mois précédent).',
+                "Un changement de valeur n'est ni un revenu, ni une dépense", 'Au 31/05/2026', 'Au 15/06/2026', 'Variation',
+                'Soldes bancaires (comptes courants et épargne, soldes positifs)', $this->euros('7 806,79'), $this->euros('7 306,79'), '-'.$this->euros('500,00'),
+                'Valeur des autres actifs', $this->euros('265 600,00'), $this->euros('265 600,00'), $this->euros('0,00'),
+                'Patrimoine brut', $this->euros('273 406,79'), $this->euros('272 906,79'), '-'.$this->euros('500,00'),
+                'dont découverts', $this->euros('0,00'), $this->euros('0,00'), $this->euros('0,00'),
+                'dont crédits', $this->euros('11 596,60'), $this->euros('11 096,60'), '-'.$this->euros('500,00'),
+                'Dettes', $this->euros('11 596,60'), $this->euros('11 096,60'), '-'.$this->euros('500,00'),
+                'Patrimoine net', $this->euros('261 810,19'), $this->euros('261 810,19'), $this->euros('0,00')], false)
+            ->assertDontSee(self::NOT_COMPARABLE);
+
+        // Month after month — each point a state of its own, worked out by hand in WealthCase —, then year after year.
+        $page->assertSeeInOrder(['Patrimoine net à la fin de chaque mois', '<svg class="chart"', 'aria-label="Patrimoine net à la fin de chaque mois"',
+            '<title>Patrimoine net au 30/06/2025 : inconnu</title>', '<title>Patrimoine net au 31/12/2025 : '.$this->euros('10 000,00').'</title>',
+            'href="'.e(route('wealth', ['perimetre' => 'accessible', 'date' => '2026-01-31'])).'"', '<title>Patrimoine net au 31/01/2026 : '.$this->euros('256 575,00').'</title>',
+            '<title>Patrimoine net au 15/06/2026 : '.$this->euros('261 810,19').'</title>', '</svg>',
+            'Patrimoine incomplet à cette date : somme des seuls éléments connus',
+            '30/06/2025', 'inconnu', 'inconnu', 'inconnu', '30/11/2025', 'inconnu', 'inconnu', 'inconnu',
+            '31/12/2025', $this->euros('10 000,00'), $this->euros('0,00'), $this->euros('10 000,00'),
+            '31/01/2026', $this->euros('272 575,00'), $this->euros('16 000,00'), $this->euros('256 575,00'),
+            '28/02/2026', $this->euros('271 218,93'), $this->euros('14 685,60'), $this->euros('256 533,33'),
+            '31/03/2026', $this->euros('269 862,86'), $this->euros('13 367,80'), $this->euros('256 495,06'),
+            '30/04/2026', $this->euros('269 106,79'), $this->euros('12 096,60'), $this->euros('257 010,19'),
+            '31/05/2026', $this->euros('273 406,79'), $this->euros('11 596,60'), $this->euros('261 810,19'),
+            '15/06/2026', $this->euros('272 906,79'), $this->euros('11 096,60'), $this->euros('261 810,19'),
+            'Patrimoine à la fin de chaque année', '31/12/2025', $this->euros('10 000,00'), $this->euros('0,00'), $this->euros('10 000,00'),
+            '15/06/2026', $this->euros('272 906,79'), $this->euros('11 096,60'), $this->euros('261 810,19'),
+            "tels qu'ils sont connus aujourd'hui : aucun instantané n'est conservé."], false);
+        // Thirteen points a month chart, each doubled by a line of figures that leads to its day.
+        $html = $page->html();
+        $this->assertSame(13, substr_count(Str::betweenFirst($html, 'aria-label="Patrimoine net à la fin de chaque mois"', '</svg>'), '<title>'));
+        $this->assertSame([1, 2], [substr_count($html, '>31/01/2026</a>'), substr_count($html, '>31/12/2025</a>')]);
+
+        // Against the end of 2025: only the three accounts were there — 10 000,00 —; two assets and two loans came since.
+        $this->page($this->alice, ['compare' => '2025-12-31'])
+            ->assertSeeInOrder(['Du 31/12/2025 au 15/06/2026', self::NOT_COMPARABLE, 'Présent(s) au 15/06/2026 et pas au 31/12/2025 : Maison exemple, PEA exemple, Prêt auto, Prêt immobilier commun.',
+                'Les variations ci-dessous comparent les seuls éléments connus à chaque date.',
+                'Soldes bancaires (comptes courants et épargne, soldes positifs)', $this->euros('10 000,00'), $this->euros('7 306,79'), '-'.$this->euros('2 693,21'),
+                'Valeur des autres actifs', $this->euros('0,00'), $this->euros('265 600,00'), '+'.$this->euros('265 600,00'),
+                'Patrimoine brut', $this->euros('10 000,00'), $this->euros('272 906,79'), '+'.$this->euros('262 906,79'),
+                'dont crédits', $this->euros('0,00'), $this->euros('11 096,60'), '+'.$this->euros('11 096,60'),
+                'Patrimoine net', $this->euros('10 000,00'), $this->euros('261 810,19'), '+'.$this->euros('251 810,19')])
+            ->assertDontSee('est incomplet')
+            // Against a day nothing is known of: said incomplete, with what came since.
+            ->set('reference', '2025-11-30')
+            ->assertSeeInOrder(['Du 30/11/2025 au 15/06/2026', self::NOT_COMPARABLE, 'Le patrimoine au 30/11/2025 est incomplet : 3 élément(s) manquant(s).', 'Présent(s) au 15/06/2026 et pas au 30/11/2025 : Maison exemple, PEA exemple, Prêt auto, Prêt immobilier commun.'])
+            // A day that is not before the one studied, or that is none: the end of the month before.
+            ->set('reference', '2026-06-15')->assertSee('Du 31/05/2026 au 15/06/2026')->assertDontSee(self::NOT_COMPARABLE)
+            ->set('reference', 'avant')->assertSee('Du 31/05/2026 au 15/06/2026')
+            // Between two days where the same things are known: from the end of January to the end of April.
+            ->set(['date' => '2026-04-30', 'reference' => '2026-01-31'])
+            ->assertSeeInOrder(['Du 31/01/2026 au 30/04/2026', 'Soldes bancaires (comptes courants et épargne, soldes positifs)', $this->euros('12 575,00'), $this->euros('8 506,79'), '-'.$this->euros('4 068,21'),
+                'Valeur des autres actifs', $this->euros('260 000,00'), $this->euros('260 600,00'), '+'.$this->euros('600,00'),
+                'dont crédits', $this->euros('16 000,00'), $this->euros('12 096,60'), '-'.$this->euros('3 903,40'),
+                'Patrimoine net', $this->euros('256 575,00'), $this->euros('257 010,19'), '+'.$this->euros('435,19')])
+            ->assertDontSee(self::NOT_COMPARABLE);
+
+        // The history of a day of 2025 stops on that day; an asset archived since is said gone.
+        $this->page($this->alice, ['date' => '2025-12-31'])
+            ->assertSeeInOrder(['Patrimoine au 31/12/2025', 'Du 30/11/2025 au 31/12/2025', self::NOT_COMPARABLE, 'Le patrimoine au 30/11/2025 est incomplet : 3 élément(s) manquant(s).',
+                'Patrimoine à la fin de chaque année', '31/12/2025', $this->euros('10 000,00'), $this->euros('0,00'), $this->euros('10 000,00')])
+            ->assertDontSee('15/06/2026')->assertDontSee('31/01/2026');
+        $this->assertSame([$register, $stored], [$this->register(), $this->stored()]);
+        $this->pea->archive(CarbonImmutable::parse('2026-06-10'));
+        // 10 600,00 less owned than at the end of May, beyond the instalment paid.
+        $this->page($this->alice)
+            ->assertSeeInOrder([self::NOT_COMPARABLE, 'Présent(s) au 31/05/2026 et plus au 15/06/2026 : PEA exemple.', 'Valeur des autres actifs', $this->euros('265 600,00'), $this->euros('255 000,00'), '-'.$this->euros('10 600,00'),
+                'Patrimoine net', $this->euros('261 810,19'), $this->euros('251 210,19'), '-'.$this->euros('10 600,00')]);
+    }
+
+    public function test_the_savings_accounts_of_the_perimeter_are_told_apart(): void
+    {
+        // Alice's savings account: 5 000,00 at the end of 2025; 75,00 of interest, 300,00 moved in, 200,00 taken out — 5 175,00.
+        $this->page($this->alice)
+            ->assertSeeInOrder(['<h2>Épargne</h2>', 'déjà comptés plus haut dans la classe « Épargne » : rien n\'est ajouté ici.', "Un virement vers l'épargne reste un virement — ni une dépense, ni un revenu.",
+                "Compte d'épargne", 'Solde au 15/06/2026', 'Livret Alice', $this->euros('5 175,00'), "Total de l'épargne", $this->euros('5 175,00'),
+                "Mouvements de l'épargne du 01/01/2026 au 15/06/2026", 'Versements', 'Retraits', 'Intérêts réellement perçus', 'Ajustements', 'Variation du solde',
+                'Livret Alice', $this->euros('300,00'), '-'.$this->euros('200,00'), $this->euros('75,00'), $this->euros('0,00'), '+'.$this->euros('175,00'),
+                'Total', $this->euros('300,00'), '-'.$this->euros('200,00'), $this->euros('75,00'), $this->euros('0,00'), '+'.$this->euros('175,00'),
+                // The year before: nothing moved that is known, and the balance at its start is not known.
+                "Mouvements de l'épargne du 01/01/2025 au 31/12/2025", 'Livret Alice', $this->euros('0,00'), $this->euros('0,00'), $this->euros('0,00'), $this->euros('0,00'), 'inconnue',
+                'Versements + retraits + intérêts + ajustements = variation du solde', 'aucun taux n\'est calculé',
+                'Épargne à la fin de chaque mois', 'aria-label="'.e("Total de l'épargne à la fin de chaque mois").'"', '<title>Épargne au 30/06/2025 : inconnue</title>', '<title>Épargne au 31/03/2026 : '.$this->euros('5 375,00').'</title>',
+                'Voir les chiffres', '30/11/2025', 'inconnu', '31/12/2025', $this->euros('5 000,00'), '31/01/2026', $this->euros('5 075,00'), '28/02/2026', $this->euros('5 075,00'),
+                '31/03/2026', $this->euros('5 375,00'), '30/04/2026', $this->euros('5 375,00'), '31/05/2026', $this->euros('5 175,00'), '15/06/2026', $this->euros('5 175,00')], false);
+
+        // On a day of March, before the withdrawal: 5 375,00, of which 300,00 moved in and 75,00 of interest since 1 January.
+        $this->page($this->alice, ['perimetre' => 'private', 'date' => '2026-03-31'])
+            ->assertSeeInOrder(['Solde au 31/03/2026', 'Livret Alice', $this->euros('5 375,00'), "Mouvements de l'épargne du 01/01/2026 au 31/03/2026", 'Livret Alice', $this->euros('300,00'), $this->euros('0,00'), $this->euros('75,00'), $this->euros('0,00'), '+'.$this->euros('375,00')], false);
+
+        // No savings account is common to the household, and Bob has none: the section says so, and nothing of Alice's is there.
+        foreach ([$this->page($this->alice, ['perimetre' => 'common']), $this->page($this->bob), $this->page($this->bob, ['perimetre' => 'private']), $this->page($this->carol)] as $page) {
+            $page->assertSeeInOrder(['<h2>Épargne</h2>', "Aucun compte d'épargne dans ce périmètre. Un compte d'épargne se crée dans"], false)
+                ->assertDontSee('Livret Alice')->assertDontSee("Total de l'épargne", false)->assertDontSee($this->euros('5 175,00'))->assertDontSee('Intérêts réellement perçus');
+        }
+    }
+
+    public function test_the_home_page_shows_the_net_wealth_of_everything_the_reader_sees(): void
+    {
+        // Whatever the period and the accounts ticked: a state of today, of everything Alice sees.
+        $tile = ['Capital restant dû', 'Patrimoine net au 15/06/2026', $this->euros('261 810,19'), "Ce qui est possédé moins ce qui est dû aujourd'hui, sur tout ce que vous voyez — quels que soient la période et les comptes cochés.",
+            '<a href="'.route('wealth').'">Patrimoine</a>', "Où va l'argent"];
+        foreach ([[], ['periode' => 'last-year'], ['periode' => 'last-month', 'comptes' => $this->livret->id], ['comptes' => $this->joint->id]] as $query) {
+            $this->home($this->alice, $query)->assertSeeInOrder($tile, false)->assertDontSee('Incomplet :');
+        }
+        // The other figures of the home page are what they were: the flows of June, the liquidity, what is left to repay.
+        $before = $this->home($this->alice)
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('500,00'), 'Solde des flux', '-'.$this->euros('500,00'), 'Liquidités disponibles au 15/06/2026', $this->euros('2 131,79'), 'Capital restant dû', $this->euros('11 096,60')]);
+        $figures = fn (string $html): string => trim(preg_replace('/\s+/u', ' ', strip_tags(Str::before($html, 'Patrimoine net au').Str::after($html, "Où va l'argent"))));
+
+        // A valuation moves the wealth — 400,00 more for the portfolio — and nothing else on the page.
+        $this->pea->addValuation(CarbonImmutable::parse('2026-06-10'), 1100000);
+        $after = $this->home($this->alice)->assertSeeInOrder(['Patrimoine net au 15/06/2026', $this->euros('262 210,19')])->assertDontSee($this->euros('261 810,19'));
+        $this->assertSame($figures($before->html()), $figures($after->html()));
+        $this->assertStringContainsString('Liquidités disponibles au 15/06/2026', $figures($after->html()));
+
+        // Each reader has theirs: Bob 1 234,56 + 7 777,77 + 431,79 + 255 000,00 − 7 546,60; Carol her account alone.
+        $this->home($this->bob)->assertSeeInOrder(['Patrimoine net au 15/06/2026', $this->euros('256 897,52')])->assertDontSee($this->euros('262 210,19'));
+        $this->home($this->carol)->assertSeeInOrder(['Patrimoine net au 15/06/2026', $this->euros('9 999,99')])->assertDontSee($this->euros('256 897,52'));
+        $this->actingAs($this->alice)->get('/')->assertOk()->assertSeeInOrder(['Patrimoine net au 15/06/2026', $this->euros('262 210,19')]);
+    }
+}

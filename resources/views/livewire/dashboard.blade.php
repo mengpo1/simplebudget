@@ -178,6 +178,15 @@
                         <a href="{{ route('loans') }}">Crédits</a>
                     </p>
                 </div>
+                <div class="tile">
+                    <p class="label">Patrimoine net au {{ $wealth['day']->format('d/m/Y') }}</p>
+                    <p class="value">@include('livewire.partials.wealth-figure', ['state' => $wealth, 'what' => 'net'])</p>
+                    <p class="hint">
+                        Ce qui est possédé moins ce qui est dû aujourd'hui, sur tout ce que vous voyez — quels que soient la période et les comptes cochés.
+                        @if (! $wealth['complete']) Incomplet : {{ count($wealth['missing']) }} élément(s) sans valeur connue, qui ne sont pas comptés pour zéro. @endif
+                        <a href="{{ route('wealth') }}">Patrimoine</a>
+                    </p>
+                </div>
             </div>
 
             <section class="card">
