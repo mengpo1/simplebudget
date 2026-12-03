@@ -3,7 +3,8 @@
 namespace App\Enums;
 
 /**
- * The sensitive administrative actions kept in the journal (App\Models\AdminAction).
+ * The sensitive administrative actions kept in the journal (App\Models\AdminAction) — and the one
+ * action of a member that is kept there too: a joint account handed over to another member (AD-024).
  */
 enum AdminActionType: string
 {
@@ -16,6 +17,7 @@ enum AdminActionType: string
     case AdminRevoked = 'admin_revoked';
     case UserDisabled = 'user_disabled';
     case UserEnabled = 'user_enabled';
+    case JointAccountReceived = 'joint_account_received';
 
     public function label(): string
     {
@@ -29,6 +31,7 @@ enum AdminActionType: string
             self::AdminRevoked => 'Rôle administrateur retiré',
             self::UserDisabled => 'Compte désactivé, sessions fermées',
             self::UserEnabled => 'Compte réactivé',
+            self::JointAccountReceived => 'Responsabilité d’un compte joint reçue',
         };
     }
 }

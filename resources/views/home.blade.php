@@ -3,7 +3,7 @@
 <x-layout title="Tableau de bord">
     @if ($recentAdminActions->isNotEmpty())
         <section class="notice" role="status">
-            <strong>Actions récentes de l'administration vous concernant</strong>
+            <strong>Actions récentes vous concernant</strong>
             <ul>
                 @foreach ($recentAdminActions as $entry)
                     <li>

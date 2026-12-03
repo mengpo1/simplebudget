@@ -39,6 +39,9 @@
                             @can('manage', $account)
                                 <button type="button" class="link" wire:click="startEditing('{{ $account->id }}')">Modifier</button>
                                 <button type="button" class="link" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service.">Archiver</button>
+                                @if ($account->isJoint())
+                                    <button type="button" class="link" wire:click="startHandingOver('{{ $account->id }}')">Transmettre</button>
+                                @endif
                             @endcan
                         </td>
                     </tr>
@@ -86,6 +89,39 @@
         </section>
     @endif
 
+    @if ($handingOver)
+        <section class="card" wire:key="handover-{{ $handingOver->id }}">
+            <h2>Transmettre « {{ $handingOver->name }} »</h2>
+            <p>Vous êtes titulaire de ce compte joint. Vous pouvez en transmettre la responsabilité à un autre membre de votre foyer.</p>
+            <ul>
+                <li><strong>Ce qui change</strong> : la personne choisie devient titulaire du compte. Elle seule pourra le modifier, l'archiver, le remettre en service ou le transmettre à son tour ; vous ne le pourrez plus. Elle en est informée sur sa page d'accueil.</li>
+                <li><strong>Ce qui ne change pas</strong> : le compte reste un compte joint du même foyer, visible et utilisable par tous ses membres, vous compris. Ses opérations, son solde, ses crédits, ses charges récurrentes, ses alertes et ses imports restent tels quels.</li>
+            </ul>
+            <p class="hint">La transmission prend effet aussitôt, sans accord préalable de la personne choisie ; seul le nouveau titulaire pourra ensuite vous rendre le compte. Tant que vous êtes titulaire d'un compte joint, votre foyer ne peut pas être modifié.</p>
+            @if ($members->isEmpty())
+                <p class="notice" role="status">Aucun autre membre actif dans votre foyer : ce compte ne peut pas être transmis pour le moment.</p>
+                <button type="button" class="secondary" wire:click="$set('handingOverId', null)">Fermer</button>
+            @else
+                <form wire:submit="handOver">
+                    <label for="handover-to">Nouveau titulaire</label>
+                    <select id="handover-to" wire:model="handover.to" required>
+                        <option value="">Choisir un membre du foyer</option>
+                        @foreach ($members as $member)
+                            <option value="{{ $member->id }}">{{ $member->name }} ({{ $member->username }})</option>
+                        @endforeach
+                    </select>
+                    @error('handover.to') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+                    <label class="inline"><input type="checkbox" wire:model="handover.confirmed"> Je transmets la responsabilité de ce compte : je ne pourrai plus le modifier ni l'archiver</label>
+                    @error('handover.confirmed') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+                    <button type="submit">Transmettre le compte</button>
+                    <button type="button" class="secondary" wire:click="$set('handingOverId', null)">Annuler</button>
+                </form>
+            @endif
+        </section>
+    @endif
+
     @if ($editing)
         <section class="card" wire:key="edit-{{ $editing->id }}">
             <h2>Modifier « {{ $editing->name }} »</h2>
@@ -116,7 +152,7 @@
                 </div>
                 @error('edit.opening_balance') <p class="error" role="alert">{{ $message }}</p> @enderror
                 @error('edit.opening_on') <p class="error" role="alert">{{ $message }}</p> @enderror
-                <p class="hint">Le partage ({{ $editing->isJoint() ? 'joint' : 'privé' }}) est fixé à la création du compte et ne se modifie pas.</p>
+                <p class="hint">Le partage ({{ $editing->isJoint() ? 'joint' : 'privé' }}) est fixé à la création du compte et ne se modifie pas.@if ($editing->isJoint()) Sa responsabilité se transmet à un autre membre du foyer par l'action « Transmettre ».@endif</p>
 
                 <button type="submit">Enregistrer</button>
                 <button type="button" class="secondary" wire:click="$set('editingId', null)">Annuler</button>
@@ -181,6 +217,9 @@
                                 <td class="actions">
                                     @can('manage', $account)
                                         <button type="button" class="link" wire:click="unarchive('{{ $account->id }}')">Remettre en service</button>
+                                        @if ($account->isJoint())
+                                            <button type="button" class="link" wire:click="startHandingOver('{{ $account->id }}')">Transmettre</button>
+                                        @endif
                                     @endcan
                                 </td>
                             </tr>

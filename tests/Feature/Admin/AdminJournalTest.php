@@ -142,7 +142,7 @@ class AdminJournalTest extends TestCase
         $this->alice->forceFill(['password_change_required' => false])->save();
         $this->get('/')
             ->assertOk()
-            ->assertSee('Actions récentes de l\'administration vous concernant', false)
+            ->assertSee('Actions récentes vous concernant', false)
             ->assertSee('Mot de passe réinitialisé, sessions fermées')
             ->assertSee('Camille Durand (admin)');
 
@@ -166,7 +166,7 @@ class AdminJournalTest extends TestCase
         $this->travelTo($today->copy()->addDays(45));
         $this->actingAs($this->alice)->get('/profil/securite')->assertSee('puppet a rejoint le foyer « Foyer Martin »');
         $this->assertNull(AdminAction::query()->where('subject_id', $this->alice->id)->sole()->first_shown_at);
-        $this->get('/')->assertSee('administration vous concernant')->assertSee('puppet a rejoint le foyer « Foyer Martin »');
+        $this->get('/')->assertSee('Actions récentes vous concernant')->assertSee('puppet a rejoint le foyer « Foyer Martin »');
 
         // From that first display: still there 29 days later, gone after 31.
         $this->travelTo($today->copy()->addDays(45 + 29));
@@ -208,7 +208,7 @@ class AdminJournalTest extends TestCase
         }
 
         // Carol is not concerned: neither alert nor journal line, and no access to the administration.
-        $signedInAs($carol)->get('/')->assertOk()->assertDontSee('administration vous concernant')->assertDontSee('sessions fermées');
+        $signedInAs($carol)->get('/')->assertOk()->assertDontSee('Actions récentes vous concernant')->assertDontSee('sessions fermées');
         $this->get('/profil/securite')->assertOk()->assertSee('Aucune action enregistrée')->assertDontSee('sessions fermées')->assertDontSee('Compte réactivé');
         $this->get('/administration/utilisateurs')->assertForbidden();
         $this->assertSame(0, $carol->adminActions()->count());
@@ -221,7 +221,7 @@ class AdminJournalTest extends TestCase
                 ->assertDontSee('sessions fermées')
                 ->assertDontSee('Rôle administrateur accordé')
                 ->assertDontSee('Compte réactivé');
-            $this->get('/')->assertDontSee('administration vous concernant');
+            $this->get('/')->assertDontSee('Actions récentes vous concernant');
             $this->get('/profil/securite')->assertSee('Aucune action enregistrée')->assertDontSee('sessions fermées');
         }
     }

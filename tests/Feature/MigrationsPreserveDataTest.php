@@ -5,7 +5,11 @@ namespace Tests\Feature;
 use App\Categories\Nomenclature;
 use App\Finance\Analysis;
 use App\Finance\Period;
+use App\Households\Transition;
 use App\Models\Account;
+use App\Models\Category;
+use App\Models\Household;
+use App\Models\Reimbursement;
 use App\Models\Transaction;
 use App\Models\Transfer;
 use App\Models\User;
@@ -39,6 +43,13 @@ class MigrationsPreserveDataTest extends TestCase
     private const LOT_03_AND_04 = [
         '2026_12_01_000000_create_import_tables.php',
         '2026_12_02_000000_create_category_tables.php',
+    ];
+
+    /** What LOT-05 and LOT-06 added: the installation merged at the end of LOT-06, before the repair of LOT-07. */
+    private const LOT_05_AND_06 = [
+        '2026_12_03_000000_create_recurrence_tables.php',
+        '2026_12_04_000000_create_health_tables.php',
+        '2026_12_05_000000_create_loan_tables.php',
     ];
 
     private const TABLES = ['households', 'users', 'accounts', 'transfers', 'transactions', 'transaction_versions', 'admin_actions', 'sessions'];
@@ -151,7 +162,9 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame(0, DB::table('import_rows')->count());
 
         // What the health tables hold is constrained too. A refund set against an expense: two different lines that
-        // exist, a positive amount, an author for what is undone, and one relation that holds per pair of lines.
+        // exist, a positive amount, nobody named for undoing a relation that holds, and one relation that holds per
+        // pair of lines. Since LOT-07 a relation may be undone by nobody: a change of household unties what nobody
+        // reaches any more (AD-024).
         // Two lines written for this check, without history, on the archived account: nothing else names them.
         [$paid, $back] = [sprintf('00000000-0000-4000-8000-%012d', 8), sprintf('00000000-0000-4000-8000-%012d', 9)];
         foreach ([[$paid, -2500], [$back, 2500]] as [$id, $cents]) {
@@ -163,7 +176,8 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame('23514', $this->sqlState(fn () => DB::table('reimbursements')->insert(['amount_cents' => 0] + $earlier)), 'A refund of nothing.');
         $this->assertSame('23514', $this->sqlState(fn () => DB::table('reimbursements')->insert(['refund_id' => $paid] + $earlier)), 'A line set against itself.');
         $this->assertSame('23503', $this->sqlState(fn () => DB::table('reimbursements')->insert(['refund_id' => '88888888-8888-4888-8888-888888888888'] + $earlier)), 'A refund that does not exist.');
-        $this->assertSame('23514', $this->sqlState(fn () => DB::table('reimbursements')->insert(['undone_at' => now()] + $earlier)), 'Undone by nobody.');
+        $this->assertSame('23514', $this->sqlState(fn () => DB::table('reimbursements')->insert(['undone_by' => 2] + $earlier)), 'Undone by a person while it holds.');
+        $this->assertNull($this->sqlState(fn () => DB::table('reimbursements')->insert(['id' => 'abababab-abab-4bab-8bab-abababababab', 'undone_at' => now()] + $relation)), 'Undone by nobody: by a change of household.');
         DB::table('reimbursements')->insert($earlier);
         $this->assertSame('23505', $this->sqlState(fn () => DB::table('reimbursements')->insert($later)), 'Two relations that hold between the same two lines.');
         DB::table('reimbursements')->where('id', $earlier['id'])->update(['undone_at' => now(), 'undone_by' => 2]);
@@ -273,7 +287,12 @@ class MigrationsPreserveDataTest extends TestCase
         $february = Analysis::totals(Period::month(2026, 2));
         $this->assertSame([-4590, 1], [$february['fixed_charges'], $february['fixed_count']]);
 
-        // The loans of LOT-06 came last: they are undone before anything else. Their two tables go, and nothing else moves.
+        // The repair of LOT-07 came last, and added no table: undoing it changes nothing — what it settled stays settled.
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertSame([true, true, true, true], [Schema::hasTable('loans'), Schema::hasTable('loan_instalments'), Schema::hasTable('reimbursements'), Schema::hasTable('health_followups')]);
+        $this->assertSame([true, null, null, null, null, true, null], $marks('transactions', 'id'));
+
+        // The loans of LOT-06 came before it: they are undone next. Their two tables go, and nothing else moves.
         $this->assertSame([true, true], [Schema::hasTable('loans'), Schema::hasTable('loan_instalments')]);
         $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
         $this->assertSame([false, false, true, true], [Schema::hasTable('loans'), Schema::hasTable('loan_instalments'), Schema::hasTable('reimbursements'), Schema::hasTable('health_followups')]);
@@ -290,6 +309,123 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertFalse(Schema::hasTable('recurrences'));
         $this->assertSame([true, false, false, false, false, true, false], $marks('transactions', 'id'));
         $this->assertSame([false, true], DB::table('transaction_versions')->where('transaction_id', $id(1))->orderBy('id')->pluck('fixed_charge')->all());
+    }
+
+    public function test_an_installation_of_lot_06_has_its_earlier_changes_of_household_settled(): void
+    {
+        $this->artisan('db:wipe')->assertSuccessful();
+        foreach ([...self::LOT_02, ...self::LOT_03_AND_04, ...self::LOT_05_AND_06] as $file) {
+            $this->artisan('migrate', ['--path' => "database/migrations/{$file}"])->assertSuccessful();
+        }
+        $this->travelTo(CarbonImmutable::parse('2026-06-15 12:00'));
+
+        // A synthetic household of two, another household, and a person who belongs to none and has nothing.
+        $martin = Household::factory()->create(['name' => 'Foyer Martin']);
+        $durand = Household::factory()->create(['name' => 'Foyer Durand']);
+        $alice = User::factory()->inHousehold($martin)->create(['username' => 'alice']);
+        $bob = User::factory()->inHousehold($martin)->create(['username' => 'bob']);
+        $erin = User::factory()->create(['username' => 'erin']);
+        $joint = Account::factory()->ownedBy($alice)->joint()->opening(100000, '2025-12-31')->create(['name' => 'Compte commun']);
+        $own = Account::factory()->ownedBy($bob)->opening(0, '2025-12-31')->create(['name' => 'Courant Bob']);
+        $category = fn (Household $household, string $code): string => DB::table('categories')->where('household_id', $household->id)->where('code', $code)->sole()->id;
+        $line = function (User $author, Account $account, string $on, int $cents, string $label, ?string $categoryId = null): Transaction {
+            $this->actingAs($author);
+            $line = Transaction::factory()->on($account)->create(['booked_on' => $on, 'amount_cents' => $cents, 'label' => $label]);
+            if ($categoryId !== null) {
+                $line->categorise(Category::query()->findOrFail($categoryId));
+            }
+
+            return $line;
+        };
+
+        // While Bob was a member: a certain transfer and a supposed one between the joint account and his own, a
+        // refund received on his account set against an expense of the joint account, a purchase of his classified
+        // by hand, and three alerts on his account about the categories of the household.
+        $out = $line($bob, $joint, '2026-03-01', -50000, 'VIR VERS BOB');
+        $in = $line($bob, $own, '2026-03-01', 50000, 'VIR DU COMMUN');
+        $certain = Transfer::link($out, $in, confirmed: true);
+        $supposedOut = $line($bob, $joint, '2026-03-04', -1200, 'VIR EPARGNE BOB');
+        $supposedIn = $line($bob, $own, '2026-03-04', 1200, 'VIR RECU EPARGNE');
+        $supposed = Transfer::link($supposedOut, $supposedIn, confirmed: false);
+        $clinic = $line($alice, $joint, '2026-03-10', -10000, 'CARTE CLINIQUE DES LILAS', $category($martin, 'health.care'));
+        $refund = $line($bob, $own, '2026-03-25', 7000, 'VIR CPAM PARIS');
+        $relation = Reimbursement::attach($clinic, $refund, 7000);
+        $purchase = $line($bob, $own, '2026-04-02', -4200, 'CARTE ZORGLUB', $category($martin, 'leisure.outings'));
+        $alert = fn (int $n, string $categoryId, string $month, string $state): array => [
+            'id' => sprintf('aaaaaaaa-aaaa-4aaa-8aaa-%012d', $n), 'account_id' => $own->id, 'type' => 'category_increase',
+            'fingerprint' => "category:{$own->id}:{$categoryId}:{$month}", 'category_id' => $categoryId, 'occurred_on' => $month.'-28', 'amount_cents' => -50000,
+            'details' => '{}', 'state' => $state, 'decided_by' => $state === 'open' ? null : $bob->id, 'decided_at' => $state === 'open' ? null : '2026-06-01 10:00:00',
+            'created_at' => '2026-06-01 09:00:00', 'updated_at' => '2026-06-01 10:00:00',
+        ];
+        DB::table('alerts')->insert([
+            $alert(1, $category($martin, 'food'), '2026-05', 'handled'),
+            $alert(2, $category($martin, 'transport'), '2026-04', 'rejected'),
+        ]);
+
+        // Then, as LOT-06 did it: his household changed, and nothing else. Since then an alert was raised again on
+        // his account, about the same month, under the category of the household he joined.
+        DB::table('users')->where('id', $bob->id)->update(['household_id' => $durand->id]);
+        DB::table('alerts')->insert($alert(3, $category($durand, 'food'), '2026-05', 'open'));
+        $this->actingAs($bob->refresh());
+        $this->assertSame([2, 1, null], [Transfer::query()->count(), Transaction::query()->where('transfer_id', $certain->id)->count(), Transaction::query()->findOrFail($purchase->id)->category]);
+        $this->assertSame(7000, Reimbursement::consumed($refund->id));
+        $this->assertSame(0, Reimbursement::query()->count());
+
+        $rows = fn (string $table, ?callable $only = null): array => DB::table($table)->when($only !== null, $only)->orderBy('id')->get()->map(fn (object $row) => (array) $row)->all();
+        $ofTheHousehold = fn (): array => [
+            array_map(fn (array $row) => array_diff_key($row, ['transfer_id' => true]), $rows('transactions', fn ($lines) => $lines->where('account_id', $joint->id))),
+            $rows('transaction_versions', fn ($versions) => $versions->where('account_id', $joint->id)),
+            $rows('accounts', fn ($accounts) => $accounts->where('id', $joint->id)),
+            $rows('categories', fn ($categories) => $categories->whereNotNull('household_id')),
+            $rows('categories', fn ($categories) => $categories->where('user_id', $erin->id)),
+            $rows('users'), $rows('admin_actions'),
+        ];
+        $before = $ofTheHousehold();
+        $counts = fn (): array => array_map(fn (string $table) => DB::table($table)->count(), ['transactions', 'transaction_versions', 'reimbursements', 'alerts', 'categories']);
+        $counted = $counts();
+        $this->travel(5)->minutes();
+
+        $this->artisan('migrate')->assertSuccessful();
+
+        // The certain transfer is two: the line of the joint account keeps the record, now Alice's, who holds that
+        // account; the line of Bob has a record of its own, certain like the first. The supposed one is gone.
+        $record = fn (string $lineId): array => array_values((array) DB::table('transfers')->join('transactions', 'transactions.transfer_id', '=', 'transfers.id')
+            ->where('transactions.id', $lineId)->first(['transfers.id', 'transfers.created_by', 'transfers.confirmed_at']));
+        $this->assertSame([$certain->id, $alice->id, '2026-06-15 12:00:00'], $record($out->id));
+        $this->assertSame([$bob->id, '2026-06-15 12:00:00'], array_slice($record($in->id), 1));
+        $this->assertNotSame($certain->id, $record($in->id)[0]);
+        $this->assertSame([2, 0], [DB::table('transfers')->count(), DB::table('transfers')->where('id', $supposed->id)->count()]);
+        $this->assertSame([null, null], DB::table('transactions')->whereIn('id', [$supposedOut->id, $supposedIn->id])->pluck('transfer_id')->all());
+        // The refund is free again: the relation is kept, undone by nobody on the day of the update.
+        $this->assertSame(
+            [$relation->id, '2026-06-15 12:05:00', null],
+            array_values((array) DB::table('reimbursements')->sole(['id', 'undone_at', 'undone_by'])),
+        );
+        // His purchase names the same entry in the household he is in, chosen by hand as it was; and so do his alerts —
+        // but for the one whose place was taken since, which keeps what told it apart.
+        $this->assertSame([$category($durand, 'leisure.outings'), 'manual'], array_values((array) DB::table('transactions')->where('id', $purchase->id)->first(['category_id', 'category_source'])));
+        $this->assertSame([
+            [$category($durand, 'food'), "category:{$own->id}:".$category($martin, 'food').':2026-05', 'handled'],
+            [$category($durand, 'transport'), "category:{$own->id}:".$category($durand, 'transport').':2026-04', 'rejected'],
+            [$category($durand, 'food'), "category:{$own->id}:".$category($durand, 'food').':2026-05', 'open'],
+        ], DB::table('alerts')->orderBy('id')->get()->map(fn (object $row) => [$row->category_id, $row->fingerprint, $row->state])->all());
+        // No line, no version, no relation and no alert was made or removed, and no category: every one has its equivalent.
+        $this->assertSame($counted, $counts());
+        // Nothing of the household, of the journal, nor of the person who had nothing to settle was written.
+        $this->assertSame($before, $ofTheHousehold());
+
+        // What Bob could not reach is his again, or no longer his at all.
+        $this->actingAs($bob->refresh());
+        $this->assertSame([1, 0, 'Sorties et culture'], [Transfer::query()->count(), Reimbursement::consumed($refund->id), Transaction::query()->findOrFail($purchase->id)->category?->name]);
+        Transfer::query()->sole()->dissolve();
+        $this->assertNull(DB::table('transactions')->where('id', $in->id)->value('transfer_id'));
+
+        // The rule is told by the state it finds: applied again to everybody, it writes nothing.
+        $everything = fn (): array => array_map(fn (string $table) => $rows($table), ['transfers', 'transactions', 'transaction_versions', 'reimbursements', 'alerts', 'categories', 'accounts', 'users']);
+        $settled = $everything();
+        $this->travel(5)->minutes();
+        User::query()->orderBy('id')->get()->each(fn (User $user) => Transition::settle($user));
+        $this->assertSame($settled, $everything());
     }
 
     private function sqlState(callable $query): ?string

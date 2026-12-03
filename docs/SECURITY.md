@@ -24,7 +24,7 @@ Limite assumée : l'administrateur **du serveur** (accès à la base, aux fichie
 techniquement lire toutes les données. La confidentialité entre membres est garantie par l'application, pas
 contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08).
 
-## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-06)
+## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-07)
 
 | Mesure | Mise en œuvre | Tests |
 |---|---|---|
@@ -45,6 +45,8 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Décisions tracées sur les récurrences, les alertes et les marques (INV-17) | Confirmer, refuser, corriger, arrêter ou reprendre une récurrence ajoute à son historique l'action, son moment et son auteur ; répondre à une alerte garde l'auteur et le moment ; marquer une ligne charge fixe ou exceptionnelle laisse une version de la ligne (R-13). Sur un compte joint, chaque membre lit qui a décidé quoi. | `RecurringPagesTest`, `FixedChargesTest` |
 | Remboursements de santé cloisonnés (AD-022, R-29 ; DF-016) | Une relation entre une dépense et un remboursement n'est visible que de qui voit **les deux** lignes (filtre unique `VisibleToCurrentUser`) ; le reste à charge, les totaux, les états, les compteurs et les propositions sont calculés dans ce que voit le lecteur. Seules trois combinaisons de comptes se rapprochent — deux comptes privés du même titulaire, deux comptes joints du même foyer, une dépense commune avec un remboursement privé de la personne qui agit —, de sorte que toutes les imputations d'un remboursement sont visibles de quiconque peut agir sur lui : le contrôle du montant disponible ne révèle rien. Aucun contrôle côté dépense ne dépend d'une relation que l'acteur ne voit pas ; le refus d'une dépense privée avec un remboursement commun est le même pour tous. Aucune donnée médicale : ni diagnostic, ni pathologie, ni numéro de sécurité sociale, ni document ; aucun service externe, aucune connexion à un organisme. | `HealthPrivacyTest`, `ReimbursementTest`, `HealthPagesTest` |
 | Crédits cloisonnés par compte (AD-022, R-30 à R-32) | Un crédit appartient à son compte de prélèvement : le voit qui voit le compte, avec son échéancier, ses paiements et ses décisions ; hors de portée, un crédit, une échéance ou une ligne répond « introuvable », comme un identifiant inconnu ou mal formé ; seul qui peut écrire sur le compte crée, corrige, importe ou rapproche. Une échéance ne se paie que par une ligne du compte du crédit. L'échéancier importé est lu comme un relevé (texte, taille bornée, jamais conservé). | `LoanPrivacyTest`, `LoanPagesTest`, `LoanImportTest` |
+| Changement de foyer sans révélation (AD-024, R-33 ; DF-016) | Le dénouement des relations devenues inaccessibles s'exécute pour l'administrateur sans rien lui montrer : même réponse d'écran et mêmes lignes de journal qu'il y ait eu ou non quelque chose à dénouer ; aucun compteur, aucune version, aucun identifiant séquentiel nouveau ; aucune ligne, version, catégorie, suivi ni agrégat commun modifié ; pour le foyer, un virement scindé est indiscernable d'un virement qui n'a jamais eu qu'une ligne. Il est écrit par requêtes directes sous verrou, hors des gardes des actions d'une personne, pour ne pas pouvoir échouer sur une donnée privée — un échec serait un signal. L'administrateur n'y gagne aucun droit financier. | `HouseholdPrivacyTest`, `DepartureTransfersTest`, `DepartureHealthTest`, `CategoryCarryOverTest` |
+| Transmission d'un compte joint (AD-024, R-11) | Réservée au titulaire, vers un membre actif du même foyer ; tout autre cas — compte privé, soi-même, membre désactivé, autre foyer, identifiant inconnu ou forgé — reçoit la même réponse « introuvable » ; consignée au journal de la personne qui reçoit. Transmission et changement de foyer verrouillent d'abord la ligne de la personne concernée, puis le compte, et relisent leurs conditions sous verrou : un compte joint n'a jamais de titulaire hors de son foyer. | `JointAccountHandoverTest`, `ConcurrentHouseholdChangeTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
 | Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
 | Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | `SignInTest` |
@@ -186,9 +188,9 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     l'historique de la ligne, et la marque « charge fixe » : c'est la règle voulue pour un compte commun ;
   - une catégorie commune se renomme et s'archive par tout membre du foyer, sans validation des autres ; ces
     changements ne sont pas journalisés (seul le classement des lignes a un historique) ;
-  - le nom d'une catégorie privée n'apparaît jamais à autrui ; en revanche, une personne qui change de foyer
-    garde sur ses lignes privées l'identifiant de catégories de l'ancien foyer, qu'elle ne voit plus : ces
-    lignes redeviennent « non catégorisées » pour elle (LOT-07) ;
+  - le nom d'une catégorie privée n'apparaît jamais à autrui ; une personne qui change de foyer garde le
+    classement de ses lignes privées, repris par code de nomenclature ou par copie privée (R-33) : la copie
+    porte le nom qu'un foyer avait donné à sa catégorie, que la personne connaissait déjà ;
   - le dictionnaire local est une liste de mots-clés générale : il se trompe sur des enseignes homonymes, et
     une correction manuelle prime toujours. Il ne contient aucune donnée personnelle ;
   - la règle « une ligne ne prend qu'une catégorie visible de tous les lecteurs du compte » est une garde
@@ -236,9 +238,8 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     privé d'un autre la voit « non remboursée », et peut y imputer un remboursement commun ; l'excédent n'est
     alors signalé qu'à qui voit les deux remboursements ;
   - quand le titulaire d'un remboursement privé rapproché d'une dépense commune change de foyer, la relation
-    n'est plus visible de personne : elle continue de consommer le remboursement et ne peut plus être défaite
-    — rien n'est révélé à un tiers, mais l'état est bloqué pour son auteur ; refuser le changement de foyer
-    tant qu'une telle relation existe, comme pour les comptes joints, est à arbitrer (LOT-07) ;
+    est défaite dans la même transaction (R-33), sans auteur et sans rien montrer à l'administrateur ni aux
+    membres ; la trace reste en base, visible de qui verrait de nouveau les deux lignes ;
   - rapprocher un remboursement privé d'une dépense commune n'écrit rien sur la ligne commune — ni version,
     ni catégorie fixée — : un autre membre n'observe aucun effet de ce rapprochement ;
   - les règles « jamais au-delà du montant reçu », « une ligne paie une échéance » et les combinaisons de

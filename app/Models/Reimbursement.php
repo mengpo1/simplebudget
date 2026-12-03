@@ -37,7 +37,9 @@ use Illuminate\Support\Facades\Gate;
  *   an expense is set against refunds up to what is left of it as that person sees it, and is
  *   changed, removed and restored whatever is set against it.
  *
- * Undone, a relation is marked, never erased: the history stays, with its authors.
+ * Undone, a relation is marked, never erased: the history stays, with its authors. One undoing has
+ * no author: when a person changes household, the relations between their private lines and lines
+ * they no longer see are undone with the change itself (App\Households\Transition, AD-024).
  *
  * @property string $id
  * @property string $expense_id
@@ -45,7 +47,7 @@ use Illuminate\Support\Facades\Gate;
  * @property int $amount_cents
  * @property int $created_by
  * @property CarbonImmutable|null $undone_at
- * @property int|null $undone_by
+ * @property int|null $undone_by null while the relation holds, and when a change of household undid it
  * @property CarbonImmutable $created_at
  */
 #[ScopedBy(VisibleToCurrentUser::class)]

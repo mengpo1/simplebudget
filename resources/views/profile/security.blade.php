@@ -84,8 +84,9 @@
         <h2>Actions de l'administration sur votre compte</h2>
         <p class="hint">
             Un administrateur peut réinitialiser un mot de passe, retirer la double authentification, modifier un foyer ou un rôle,
-            désactiver ou réactiver un compte. Chacune de ces actions est consignée ici, avec son auteur. Ce journal ne peut être
-            ni modifié ni effacé depuis l'application.
+            désactiver ou réactiver un compte. Chacune de ces actions est consignée ici, avec son auteur, de même que la transmission
+            d'un compte joint dont un membre de votre foyer vous confie la responsabilité. Ce journal ne peut être ni modifié ni effacé
+            depuis l'application.
         </p>
         @if ($user->adminActions->isEmpty())
             <p>Aucune action enregistrée.</p>

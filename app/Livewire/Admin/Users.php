@@ -3,11 +3,11 @@
 namespace App\Livewire\Admin;
 
 use App\Enums\AdminActionType;
-use App\Models\Account;
+use App\Households\Transition;
 use App\Models\AdminAction;
 use App\Models\Household;
-use App\Models\Scopes\VisibleToCurrentUser;
 use App\Models\User;
+use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -167,8 +167,9 @@ class Users extends Component
      * Moves a user into a household, or out of any household when $householdId is empty.
      *
      * Never one's own: joining a household opens its joint accounts, so another administrator has
-     * to do it. Refused too while the user holds a joint account: what happens to it when a member
-     * leaves is a financial rule that is not defined yet (docs/FINANCE.md, later lot).
+     * to do it. Everything else — the refusal while the user holds a joint account, the change, what
+     * it makes unreachable and the journal — is one database transaction of App\Households\Transition.
+     * This screen is told nothing of what was settled: its answer is the same whatever the user owned.
      */
     public function assignHousehold(int $userId, int|string|null $householdId): void
     {
@@ -179,25 +180,11 @@ class Users extends Component
         if ($user->is(auth()->user())) {
             throw ValidationException::withMessages(['users' => 'Vous ne pouvez pas modifier votre propre foyer : un autre administrateur doit le faire.']);
         }
-        if ($household?->id === $user->household_id) {
-            return;
+        try {
+            Transition::move($user, $household);
+        } catch (DomainException $refusal) {
+            throw ValidationException::withMessages(['users' => $refusal->getMessage()]);
         }
-        $holdsJointAccount = Account::withoutGlobalScope(VisibleToCurrentUser::class)
-            ->where('owner_id', $user->id)->whereNotNull('household_id')->exists();
-        if ($holdsJointAccount) {
-            throw ValidationException::withMessages(['users' => "Le foyer de {$user->username} ne peut pas être modifié pour le moment."]);
-        }
-
-        DB::transaction(function () use ($user, $household) {
-            $name = fn (?Household $any) => $any === null ? 'aucun foyer' : "« {$any->name} »";
-            $details = $name($user->household).' → '.$name($household);
-
-            $user->forceFill(['household_id' => $household?->id])->save();
-            AdminAction::record(AdminActionType::HouseholdChanged, $user, $details);
-            if ($household !== null) {
-                AdminAction::recordNewHouseholdMember($household, $user);
-            }
-        });
     }
 
     public function render(): View
