@@ -184,6 +184,7 @@
                     <p class="hint">
                         Ce qui est possédé moins ce qui est dû aujourd'hui, sur tout ce que vous voyez — quels que soient la période et les comptes cochés.
                         @if (! $wealth['complete']) Incomplet : {{ count($wealth['missing']) }} élément(s) sans valeur connue, qui ne sont pas comptés pour zéro. @endif
+                        @include('livewire.partials.wealth-uncomputed', ['state' => $wealth])
                         <a href="{{ route('wealth') }}">Patrimoine</a>
                     </p>
                 </div>

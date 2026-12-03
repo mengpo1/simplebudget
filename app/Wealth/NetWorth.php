@@ -30,7 +30,11 @@ use Illuminate\Support\Facades\Auth;
  *
  * What is not known is never counted for zero (INV-16): a balance that is not known on the day, an
  * asset without any valuation of that day or before, a loan whose figures do not hold together are
- * listed as missing, and the wealth is said incomplete — its sums are then those of what is known.
+ * listed as missing, each in the class it is recorded in, and the wealth is said incomplete — its
+ * sums are then those of what is known. How much is known of each sum is told apart (known()):
+ * nothing is part of it; all of it is known; a part of it is, and the sum is said incomplete;
+ * nothing of it is, and it has no figure at all — never 0,00. The net wealth has no figure either
+ * when nothing is known of what is owned, or of what is owed.
  *
  * Three perimeters, all read through the visibility filter (INV-18): `accessible`, what the reader
  * sees — what is private to them and what is common to their household —; `private`, their private
@@ -45,7 +49,7 @@ use Illuminate\Support\Facades\Auth;
  *
  * @phpstan-type Reading array{scope: string, today: CarbonImmutable, accounts: Collection<int, Account>, movements: array<string, list<array{string, int}>>, assets: Collection<int, Asset>, loans: list<LoanReading>}
  * @phpstan-type Item array{kind: string, id: string, name: string, cents: int, origin: string, on: ?CarbonImmutable, estimated: bool, unpaid: int}
- * @phpstan-type Gap array{kind: string, id: string, name: string, reason: string}
+ * @phpstan-type Gap array{kind: string, id: string, name: string, class: string, reason: string}
  * @phpstan-type Classes array<string, array{cents: int, items: list<Item>}>
  * @phpstan-type State array{day: CarbonImmutable, gross: int, debts: int, net: int, assets: Classes, liabilities: Classes, missing: list<Gap>, complete: bool, elements: array<string, string>}
  * @phpstan-type Change array{first: ?int, second: ?int, change: ?int}
@@ -71,6 +75,35 @@ final class NetWorth
 
     /** The classes of what is owned that are bank balances. */
     public const BANK = ['checking', 'savings'];
+
+    /**
+     * The sums a state is read by, in the order they are compared: the side each is on — what is
+     * owned, what is owed, or the difference — and the classes it adds up, all of them when none is named.
+     */
+    public const SUMS = [
+        'bank' => ['assets', self::BANK],
+        'other' => ['assets', ['investment', 'life_insurance', 'securities', 'real_estate', 'other']],
+        'gross' => ['assets', null],
+        'overdraft' => ['liabilities', ['overdraft']],
+        'loan' => ['liabilities', ['loan']],
+        'debts' => ['liabilities', null],
+        'net' => ['net', null],
+    ];
+
+    /** How much is known of a sum (known()): nothing is part of it. */
+    public const NONE = 'none';
+
+    /** Everything that is part of the sum is known: the sum is exact. */
+    public const WHOLE = 'whole';
+
+    /** A part of it is known: the sum is the one of what is known alone, and is said incomplete. */
+    public const PARTIAL = 'partial';
+
+    /** Nothing of what is part of it is known: no figure, never zero. */
+    public const UNKNOWN = 'unknown';
+
+    /** Nothing is recorded as owed, while a balance that is not known may be an overdraft: no debt is known, and none is said to be zero. */
+    public const OPEN = 'open';
 
     /** How many months before the one of the day studied the monthly history goes back. */
     public const MONTHS = 12;
@@ -177,7 +210,8 @@ final class NetWorth
      *
      * - Each account, archived or not: its balance of that day. Zero or more, it is owned, in the
      *   class of its type. Less than zero, it is an overdraft: owed, for its amount, and nothing is
-     *   taken off what is owned. Not known, it is missing.
+     *   taken off what is owned. Not known, it is missing — recorded in the class of its type, on the
+     *   side of what is owned, though it may be an overdraft (known()).
      * - Each asset that is part of the wealth on that day (followed, not archived yet): its last
      *   valuation of that day or before — never a later one —, with the day of that valuation.
      *   Without any, it is missing. On a day outside, it is neither counted nor missing.
@@ -187,8 +221,9 @@ final class NetWorth
      *
      * `gross`: the sum of what is owned and known. `debts`: the sum of what is owed and known.
      * `net`: gross less debts. `complete`: nothing is missing; otherwise the three sums are those of
-     * what is known alone, and `missing` names each thing that is not, with the reason. `elements`:
-     * everything that is part of the perimeter on that day, known or not, by "kind:identifier".
+     * what is known alone, and `missing` names each thing that is not, with the class it is recorded
+     * in and the reason. `elements`: everything that is part of the perimeter on that day, known or
+     * not, by "kind:identifier".
      *
      * @param  Reading  $read
      * @return State
@@ -205,7 +240,7 @@ final class NetWorth
             $elements["account:{$account->id}"] = $account->name;
             $balance = self::balance($read, $account, $on);
             if ($balance === null) {
-                $missing[] = ['kind' => 'account', 'id' => $account->id, 'name' => $account->name, 'reason' => $account->opening_balance_on === null
+                $missing[] = ['kind' => 'account', 'id' => $account->id, 'name' => $account->name, 'class' => $account->type->value, 'reason' => $account->opening_balance_on === null
                     ? 'aucun solde initial n’est renseigné : son solde n’est pas connu'
                     : 'son solde n’est pas connu avant son solde initial du '.$account->opening_balance_on->format('d/m/Y')];
 
@@ -226,7 +261,7 @@ final class NetWorth
             $elements["asset:{$asset->id}"] = $asset->name;
             $valuation = $asset->valuationOn($on);
             if ($valuation === null) {
-                $missing[] = ['kind' => 'asset', 'id' => $asset->id, 'name' => $asset->name, 'reason' => 'aucune valorisation au '.$day->format('d/m/Y').' ni avant : sa valeur n’est pas connue'];
+                $missing[] = ['kind' => 'asset', 'id' => $asset->id, 'name' => $asset->name, 'class' => $asset->type->value, 'reason' => 'aucune valorisation au '.$day->format('d/m/Y').' ni avant : sa valeur n’est pas connue'];
 
                 continue;
             }
@@ -243,7 +278,7 @@ final class NetWorth
             [$id, $name] = [$loan['loan']->id, $loan['loan']->name];
             $elements["loan:{$id}"] = $name;
             if ($kept['cents'] === null) {
-                $missing[] = ['kind' => 'loan', 'id' => $id, 'name' => $name, 'reason' => 'son capital restant dû est incohérent : plus de capital remboursé que le montant dont le calcul part'];
+                $missing[] = ['kind' => 'loan', 'id' => $id, 'name' => $name, 'class' => 'loan', 'reason' => 'son capital restant dû est incohérent : plus de capital remboursé que le montant dont le calcul part'];
 
                 continue;
             }
@@ -262,6 +297,94 @@ final class NetWorth
     }
 
     /**
+     * How much is known of one sum of a state — a class, several, a whole side (`assets`,
+     * `liabilities`: every class of it when none is named) or the difference (`net`) — so that
+     * nothing is ever shown as a figure that is not one (INV-16):
+     *
+     * - NONE: nothing is part of it on that day — it is zero, or absent;
+     * - WHOLE: all of it is known — the sum is exact;
+     * - PARTIAL: a part of it is known — the sum is the one of what is known, said incomplete;
+     * - UNKNOWN: nothing of what is part of it is known — no figure, never 0,00;
+     * - OPEN: nothing is recorded as owed, while the balance of an account is not known.
+     *
+     * An account whose balance is not known is recorded with what is owned, in the class of its
+     * type; it may be an overdraft all the same. What is owed is therefore never said whole, nor
+     * said to be nothing, while such a balance is missing: its sum is PARTIAL, or OPEN.
+     *
+     * The net wealth cannot be worked out when nothing is known of what is owned, or of what is
+     * owed: it is then UNKNOWN, whatever is known of the other side.
+     *
+     * @param  State  $state
+     * @param  list<string>|null  $classes
+     */
+    public static function known(array $state, string $side, ?array $classes = null): string
+    {
+        if ($side === 'net') {
+            return match (true) {
+                $state['elements'] === [] => self::NONE,
+                in_array(self::UNKNOWN, [self::known($state, 'assets'), self::known($state, 'liabilities')], true) => self::UNKNOWN,
+                $state['missing'] !== [] => self::PARTIAL,
+                default => self::WHOLE,
+            };
+        }
+        $of = $side === 'liabilities' ? $state['liabilities'] : $state['assets'];
+        $classes ??= array_keys($of);
+        [$known, $unknown, $hidden] = [0, 0, 0];
+        foreach ($classes as $class) {
+            $known += count($of[$class]['items']);
+        }
+        foreach ($state['missing'] as $gap) {
+            $unknown += in_array($gap['class'], $classes, true) ? 1 : 0;
+            // A balance that is not known may be an overdraft.
+            $hidden += $gap['kind'] === 'account' && $side === 'liabilities' && in_array('overdraft', $classes, true) ? 1 : 0;
+        }
+
+        return match (true) {
+            $known === 0 && $unknown === 0 => $hidden > 0 ? self::OPEN : self::NONE,
+            $known === 0 => self::UNKNOWN,
+            $unknown + $hidden > 0 => self::PARTIAL,
+            default => self::WHOLE,
+        };
+    }
+
+    /**
+     * One sum of a state, as known() reads it: the sum of what is known of it. Whether it is a
+     * figure to show is for known() to say.
+     *
+     * @param  State  $state
+     * @param  list<string>|null  $classes
+     */
+    public static function sum(array $state, string $side, ?array $classes = null): int
+    {
+        if ($side === 'net') {
+            return $state['net'];
+        }
+        $of = $side === 'liabilities' ? $state['liabilities'] : $state['assets'];
+        $cents = 0;
+        foreach ($classes ?? array_keys($of) as $class) {
+            $cents += $of[$class]['cents'];
+        }
+
+        return $cents;
+    }
+
+    /**
+     * One of the sums a state is read by (SUMS) when it is a figure to give; null when nothing is
+     * followed on its day, when nothing of the sum is known, or when no debt is known while a
+     * balance is missing.
+     *
+     * @param  State  $state
+     */
+    public static function figure(array $state, string $what): ?int
+    {
+        [$side, $classes] = self::SUMS[$what];
+
+        return $state['elements'] === [] || in_array(self::known($state, $side, $classes), [self::UNKNOWN, self::OPEN], true)
+            ? null
+            : self::sum($state, $side, $classes);
+    }
+
+    /**
      * What changed between the wealth of two days of one perimeter, the earlier first: the bank
      * balances that are owned (`bank`: current accounts and savings), the values of the other assets
      * (`other`), what is owned in all (`gross`), the overdrafts (`overdraft`), what is left to repay
@@ -269,9 +392,9 @@ final class NetWorth
      * first day, on the second, and the difference. The change of the net wealth is the change of
      * the bank balances plus the change of the other values less the change of the debts.
      *
-     * What is not known is never zero (INV-16): a day on which nothing is followed, or of which
-     * nothing is known, has no sum at all, and no difference is then worked out. A day known in
-     * part keeps the sums of what is known of it.
+     * What is not known is never zero (INV-16): a sum nothing is known of on one of the two days —
+     * or a day on which nothing is followed — has no figure (figure()), and no difference is then
+     * worked out for it. A sum known in part keeps what is known of it.
      *
      * A change of value is a change of state between two days: neither income, nor an amount put
      * aside, nor what an asset brought in. The two days are not directly comparable — and the
@@ -284,15 +407,10 @@ final class NetWorth
      */
     public static function evolution(array $first, array $second): array
     {
-        [$before, $after] = [self::figures($first), self::figures($second)];
-        [$blankBefore, $blankAfter] = [self::blank($first), self::blank($second)];
         $rows = [];
-        foreach ($before as $what => $cents) {
-            $rows[$what] = [
-                'first' => $blankBefore ? null : $cents,
-                'second' => $blankAfter ? null : $after[$what],
-                'change' => $blankBefore || $blankAfter ? null : $after[$what] - $cents,
-            ];
+        foreach (array_keys(self::SUMS) as $what) {
+            [$before, $after] = [self::figure($first, $what), self::figure($second, $what)];
+            $rows[$what] = ['first' => $before, 'second' => $after, 'change' => $before === null || $after === null ? null : $after - $before];
         }
 
         $reasons = [];
@@ -380,30 +498,6 @@ final class NetWorth
     private static function blank(array $state): bool
     {
         return count($state['missing']) === count($state['elements']);
-    }
-
-    /**
-     * The sums of a state the evolution compares.
-     *
-     * @param  State  $state
-     * @return array{bank: int, other: int, gross: int, overdraft: int, loan: int, debts: int, net: int}
-     */
-    private static function figures(array $state): array
-    {
-        $bank = 0;
-        foreach (self::BANK as $class) {
-            $bank += $state['assets'][$class]['cents'];
-        }
-
-        return [
-            'bank' => $bank,
-            'other' => $state['gross'] - $bank,
-            'gross' => $state['gross'],
-            'overdraft' => $state['liabilities']['overdraft']['cents'],
-            'loan' => $state['liabilities']['loan']['cents'],
-            'debts' => $state['debts'],
-            'net' => $state['net'],
-        ];
     }
 
     /**

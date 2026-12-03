@@ -109,7 +109,8 @@ une mensualité reste la dépense qu'elle était.
 Après la mise à jour vers le LOT-07, la migration dénoue ce que d'anciens changements de foyer avaient laissé
 hors de portée (virements scindés, rapprochements de santé défaits), sans supprimer ni modifier aucune
 opération. Le patrimoine se lit dans « Patrimoine » : un actif saisi sans valorisation a une valeur inconnue,
-jamais nulle, et le total est alors dit incomplet. Les dépenses des comptes joints restent « non réparties »
+jamais nulle, et le total est alors dit incomplet — ou « inconnu », sans montant, quand rien de ce qu'il additionne
+n'est connu. Les dépenses des comptes joints restent « non réparties »
 tant qu'un membre n'a pas défini la clé du foyer dans « Foyer » : aucune clé n'est appliquée d'office. Aucun
 total existant ne change, à une exception près : une personne qui avait changé de foyer avant le LOT-07
 retrouve le classement de ses lignes privées, et ses totaux par catégorie changent donc une fois. Un foyer

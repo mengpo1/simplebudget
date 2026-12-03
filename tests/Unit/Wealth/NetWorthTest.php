@@ -198,14 +198,92 @@ class NetWorthTest extends TestCase
         $this->assertSame([100000, 80000, 20000, ['Sans solde', 'Prêt incohérent']], $this->on($read, '2026-03-10'));
         $state = NetWorth::on($read, CarbonImmutable::parse('2026-06-30'));
         $this->assertSame([
-            ['kind' => 'account', 'id' => 'Sans solde', 'name' => 'Sans solde', 'reason' => 'aucun solde initial n’est renseigné : son solde n’est pas connu'],
-            ['kind' => 'loan', 'id' => 'Prêt incohérent', 'name' => 'Prêt incohérent', 'reason' => 'son capital restant dû est incohérent : plus de capital remboursé que le montant dont le calcul part'],
+            ['kind' => 'account', 'id' => 'Sans solde', 'name' => 'Sans solde', 'class' => 'checking', 'reason' => 'aucun solde initial n’est renseigné : son solde n’est pas connu'],
+            ['kind' => 'loan', 'id' => 'Prêt incohérent', 'name' => 'Prêt incohérent', 'class' => 'loan', 'reason' => 'son capital restant dû est incohérent : plus de capital remboursé que le montant dont le calcul part'],
         ], $state['missing']);
         // What is missing stays part of the perimeter, and the sums are those of what is known: 1 000,00 and 600,00.
         $this->assertSame([[100000, 60000, 40000, false], 4], [[$state['gross'], $state['debts'], $state['net'], $state['complete']], count($state['elements'])]);
         // Before its opening balance, an account is missing, and the reason says from when it is known.
         $before = NetWorth::on($read, CarbonImmutable::parse('2025-12-30'));
         $this->assertSame([[0, 0, 0, false], 'son solde n’est pas connu avant son solde initial du 31/12/2025'], [[$before['gross'], $before['debts'], $before['net'], $before['complete']], $before['missing'][0]['reason']]);
+    }
+
+    public function test_how_much_is_known_of_each_sum_is_told_apart_and_a_sum_nothing_is_known_of_has_no_figure(): void
+    {
+        // Each sum a wealth is read by, on 30 June 2026 unless told otherwise: how much is known of it, then its
+        // figure — none when it is not one.
+        $told = function (array $read, string $day = '2026-06-30'): array {
+            $state = NetWorth::on($read, CarbonImmutable::parse($day));
+            $told = [];
+            foreach (NetWorth::SUMS as $what => [$side, $classes]) {
+                $told[$what] = [NetWorth::known($state, $side, $classes), NetWorth::figure($state, $what)];
+            }
+
+            return $told;
+        };
+        $current = $this->account('Courant', 'checking', 100000, '2025-12-31');
+        $blind = $this->account('Sans solde', 'checking', null, null);
+        $unvalued = $this->asset('Jamais valorisé', 'investment', '2026-01-01', null, []);
+        // Its lender said 300,00 were left on 1 February, and 600,00 were repaid since: no value. The other: 600,00 left.
+        [$wrong, $sound] = [$this->loan('Prêt incohérent', observations: [['2026-02-01', 30000]]), $this->loan('Prêt sain')];
+
+        // Nothing is followed: nothing is part of any sum, and none is a figure — not even zero.
+        $this->assertSame(array_fill_keys(array_keys(NetWorth::SUMS), ['none', null]), $told($this->reading([], [], [], [])));
+
+        // Everything is known, at the end of February: each sum is exact; no account is overdrawn — zero, exactly.
+        $this->assertSame([
+            'bank' => ['whole', 405000], 'other' => ['whole', 20800000], 'gross' => ['whole', 21205000],
+            'overdraft' => ['none', 0], 'loan' => ['whole', 100000], 'debts' => ['whole', 100000], 'net' => ['whole', 21105000],
+        ], $told($this->reading(), '2026-02-28'));
+
+        // At the end of January the savings and the flat are not known: 1 050,00 of balances and the 8 000,00 of the
+        // car are sums of what is known. The savings may be overdrawn: no overdraft is known, none is said to be nil,
+        // and the debts — the 1 200,00 of the loan — are not said whole.
+        $this->assertSame([
+            'bank' => ['partial', 105000], 'other' => ['partial', 800000], 'gross' => ['partial', 905000],
+            'overdraft' => ['open', null], 'loan' => ['whole', 120000], 'debts' => ['partial', 120000], 'net' => ['partial', 785000],
+        ], $told($this->reading(), '2026-01-31'));
+        // Class by class: nothing known of the savings nor of real estate, all of the rest, and no placement at all.
+        $january = NetWorth::on($this->reading(), CarbonImmutable::parse('2026-01-31'));
+        $this->assertSame(['whole', 'unknown', 'none', 'none', 'none', 'unknown', 'whole'], array_map(fn (string $class) => NetWorth::known($january, 'assets', [$class]), array_keys(NetWorth::ASSETS)));
+
+        // The only debt is not known: what is owed has no figure — never zero —, and neither has the net wealth,
+        // though everything owned is known. The sums of the state itself are what they were: those of what is known.
+        $owed = $this->reading([$current], ['Courant' => []], [], [$wrong]);
+        $this->assertSame([
+            'bank' => ['whole', 100000], 'other' => ['none', 0], 'gross' => ['whole', 100000],
+            'overdraft' => ['none', 0], 'loan' => ['unknown', null], 'debts' => ['unknown', null], 'net' => ['unknown', null],
+        ], $told($owed));
+        $this->assertSame([100000, 0, 100000, ['Prêt incohérent']], $this->on($owed, '2026-06-30'));
+        // One debt of two is not known: 600,00 known, said in part — and 1 000,00 − 600,00 of net wealth, in part too.
+        $this->assertSame([
+            'bank' => ['whole', 100000], 'other' => ['none', 0], 'gross' => ['whole', 100000],
+            'overdraft' => ['none', 0], 'loan' => ['partial', 60000], 'debts' => ['partial', 60000], 'net' => ['partial', 40000],
+        ], $told($this->reading([$current], ['Courant' => []], [], [$wrong, $sound])));
+
+        // Nothing owned is known — an asset never valued —, and the debt is, wholly: no net wealth is worked out.
+        $this->assertSame([
+            'bank' => ['none', 0], 'other' => ['unknown', null], 'gross' => ['unknown', null],
+            'overdraft' => ['none', 0], 'loan' => ['whole', 60000], 'debts' => ['whole', 60000], 'net' => ['unknown', null],
+        ], $told($this->reading([], [], [$unvalued], [$sound])));
+
+        // An account whose balance is not known, alone: nothing owned is known, and no debt is — which is not no debt.
+        $this->assertSame([
+            'bank' => ['unknown', null], 'other' => ['none', 0], 'gross' => ['unknown', null],
+            'overdraft' => ['open', null], 'loan' => ['none', 0], 'debts' => ['open', null], 'net' => ['unknown', null],
+        ], $told($this->reading([$blind], [], [], [])));
+        // With a loan that is known: the debts keep its 600,00, in part, and the net wealth still has no figure.
+        $this->assertSame([
+            'bank' => ['unknown', null], 'other' => ['none', 0], 'gross' => ['unknown', null],
+            'overdraft' => ['open', null], 'loan' => ['whole', 60000], 'debts' => ['partial', 60000], 'net' => ['unknown', null],
+        ], $told($this->reading([$blind], [], [], [$sound])));
+
+        // An account overdrawn by 500,00 and a loan that is not known: nothing is owned at all — zero, exactly —, and
+        // what is owed is known in part: − 500,00 of net wealth, in part.
+        $this->assertSame([
+            'bank' => ['none', 0], 'other' => ['none', 0], 'gross' => ['none', 0],
+            'overdraft' => ['whole', 50000], 'loan' => ['unknown', null], 'debts' => ['partial', 50000], 'net' => ['partial', -50000],
+        ], $told($this->reading([$this->account('Courant', 'checking', -50000, '2025-12-31')], ['Courant' => []], [], [$wrong])));
     }
 
     public function test_a_loan_is_a_debt_from_the_day_it_is_taken_until_it_is_over_with_where_its_value_comes_from(): void
@@ -307,7 +385,8 @@ class NetWorthTest extends TestCase
         ], $march['rows']);
         $this->assertSame([true, [], '2026-02-28', '2026-03-31'], [$march['comparable'], $march['reasons'], $march['first']['day']->toDateString(), $march['second']['day']->toDateString()]);
 
-        foreach ([['2025-12-31', '2026-06-30'], ['2026-01-31', '2026-04-30'], ['2026-03-31', '2026-05-31'], ['2026-05-31', '2026-06-30']] as [$first, $second]) {
+        // Between two days everything is known of, the parts add up.
+        foreach ([['2026-02-28', '2026-06-30'], ['2026-02-28', '2026-04-30'], ['2026-03-31', '2026-05-31'], ['2026-05-31', '2026-06-30']] as [$first, $second]) {
             $rows = $between($first, $second)['rows'];
             $this->assertSame($rows['net']['change'], $rows['bank']['change'] + $rows['other']['change'] - $rows['debts']['change'], "{$first} → {$second}");
             $this->assertSame([$rows['gross']['change'], $rows['debts']['change']], [$rows['bank']['change'] + $rows['other']['change'], $rows['overdraft']['change'] + $rows['loan']['change']]);
@@ -315,6 +394,29 @@ class NetWorthTest extends TestCase
                 $this->assertSame($row['change'], $row['second'] - $row['first']);
             }
         }
+        // At the end of 2025 the savings are not known: 1 000,00 of balances, known in part; no debt is known, and
+        // none is said to be zero — the savings may be overdrawn —, so the debts have neither a figure nor a change.
+        // On 30 June: 1 200,00 + 3 000,00; 210 000,00; 600,00 of loan.
+        $this->assertSame([
+            'bank' => ['first' => 100000, 'second' => 420000, 'change' => 320000],
+            'other' => ['first' => 0, 'second' => 21000000, 'change' => 21000000],
+            'gross' => ['first' => 100000, 'second' => 21420000, 'change' => 21320000],
+            'overdraft' => ['first' => null, 'second' => 0, 'change' => null],
+            'loan' => ['first' => 0, 'second' => 60000, 'change' => 60000],
+            'debts' => ['first' => null, 'second' => 60000, 'change' => null],
+            'net' => ['first' => 100000, 'second' => 21360000, 'change' => 21260000],
+        ], $between('2025-12-31', '2026-06-30')['rows']);
+        // At the end of January the savings and the flat are not known: 1 050,00; the car, 8 000,00; the loan,
+        // 1 200,00, the only debt that is known. At the end of April: 3 000,00; 200 000,00; 200,00 + 600,00.
+        $this->assertSame([
+            'bank' => ['first' => 105000, 'second' => 300000, 'change' => 195000],
+            'other' => ['first' => 800000, 'second' => 20000000, 'change' => 19200000],
+            'gross' => ['first' => 905000, 'second' => 20300000, 'change' => 19395000],
+            'overdraft' => ['first' => null, 'second' => 20000, 'change' => null],
+            'loan' => ['first' => 120000, 'second' => 60000, 'change' => -60000],
+            'debts' => ['first' => 120000, 'second' => 80000, 'change' => -40000],
+            'net' => ['first' => 785000, 'second' => 20220000, 'change' => 19435000],
+        ], $between('2026-01-31', '2026-04-30')['rows']);
 
         // The car left the perimeter on 1 April: the figures are given, and so is the reason not to read them as a loss.
         $april = $between('2026-03-31', '2026-04-30');
@@ -339,12 +441,18 @@ class NetWorthTest extends TestCase
         // One savings account, 700,00 since 1 May 2023: the day before, nothing is known of it — neither a zero, nor a
         // gain of 700,00 —, whichever of the two days it is.
         $read = $this->reading([$this->account('Ancien', 'savings', 70000, '2023-05-01')], [], [], []);
+        // What nothing is part of — no other asset, no loan — is zero, exactly; what the account is part of has no
+        // figure: its balances, what is owned, what is owed — it may be overdrawn —, and the net wealth.
         $since = $between($read, '2023-04-30', '2023-12-31');
-        $this->assertSame(array_fill_keys($whats, ['first' => null, 'change' => null]), array_map(fn (array $row) => ['first' => $row['first'], 'change' => $row['change']], $since['rows']));
+        $this->assertSame($whats, array_keys($since['rows']));
+        $this->assertSame([null, 0, null, null, 0, null, null], array_column($since['rows'], 'first'));
         $this->assertSame([70000, 0, 70000, 0, 0, 0, 70000], array_column($since['rows'], 'second'));
+        $this->assertSame([null, 0, null, null, 0, null, null], array_column($since['rows'], 'change'));
         $this->assertSame([false, ['le patrimoine au 30/04/2023 est inconnu : aucun des 1 élément(s) n’a de valeur connue']], [$since['comparable'], $since['reasons']]);
         $both = $between($read, '2023-03-31', '2023-04-30');
-        $this->assertSame(array_fill_keys($whats, ['first' => null, 'second' => null, 'change' => null]), $both['rows']);
+        $nil = ['first' => null, 'second' => null, 'change' => null];
+        $zero = ['first' => 0, 'second' => 0, 'change' => 0];
+        $this->assertSame(['bank' => $nil, 'other' => $zero, 'gross' => $nil, 'overdraft' => $nil, 'loan' => $zero, 'debts' => $nil, 'net' => $nil], $both['rows']);
         $this->assertSame([
             'le patrimoine au 31/03/2023 est inconnu : aucun des 1 élément(s) n’a de valeur connue',
             'le patrimoine au 30/04/2023 est inconnu : aucun des 1 élément(s) n’a de valeur connue',
@@ -364,7 +472,8 @@ class NetWorthTest extends TestCase
         // Known in part, a day keeps the sums of what is known of it, and its changes: 700,00 on both days beside an
         // account without opening balance.
         $partial = $between($this->reading([$this->account('Ancien', 'savings', 70000, '2023-05-01'), $this->account('Sans solde', 'checking', null, null)], [], [], []), '2023-05-31', '2023-12-31');
-        $this->assertSame(['first' => 70000, 'second' => 70000, 'change' => 0], $partial['rows']['net']);
+        $kept = ['first' => 70000, 'second' => 70000, 'change' => 0];
+        $this->assertSame(['bank' => $kept, 'other' => $zero, 'gross' => $kept, 'overdraft' => $nil, 'loan' => $zero, 'debts' => $nil, 'net' => $kept], $partial['rows']);
         $this->assertSame([
             'le patrimoine au 31/05/2023 est incomplet : 1 élément(s) manquant(s)',
             'le patrimoine au 31/12/2023 est incomplet : 1 élément(s) manquant(s)',

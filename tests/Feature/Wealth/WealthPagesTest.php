@@ -7,6 +7,7 @@ use App\Livewire\Dashboard;
 use App\Models\Account;
 use App\Models\Asset;
 use App\Models\AssetValuation;
+use App\Models\Loan;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,39 @@ class WealthPagesTest extends WealthCase
     private function home(User $user, array $query = []): Testable
     {
         return Livewire::actingAs($user)->withQueryParams($query)->test(Dashboard::class);
+    }
+
+    /**
+     * The table of the evolution as a test expects it, read on 15 June 2026: its heading, then each
+     * line with what the test says of its three cells.
+     *
+     * @param  list<list<string>>  $cells
+     * @return list<list<string>>
+     */
+    private function table(string $first, array $cells): array
+    {
+        $labels = ['Soldes bancaires (comptes courants et épargne, soldes positifs)', 'Valeur des autres actifs', 'Patrimoine brut', 'dont découverts', 'dont crédits', 'Dettes', 'Patrimoine net'];
+
+        return [['', "Au {$first}", 'Au 15/06/2026', 'Variation'], ...array_map(fn (string $label, array $line) => [$label, ...$line], $labels, $cells)];
+    }
+
+    /**
+     * What a tile says under its label, as it is read: an amount, said incomplete or not, or the
+     * words for what is no figure.
+     */
+    private function tile(Testable $page, string $label): string
+    {
+        return trim((string) preg_replace('/[ \t\r\n]+/', ' ', strip_tags(Str::before(Str::after($page->html(), '<p class="label">'.$label.'</p>'), '</p>'))));
+    }
+
+    /**
+     * The three tiles of the wealth of a day: what is owned, what is owed, the difference.
+     *
+     * @return list<string>
+     */
+    private function tiles(Testable $page): array
+    {
+        return [$this->tile($page, 'Patrimoine brut'), $this->tile($page, 'Dettes'), $this->tile($page, 'Patrimoine net')];
     }
 
     /**
@@ -154,11 +188,20 @@ class WealthPagesTest extends WealthCase
                 'Actif « Tableau exemple » : aucune valorisation au 15/06/2026 ni avant : sa valeur n’est pas connue.',
                 'Patrimoine brut', $this->euros('272 906,79'), 'incomplet', 'Dettes', $this->euros('11 096,60'), 'incomplet', 'Patrimoine net', $this->euros('261 810,19'), 'incomplet'], false)
             ->assertSeeInOrder(['<h2>Actifs hors comptes bancaires</h2>', 'Tableau exemple', 'Autre', 'Privé', 'depuis le 01/03/2026', 'inconnue', 'aucune valorisation à cette date'], false)
-            // Neither is in a class of what is owned, for any amount: the account is named once, among what is missing.
-            ->assertDontSee('Autres actifs')
+            // Each is named in its class, for no amount. The current accounts are known in part — 1 700,00 + 431,79 —;
+            // of the other assets nothing is known: no figure, never 0,00. No overdraft is known, and none is said to be nil.
+            ->assertSeeInOrder(['<h2>Ce qui est possédé</h2>', 'Comptes courants', $this->euros('2 131,79'), 'incomplet', 'Compte commun', $this->euros('431,79'), 'Courant Alice', $this->euros('1 700,00'),
+                'Compte sans solde', 'aucun solde initial n’est renseigné : son solde n’est pas connu', '<span class="unknown">inconnu</span>', 'Épargne', $this->euros('5 175,00'),
+                'Autres actifs', '<span class="unknown">inconnu</span>', 'Tableau exemple', 'aucune valorisation au 15/06/2026 ni avant : sa valeur n’est pas connue', '<span class="unknown">inconnue</span>',
+                'Patrimoine brut', $this->euros('272 906,79'), 'incomplet',
+                '<h2>Ce qui est dû</h2>', 'Découverts', 'aucun découvert connu', 'Crédits', $this->euros('11 096,60'), 'Dettes', $this->euros('11 096,60'), 'incomplet', '<h2>Actifs hors comptes bancaires</h2>'], false)
+            ->assertSeeInOrder(["Une somme dont rien n'est connu n'est pas chiffrée : elle est dite inconnue, jamais 0,00 €.", 'il peut être à découvert : les dettes ne sont alors jamais dites complètes.', 'Patrimoine brut'], false)
             ->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 31/05/2026 est incomplet : 2 élément(s) manquant(s).', 'Le patrimoine au 15/06/2026 est incomplet : 2 élément(s) manquant(s).'])
             ->assertSee('Patrimoine incomplet à cette date : somme des seuls éléments connus');
-        $this->assertSame(1, substr_count($page->html(), 'Compte sans solde'));
+        // The account is named twice: among what is missing, and in its class.
+        $this->assertSame(2, substr_count($page->html(), 'Compte sans solde'));
+        // What is known of each sum, as the tiles say it: nothing is said complete that is not.
+        $this->assertSame([$this->euros('272 906,79').' incomplet', $this->euros('11 096,60').' incomplet', $this->euros('261 810,19').' incomplet'], $this->tiles($page));
 
         // At the end of February the asset is not followed yet: neither counted, nor missing.
         $this->page($this->alice, ['date' => '2026-02-28'])
@@ -171,16 +214,26 @@ class WealthPagesTest extends WealthCase
         $this->page($this->alice, ['date' => '2026-01-15'])
             ->assertSeeInOrder(["2 élément(s) de ce périmètre n'ont pas de valeur connue à cette date.", 'Compte « Compte sans solde »', 'Actif « PEA exemple » : aucune valorisation au 15/01/2026 ni avant : sa valeur n’est pas connue.',
                 'Patrimoine brut', $this->euros('260 075,00'), 'incomplet', 'Dettes', $this->euros('16 000,00'), 'incomplet', 'Patrimoine net', $this->euros('244 075,00'), 'incomplet'], false)
-            ->assertDontSee('Portefeuilles de titres')->assertDontSee($this->euros('10 600,00'));
+            // The portfolio is named in its class, for no amount; what it is valued at later is nowhere.
+            ->assertSeeInOrder(['<h2>Ce qui est possédé</h2>', 'Portefeuilles de titres', '<span class="unknown">inconnu</span>', 'PEA exemple', 'aucune valorisation au 15/01/2026 ni avant : sa valeur n’est pas connue',
+                '<span class="unknown">inconnue</span>', 'Immobilier', $this->euros('250 000,00'), 'Patrimoine brut', $this->euros('260 075,00'), 'incomplet'], false)
+            ->assertDontSee($this->euros('10 600,00'));
 
-        // Before any opening balance, nothing is known: no sum is shown, and none is zero.
-        $this->page($this->alice, ['date' => '2025-11-30'])
+        // Before any opening balance, nothing is known: no sum is shown, and none is zero. Nothing is owed that is
+        // known either — neither a loan, nor an overdraft —, which is not said to be no debt: a balance may be one.
+        $early = $this->page($this->alice, ['date' => '2025-11-30'])
             ->assertSeeInOrder(["4 élément(s) de ce périmètre n'ont pas de valeur connue à cette date.", 'Compte « Compte commun » : son solde n’est pas connu avant son solde initial du 31/12/2025.',
                 'Compte « Compte sans solde » : aucun solde initial n’est renseigné : son solde n’est pas connu.', 'Compte « Courant Alice » : son solde n’est pas connu avant son solde initial du 31/12/2025.',
                 'Compte « Livret Alice » : son solde n’est pas connu avant son solde initial du 31/12/2025.',
-                'Patrimoine brut', 'inconnu', 'Dettes', 'inconnu', 'Patrimoine net', 'inconnu',
-                'Aucun élément possédé dont la valeur est connue dans ce périmètre à cette date.', 'Aucune dette connue dans ce périmètre à cette date : ni crédit en cours, ni découvert.'], false)
-            ->assertDontSee('Comptes courants')->assertDontSee('<strong>'.$this->euros('0,00'), false);
+                'Patrimoine brut', 'inconnu', 'Dettes', 'aucune dette connue', 'Patrimoine net', 'inconnu',
+                '<h2>Ce qui est possédé</h2>', 'Comptes courants', '<span class="unknown">inconnu</span>', 'Compte commun', 'son solde n’est pas connu avant son solde initial du 31/12/2025', 'Compte sans solde', 'Courant Alice',
+                'Épargne', '<span class="unknown">inconnu</span>', 'Livret Alice', 'Patrimoine brut', '<span class="unknown">inconnu</span>',
+                '<h2>Ce qui est dû</h2>', 'Aucune dette connue dans ce périmètre à cette date : aucun crédit en cours, aucun découvert connu.',
+                "Le solde d'un compte n'est pas connu : il peut être à découvert, et les dettes ne sont donc pas dites nulles."], false)
+            ->assertDontSee('Non calculé')->assertDontSee('ni crédit en cours, ni découvert')->assertDontSee('<strong>'.$this->euros('0,00'), false);
+        $this->assertSame(['inconnu', 'aucune dette connue', 'inconnu'], $this->tiles($early));
+        // Nothing of that day is a figure: neither in the tiles, nor in what is owned, nor in what is owed.
+        $this->assertStringNotContainsString('€', Str::between($early->html(), '<div class="tiles wide">', '<h2>Actifs hors comptes bancaires</h2>'));
 
         // The home page says it too, and counts nothing for zero.
         $this->home($this->alice)
@@ -204,7 +257,7 @@ class WealthPagesTest extends WealthCase
 
         $this->page($this->carol)
             ->assertSeeInOrder(['Patrimoine au 15/06/2026', 'Patrimoine brut', $this->euros('0,00'), 'Dettes', $this->euros('2 000,01'), 'Patrimoine net', '-'.$this->euros('2 000,01'),
-                '<h2>Ce qui est possédé</h2>', 'Aucun élément possédé dont la valeur est connue dans ce périmètre à cette date.',
+                '<h2>Ce qui est possédé</h2>', 'Aucun élément possédé dans ce périmètre à cette date.',
                 '<h2>Ce qui est dû</h2>', 'Découverts', $this->euros('2 000,01'), 'Courant Carol', 'solde calculé', $this->euros('2 000,01'), 'Dettes', $this->euros('2 000,01'),
                 "Un découvert est le solde négatif d'un compte : il est compté en dette, et n'est pas retranché une seconde fois de ce qui est possédé."], false)
             // Since the end of May: 9 999,99 less on the side of what is owned, 2 000,01 more owed — 12 000,00 less in all.
@@ -419,8 +472,9 @@ class WealthPagesTest extends WealthCase
             '<title>Patrimoine net au 30/06/2025 : inconnu</title>', '<title>Patrimoine net au 31/12/2025 : '.$this->euros('10 000,00').'</title>',
             'href="'.e(route('wealth', ['perimetre' => 'accessible', 'date' => '2026-01-31'])).'"', '<title>Patrimoine net au 31/01/2026 : '.$this->euros('256 575,00').'</title>',
             '<title>Patrimoine net au 15/06/2026 : '.$this->euros('261 810,19').'</title>', '</svg>',
-            'Patrimoine incomplet à cette date : somme des seuls éléments connus',
-            '30/06/2025', 'inconnu', 'inconnu', 'inconnu', '30/11/2025', 'inconnu', 'inconnu', 'inconnu',
+            // Before the end of 2025 no balance is known: no column, no figure — and no debt that is known, which is not none.
+            "Sans colonne : le patrimoine net de cette date est inconnu — il n'est ni nul, ni chiffré.",
+            '30/06/2025', 'inconnu', 'aucune dette connue', 'inconnu', '30/11/2025', 'inconnu', 'aucune dette connue', 'inconnu',
             '31/12/2025', $this->euros('10 000,00'), $this->euros('0,00'), $this->euros('10 000,00'),
             '31/01/2026', $this->euros('272 575,00'), $this->euros('16 000,00'), $this->euros('256 575,00'),
             '28/02/2026', $this->euros('271 218,93'), $this->euros('14 685,60'), $this->euros('256 533,33'),
@@ -431,6 +485,8 @@ class WealthPagesTest extends WealthCase
             'Patrimoine à la fin de chaque année', '31/12/2025', $this->euros('10 000,00'), $this->euros('0,00'), $this->euros('10 000,00'),
             '15/06/2026', $this->euros('272 906,79'), $this->euros('11 096,60'), $this->euros('261 810,19'),
             "tels qu'ils sont connus aujourd'hui : aucun instantané n'est conservé."], false);
+        // No point is known in part: nothing is said incomplete.
+        $page->assertDontSee('Patrimoine incomplet à cette date');
         // Thirteen points a month chart, each doubled by a line of figures that leads to its day.
         $html = $page->html();
         $this->assertSame(13, substr_count(Str::betweenFirst($html, 'aria-label="Patrimoine net à la fin de chaque mois"', '</svg>'), '<title>'));
@@ -446,11 +502,19 @@ class WealthPagesTest extends WealthCase
                 'dont crédits', $this->euros('0,00'), $this->euros('11 096,60'), '+'.$this->euros('11 096,60'),
                 'Patrimoine net', $this->euros('10 000,00'), $this->euros('261 810,19'), '+'.$this->euros('251 810,19')])
             ->assertDontSee('est incomplet')
-            // Against a day nothing is known of: said unknown, with what came since — and no change is given.
+            // Against a day nothing is known of: said unknown, with what came since. What the three accounts are part of
+            // has neither a figure nor a change; the other assets and the loans, of which there were none, start from zero.
             ->set('reference', '2025-11-30')
             ->assertSeeInOrder(['Du 30/11/2025 au 15/06/2026', self::NOT_COMPARABLE, 'Le patrimoine au 30/11/2025 est inconnu : aucun des 3 élément(s) n’a de valeur connue.', 'Présent(s) au 15/06/2026 et pas au 30/11/2025 : Maison exemple, PEA exemple, Prêt auto, Prêt immobilier commun.',
-                'Aucune variation n&#039;est chiffrée', 'Patrimoine net', 'inconnu', $this->euros('261 810,19'), '—', 'Patrimoine net à la fin de chaque mois'], false)
-            ->assertDontSee('Les variations ci-dessous comparent')
+                "Les variations chiffrées comparent les seuls éléments connus à chaque date ; une somme dont rien n'est connu à l'une des deux dates n'a ni montant, ni variation.",
+                'Soldes bancaires (comptes courants et épargne, soldes positifs)', 'inconnu', $this->euros('7 306,79'), '—',
+                'Valeur des autres actifs', $this->euros('0,00'), $this->euros('265 600,00'), '+'.$this->euros('265 600,00'),
+                'Patrimoine brut', 'inconnu', $this->euros('272 906,79'), '—',
+                'dont découverts', 'aucun découvert connu', $this->euros('0,00'), '—',
+                'dont crédits', $this->euros('0,00'), $this->euros('11 096,60'), '+'.$this->euros('11 096,60'),
+                'Dettes', 'aucune dette connue', $this->euros('11 096,60'), '—',
+                'Patrimoine net', 'inconnu', $this->euros('261 810,19'), '—', 'Patrimoine net à la fin de chaque mois'], false)
+            ->assertDontSee('Les variations ci-dessous comparent')->assertDontSee("Aucune variation n'est chiffrée", false)
             // A day that is not before the one studied, or that is none: the end of the month before.
             ->set('reference', '2026-06-15')->assertSee('Du 31/05/2026 au 15/06/2026')->assertDontSee(self::NOT_COMPARABLE)
             ->set('reference', 'avant')->assertSee('Du 31/05/2026 au 15/06/2026')
@@ -477,15 +541,17 @@ class WealthPagesTest extends WealthCase
 
     public function test_the_evolution_gives_neither_a_sum_nor_a_change_for_a_day_nothing_is_known_of(): void
     {
-        $labels = ['Soldes bancaires (comptes courants et épargne, soldes positifs)', 'Valeur des autres actifs', 'Patrimoine brut', 'dont découverts', 'dont crédits', 'Dettes', 'Patrimoine net'];
-        // The table as it is read: its heading, then each line with what a test says of its three cells.
-        $table = fn (string $first, array $cells): array => [['', "Au {$first}", 'Au 15/06/2026', 'Variation'], ...array_map(fn (string $label, array $line) => [$label, ...$line], $labels, $cells)];
         $unquantified = "Aucune variation n'est chiffrée : à l'une de ces dates, rien n'est suivi ou rien n'a de valeur connue.";
         $partial = 'Les variations ci-dessous comparent les seuls éléments connus à chaque date.';
-        [$zero, $unknown, $none] = [$this->euros('0,00'), 'inconnu', 'aucun élément'];
+        $some = "Les variations chiffrées comparent les seuls éléments connus à chaque date ; une somme dont rien n'est connu à l'une des deux dates n'a ni montant, ni variation.";
+        [$zero, $unknown, $none, $open, $overdrawn] = [$this->euros('0,00'), 'inconnu', 'aucun élément', 'aucune dette connue', 'aucun découvert connu'];
+        // A sum known in part, as it is read: its figure, said incomplete.
+        $part = fn (string $amount): string => $this->euros($amount).' incomplet';
 
         // A person without household and their only account: 1 234,56 on 1 June, 34,56 spent on the 10th. Read on
-        // 15 June — 1 200,00 — against the end of May, when nothing is known of it: no sum that day, and no change.
+        // 15 June — 1 200,00 — against the end of May, when nothing is known of it: what the account is part of has no
+        // sum that day, and no change — its balance, what is owned, what is owed (it may have been overdrawn) and the
+        // net wealth. Other assets and loans, of which there are none on either day, are zero, exactly.
         $sacha = User::factory()->create(['name' => 'Sacha Seul']);
         $account = Account::factory()->ownedBy($sacha)->opening(123456, '2026-06-01')->create(['name' => 'Courant Sacha']);
         $this->actingAs($sacha);
@@ -493,15 +559,15 @@ class WealthPagesTest extends WealthCase
         [$register, $stored] = [$this->register(), $this->stored()];
 
         $page = $this->page($sacha)
-            ->assertSeeInOrder(['Du 31/05/2026 au 15/06/2026', self::NOT_COMPARABLE, 'Le patrimoine au 31/05/2026 est inconnu : aucun des 1 élément(s) n’a de valeur connue.', $unquantified, 'Au 31/05/2026'], false)
-            ->assertDontSee('est incomplet')->assertDontSee($partial);
-        $this->assertSame($table('31/05/2026', [
+            ->assertSeeInOrder(['Du 31/05/2026 au 15/06/2026', self::NOT_COMPARABLE, 'Le patrimoine au 31/05/2026 est inconnu : aucun des 1 élément(s) n’a de valeur connue.', $some, 'Au 31/05/2026'], false)
+            ->assertDontSee('est incomplet')->assertDontSee($partial)->assertDontSee($unquantified, false);
+        $this->assertSame($this->table('31/05/2026', [
             [$unknown, $this->euros('1 200,00'), '—'],
-            [$unknown, $zero, '—'],
+            [$zero, $zero, $zero],
             [$unknown, $this->euros('1 200,00'), '—'],
-            [$unknown, $zero, '—'],
-            [$unknown, $zero, '—'],
-            [$unknown, $zero, '—'],
+            [$overdrawn, $zero, '—'],
+            [$zero, $zero, $zero],
+            [$open, $zero, '—'],
             [$unknown, $this->euros('1 200,00'), '—'],
         ]), $this->compared($page));
 
@@ -515,29 +581,47 @@ class WealthPagesTest extends WealthCase
             [$zero, $zero, $zero],
             [$this->euros('1 234,56'), $this->euros('1 200,00'), '-'.$this->euros('34,56')],
         ];
-        $page->set('reference', '2026-06-05')->assertSee('Du 05/06/2026 au 15/06/2026')->assertDontSee(self::NOT_COMPARABLE)->assertDontSee('est inconnu');
-        $this->assertSame($table('05/06/2026', $known), $this->compared($page));
+        $page->set('reference', '2026-06-05')->assertSee('Du 05/06/2026 au 15/06/2026')->assertDontSee(self::NOT_COMPARABLE)->assertDontSee('est inconnu :');
+        $this->assertSame($this->table('05/06/2026', $known), $this->compared($page));
 
         // A second account without opening balance: each day is known in part, keeps the sums of what is known of it —
-        // the same figures — and says so; the end of May, of which nothing at all is known, still gives none.
+        // the same figures, and their changes — and each cell says so. No overdraft is known on either day, and none is
+        // said to be nil: the debts have neither a figure nor a change.
         Account::factory()->ownedBy($sacha)->create(['name' => 'Compte sans solde', 'opening_balance_cents' => null, 'opening_balance_on' => null]);
         $page = $this->page($sacha, ['compare' => '2026-06-05'])
-            ->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 05/06/2026 est incomplet : 1 élément(s) manquant(s).', 'Le patrimoine au 15/06/2026 est incomplet : 1 élément(s) manquant(s).', $partial, 'Au 05/06/2026'])
-            ->assertDontSee($unquantified, false);
-        $this->assertSame($table('05/06/2026', $known), $this->compared($page));
+            ->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 05/06/2026 est incomplet : 1 élément(s) manquant(s).', 'Le patrimoine au 15/06/2026 est incomplet : 1 élément(s) manquant(s).', $some, 'Au 05/06/2026'], false)
+            ->assertDontSee($unquantified, false)->assertDontSee($partial);
+        $this->assertSame($this->table('05/06/2026', [
+            [$part('1 234,56'), $part('1 200,00'), '-'.$this->euros('34,56')],
+            [$zero, $zero, $zero],
+            [$part('1 234,56'), $part('1 200,00'), '-'.$this->euros('34,56')],
+            [$overdrawn, $overdrawn, '—'],
+            [$zero, $zero, $zero],
+            [$open, $open, '—'],
+            [$part('1 234,56'), $part('1 200,00'), '-'.$this->euros('34,56')],
+        ]), $this->compared($page));
+        // The end of May, of which nothing at all is known, still gives no figure of what the accounts are part of.
         $page->set('reference', '2026-05-31')
-            ->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 31/05/2026 est inconnu : aucun des 2 élément(s) n’a de valeur connue.', 'Le patrimoine au 15/06/2026 est incomplet : 1 élément(s) manquant(s).', $unquantified], false);
-        $this->assertSame([['Soldes bancaires (comptes courants et épargne, soldes positifs)', $unknown, $this->euros('1 200,00'), '—'], ['Patrimoine net', $unknown, $this->euros('1 200,00'), '—']],
-            [$this->compared($page)[1], $this->compared($page)[7]]);
+            ->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 31/05/2026 est inconnu : aucun des 2 élément(s) n’a de valeur connue.', 'Le patrimoine au 15/06/2026 est incomplet : 1 élément(s) manquant(s).', $some], false)
+            ->assertDontSee($unquantified, false);
+        $this->assertSame($this->table('31/05/2026', [
+            [$unknown, $part('1 200,00'), '—'],
+            [$zero, $zero, $zero],
+            [$unknown, $part('1 200,00'), '—'],
+            [$overdrawn, $overdrawn, '—'],
+            [$zero, $zero, $zero],
+            [$open, $open, '—'],
+            [$unknown, $part('1 200,00'), '—'],
+        ]), $this->compared($page));
 
         // Who follows nothing reads so on each day, and no change either: nothing to compare is not a difference of zero.
         $page = $this->page($this->admin)->assertDontSee(self::NOT_COMPARABLE)->assertDontSee($unquantified, false);
-        $this->assertSame($table('31/05/2026', array_fill(0, 7, [$none, $none, '—'])), $this->compared($page));
+        $this->assertSame($this->table('31/05/2026', array_fill(0, 7, [$none, $none, '—'])), $this->compared($page));
         // An asset followed and valued since 5 June — 500,00 —: the end of May holds nothing to compare it with.
         $this->actingAs($this->admin);
         $this->asset('Bien de Dana', AssetType::Other, '2026-06-05', false, ['2026-06-05' => 50000]);
         $page = $this->page($this->admin)->assertSeeInOrder([self::NOT_COMPARABLE, 'Présent(s) au 15/06/2026 et pas au 31/05/2026 : Bien de Dana.', $unquantified], false);
-        $this->assertSame($table('31/05/2026', [
+        $this->assertSame($this->table('31/05/2026', [
             [$none, $zero, '—'],
             [$none, $this->euros('500,00'), '—'],
             [$none, $this->euros('500,00'), '—'],
@@ -548,7 +632,7 @@ class WealthPagesTest extends WealthCase
         ]), $this->compared($page));
 
         // The table of everything Alice sees, both days known, keeps each of its figures (worked out in the test above).
-        $this->assertSame($table('31/05/2026', [
+        $this->assertSame($this->table('31/05/2026', [
             [$this->euros('7 806,79'), $this->euros('7 306,79'), '-'.$this->euros('500,00')],
             [$this->euros('265 600,00'), $this->euros('265 600,00'), $zero],
             [$this->euros('273 406,79'), $this->euros('272 906,79'), '-'.$this->euros('500,00')],
@@ -562,6 +646,126 @@ class WealthPagesTest extends WealthCase
         $this->assertSame($register, $this->register());
         $this->assertNotSame($stored, $this->stored());
         $this->assertSame(4, DB::table('assets')->count());
+    }
+
+    public function test_a_sum_nothing_is_known_of_is_said_unknown_and_no_net_wealth_is_shown_that_cannot_be_worked_out(): void
+    {
+        [$zero, $unknown, $open, $overdrawn] = [$this->euros('0,00'), 'inconnu', 'aucune dette connue', 'aucun découvert connu'];
+        $some = "Les variations chiffrées comparent les seuls éléments connus à chaque date ; une somme dont rien n'est connu à l'une des deux dates n'a ni montant, ni variation.";
+        $noDebt = "Non calculé : aucune des dettes recensées n'a de valeur connue. Seul ce qui est possédé et connu est chiffré, dans le patrimoine brut.";
+        $noAsset = "Non calculé : rien de ce qui est possédé n'a de valeur connue. Seules les dettes connues sont chiffrées.";
+        $incoherent = 'son capital restant dû est incohérent : plus de capital remboursé que le montant dont le calcul part';
+
+        // Carol's only loan: 6 000,00 on 10 January without interest, 500,00 a month from 10 February. Its lender said
+        // nothing was left at the end of 1 February, and the first instalment was paid on the 10th all the same: more
+        // repaid than observed, no value from then on. Her account is known: 9 999,99, then 9 499,99.
+        $this->actingAs($this->carol);
+        $loan = Loan::open($this->carolCourant, $this->terms(['name' => 'Prêt de Carol', 'principal_cents' => 600000, 'started_on' => '2026-01-10', 'rate_milli_percent' => 0, 'first_due_on' => '2026-02-10']));
+        $loan->addObservation(CarbonImmutable::parse('2026-02-01'), 0);
+        $loan->match($this->instalment($loan, 1), $this->line($this->carolCourant, '2026-02-10', -50000, 'Opr'));
+        // Alice's car loan: 600,00 said to be left at the end of 1 May, and 1 000,00 repaid since — no value either.
+        // The mortgage of the joint account keeps its 7 546,60.
+        $this->actingAs($this->alice);
+        $this->auto->addObservation(CarbonImmutable::parse('2026-05-01'), 60000);
+        // Sacha, without household: an account whose balance is not known, and a loan of 10 000,00 nothing was paid of.
+        $sacha = User::factory()->create(['name' => 'Sacha Seul']);
+        $this->actingAs($sacha);
+        Loan::open(Account::factory()->ownedBy($sacha)->opening(null, null)->create(['name' => 'Compte sans solde']), $this->terms(['name' => 'Prêt de Sacha']));
+        [$register, $stored] = [$this->register(), $this->stored()];
+
+        // The only debt is not known: what is owed has no figure — never 0,00 —, and neither has the net wealth, which
+        // is not the 9 499,99 that are owned. What is owned is all known, and keeps its exact sum under its own name.
+        $page = $this->page($this->carol)
+            ->assertSeeInOrder(['Patrimoine incomplet.', "1 élément(s) de ce périmètre n'ont pas de valeur connue à cette date.", "Crédit « Prêt de Carol » : {$incoherent}.",
+                "Une somme dont rien n'est connu n'est pas chiffrée : elle est dite inconnue, jamais 0,00 €.", 'Patrimoine net', $noDebt,
+                '<h2>Ce qui est possédé</h2>', 'Comptes courants', $this->euros('9 499,99'), 'Courant Carol', 'Patrimoine brut', $this->euros('9 499,99'),
+                '<h2>Ce qui est dû</h2>', 'Crédits', '<span class="unknown">inconnu</span>', 'Prêt de Carol', $incoherent, '<span class="unknown">inconnu</span>', 'Dettes', '<span class="unknown">inconnu</span>',
+                '<h2>Actifs hors comptes bancaires</h2>'], false)
+            ->assertDontSee('Découverts')->assertDontSee('il peut être à découvert')->assertDontSee('Aucune dette connue')->assertDontSee($noAsset, false);
+        $this->assertSame([$this->euros('9 499,99'), $unknown, $unknown], $this->tiles($page));
+        // Since the end of May nothing moved that is known; what is not known has neither a figure nor a change.
+        $page->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 31/05/2026 est incomplet : 1 élément(s) manquant(s).', 'Le patrimoine au 15/06/2026 est incomplet : 1 élément(s) manquant(s).', $some], false);
+        $this->assertSame($this->table('31/05/2026', [
+            [$this->euros('9 499,99'), $this->euros('9 499,99'), $zero],
+            [$zero, $zero, $zero],
+            [$this->euros('9 499,99'), $this->euros('9 499,99'), $zero],
+            [$zero, $zero, $zero],
+            [$unknown, $unknown, '—'],
+            [$unknown, $unknown, '—'],
+            [$unknown, $unknown, '—'],
+        ]), $this->compared($page));
+        // Against the end of January, when the loan was whole — 6 000,00, and 9 999,99 − 6 000,00 of net wealth.
+        $page->set('reference', '2026-01-31')->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 15/06/2026 est incomplet : 1 élément(s) manquant(s).', $some], false)->assertDontSee('Le patrimoine au 31/01/2026');
+        $this->assertSame($this->table('31/01/2026', [
+            [$this->euros('9 999,99'), $this->euros('9 499,99'), '-'.$this->euros('500,00')],
+            [$zero, $zero, $zero],
+            [$this->euros('9 999,99'), $this->euros('9 499,99'), '-'.$this->euros('500,00')],
+            [$zero, $zero, $zero],
+            [$this->euros('6 000,00'), $unknown, '—'],
+            [$this->euros('6 000,00'), $unknown, '—'],
+            [$this->euros('3 999,99'), $unknown, '—'],
+        ]), $this->compared($page));
+        // Month after month: a figure while the loan is known, then none — and no column is drawn for what is no figure.
+        $page->assertSeeInOrder(['<title>Patrimoine net au 30/11/2025 : inconnu</title>', '<title>Patrimoine net au 31/12/2025 : '.$this->euros('9 999,99').'</title>', '<title>Patrimoine net au 31/01/2026 : '.$this->euros('3 999,99').'</title>',
+            '<title>Patrimoine net au 28/02/2026 : inconnu</title>', '<title>Patrimoine net au 15/06/2026 : inconnu</title>', '</svg>',
+            "Sans colonne : le patrimoine net de cette date est inconnu — il n'est ni nul, ni chiffré.",
+            '30/11/2025', $unknown, $open, $unknown,
+            '31/12/2025', $this->euros('9 999,99'), $zero, $this->euros('9 999,99'),
+            '31/01/2026', $this->euros('9 999,99'), $this->euros('6 000,00'), $this->euros('3 999,99'),
+            '28/02/2026', $this->euros('9 499,99'), $unknown, $unknown,
+            '15/06/2026', $this->euros('9 499,99'), $unknown, $unknown,
+            'Patrimoine à la fin de chaque année', '31/12/2025', $this->euros('9 999,99'), $zero, $this->euros('9 999,99'), '15/06/2026', $this->euros('9 499,99'), $unknown, $unknown], false)
+            ->assertDontSee('Patrimoine incomplet à cette date');
+        // Thirteen points, eleven of which are no figure: two columns.
+        $chart = Str::betweenFirst($page->html(), 'aria-label="Patrimoine net à la fin de chaque mois"', '</svg>');
+        $this->assertSame([13, 11, 2], [substr_count($chart, '<title>'), substr_count($chart, ' : inconnu</title>'), substr_count($chart, '<path class="col')]);
+        // The home page gives no figure either, and says why.
+        $home = $this->home($this->carol)->assertSeeInOrder(['Patrimoine net au 15/06/2026', 'Incomplet : 1 élément(s) sans valeur connue, qui ne sont pas comptés pour zéro.', $noDebt], false);
+        $this->assertSame($unknown, $this->tile($home, 'Patrimoine net au 15/06/2026'));
+        $this->assertStringNotContainsString('€', Str::before(Str::after($home->html(), 'Patrimoine net au 15/06/2026'), '</div>'));
+
+        // One debt of two is not known, among everything Alice sees: what is owed keeps the sum of what is known —
+        // 7 546,60 —, said incomplete, and so does the net wealth: 272 906,79 − 7 546,60. Everything owned is known:
+        // its sum is exact, and is not said incomplete.
+        $page = $this->page($this->alice)
+            ->assertSeeInOrder(['<h2>Ce qui est dû</h2>', 'Crédits', $this->euros('7 546,60'), 'incomplet', 'Prêt immobilier commun', $this->euros('7 546,60'), 'Prêt auto', $incoherent, '<span class="unknown">inconnu</span>',
+                'Dettes', $this->euros('7 546,60'), 'incomplet', '<h2>Actifs hors comptes bancaires</h2>'], false)
+            ->assertDontSee('Non calculé')->assertDontSee('Découverts');
+        $this->assertSame([$this->euros('272 906,79'), $this->euros('7 546,60').' incomplet', $this->euros('265 360,19').' incomplet'], $this->tiles($page));
+        $home = $this->home($this->alice)->assertSee('Incomplet : 1 élément(s) sans valeur connue, qui ne sont pas comptés pour zéro.')->assertDontSee('Non calculé');
+        $this->assertSame($this->euros('265 360,19').' incomplet', $this->tile($home, 'Patrimoine net au 15/06/2026'));
+        // Of what is private to her, that loan is the only debt: 1 700,00 + 5 175,00 + 10 600,00 owned, and nothing else is a figure.
+        $page = $this->page($this->alice, ['perimetre' => 'private'])->assertSee($noDebt, false);
+        $this->assertSame([$this->euros('17 475,00'), $unknown, $unknown], $this->tiles($page));
+        // What is common to her household holds nothing of it: complete, to the cent.
+        $page = $this->page($this->alice, ['perimetre' => 'common'])->assertDontSee('Patrimoine incomplet.')->assertDontSee('Non calculé');
+        $this->assertSame([$this->euros('255 431,79'), $this->euros('7 546,60'), $this->euros('247 885,19')], $this->tiles($page));
+
+        // Nothing owned is known, and a debt is: what is owned has no figure, and neither has the net wealth — which is
+        // not − 10 000,00. The loan keeps its figure; the debts are said incomplete, for the account may be overdrawn.
+        $page = $this->page($sacha)
+            ->assertSeeInOrder(['Patrimoine incomplet.', 'Compte « Compte sans solde » : aucun solde initial n’est renseigné : son solde n’est pas connu.',
+                'il peut être à découvert : les dettes ne sont alors jamais dites complètes.', 'Patrimoine net', $noAsset,
+                '<h2>Ce qui est possédé</h2>', 'Comptes courants', '<span class="unknown">inconnu</span>', 'Compte sans solde', 'aucun solde initial n’est renseigné : son solde n’est pas connu', '<span class="unknown">inconnu</span>',
+                'Patrimoine brut', '<span class="unknown">inconnu</span>',
+                '<h2>Ce qui est dû</h2>', 'Découverts', $overdrawn, 'Crédits', $this->euros('10 000,00'), 'Prêt de Sacha', $this->euros('10 000,00'), 'Dettes', $this->euros('10 000,00'), 'incomplet',
+                '<h2>Actifs hors comptes bancaires</h2>'], false)
+            ->assertDontSee($noDebt, false)->assertDontSee('-'.$this->euros('10 000,00'));
+        $this->assertSame([$unknown, $this->euros('10 000,00').' incomplet', $unknown], $this->tiles($page));
+        $this->assertSame($this->table('31/05/2026', [
+            [$unknown, $unknown, '—'],
+            [$zero, $zero, $zero],
+            [$unknown, $unknown, '—'],
+            [$overdrawn, $overdrawn, '—'],
+            [$this->euros('10 000,00'), $this->euros('10 000,00'), $zero],
+            [$this->euros('10 000,00').' incomplet', $this->euros('10 000,00').' incomplet', $zero],
+            [$unknown, $unknown, '—'],
+        ]), $this->compared($page));
+        $home = $this->home($sacha)->assertSeeInOrder(['Patrimoine net au 15/06/2026', $noAsset], false);
+        $this->assertSame($unknown, $this->tile($home, 'Patrimoine net au 15/06/2026'));
+
+        // Reading wrote nothing.
+        $this->assertSame([$register, $stored], [$this->register(), $this->stored()]);
     }
 
     public function test_the_savings_accounts_of_the_perimeter_are_told_apart(): void

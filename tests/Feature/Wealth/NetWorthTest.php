@@ -279,13 +279,15 @@ class NetWorthTest extends WealthCase
         // A day when no balance is known at all is unknown: not comparable, whatever the other day.
         $early = $between('2025-11-30', '2025-12-31');
         $this->assertSame([false, ['le patrimoine au 30/11/2025 est inconnu : aucun des 3 élément(s) n’a de valeur connue']], [$early['comparable'], $early['reasons']]);
-        // That day has no sum — never a zero (INV-16) —, so no change is worked out; the other keeps its 10 000,00 of balances.
+        // What the three accounts are part of has no sum on that day — never a zero (INV-16) —, so no change is worked
+        // out: their balances, what is owned, what is owed — a balance that is not known may be an overdraft — and the
+        // net wealth. No other asset and no loan existed yet: zero, exactly. The other day keeps its 10 000,00 of balances.
         $this->assertSame([
             'bank' => ['first' => null, 'second' => 1000000, 'change' => null],
-            'other' => ['first' => null, 'second' => 0, 'change' => null],
+            'other' => ['first' => 0, 'second' => 0, 'change' => 0],
             'gross' => ['first' => null, 'second' => 1000000, 'change' => null],
             'overdraft' => ['first' => null, 'second' => 0, 'change' => null],
-            'loan' => ['first' => null, 'second' => 0, 'change' => null],
+            'loan' => ['first' => 0, 'second' => 0, 'change' => 0],
             'debts' => ['first' => null, 'second' => 0, 'change' => null],
             'net' => ['first' => null, 'second' => 1000000, 'change' => null],
         ], $early['rows']);

@@ -18,11 +18,14 @@
         'net' => ['label' => 'Patrimoine net', 'sum' => true],
     ];
     // The net wealth of a point of the history, in words: what is not known is never said to be zero.
-    $said = fn (array $point): string => match (true) {
-        $point['elements'] === [] => 'aucun élément',
-        count($point['missing']) === count($point['elements']) => 'inconnu',
-        default => Money::format($point['net']).($point['complete'] ? '' : ' (incomplet)'),
+    $said = fn (array $point): string => match (NetWorth::known($point, 'net')) {
+        NetWorth::NONE => 'aucun élément',
+        NetWorth::UNKNOWN => 'inconnu',
+        NetWorth::PARTIAL => Money::format($point['net']).' (incomplet)',
+        default => Money::format($point['net']),
     };
+    // What is missing of a class, element by element.
+    $gaps = fn (string $class): array => array_values(array_filter($state['missing'], fn (array $gap) => $gap['class'] === $class));
 @endphp
 
 <div>
@@ -87,6 +90,10 @@
                     <li>{{ $kinds[$gap['kind']] }} « {{ $gap['name'] }} » : {{ $gap['reason'] }}.</li>
                 @endforeach
             </ul>
+            Une somme dont rien n'est connu n'est pas chiffrée : elle est dite inconnue, jamais 0,00 €.
+            @if (in_array('account', array_column($state['missing'], 'kind'), true))
+                Un compte dont le solde n'est pas connu est rangé avec ce qui est possédé ; il peut être à découvert : les dettes ne sont alors jamais dites complètes.
+            @endif
         </div>
     @endif
 
@@ -104,26 +111,36 @@
         <div class="tile">
             <p class="label">Patrimoine net</p>
             <p class="value">@include('livewire.partials.wealth-figure', ['what' => 'net'])</p>
-            <p class="hint">Patrimoine brut − dettes ; il peut être négatif. Ce n'est ni le solde des flux d'une période, ni les liquidités disponibles.</p>
+            <p class="hint">
+                Patrimoine brut − dettes ; il peut être négatif. Ce n'est ni le solde des flux d'une période, ni les liquidités disponibles.
+                @include('livewire.partials.wealth-uncomputed')
+            </p>
         </div>
     </div>
 
     <section class="card">
         <h2>Ce qui est possédé</h2>
-        @if ($state['gross'] === 0 && collect($state['assets'])->every(fn (array $class) => $class['items'] === []))
-            <p class="hint">Aucun élément possédé dont la valeur est connue dans ce périmètre à cette date.</p>
+        @if (NetWorth::known($state, 'assets') === NetWorth::NONE)
+            <p class="hint">Aucun élément possédé dans ce périmètre à cette date.</p>
         @else
             <div class="scroll"><table class="plain">
                 <thead><tr><th>Classe, élément</th><th>D'où vient la valeur</th><th class="amount">Valeur au {{ $date($day) }}</th></tr></thead>
                 <tbody>
                     @foreach (NetWorth::ASSETS as $class => $label)
-                        @continue($state['assets'][$class]['items'] === [])
-                        <tr><th>{{ $label }}</th><td></td><td class="amount"><strong>{{ Money::format($state['assets'][$class]['cents']) }}</strong></td></tr>
+                        @continue(NetWorth::known($state, 'assets', [$class]) === NetWorth::NONE)
+                        <tr><th>{{ $label }}</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['of' => ['assets', [$class]]])</strong></td></tr>
                         @foreach ($state['assets'][$class]['items'] as $item)
                             <tr class="sub" wire:key="owned-{{ $item['kind'] }}-{{ $item['id'] }}">
                                 <td>{{ $item['name'] }}</td>
                                 <td>@include('livewire.partials.wealth-origin')</td>
                                 <td class="amount">{{ Money::format($item['cents']) }}</td>
+                            </tr>
+                        @endforeach
+                        @foreach ($gaps($class) as $gap)
+                            <tr class="sub" wire:key="owned-unknown-{{ $gap['kind'] }}-{{ $gap['id'] }}">
+                                <td>{{ $gap['name'] }}</td>
+                                <td>{{ $gap['reason'] }}</td>
+                                <td class="amount"><span class="unknown">{{ $gap['kind'] === 'account' ? 'inconnu' : 'inconnue' }}</span></td>
                             </tr>
                         @endforeach
                     @endforeach
@@ -135,15 +152,21 @@
 
     <section class="card">
         <h2>Ce qui est dû</h2>
-        @if (collect($state['liabilities'])->every(fn (array $class) => $class['items'] === []))
+        @if (NetWorth::known($state, 'liabilities') === NetWorth::NONE)
             <p class="hint">Aucune dette connue dans ce périmètre à cette date : ni crédit en cours, ni découvert.</p>
+        @elseif (NetWorth::known($state, 'liabilities') === NetWorth::OPEN)
+            <p class="hint">
+                Aucune dette connue dans ce périmètre à cette date : aucun crédit en cours, aucun découvert connu.
+                Le solde d'un compte n'est pas connu : il peut être à découvert, et les dettes ne sont donc pas dites nulles.
+            </p>
         @else
             <div class="scroll"><table class="plain">
                 <thead><tr><th>Classe, élément</th><th>D'où vient la valeur</th><th class="amount">Dû au {{ $date($day) }}</th></tr></thead>
                 <tbody>
                     @foreach (NetWorth::DEBTS as $class => $label)
-                        @continue($state['liabilities'][$class]['items'] === [])
-                        <tr><th>{{ $label }}</th><td></td><td class="amount"><strong>{{ Money::format($state['liabilities'][$class]['cents']) }}</strong></td></tr>
+                        {{-- A class nothing is part of is left out; the overdrafts stay, in words, while a balance that is not known may be one. --}}
+                        @continue(NetWorth::known($state, 'liabilities', [$class]) === NetWorth::NONE)
+                        <tr><th>{{ $label }}</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['of' => ['liabilities', [$class]]])</strong></td></tr>
                         @foreach ($state['liabilities'][$class]['items'] as $item)
                             <tr class="sub" wire:key="owed-{{ $item['kind'] }}-{{ $item['id'] }}">
                                 <td>
@@ -155,6 +178,13 @@
                                 </td>
                                 <td>@include('livewire.partials.wealth-origin')</td>
                                 <td class="amount">{{ Money::format($item['cents']) }}</td>
+                            </tr>
+                        @endforeach
+                        @foreach ($gaps($class) as $gap)
+                            <tr class="sub" wire:key="owed-unknown-{{ $gap['kind'] }}-{{ $gap['id'] }}">
+                                <td><a href="{{ route('loans', ['detail' => $gap['id']]) }}">{{ $gap['name'] }}</a></td>
+                                <td>{{ $gap['reason'] }}</td>
+                                <td class="amount"><span class="unknown">inconnu</span></td>
                             </tr>
                         @endforeach
                     @endforeach
@@ -358,8 +388,11 @@
                         <li>{{ Str::ucfirst($reason) }}.</li>
                     @endforeach
                 </ul>
-                @if ($evolution['rows']['net']['change'] === null)
+                @php($unchanged = count(array_filter($evolution['rows'], fn (array $row) => $row['change'] === null)))
+                @if ($unchanged === count($evolution['rows']))
                     Aucune variation n'est chiffrée : à l'une de ces dates, rien n'est suivi ou rien n'a de valeur connue.
+                @elseif ($unchanged > 0)
+                    Les variations chiffrées comparent les seuls éléments connus à chaque date ; une somme dont rien n'est connu à l'une des deux dates n'a ni montant, ni variation.
                 @else
                     Les variations ci-dessous comparent les seuls éléments connus à chaque date.
                 @endif
@@ -372,9 +405,9 @@
                     @php($row = $evolution['rows'][$what])
                     <tr @class(['sub' => in_array($what, ['overdraft', 'loan'], true)])>
                         @if ($line['sum']) <th>{{ $line['label'] }}</th> @else <td>{{ $line['label'] }}</td> @endif
-                        {{-- A day without any sum says why in the words of the tiles, never as zero; and no change is then given. --}}
-                        <td class="amount">@if ($row['first'] === null) @include('livewire.partials.wealth-figure', ['state' => $before]) @else {{ Money::format($row['first']) }} @endif</td>
-                        <td class="amount">@if ($row['second'] === null) @include('livewire.partials.wealth-figure', ['state' => $after]) @else {{ Money::format($row['second']) }} @endif</td>
+                        {{-- Each sum as the tiles say it: a figure, said incomplete when it is, or the words for what is no figure — and then no change is given. --}}
+                        <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $before])</td>
+                        <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $after])</td>
                         <td class="amount">@if ($row['change'] === null) <span class="unknown">—</span> @else {{ $signed($row['change']) }} @endif</td>
                     </tr>
                 @endforeach
@@ -387,14 +420,18 @@
             'columns' => array_map(fn (array $point) => [
                 'label' => $point['day']->locale('fr')->translatedFormat('M'),
                 'year' => $point['day']->format('Y'),
-                'amount' => $point['net'],
-                'soft' => ! $point['complete'],
+                // A net wealth that is no figure has no column: neither zero, nor the sum of one side alone.
+                'amount' => NetWorth::figure($point, 'net') ?? 0,
+                'soft' => NetWorth::known($point, 'net') === NetWorth::PARTIAL,
                 'href' => route('wealth', $here(['date' => $point['day']->toDateString()])),
                 'title' => 'Patrimoine net au '.$date($point['day']).' : '.$said($point),
             ], $history['months']),
         ])
-        @if (collect($history['months'])->contains(fn (array $point) => ! $point['complete']))
+        @if (collect($history['months'])->contains(fn (array $point) => NetWorth::known($point, 'net') === NetWorth::PARTIAL))
             <p class="legend"><span><span class="swatch soft"></span>Patrimoine incomplet à cette date : somme des seuls éléments connus</span></p>
+        @endif
+        @if (collect($history['months'])->contains(fn (array $point) => NetWorth::known($point, 'net') === NetWorth::UNKNOWN))
+            <p class="hint">Sans colonne : le patrimoine net de cette date est inconnu — il n'est ni nul, ni chiffré.</p>
         @endif
         <div class="scroll"><table class="plain">
             <thead><tr><th>Date</th><th class="amount">Patrimoine brut</th><th class="amount">Dettes</th><th class="amount">Patrimoine net</th></tr></thead>

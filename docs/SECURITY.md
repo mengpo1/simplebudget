@@ -260,11 +260,14 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - une requête forgée qui met `null` dans une propriété de texte d'un écran antérieur (accueil, charges)
     provoque une erreur 500 sans rien révéler ; l'écran de santé la traite comme « introuvable ».
 - **Patrimoine et foyer** (LOT-07) :
-  - la durée d'un changement de foyer croît avec le nombre de lignes privées de la personne classées dans
-    des catégories communes du foyer quitté (mesure unique, conteneur de développement : 46 ms pour aucune,
-    433 ms pour 5 000, 1 581 ms pour 20 000) : un administrateur qui chronomètre la réponse peut en déduire
-    un ordre de grandeur. Non corrigé — différer la reprise des catégories toucherait l'atomicité validée
-    (AD-024, A1) : à arbitrer par le porteur ;
+  - **canal indirect de divulgation, accepté provisoirement** (arbitrage de clôture A2 du 2026-12-03,
+    AD-025) : la durée d'un changement de foyer croît avec le nombre de lignes privées de la personne
+    classées dans des catégories communes du foyer quitté (mesure unique, conteneur de développement :
+    46 ms pour aucune, 433 ms pour 5 000, 1 581 ms pour 20 000). Elle divulgue donc indirectement un ordre
+    de grandeur du nombre de transactions privées à reclasser à un administrateur qui chronomètre la
+    réponse. Le porteur accepte provisoirement cette limite de confidentialité : l'atomicité du changement
+    est conservée (AD-024, A1), aucun traitement différé n'est introduit et le mécanisme n'est pas modifié
+    au LOT-07. Une étude ciblée de réduction de cette fuite est inscrite au LOT-08 (`ROADMAP.md`) ;
   - un foyer quitté par son dernier membre reste fermé à toute autre personne (R-33), avec ses actifs
     communs et ses clés que plus personne ne lit ; un foyer vidé avant cette règle, ou par écriture directe
     en base, ne retient personne : ses catégories personnalisées restent lisibles par son prochain membre ;
