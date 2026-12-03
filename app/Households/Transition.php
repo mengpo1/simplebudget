@@ -55,7 +55,8 @@ final class Transition
             if ($user->household_id === $household?->id) {
                 return;
             }
-            if (DB::table('accounts')->where('owner_id', $user->id)->whereNotNull('household_id')->orderBy('id')->lockForUpdate()->pluck('id')->isNotEmpty()) {
+            // Read row by row, to hold each of them: a handover in progress ends before this is answered.
+            if (DB::table('accounts')->where('owner_id', $user->id)->whereNotNull('household_id')->orderBy('id')->lockForUpdate()->pluck('id')->all() !== []) {
                 throw new DomainException("Le foyer de {$user->username} ne peut pas être modifié pour le moment.");
             }
 

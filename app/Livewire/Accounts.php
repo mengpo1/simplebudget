@@ -56,7 +56,7 @@ class Accounts extends Component
 
     public ?string $handingOverId = null;
 
-    /** @var array{to: string, confirmed: bool} the member chosen, and the explicit confirmation */
+    /** @var array<string, mixed> the member chosen (to) and the explicit confirmation (confirmed), as the browser sends them */
     public array $handover = ['to' => '', 'confirmed' => false];
 
     public bool $showArchived = false;
