@@ -10,7 +10,9 @@ use App\Models\Account;
 use App\Models\Transaction;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use DomainException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
@@ -22,7 +24,8 @@ use Livewire\Component;
 
 /**
  * The accounts of the signed-in user (AD-010): creating, changing, archiving and bringing back
- * one's own accounts, and comparing an account with the balance observed at the bank.
+ * one's own accounts, comparing an account with the balance observed at the bank, and handing a
+ * joint account over to another member of the household (AD-024).
  *
  * Every action finds its account through the visibility filter and checks the policy: an account
  * that is not visible answers "not found", whatever its identifier.
@@ -50,6 +53,11 @@ class Accounts extends Component
     public ?int $gap = null;
 
     public ?int $computed = null;
+
+    public ?string $handingOverId = null;
+
+    /** @var array<string, mixed> the member chosen (to) and the explicit confirmation (confirmed), as the browser sends them */
+    public array $handover = ['to' => '', 'confirmed' => false];
 
     public bool $showArchived = false;
 
@@ -120,6 +128,40 @@ class Accounts extends Component
         $this->managed($id)->forceFill(['archived_at' => null])->save();
     }
 
+    public function startHandingOver(string $id): void
+    {
+        $account = $this->handedOver($id);
+        $this->resetErrorBag();
+        $this->notice = null;
+        $this->reset('editingId', 'reconcilingId', 'gap', 'computed', 'handover');
+        $this->handingOverId = $account->id;
+    }
+
+    /**
+     * The holder of a joint account hands it over to another active member of the household, once
+     * they confirmed it (Account::handOverTo()). Whatever is wrong with the person named — unknown,
+     * of another household, disabled, the holder — the answer is "not found", like for an account.
+     */
+    public function handOver(): void
+    {
+        $account = $this->handedOver($this->handingOverId);
+        $this->resetErrorBag();
+        $this->validate(
+            ['handover.to' => ['required'], 'handover.confirmed' => ['accepted']],
+            ['handover.to.required' => 'Choisissez le membre du foyer à qui transmettre ce compte.', 'handover.confirmed.accepted' => 'Cochez la case pour confirmer la transmission.'],
+        );
+        $to = Arr::get($this->handover, 'to');
+        abort_unless((is_string($to) || is_int($to)) && ctype_digit((string) $to), 404);
+        try {
+            $account->handOverTo((int) $to);
+        } catch (DomainException) {
+            abort(404);
+        }
+
+        $this->reset('handingOverId', 'handover');
+        $this->notice = "Compte « {$account->name} » transmis à {$account->owner?->name} : cette personne en est désormais titulaire.";
+    }
+
     public function startReconciling(string $id): void
     {
         $account = $this->recordable($id);
@@ -172,12 +214,20 @@ class Accounts extends Component
     public function render(): View
     {
         $accounts = Account::query()->with('owner')->orderBy('name')->get();
+        $user = $this->user();
+        // Shown to its holder only, whatever identifier the browser put there.
+        $handingOver = $this->handingOverId === null ? null
+            : $accounts->first(fn (Account $account) => $account->id === $this->handingOverId && $account->isJoint() && $account->owner_id === $user->id);
 
         return view('livewire.accounts', [
+            'handingOver' => $handingOver,
+            // Who may receive it: the other members of its household whose access is not closed.
+            'members' => $handingOver === null ? new Collection
+                : User::query()->where('household_id', $handingOver->household_id)->whereKeyNot($user->id)->whereNull('disabled_at')->orderBy('name')->orderBy('id')->get(),
             'active' => $accounts->reject->isArchived(),
             'archived' => $accounts->filter->isArchived(),
             'types' => AccountType::cases(),
-            'hasHousehold' => $this->user()->household_id !== null,
+            'hasHousehold' => $user->household_id !== null,
             'editing' => $this->editingId === null ? null : $accounts->firstWhere('id', $this->editingId),
             'reconciling' => $this->reconcilingId === null ? null : $accounts->firstWhere('id', $this->reconcilingId),
         ]);
@@ -235,6 +285,15 @@ class Accounts extends Component
     {
         $account = Account::findOrNotFound($id);
         Gate::authorize('manage', $account);
+
+        return $account;
+    }
+
+    /** A joint account the current user holds: only such an account is handed over, archived or not. */
+    private function handedOver(?string $id): Account
+    {
+        $account = $this->managed($id);
+        abort_unless($account->isJoint(), 404);
 
         return $account;
     }

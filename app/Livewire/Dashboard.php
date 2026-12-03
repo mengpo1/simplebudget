@@ -7,6 +7,7 @@ use App\Enums\RecurrenceState;
 use App\Finance\Analysis;
 use App\Finance\Period;
 use App\Health\Coverage;
+use App\Households\Sharing;
 use App\Livewire\Concerns\ChoosesAccounts;
 use App\Loans\Overview as LoanOverview;
 use App\Models\Account;
@@ -14,6 +15,7 @@ use App\Models\Alert;
 use App\Models\Recurrence;
 use App\Recurring\Detector;
 use App\Recurring\Overview;
+use App\Wealth\NetWorth;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use InvalidArgumentException;
@@ -89,8 +91,13 @@ class Dashboard extends Component
             'subscriptionsMonthly' => (int) collect(Overview::of($accounts, $today, subscriptionsOnly: true))->sum('monthly'),
             // What the medical expenses of the period cost once the refunds the reader sees are deducted (App\Health\Coverage).
             'healthRemaining' => Coverage::of($period, $accounts)['totals']['remaining'],
-            // What is left to repay, confirmed, of the loans of the same accounts that are not over: a state, like cash (App\Loans\Overview).
+            // What is left to repay today of the loans of the same accounts: the values kept, with where they come from — a state, like cash (App\Loans\Overview).
             'loans' => LoanOverview::outstanding($accounts, $today),
+            // The net wealth today of everything the reader sees, whatever the period and the accounts ticked: a state (App\Wealth\NetWorth).
+            'wealth' => NetWorth::on(NetWorth::read('accessible', $today), $today),
+            // For a member of a household: their part of its common expenses over the period, and what is not split —
+            // whatever the accounts ticked. None for a person without household (App\Households\Sharing).
+            'household' => Sharing::shares($period),
             // The register, on the same accounts and days: the lines behind a figure.
             'filters' => array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]),
         ]);

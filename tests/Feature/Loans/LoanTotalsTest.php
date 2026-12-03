@@ -90,8 +90,8 @@ class LoanTotalsTest extends LoanCase
             $loan->match($this->instalment($loan, $number), $line);
         }
         // The bank took 856,07 each time for 868,57 expected with the insurance: five payments of 4 280,35 in all are set,
-        // each for a part of its instalment — 5 × 868,57 = 4 342,85 expected —, and none confirms the parts of one.
-        $this->assertSame([0, 5 * 85607, ['count' => 5, 'paid' => 5 * 85607, 'expected' => 5 * 86857]], [$this->figures($loan)['confirmed']['count'], $this->figures($loan)['confirmed']['paid'], $this->figures($loan)['partial']]);
+        // each for a part of its instalment — 5 × 868,57 = 4 342,85 expected —, and none counts for the parts of one.
+        $this->assertSame([0, 5 * 85607, ['count' => 5, 'paid' => 5 * 85607, 'expected' => 5 * 86857]], [$this->figures($loan)['matched']['count'], $this->figures($loan)['matched']['paid'], $this->figures($loan)['partial']]);
         $this->assertSame($before, $this->everything());
         $may = Analysis::totals(Period::month(2026, 5));
         // Still one fixed charge of 856,07 in May, and the same expenses: the instalment is not counted twice.
@@ -142,5 +142,56 @@ class LoanTotalsTest extends LoanCase
         $july = Analysis::totals(Period::month(2026, 7));
         $this->assertSame([-85607, -85607, 1, 'paid'], [$july['expense'], $july['fixed_charges'], $july['fixed_count'], $this->states($loan)[6]]);
         $this->assertSame([$cash - 85607, $lines + 1], [Analysis::liquidity(CarbonImmutable::today())['total'], DB::table('transactions')->count()]);
+    }
+
+    public function test_what_a_lender_says_is_left_to_repay_moves_no_total_and_writes_no_line(): void
+    {
+        // The five instalments due are paid by the five lines the bank wrote, to the cent.
+        $loan = $this->loan();
+        foreach ($this->paid as $number => $line) {
+            $loan->match($this->instalment($loan, $number), $line);
+        }
+        $kept = fn (): array => [$this->figures($loan)['outstanding']['cents'], $this->figures($loan)['outstanding']['origin']];
+        // By the payments: 10 000,00 − (814,40 + 817,80 + 821,20 + 824,63 + 828,06) = 10 000,00 − 4 106,09 = 5 893,91.
+        $this->assertSame([589391, 'payments'], $kept());
+        $before = $this->everything();
+        $register = $this->register();
+        $lines = DB::table('transactions')->count();
+        $cash = Analysis::liquidity(CarbonImmutable::today())['total'];
+
+        // The lender says 6 000,00 were left at the end of the 31st of May: 6 000,00 − 828,06 paid on the 5th of June =
+        // 5 171,94 are kept as left to repay — 721,97 less than before —, and not one figure of App\Finance has moved.
+        $first = $loan->addObservation(CarbonImmutable::parse('2026-05-31'), 600000);
+        $this->assertSame([517194, 'updated'], $kept());
+        $this->assertSame($before, $this->everything());
+        // Corrected — 5 100,00 at the end of the 10th of June —, then a second one: nothing left at all today.
+        $loan->correctObservation($first, CarbonImmutable::parse('2026-06-10'), 510000);
+        $this->assertSame([510000, 'observed'], $kept());
+        $second = $loan->addObservation(CarbonImmutable::today(), 0);
+        $this->assertSame([0, 'observed'], $kept());
+        $this->assertSame($before, $this->everything());
+        // A debt said to be repaid is no money received: cash is what it was, and so is every balance.
+        $this->assertSame($cash, Analysis::liquidity(CarbonImmutable::today())['total']);
+        // Removed, one then the other: by the payments again.
+        $loan->removeObservation($second);
+        $loan->removeObservation($first);
+        $this->assertSame([589391, 'payments'], $kept());
+        $this->assertSame($before, $this->everything());
+
+        // From the page too: entered, corrected, removed.
+        $page = $this->page($this->alice, ['detail' => $loan->id])->set('observation.on', '2026-05-31')->set('observation.principal', '6 000,00')->call('saveObservation', $loan->id)->assertHasNoErrors();
+        $entered = DB::table('loan_observations')->sole();
+        $this->assertSame([$loan->id, '2026-05-31', 600000], [$entered->loan_id, $entered->observed_on, $entered->principal_cents]);
+        $this->assertSame($before, $this->everything());
+        $page->call('startObserving', $entered->id)->set('observation.principal', '5 950')->call('saveObservation', $loan->id)->assertHasNoErrors();
+        // 5 950,00 − 828,06 = 5 121,94.
+        $this->assertSame([512194, 'updated'], $kept());
+        $page->call('removeObservation', $entered->id)->assertHasNoErrors();
+        $this->assertSame(0, DB::table('loan_observations')->count());
+
+        // Not one total moved, and not one line was written, changed, removed or made: the register is what it was, to the byte.
+        $this->assertSame($before, $this->everything());
+        $this->assertSame($register, $this->register());
+        $this->assertSame($lines, DB::table('transactions')->count());
     }
 }

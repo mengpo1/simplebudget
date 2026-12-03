@@ -36,7 +36,8 @@ use Illuminate\Support\Facades\Gate;
  *
  * It belongs to the account its instalments are paid from: who sees the account sees it, and nobody
  * else (VisibleToCurrentUser). Every change — of its terms, of its schedule, of what pays an
- * instalment — keeps its author and its moment, readable by the readers of the account.
+ * instalment, of what its lender said was left to repay — keeps its author and its moment, readable
+ * by the readers of the account.
  *
  * The schedule worked out here is an estimate (App\Loans\Amortisation), never the schedule of the
  * bank: the one of the lender is imported or entered by hand, and followed as it is.
@@ -81,8 +82,8 @@ class Loan extends Model
 
     public const FREQUENCIES = [Frequency::Monthly, Frequency::Quarterly, Frequency::HalfYearly, Frequency::Yearly];
 
-    /** The same answer whether a loan, an instalment or a line is unknown or out of reach of the person acting. */
-    public const NOT_FOUND = 'Ce crédit, cette échéance ou cette opération n’existe pas, ou ne vous est pas accessible.';
+    /** The same answer whether a loan, an instalment, an observation or a line is unknown or out of reach of the person acting. */
+    public const NOT_FOUND = 'Ce crédit, cette échéance, ce constat ou cette opération n’existe pas, ou ne vous est pas accessible.';
 
     private const MATCHED_AFTER = 'Une échéance suivante est déjà rapprochée d’un paiement : détachez-la d’abord, l’échéancier ne se refait pas sous un paiement.';
 
@@ -145,6 +146,16 @@ class Loan extends Model
     }
 
     /**
+     * What its lender said was left to repay, at the end of the days a person entered: oldest first.
+     *
+     * @return HasMany<LoanObservation, $this>
+     */
+    public function observations(): HasMany
+    {
+        return $this->hasMany(LoanObservation::class)->orderBy('loan_observations.observed_on');
+    }
+
+    /**
      * The lines of the register that may pay an instalment of this loan, as the current user sees
      * them: lines of its account, ordinary — neither an adjustment nor a line of a confirmed
      * transfer —, of money going out, that count (dated today or before: a line dated after today
@@ -204,6 +215,11 @@ class Loan extends Model
     {
         $this->changing(function () use ($terms) {
             $this->take($terms);
+            // What was observed of the loan stays within it: the day it was taken never comes after an observation.
+            $first = $this->isDirty('started_on') ? $this->observations()->first() : null;
+            if ($first !== null && $first->observed_on->lt($this->started_on)) {
+                throw new DomainException('La date du prêt ne suit pas un constat déjà saisi ('.$first->observed_on->format('d/m/Y').') : corrigez ou retirez d’abord ce constat.');
+            }
             if ($this->isDirty()) {
                 $this->remember('crédit modifié : '.implode(', ', array_unique(array_intersect_key(self::CHANGES, $this->getDirty()))));
                 $this->save();
@@ -425,6 +441,58 @@ class Loan extends Model
     }
 
     /**
+     * A person enters what a document of the lender says was left to repay at the end of a day
+     * (AD-024): from that day on, what is kept as left to repay starts from this amount, less the
+     * principal of the payments the bank dated after it (App\Loans\Overview::outstandingOn()). One
+     * observation for a day, today at the latest and never before the loan was taken; zero is an
+     * amount — the loan is repaid. No line of the register is written, and no total reads it.
+     */
+    public function addObservation(CarbonImmutable $on, int $principal): LoanObservation
+    {
+        return $this->changing(function () use ($on, $principal) {
+            $this->observable($on, $principal, null);
+            $observation = new LoanObservation;
+            $observation->forceFill(['loan_id' => $this->id, 'observed_on' => $on->toDateString(), 'principal_cents' => $principal, 'created_by' => self::actor()->id])->save();
+            $this->remember('constat saisi : '.Money::format($principal).' au '.$on->format('d/m/Y'));
+            $this->save();
+
+            return $observation;
+        });
+    }
+
+    /**
+     * A person corrects an observation — its day, its amount. What it said before stays in the history.
+     */
+    public function correctObservation(LoanObservation $observation, CarbonImmutable $on, int $principal): void
+    {
+        $this->changing(function () use ($observation, $on, $principal) {
+            $own = $this->ownObservation($observation);
+            $this->observable($on, $principal, $own);
+            $before = Money::format($own->principal_cents).' au '.$own->observed_on->format('d/m/Y');
+            $own->forceFill(['observed_on' => $on->toDateString(), 'principal_cents' => $principal]);
+            if ($own->isDirty()) {
+                $own->save();
+                $this->remember("constat corrigé : {$before} devient ".Money::format($principal).' au '.$on->format('d/m/Y'));
+                $this->save();
+            }
+        });
+    }
+
+    /**
+     * A person takes an observation back: what is left to repay is read again without it. What it
+     * said stays in the history.
+     */
+    public function removeObservation(LoanObservation $observation): void
+    {
+        $this->changing(function () use ($observation) {
+            $own = $this->ownObservation($observation);
+            $own->delete();
+            $this->remember('constat retiré : '.Money::format($own->principal_cents).' au '.$own->observed_on->format('d/m/Y'));
+            $this->save();
+        });
+    }
+
+    /**
      * A person says that the loan is over — repaid, bought back, renegotiated elsewhere. Its schedule
      * and its history stay; it is no longer counted in what is left to repay.
      */
@@ -552,6 +620,42 @@ class Loan extends Model
     private function own(LoanInstalment $instalment): LoanInstalment
     {
         $own = $this->schedule()->whereKey($instalment->id)->lockForUpdate()->first();
+        if ($own === null) {
+            throw new DomainException(self::NOT_FOUND);
+        }
+
+        return $own;
+    }
+
+    /**
+     * What an observation must be to be kept — entered, or corrected ($own is then the one corrected).
+     * The loan is locked by whoever writes one: two observations of the same day never both pass.
+     */
+    private function observable(CarbonImmutable $on, int $principal, ?LoanObservation $own): void
+    {
+        $day = $on->toDateString();
+        $others = $this->observations()->where('loan_observations.observed_on', $day);
+        if ($own !== null) {
+            $others->whereKeyNot($own->id);
+        }
+        $problem = match (true) {
+            $principal < 0 || $principal > self::MAX_CENTS => 'Un capital restant dû constaté est positif ou nul, et de '.Money::format(self::MAX_CENTS).' au plus.',
+            $day > CarbonImmutable::today()->toDateString() => 'Un constat porte sur aujourd’hui au plus tard : ce qui sera dû un jour à venir ne se constate pas.',
+            $day < $this->started_on->toDateString() => 'Un constat ne précède pas la date du prêt ('.$this->started_on->format('d/m/Y').').',
+            $others->exists() => 'Un constat existe déjà au '.$on->format('d/m/Y').' : corrigez-le, ou retirez-le d’abord.',
+            default => null,
+        };
+        if ($problem !== null) {
+            throw new DomainException($problem);
+        }
+    }
+
+    /**
+     * The observation given, read again within this loan and locked: one of another loan is none.
+     */
+    private function ownObservation(LoanObservation $observation): LoanObservation
+    {
+        $own = $this->observations()->whereKey($observation->id)->lockForUpdate()->first();
         if ($own === null) {
             throw new DomainException(self::NOT_FOUND);
         }

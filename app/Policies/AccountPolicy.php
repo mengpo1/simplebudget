@@ -28,7 +28,8 @@ class AccountPolicy
     }
 
     /**
-     * Only the owner changes the account itself, archives it or brings it back (AD-010).
+     * Only the owner changes the account itself, archives it or brings it back (AD-010) — and, for a
+     * joint account, hands it over to another member of the household, who then is the owner (AD-024).
      */
     public function manage(User $user, Account $account): bool
     {

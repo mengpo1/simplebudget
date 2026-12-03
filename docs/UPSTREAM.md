@@ -186,3 +186,18 @@ Les décisions marquées « à arbitrer » attendent le porteur (`ROADMAP.md`, l
 | Dates futures : Firefly III `app/Support/Steam.php` ; Actual `desktop-client/src/hooks/usePreviewTransactions.ts` | Firefly III accepte une date future et l'exclut du solde « à une date » ; Actual compte tout de suite une transaction réelle future dans le solde, et garde ses échéances programmées comme des aperçus qui ne sont pas des transactions | Principe retenu : ce qui est prévu n'est pas une transaction (les échéances d'un crédit restent dans son échéancier) ; règle des dates futures du registre à arbitrer |
 | Mécanismes natifs | Lecteur CSV et profils de colonnes du LOT-03 (`App\Imports`), arithmétique entière et décimale exacte de PHP, contraintes et index de PostgreSQL | **Utilisés** : aucun composant ajouté |
 
+## 10. Patrimoine, épargne et répartition (LOT-07)
+
+Examen ciblé fait avant toute implémentation, aux commits épinglés (§1) ; l'étude d'ensemble n'a pas été refaite.
+Les décisions marquées « à arbitrer » attendent le porteur (`ROADMAP.md`, lot en cours).
+
+| Source | Constat (lu) | Décision |
+|---|---|---|
+| Firefly III `app/Helpers/Report/NetWorth.php`, `app/Support/Steam.php`, `app/Http/Controllers/Chart/ReportController.php` | Patrimoine net = somme des soldes des comptes à une date, recalculée depuis les transactions (`date <= jour`) ; l'historique rappelle ce calcul date par date ; aucun instantané stocké | Principe retenu : le patrimoine d'une date se recalcule depuis le registre (`Account::balanceOn`), sans table d'instantanés |
+| Firefly III `app/Http/Controllers/Json/BoxController.php` | Entrent dans le patrimoine les comptes d'actif et de passif dont l'option `include_net_worth` n'est pas refusée | Idée notée : ici tous les comptes visibles entrent ; une option d'exclusion ne sera ajoutée que sur besoin |
+| Actual `packages/desktop-client/src/components/reports/spreadsheets/net-worth-spreadsheet.ts` | Série recalculée : solde de départ puis cumul par intervalle ; un compte de solde négatif compte comme une dette ; les deux lignes d'un virement interne de dates différentes sont recalées pour que le total ne varie pas entre elles | Principes retenus : un découvert est une dette, comptée une fois ; le cas du virement à cheval sur deux dates est testé (ici la somme des soldes varie entre les deux dates, R-07) |
+| Actual `packages/desktop-client/src/accounts/reconciliation.ts` ; Firefly III `app/Http/Controllers/Account/ReconcileController.php` | La valeur d'un placement ou d'un bien se met à jour par une **transaction** d'ajustement ; aucune valorisation datée hors du registre | Écarté : une valorisation n'est pas une transaction (DF-018, DF-030) ; une table de valorisations datées est écrite pour le projet |
+| Firefly III `CurrencyExchangeRate`, `PiggyBank`, `PiggyBankEvent` | Seules valeurs datées hors transaction : des taux de change ; les tirelires sont des mises de côté à l'intérieur d'un compte | Rien à reprendre |
+| Firefly III `UserGroup`, `UserRoleEnum` ; Actual `user_access` | Multi-utilisateurs par droits d'accès à des données partagées ; aucune quote-part d'une dépense par personne | Rien à reprendre : la répartition est écrite pour le projet (DF-017, DF-027) |
+| Actual `packages/loot-core/src/server/rules/rule.ts`, `server/budget/goal-template.ts` | Répartition en entiers au prorata, arrondie, le dernier élément absorbant le reste ; pas de plus fort reste | Écarté : le reste irait toujours à la même personne ; la méthode du plus fort reste avec départage fixe, déjà inscrite (`FINANCE.md` §1), est écrite pour le projet |
+

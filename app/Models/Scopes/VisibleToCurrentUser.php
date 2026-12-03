@@ -4,6 +4,8 @@ namespace App\Models\Scopes;
 
 use App\Models\Account;
 use App\Models\Alert;
+use App\Models\Asset;
+use App\Models\AssetValuation;
 use App\Models\Category;
 use App\Models\HealthFollowup;
 use App\Models\Import;
@@ -11,9 +13,14 @@ use App\Models\ImportProfile;
 use App\Models\ImportRow;
 use App\Models\Loan;
 use App\Models\LoanInstalment;
+use App\Models\LoanObservation;
 use App\Models\Recurrence;
 use App\Models\Reimbursement;
+use App\Models\SplitKey;
+use App\Models\SplitKeyShare;
 use App\Models\Transaction;
+use App\Models\TransactionSplit;
+use App\Models\TransactionSplitShare;
 use App\Models\TransactionVersion;
 use App\Models\Transfer;
 use App\Models\User;
@@ -34,7 +41,12 @@ use Illuminate\Support\Facades\Auth;
  * A recurring expense and an alert follow the account they belong to.
  * A health refund set against an expense is visible to whoever sees both lines, and to nobody else;
  * what is said of the health follow-up of a line follows that line.
- * A loan belongs to the account its instalments are paid from, and its instalments follow it.
+ * A loan belongs to the account its instalments are paid from; its instalments, and what its lender
+ * said was left to repay, follow it.
+ * An asset valued by hand is visible to its holder when private, to the members of its household when
+ * common; its valuations follow it.
+ * The keys by which a household splits its common expenses are visible to its members of the moment;
+ * the split a person gave one line follows that line. Their shares follow them.
  */
 class VisibleToCurrentUser implements Scope
 {
@@ -71,13 +83,28 @@ class VisibleToCurrentUser implements Scope
             // What a person said of the health follow-up of a line follows that line.
             $model instanceof HealthFollowup => $builder->whereIn($model->qualifyColumn('transaction_id'), Transaction::withTrashed()->select('transactions.id')),
             // A loan belongs to the account its instalments are paid from: who sees the account sees the loan, its
-            // schedule and what pays it, and nobody else — whatever their role (AD-022).
+            // schedule, what pays it and what was observed of it, and nobody else — whatever their role (AD-022, AD-024).
             $model instanceof Loan => $builder->whereIn($model->qualifyColumn('account_id'), Account::query()->select('id')),
-            $model instanceof LoanInstalment => $builder->whereIn($model->qualifyColumn('loan_id'), Loan::query()->select('id')),
+            $model instanceof LoanInstalment, $model instanceof LoanObservation => $builder->whereIn($model->qualifyColumn('loan_id'), Loan::query()->select('id')),
             // One's own private categories, and the common ones of one's household (R-17).
             $model instanceof Category => $builder->where(fn (Builder $category) => $category
                 ->where($model->qualifyColumn('user_id'), $user->id)
                 ->when($user->household_id !== null, fn (Builder $common) => $common->orWhere($model->qualifyColumn('household_id'), $user->household_id))),
+            // An asset valued by hand: its holder alone when it is private, the members of its household of the
+            // moment when it is common — a former member no longer, a new one from the first day (AD-024).
+            $model instanceof Asset => $builder->where(fn (Builder $asset) => $asset
+                ->where($model->qualifyColumn('user_id'), $user->id)
+                ->when($user->household_id !== null, fn (Builder $common) => $common->orWhere($model->qualifyColumn('household_id'), $user->household_id))),
+            $model instanceof AssetValuation => $builder->whereIn($model->qualifyColumn('asset_id'), Asset::query()->select('id')),
+            // The keys by which a household splits its common expenses: its members of the moment — a former member
+            // no longer, a new one from the first day, past keys included — and nobody without a household (AD-024, A3 and D).
+            $model instanceof SplitKey => $user->household_id === null
+                ? $builder->whereRaw('1 = 0')
+                : $builder->where($model->qualifyColumn('household_id'), $user->household_id),
+            $model instanceof SplitKeyShare => $builder->whereIn($model->qualifyColumn('split_key_id'), SplitKey::query()->select('id')),
+            // The split a person gave one line follows that line, removed or not: seen by whoever sees its account.
+            $model instanceof TransactionSplit => $builder->whereIn($model->qualifyColumn('transaction_id'), Transaction::withTrashed()->select('transactions.id')),
+            $model instanceof TransactionSplitShare => $builder->whereIn($model->qualifyColumn('transaction_split_id'), TransactionSplit::query()->select('id')),
             default => $builder->whereRaw('1 = 0'), // any other model: nothing is visible
         };
     }

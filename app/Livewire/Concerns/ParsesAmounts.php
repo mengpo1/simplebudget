@@ -25,11 +25,15 @@ trait ParsesAmounts
      * today or before — nothing is recorded for a day that has not come (AD-022). That last bound
      * is left out where a caller says so: the day a record already had stays as it is, even after today.
      *
+     * The first rule that fails ends the check: what is not written as a day is never handed to the
+     * bounds, which would try to read it as any text a date parser accepts. "required" stays first:
+     * a form where the day is optional replaces that one rule.
+     *
      * @return list<string>
      */
     private function day(bool $upToToday = true): array
     {
-        return ['required', 'string', 'date_format:Y-m-d', 'after:1900-01-01', $upToToday ? 'before_or_equal:today' : 'before:2200-01-01'];
+        return ['required', 'bail', 'string', 'date_format:Y-m-d', 'after:1900-01-01', $upToToday ? 'before_or_equal:today' : 'before:2200-01-01'];
     }
 
     /** An amount as it can be typed back into a field: "1 234,56", without the currency sign. */

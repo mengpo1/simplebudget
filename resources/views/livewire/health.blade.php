@@ -157,7 +157,8 @@
                                                                     <td>{{ $relation->author?->name }}<br><span class="hint">{{ $relation->created_at->setTimezone(config('app.timezone'))->format('d/m/Y') }}</span></td>
                                                                     <td>
                                                                         @if ($relation->undone_at !== null)
-                                                                            défait le {{ $relation->undone_at->setTimezone(config('app.timezone'))->format('d/m/Y') }} par {{ $relation->undoer?->name }}
+                                                                            {{-- Undone by nobody: a change of household untied what nobody could reach any more (AD-024). --}}
+                                                                            défait le {{ $relation->undone_at->setTimezone(config('app.timezone'))->format('d/m/Y') }} {{ $relation->undone_by === null ? 'lors d\'un changement de foyer' : 'par '.$relation->undoer?->name }}
                                                                         @elseif ($entry['counts'])
                                                                             compté
                                                                         @else

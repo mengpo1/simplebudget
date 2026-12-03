@@ -3,12 +3,14 @@
 namespace App\Models;
 
 use App\Enums\AccountType;
+use App\Enums\AdminActionType;
 use App\Models\Concerns\IdentifiedByUuid;
 use App\Models\Scopes\VisibleToCurrentUser;
 use Carbon\CarbonImmutable;
 use Database\Factories\AccountFactory;
 use DateTimeInterface;
 use DomainException;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,10 +18,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A bank account. Private when household_id is null, joint (shared with that household) otherwise:
- * this is chosen when the account is created and never changes afterwards (AD-010).
+ * this is chosen when the account is created and never changes afterwards (AD-010). Its holder does
+ * not change either, with one exception: the holder of a joint account may hand it over to another
+ * member of the household (handOverTo(), AD-024).
  *
  * @property string $id
  * @property int $owner_id
@@ -39,6 +45,9 @@ class Account extends Model
     use HasFactory, IdentifiedByUuid;
 
     public const OPENING_NOT_AFTER_TODAY = 'La date du solde initial ne peut pas être postérieure à aujourd’hui : un solde initial est un solde constaté.';
+
+    /** The one answer of a refused handover, whatever was wrong with the account or with the person named. */
+    private const NO_HANDOVER = 'Ce compte ou cette personne est introuvable.';
 
     protected static function booted(): void
     {
@@ -122,6 +131,47 @@ class Account extends Model
     {
         return $this->household_id === $other->household_id
             && ($this->household_id !== null || $this->owner_id === $other->owner_id);
+    }
+
+    /**
+     * The holder of a joint account hands it over to another member of its household, who answers
+     * for it from then on (AD-024, the one exception to AD-010): changing it, archiving it, bringing
+     * it back — and handing it over in turn. Nothing else changes: neither its household nor its
+     * being joint, nor any line, balance, loan, recurring expense, alert or import; no line gets a
+     * version. An archived account is handed over too: otherwise its holder could never leave.
+     *
+     * Only by its holder, to an active member of the same household who is not that holder. Every
+     * refusal is the same one: it tells nothing about a person named by a forged identifier. The
+     * person who receives is told in their journal (AdminAction), and asked nothing beforehand.
+     *
+     * The row of the person who receives is held first, then the account, and both are read again:
+     * the order of a change of household (App\Households\Transition), which therefore comes before
+     * or after, never in between — a joint account is never held outside its household.
+     */
+    public function handOverTo(int $recipientId): void
+    {
+        $holder = Auth::user();
+        if (! $holder instanceof User) {
+            throw new AuthorizationException;
+        }
+
+        DB::transaction(function () use ($holder, $recipientId) {
+            $recipient = User::query()->whereKey($recipientId)->lock('for no key update')->first();
+            // Through the visibility filter, like every account a person acts on.
+            $account = self::query()->whereKey($this->id)->lockForUpdate()->first();
+            if ($account === null || ! $account->isJoint() || $account->owner_id !== $holder->id
+                || $recipient === null || $recipient->id === $holder->id || $recipient->isDisabled() || $recipient->household_id !== $account->household_id) {
+                throw new DomainException(self::NO_HANDOVER);
+            }
+
+            // By a plain query: the holder never changes through the model (saving), and nothing else is written.
+            self::query()->whereKey($account->id)->toBase()->update(['owner_id' => $recipient->id]);
+            // The marks the journal itself is written with are no part of a name quoted in it.
+            AdminAction::record(AdminActionType::JointAccountReceived, $recipient, 'compte « '.trim(str_replace(['«', '»', '→'], '', $account->name)).' »');
+
+            $this->setRawAttributes(['owner_id' => $recipient->id] + $this->getAttributes(), true);
+            $this->unsetRelation('owner');
+        });
     }
 
     /**

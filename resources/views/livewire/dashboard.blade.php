@@ -161,14 +161,48 @@
                 </div>
                 <div class="tile">
                     <p class="label">Capital restant dû</p>
-                    <p class="value">{{ Money::format($loans['cents']) }}</p>
+                    @if ($loans['count'] > 0 && $loans['incoherent'] === $loans['count'])
+                        <p class="value unknown">inconnu</p>
+                    @else
+                        <p class="value">{{ Money::format($loans['cents']) }}@if ($loans['incoherent'] > 0) <span class="hint">partiel</span>@endif</p>
+                    @endif
                     <p class="hint">
-                        Confirmé, sur {{ $loans['count'] }} crédit(s) en cours de ces comptes : capital emprunté moins le capital des échéances payées
-                        ({{ $loans['paid']['computed'] }} calculée(s), donc de ventilation estimée ; {{ $loans['paid']['imported'] }} fournie(s) par le prêteur ;
-                        {{ $loans['paid']['manual'] }} corrigée(s) à la main) et moins {{ Money::format($loans['deemed']) }} de capital réputé remboursé avant le suivi (toujours une estimation).
+                        Valeur retenue, sur {{ $loans['count'] }} crédit(s) en cours de ces comptes{{ $loans['count'] === 0 ? '.' : ' :' }}
+                        @if ($loans['count'] > 0)
+                            {{ $loans['origins']['observed'] }} constatée(s), {{ $loans['origins']['updated'] }} actualisée(s) depuis un constat,
+                            {{ $loans['origins']['payments'] }} d'après les paiements.
+                        @endif
+                        @if ($loans['estimated'] > 0) Estimation pour {{ $loans['estimated'] }} d'entre eux : une ventilation calculée ou une échéance réputée payée entre dans le calcul. @endif
+                        @if ($loans['incomplete'] > 0) Historique de paiements incomplet pour {{ $loans['incomplete'] }} d'entre eux : la dette est peut-être surestimée. @endif
+                        @if ($loans['incoherent'] > 0) Incohérence pour {{ $loans['incoherent'] }} d'entre eux : aucune valeur n'est retenue pour eux, et le total est incomplet. @endif
                         <a href="{{ route('loans') }}">Crédits</a>
                     </p>
                 </div>
+                <div class="tile">
+                    <p class="label">Patrimoine net au {{ $wealth['day']->format('d/m/Y') }}</p>
+                    <p class="value">@include('livewire.partials.wealth-figure', ['state' => $wealth, 'what' => 'net'])</p>
+                    <p class="hint">
+                        Ce qui est possédé moins ce qui est dû aujourd'hui, sur tout ce que vous voyez — quels que soient la période et les comptes cochés.
+                        @if (! $wealth['complete']) Incomplet : {{ count($wealth['missing']) }} élément(s) sans valeur connue, qui ne sont pas comptés pour zéro. @endif
+                        @include('livewire.partials.wealth-uncomputed', ['state' => $wealth])
+                        <a href="{{ route('wealth') }}">Patrimoine</a>
+                    </p>
+                </div>
+                @if ($household !== null)
+                    @php($days = ['du' => $span->from->toDateString(), 'au' => $span->to->toDateString()])
+                    <div class="tile">
+                        <p class="label">Ma quote-part des dépenses communes</p>
+                        <p class="value">{{ Money::format(-$household['own']) }}</p>
+                        <p class="hint">
+                            Votre part des dépenses des comptes joints du foyer sur la période, quels que soient les comptes cochés : une répartition, ni un virement ni une dette.
+                            @if ($household['unassigned']['lines'] > 0)
+                                <a href="{{ route('transactions', ['repartition' => 'none'] + $days) }}">{{ $household['unassigned']['lines'] }} dépense(s) commune(s) non répartie(s)</a>
+                                ({{ Money::format(-$household['unassigned']['cents']) }}) : elles ne sont dans la part de personne.
+                            @endif
+                            <a href="{{ route('household', ['periode' => 'custom'] + $days) }}">Foyer</a>
+                        </p>
+                    </div>
+                @endif
             </div>
 
             <section class="card">

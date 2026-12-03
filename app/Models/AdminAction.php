@@ -12,6 +12,8 @@ use Illuminate\Support\Facades\Auth;
 
 /**
  * One line of the journal of sensitive administrative actions: who did what to whom, and when.
+ * It also keeps the one action of a member that changes who answers for an account: a joint account
+ * handed over to another member of the household (AD-024), told to the person who receives it.
  *
  * The journal never holds a secret (password, two-factor secret or code) nor any amount. It is
  * append-only: the database refuses every deletion and every change of a line (see the migration),
@@ -53,14 +55,18 @@ class AdminAction extends Model
     }
 
     /**
-     * A person is always followed by their identifier and their role, so that no displayed name
-     * can pass for the command line.
+     * A person is always followed by their identifier and the capacity they acted in, so that no
+     * displayed name can pass for the command line. Every line is the action of an administrator
+     * but one: a joint account is handed over by the member who held it (AD-024), whatever their role.
      */
     public function authorName(): string
     {
-        return $this->actor === null
-            ? 'ligne de commande du serveur'
-            : "{$this->actor->name} ({$this->actor->username}), administrateur";
+        if ($this->actor === null) {
+            return 'ligne de commande du serveur';
+        }
+        $capacity = $this->action === AdminActionType::JointAccountReceived ? 'précédent titulaire' : 'administrateur';
+
+        return "{$this->actor->name} ({$this->actor->username}), {$capacity}";
     }
 
     /**

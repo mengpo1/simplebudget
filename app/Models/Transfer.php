@@ -32,6 +32,10 @@ use Illuminate\Support\Facades\Gate;
  * same whether its other leg is hidden from them, untracked or unknown: no answer of this class
  * tells these cases apart.
  *
+ * A record never stays with an author who lost access to one of its lines: when a person changes
+ * household, their transfers that reach an account they no longer see are split or handed to the
+ * holder of that account, with the change itself (App\Households\Transition, AD-024).
+ *
  * @property string $id
  * @property int $created_by
  * @property CarbonImmutable|null $confirmed_at
