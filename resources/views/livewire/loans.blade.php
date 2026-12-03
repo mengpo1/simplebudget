@@ -123,18 +123,33 @@
                 <div class="scroll"><table class="plain">
                     <thead>
                         <tr>
-                            <th>Crédit</th><th>Compte</th><th class="amount">Capital restant dû confirmé</th><th class="amount">Capital restant dû théorique</th>
+                            <th>Crédit</th><th>Compte</th><th class="amount">Capital restant dû retenu</th><th class="amount">Capital restant dû théorique</th>
+                            <th class="amount">Capital restant dû d'après les paiements</th><th class="amount">Dernier constat</th>
                             <th class="amount">Échéance</th><th>Prochaine échéance</th><th>État</th><th>Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($loans as $entry)
-                            @php([$loan, $sums] = [$entry['loan'], $entry['figures']])
+                            @php([$loan, $sums, $kept] = [$entry['loan'], $entry['figures'], $entry['figures']['outstanding']])
                             <tr wire:key="loan-{{ $loan->id }}">
                                 <td>{{ $loan->name }}<br><span class="hint">{{ $loan->lender ?? 'prêteur non précisé' }}</span></td>
                                 <td>{{ $loan->account->name }}</td>
-                                <td class="amount">{{ Money::format($sums['outstanding']) }}</td>
-                                <td class="amount">{{ Money::format($sums['theoretical']) }}</td>
+                                <td class="amount">
+                                    @if ($kept['cents'] === null) <span class="unknown">inconnu</span> @else {{ Money::format($kept['cents']) }} @endif
+                                    <br>@include('livewire.partials.loan-outstanding', ['kept' => $kept])
+                                </td>
+                                <td class="amount">@if ($kept['theoretical'] === null) <span class="unknown">—</span> @else {{ Money::format($kept['theoretical']) }} @endif</td>
+                                <td class="amount">
+                                    @if ($kept['payments'] !== null) {{ Money::format($kept['payments']) }}
+                                    @elseif ($kept['origin'] === 'none') <span class="unknown">—</span>
+                                    @else <span class="unknown">inconnu</span><br><span class="hint">incohérent</span>
+                                    @endif
+                                </td>
+                                <td class="amount">
+                                    @if ($kept['observed'] === null) <span class="unknown">aucun</span>
+                                    @else {{ Money::format($kept['observed']) }}<br><span class="hint">le {{ $kept['observed_on']->format('d/m/Y') }}</span>
+                                    @endif
+                                </td>
                                 <td class="amount">
                                     {{ Money::format($loan->payment_cents + $loan->insurance_cents) }}
                                     <br><span class="hint">{{ $loan->frequency->label() }}{{ $loan->insurance_cents > 0 ? ', assurance comprise' : '' }}</span>
@@ -159,9 +174,12 @@
                     </tbody>
                 </table></div>
                 <p class="hint">
-                    <strong>Confirmé</strong> : capital emprunté moins le capital des échéances payées — un paiement réel couvre leur total attendu — et moins celui des
-                    échéances réputées payées avant le suivi, qui est toujours une estimation. Une échéance partiellement payée ne le diminue pas.
+                    <strong>Retenu</strong> : s'il existe un constat, le dernier constat moins le capital des seules échéances dont le paiement est daté par la banque
+                    après lui ; sinon la valeur d'après les paiements. Son origine est toujours dite, avec ce qui la fragilise : estimation, historique incomplet, incohérence.
                     <strong>Théorique</strong> : ce que l'échéancier laisse après la dernière échéance échue, que son paiement soit rapproché ou non.
+                    <strong>D'après les paiements</strong> : capital emprunté moins le capital des échéances payées — un paiement réel couvre leur total attendu — et moins celui des
+                    échéances réputées payées avant le suivi, qui est toujours une estimation. Une échéance partiellement payée ne le diminue pas.
+                    <strong>Constat</strong> : capital restant dû à la fin d'un jour, saisi d'après un document du prêteur.
                 </p>
             @endif
         </section>
@@ -191,22 +209,57 @@
                     </p>
                 @endif
 
-                <div class="tiles">
+                {{-- What is left to repay today: the value kept with its name, then the other values, each with its own name. --}}
+                @php($kept = $figures['outstanding'])
+                <div class="tiles wide">
                     <div class="tile">
-                        <p class="label">Capital restant dû confirmé</p>
-                        <p class="value">{{ Money::format($figures['outstanding']) }}</p>
+                        <p class="label">Capital restant dû retenu au {{ now()->format('d/m/Y') }}</p>
+                        @if ($kept['cents'] === null)
+                            <p class="value unknown">inconnu</p>
+                        @else
+                            <p class="value">{{ Money::format($kept['cents']) }}</p>
+                        @endif
+                        <p class="hint">@include('livewire.partials.loan-outstanding', ['kept' => $kept])</p>
+                    </div>
+                    <div class="tile">
+                        <p class="label">Capital restant dû théorique au {{ now()->format('d/m/Y') }}</p>
+                        @if ($kept['theoretical'] === null)
+                            <p class="value unknown">—</p>
+                        @else
+                            <p class="value">{{ Money::format($kept['theoretical']) }}</p>
+                        @endif
+                        <p class="hint">D'après l'échéancier seul, après la dernière échéance échue.</p>
+                    </div>
+                    <div class="tile">
+                        <p class="label">Capital restant dû d'après les paiements</p>
+                        @if ($kept['payments'] !== null)
+                            <p class="value">{{ Money::format($kept['payments']) }}</p>
+                        @elseif ($kept['origin'] === 'none')
+                            <p class="value unknown">—</p>
+                        @else
+                            <p class="value unknown">inconnu</p>
+                            <p class="error">Incohérence : le capital des échéances payées ou réputées payées dépasse le capital emprunté. Aucune valeur n'est donnée, et rien n'est compté pour zéro.</p>
+                        @endif
                         <p class="hint">
-                            Capital emprunté moins le capital de {{ $figures['confirmed']['count'] }} échéance(s) payée(s)
-                            ({{ $figures['confirmed']['sources']['computed'] }} calculée(s), donc de ventilation estimée ; {{ $figures['confirmed']['sources']['imported'] }} fournie(s) par le prêteur ;
-                            {{ $figures['confirmed']['sources']['manual'] }} corrigée(s) à la main) et moins {{ Money::format($figures['deemed']['principal']) }} de capital réputé remboursé
+                            Capital emprunté moins le capital de {{ $figures['matched']['count'] }} échéance(s) payée(s)
+                            ({{ $figures['matched']['sources']['computed'] }} calculée(s), donc de ventilation estimée ; {{ $figures['matched']['sources']['imported'] }} fournie(s) par le prêteur ;
+                            {{ $figures['matched']['sources']['manual'] }} corrigée(s) à la main) et moins {{ Money::format($figures['deemed']['principal']) }} de capital réputé remboursé
                             avant le suivi (toujours une estimation). Une échéance partiellement payée ne le diminue pas.
                         </p>
                     </div>
                     <div class="tile">
-                        <p class="label">Capital restant dû théorique au {{ now()->format('d/m/Y') }}</p>
-                        <p class="value">{{ Money::format($figures['theoretical']) }}</p>
-                        <p class="hint">D'après l'échéancier seul, après la dernière échéance échue.</p>
+                        <p class="label">Dernier constat</p>
+                        @if ($kept['observed'] === null)
+                            <p class="value unknown">aucun</p>
+                            <p class="hint">Aucun capital restant dû n'a été saisi d'après un document du prêteur.</p>
+                        @else
+                            <p class="value">{{ Money::format($kept['observed']) }}</p>
+                            <p class="hint">Capital restant dû constaté à la fin du {{ $kept['observed_on']->format('d/m/Y') }}, d'après le prêteur.</p>
+                        @endif
                     </div>
+                </div>
+
+                <div class="tiles">
                     <div class="tile">
                         <p class="label">Échéances échues non rapprochées</p>
                         <p class="value">{{ $figures['overdue'] }}</p>
@@ -223,6 +276,54 @@
                     </div>
                 </div>
 
+                <h3>Constats du capital restant dû</h3>
+                <p class="hint">
+                    Un constat est le capital restant dû à la fin du jour indiqué, tel que le donne un document du prêteur — relevé, tableau d'amortissement à jour, attestation.
+                    À partir de ce jour, la valeur retenue part du dernier constat et n'en déduit que le capital des échéances dont le paiement est daté par la banque après lui :
+                    ce qui a été payé ce jour-là ou avant est déjà dans le montant constaté, et une échéance réputée payée n'en est jamais déduite.
+                    Un constat ne crée aucune opération et ne change aucun total ; il se corrige et se retire, et chaque décision reste lisible ci-dessous.
+                </p>
+                @if ($observations->isEmpty())
+                    <p class="hint">Aucun constat n'est saisi pour ce crédit.</p>
+                @else
+                    <div class="scroll"><table class="plain">
+                        <thead><tr><th>Date du constat</th><th class="amount">Capital restant dû constaté</th><th>Saisi par</th><th>Actions</th></tr></thead>
+                        <tbody>
+                            @foreach ($observations as $observed)
+                                <tr wire:key="observation-{{ $observed->id }}">
+                                    <td>{{ $observed->observed_on->format('d/m/Y') }}</td>
+                                    <td class="amount">{{ Money::format($observed->principal_cents) }}</td>
+                                    <td>{{ $observed->author?->name ?? '—' }}</td>
+                                    <td class="actions">
+                                        <button type="button" class="link" wire:click="startObserving('{{ $observed->id }}')">Corriger le constat</button>
+                                        <button type="button" class="link danger" wire:click="removeObservation('{{ $observed->id }}')"
+                                            wire:confirm="Retirer le constat du {{ $observed->observed_on->format('d/m/Y') }} ? Le capital restant dû sera relu sans lui ; ce qu'il disait reste dans les décisions.">Retirer</button>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table></div>
+                @endif
+                <form wire:submit="saveObservation('{{ $open->id }}')" wire:key="observation-form-{{ $observingId }}">
+                    <div class="row">
+                        <div>
+                            <label for="observation-on">Date du constat</label>
+                            <input id="observation-on" type="date" wire:model="observation.on" max="{{ now()->toDateString() }}" required>
+                        </div>
+                        <div>
+                            <label for="observation-principal">Capital restant dû à la fin de ce jour</label>
+                            <input id="observation-principal" type="text" inputmode="decimal" wire:model="observation.principal" placeholder="6 700,00" required>
+                        </div>
+                        <button type="submit" class="secondary">{{ $observingId === '' ? 'Ajouter le constat' : 'Enregistrer la correction' }}</button>
+                        @if ($observingId !== '')
+                            <button type="button" class="secondary" wire:click="cancel">Annuler</button>
+                        @endif
+                    </div>
+                    @foreach (['on', 'principal'] as $field)
+                        @error('observation.'.$field) <p class="error" role="alert">{{ $message }}</p> @enderror
+                    @endforeach
+                </form>
+
                 <h3>Payé, remboursé, coût</h3>
                 <div class="scroll"><table class="plain">
                     <thead>
@@ -234,15 +335,15 @@
                     <tbody>
                         <tr>
                             <td>
-                                <strong>Confirmé</strong><br><span class="hint">{{ $figures['confirmed']['count'] }} échéance(s) rapprochée(s) d'un paiement réel qui couvre leur total attendu</span>
+                                <strong>Paiements rapprochés</strong><br><span class="hint">{{ $figures['matched']['count'] }} échéance(s) rapprochée(s) d'un paiement réel qui couvre leur total attendu</span>
                                 @if ($figures['partial']['count'] > 0)
                                     <br><span class="hint">{{ $figures['partial']['count'] }} échéance(s) partiellement payée(s) : {{ Money::format($figures['partial']['paid']) }} payés
-                                        pour {{ Money::format($figures['partial']['expected']) }} attendus — parts non confirmées</span>
+                                        pour {{ Money::format($figures['partial']['expected']) }} attendus — aucune de leurs parts n'est comptée</span>
                                 @endif
                             </td>
-                            <td class="amount">{{ Money::format($figures['confirmed']['paid']) }}</td>
+                            <td class="amount">{{ Money::format($figures['matched']['paid']) }}</td>
                             @foreach (['principal', 'interest', 'insurance', 'fees', 'cost'] as $part)
-                                <td class="amount">{{ Money::format($figures['confirmed'][$part]) }}</td>
+                                <td class="amount">{{ Money::format($figures['matched'][$part]) }}</td>
                             @endforeach
                         </tr>
                         <tr>
@@ -273,9 +374,9 @@
                 <p class="hint">
                     Coût financier = intérêts + assurance + frais. Les mensualités payées sont celles des opérations bancaires rapprochées, y compris pour une échéance
                     partiellement payée ; la répartition des échéances payées est lue dans
-                    l'échéancier : {{ $figures['confirmed']['sources']['computed'] }} échéance(s) calculée(s) — une estimation —,
-                    {{ $figures['confirmed']['sources']['imported'] }} fournie(s) par le prêteur, {{ $figures['confirmed']['sources']['manual'] }} corrigée(s) à la main.
-                    @if ($figures['confirmed']['gap'] !== 0) Écart entre les paiements et le total attendu des échéances payées : {{ Money::format($figures['confirmed']['gap']) }}. @endif
+                    l'échéancier : {{ $figures['matched']['sources']['computed'] }} échéance(s) calculée(s) — une estimation —,
+                    {{ $figures['matched']['sources']['imported'] }} fournie(s) par le prêteur, {{ $figures['matched']['sources']['manual'] }} corrigée(s) à la main.
+                    @if ($figures['matched']['gap'] !== 0) Écart entre les paiements et le total attendu des échéances payées : {{ Money::format($figures['matched']['gap']) }}. @endif
                     Frais de dossier payés à part : {{ Money::format($open->fees_cents) }}.
                     Coût total prévu du crédit, frais de dossier compris : <strong>{{ Money::format($figures['planned']['cost_with_fees']) }}</strong> — une estimation,
                     pour {{ Money::format($figures['planned']['total']) }} d'échéances prévues.

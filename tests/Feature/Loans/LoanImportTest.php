@@ -310,7 +310,7 @@ class LoanImportTest extends LoanCase
         $this->assertSame([$paid[3]->id, null], [$this->instalment($loan, 2)->transaction_id, $this->instalment($loan, 3)->transaction_id]);
         $this->assertSame(['paid', 'paid', 'unmatched', 'unmatched', 'planned'], array_slice($this->states($loan), 0, 5));
         // The payment of February pays nothing any more: it is a line of the register as before, free to be set again.
-        $this->assertSame(81780 + 82120, $this->figures($loan)['confirmed']['principal']);
+        $this->assertSame(81780 + 82120, $this->figures($loan)['matched']['principal']);
         $this->assertSame(0, DB::table('loan_instalments')->where('transaction_id', $paid[1]->id)->count());
         // The schedule does not repay what was borrowed, and the page says so.
         $this->assertFalse($this->figures($loan)['settles']);

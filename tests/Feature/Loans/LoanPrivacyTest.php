@@ -79,10 +79,15 @@ class LoanPrivacyTest extends LoanCase
             $this->assertSame([null, null, 0, 0], [Loan::query()->find($this->private->id), LoanInstalment::query()->find($first->id), LoanInstalment::query()->where('loan_id', $this->private->id)->count(), Loan::query()->where('account_id', $this->courant->id)->count()]);
             $this->assertNull(Transaction::query()->find($this->paid->id));
             $seesJoint = $other->household_id === $this->household->id;
-            // On the home page: what is left of the joint loan for a member of the household, nothing for anybody else — and
-            // nothing of what Alice's own loan rests on: its instalment paid is counted for her alone.
-            $nothingPaid = ['paid' => ['computed' => 0, 'imported' => 0, 'manual' => 0], 'deemed' => 0];
-            $this->assertSame(($seesJoint ? ['cents' => 1000000, 'count' => 1] : ['cents' => 0, 'count' => 0]) + $nothingPaid, Overview::outstanding(null, CarbonImmutable::today()));
+            // On the home page: what is left of the joint loan for a member of the household — by the payments, none
+            // of which is set: its five instalments due wait —, nothing for anybody else. And nothing of what Alice's own
+            // loan rests on: its instalment paid, whose split is an estimate, is counted for her alone.
+            $this->assertSame(
+                $seesJoint
+                    ? ['cents' => 1000000, 'count' => 1, 'origins' => ['observed' => 0, 'updated' => 0, 'payments' => 1], 'estimated' => 0, 'incomplete' => 1, 'incoherent' => 0]
+                    : ['cents' => 0, 'count' => 0, 'origins' => ['observed' => 0, 'updated' => 0, 'payments' => 0], 'estimated' => 0, 'incomplete' => 0, 'incoherent' => 0],
+                Overview::outstanding(null, CarbonImmutable::today()),
+            );
 
             // The page, opened on its identifier or not, and the home page: not a word, a figure or an identifier of it.
             foreach ([$this->page($other), $this->page($other, ['detail' => $this->private->id]), Livewire::actingAs($other)->test(Dashboard::class), Livewire::actingAs($other)->withQueryParams(['comptes' => $this->courant->id])->test(Dashboard::class)] as $page) {
@@ -151,14 +156,16 @@ class LoanPrivacyTest extends LoanCase
         $this->assertSame($lines, $mine());
         $this->actingAs($this->alice);
         // 25 000,00 − 497,25 of principal paid by the first instalment.
-        $this->assertSame(['paid', 2450275, 2], [$this->states($this->private)[1], $this->figures($this->private)['outstanding'], Loan::query()->count()]);
-        // She alone reads what that figure rests on: with the joint loan, 24 502,75 + 10 000,00 left, one instalment paid — its split worked out here.
-        $this->assertSame(['cents' => 3450275, 'count' => 2, 'paid' => ['computed' => 1, 'imported' => 0, 'manual' => 0], 'deemed' => 0], Overview::outstanding(null, CarbonImmutable::today()));
+        $this->assertSame(['paid', 2450275, 2], [$this->states($this->private)[1], $this->figures($this->private)['outstanding']['cents'], Loan::query()->count()]);
+        // She alone reads what that figure rests on: with the joint loan, 24 502,75 + 10 000,00 left, both by the payments;
+        // one value is an estimate — her instalment paid, its split worked out here —, and both loans have instalments
+        // due without a payment.
+        $this->assertSame(['cents' => 3450275, 'count' => 2, 'origins' => ['observed' => 0, 'updated' => 0, 'payments' => 2], 'estimated' => 1, 'incomplete' => 2, 'incoherent' => 0], Overview::outstanding(null, CarbonImmutable::today()));
 
         // A visitor is sent to the sign-in page; without anybody signed in, nothing is read and nothing is written.
         $this->app['auth']->forgetGuards();
         $this->get('/credits')->assertRedirect('/login');
-        $this->assertSame([0, 0, ['cents' => 0, 'count' => 0, 'paid' => ['computed' => 0, 'imported' => 0, 'manual' => 0], 'deemed' => 0]], [Loan::query()->count(), LoanInstalment::query()->count(), Overview::outstanding(null, CarbonImmutable::today())]);
+        $this->assertSame([0, 0, ['cents' => 0, 'count' => 0, 'origins' => ['observed' => 0, 'updated' => 0, 'payments' => 0], 'estimated' => 0, 'incomplete' => 0, 'incoherent' => 0]], [Loan::query()->count(), LoanInstalment::query()->count(), Overview::outstanding(null, CarbonImmutable::today())]);
         $this->assertSame(Loan::NOT_FOUND, $this->refusal(fn () => $this->private->end(CarbonImmutable::today())));
         $this->assertSame(Loan::NOT_FOUND, $this->refusal(fn () => Loan::open($this->courant, $this->terms())));
         $this->assertSame($stored, $this->stored());

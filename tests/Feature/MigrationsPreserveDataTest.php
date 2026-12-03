@@ -6,9 +6,11 @@ use App\Categories\Nomenclature;
 use App\Finance\Analysis;
 use App\Finance\Period;
 use App\Households\Transition;
+use App\Loans\Overview;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Household;
+use App\Models\Loan;
 use App\Models\Reimbursement;
 use App\Models\Transaction;
 use App\Models\Transfer;
@@ -109,6 +111,8 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame([0, 0], [DB::table('reimbursements')->count(), DB::table('health_followups')->count()]);
         // It adds the two tables of the loans as well, empty: no loan, no instalment and no payment of one that a person did not enter.
         $this->assertSame([0, 0], [DB::table('loans')->count(), DB::table('loan_instalments')->count()]);
+        // LOT-07 adds the table of what lenders said was left to repay, empty: nothing was observed that a person did not enter.
+        $this->assertSame([true, 0], [Schema::hasTable('loan_observations'), DB::table('loan_observations')->count()]);
         unset($line, $version, $account);
         $this->assertSame($before, $after);
 
@@ -229,8 +233,27 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame('23505', $this->sqlState(fn () => DB::table('loan_instalments')->insert($payment + $next)), 'One line paying two instalments.');
         DB::table('loan_instalments')->insert($next);   // due on a day to come: an instalment is no line of the register
         $this->assertSame('23503', $this->sqlState(fn () => DB::table('transactions')->where('id', $payment['transaction_id'])->delete()), 'A line that pays an instalment is not erased.');
-        DB::table('loans')->where('id', $loan['id'])->delete();   // its instalments go with it, and the line they named stays
+        // What a lender said was left to repay: of a loan that exists, entered by a person who exists, no negative amount
+        // and none beyond what a loan may be, one for a day of its loan. Zero is an amount: the loan is repaid.
+        $observation = ['id' => '13131313-1313-4313-8313-131313131313', 'loan_id' => $loan['id'], 'observed_on' => '2026-03-31', 'principal_cents' => 760000, 'created_by' => 1,
+            'created_at' => now(), 'updated_at' => now()];
+        foreach ([['principal_cents' => -1], ['principal_cents' => 10000000000001]] as $wrong) {
+            $this->assertSame('23514', $this->sqlState(fn () => DB::table('loan_observations')->insert($wrong + $observation)), 'An observation out of bounds: '.json_encode($wrong));
+        }
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('loan_observations')->insert(['loan_id' => '88888888-8888-4888-8888-888888888888'] + $observation)), 'An observation of no loan.');
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('loan_observations')->insert(['created_by' => 999999] + $observation)), 'An observation entered by nobody who exists.');
+        foreach (['loan_id', 'observed_on', 'principal_cents', 'created_by'] as $required) {
+            $this->assertSame('23502', $this->sqlState(fn () => DB::table('loan_observations')->insert([$required => null] + $observation)), "An observation without its {$required}.");
+        }
+        DB::table('loan_observations')->insert($observation);
+        $this->assertSame('23505', $this->sqlState(fn () => DB::table('loan_observations')->insert(['id' => '14141414-1414-4414-8414-141414141414', 'principal_cents' => 1] + $observation)), 'Two observations of one loan for the same day.');
+        DB::table('loan_observations')->insert(['id' => '14141414-1414-4414-8414-141414141414', 'observed_on' => '2026-04-30', 'principal_cents' => 0] + $observation);
+        DB::table('loan_observations')->insert(['id' => '15151515-1515-4515-8515-151515151515', 'observed_on' => '2026-05-31', 'principal_cents' => 10000000000000] + $observation);
+        // An observation is no line of the register: three are held, and the lines are the seven that were.
+        $this->assertSame([3, 7], [DB::table('loan_observations')->count(), DB::table('transactions')->count()]);
+        DB::table('loans')->where('id', $loan['id'])->delete();   // its instalments and its observations go with it, and the line they named stays
         $this->assertSame([0, 7], [DB::table('loan_instalments')->count(), DB::table('transactions')->count()]);
+        $this->assertSame(0, DB::table('loan_observations')->count());
 
         // The journal of administration actions is still protected by its trigger.
         try {
@@ -287,7 +310,14 @@ class MigrationsPreserveDataTest extends TestCase
         $february = Analysis::totals(Period::month(2026, 2));
         $this->assertSame([-4590, 1], [$february['fixed_charges'], $february['fixed_count']]);
 
-        // The repair of LOT-07 came last, and added no table: undoing it changes nothing — what it settled stays settled.
+        // The observations of what is left to repay of the loans came last (LOT-07): they are undone first. Their table
+        // goes, and nothing else moves.
+        $this->assertTrue(Schema::hasTable('loan_observations'));
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertSame([false, true, true, true, true], [Schema::hasTable('loan_observations'), Schema::hasTable('loans'), Schema::hasTable('loan_instalments'), Schema::hasTable('reimbursements'), Schema::hasTable('health_followups')]);
+        $this->assertSame([true, null, null, null, null, true, null], $marks('transactions', 'id'));
+
+        // The repair of LOT-07 came before them, and added no table: undoing it changes nothing — what it settled stays settled.
         $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
         $this->assertSame([true, true, true, true], [Schema::hasTable('loans'), Schema::hasTable('loan_instalments'), Schema::hasTable('reimbursements'), Schema::hasTable('health_followups')]);
         $this->assertSame([true, null, null, null, null, true, null], $marks('transactions', 'id'));
@@ -328,6 +358,11 @@ class MigrationsPreserveDataTest extends TestCase
         $joint = Account::factory()->ownedBy($alice)->joint()->opening(100000, '2025-12-31')->create(['name' => 'Compte commun']);
         $own = Account::factory()->ownedBy($bob)->opening(0, '2025-12-31')->create(['name' => 'Courant Bob']);
         $category = fn (Household $household, string $code): string => DB::table('categories')->where('household_id', $household->id)->where('code', $code)->sole()->id;
+        // A loan as LOT-06 stored it, on the joint account: 10 000,00 at 5 % over 12 months from the 5th of February,
+        // its schedule worked out, no payment set against it.
+        $this->actingAs($alice);
+        $loan = Loan::open($joint, ['name' => 'Prêt synthétique', 'lender' => 'Banque Exemple', 'principal_cents' => 1000000, 'started_on' => '2026-01-05', 'rate_milli_percent' => 5000,
+            'instalments' => 12, 'frequency' => 'monthly', 'payment_cents' => null, 'insurance_cents' => 0, 'fees_cents' => 0, 'first_due_on' => '2026-02-05', 'followed_from' => null]);
         $line = function (User $author, Account $account, string $on, int $cents, string $label, ?string $categoryId = null): Transaction {
             $this->actingAs($author);
             $line = Transaction::factory()->on($account)->create(['booked_on' => $on, 'amount_cents' => $cents, 'label' => $label]);
@@ -381,6 +416,8 @@ class MigrationsPreserveDataTest extends TestCase
             $rows('users'), $rows('admin_actions'),
         ];
         $before = $ofTheHousehold();
+        $loans = [$rows('loans'), $rows('loan_instalments')];
+        $this->assertSame([1, 12, false], [count($loans[0]), count($loans[1]), Schema::hasTable('loan_observations')]);
         $counts = fn (): array => array_map(fn (string $table) => DB::table($table)->count(), ['transactions', 'transaction_versions', 'reimbursements', 'alerts', 'categories']);
         $counted = $counts();
         $this->travel(5)->minutes();
@@ -413,6 +450,14 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame($counted, $counts());
         // Nothing of the household, of the journal, nor of the person who had nothing to settle was written.
         $this->assertSame($before, $ofTheHousehold());
+
+        // The loan and its schedule are what they were, to the byte, and nothing was observed for it: what is left to
+        // repay is still read by the payments — none is set, so the 10 000,00 borrowed, five instalments due waiting —
+        // beside what the schedule leaves after the fifth: 5 893,91.
+        $this->assertSame([$loans, 0], [[$rows('loans'), $rows('loan_instalments')], DB::table('loan_observations')->count()]);
+        $this->actingAs($alice);
+        $left = Overview::outstandingOn(Overview::read(Loan::query()->findOrFail($loan->id), CarbonImmutable::today()), CarbonImmutable::today());
+        $this->assertSame([1000000, 'payments', null, null, 589391, 5], [$left['cents'], $left['origin'], $left['observed'], $left['observed_on'], $left['theoretical'], $left['missing']]);
 
         // What Bob could not reach is his again, or no longer his at all.
         $this->actingAs($bob->refresh());

@@ -13,6 +13,7 @@ use App\Models\Account;
 use App\Models\Import;
 use App\Models\Loan;
 use App\Models\LoanInstalment;
+use App\Models\LoanObservation;
 use App\Models\Transaction;
 use Carbon\CarbonImmutable;
 use Closure;
@@ -33,15 +34,17 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 use Livewire\WithFileUploads;
 
 /**
- * Loans (REQ-20, AD-022): the loans of the accounts the reader sees, and for one of them its
- * figures — what is confirmed by real payments apart from what is estimated —, its whole repayment
- * schedule, the payment set against each instalment, the schedule of the lender imported from a
- * file, corrections by hand, an early repayment, and who decided what.
+ * Loans (REQ-20, AD-022, AD-024): the loans of the accounts the reader sees, and for one of them
+ * its figures — what was really paid apart from what is estimated, and what is left to repay, each
+ * value with its name and where it comes from —, its whole repayment schedule, the payment set
+ * against each instalment, what its lender said was left to repay on given days, the schedule of
+ * the lender imported from a file, corrections by hand, an early repayment, and who decided what.
  *
  * Nothing is computed here (App\Loans\Amortisation, App\Loans\Overview) and every rule is in
- * App\Models\Loan. Every loan, instalment and line is found through the visibility filter — what
- * is not visible answers "not found" — and nothing here ever writes a line of the register: an
- * instalment is no transaction, and paying one is a relation with a line that is already there.
+ * App\Models\Loan. Every loan, instalment, observation and line is found through the visibility
+ * filter — what is not visible answers "not found" — and nothing here ever writes a line of the
+ * register: an instalment is no transaction, paying one is a relation with a line that is already
+ * there, and an observation is an amount read in a document of the lender.
  */
 #[Layout('components.layout')]
 #[Title('Crédits')]
@@ -75,6 +78,12 @@ class Loans extends Component
 
     /** @var array<string, mixed> an early repayment: its day, the principal repaid and fees, as the browser sends them */
     public array $early = ['on' => '', 'principal' => '', 'fees' => ''];
+
+    /** The observation being corrected; '' while the form enters a new one. */
+    public string $observingId = '';
+
+    /** @var array<string, mixed> what the lender said was left to repay: the day and the amount, as the browser sends them */
+    public array $observation = ['on' => '', 'principal' => ''];
 
     /** @var mixed the schedule of the lender, while it is being imported: an uploaded file, erased once confirmed or given up */
     public $file = null;
@@ -118,7 +127,7 @@ class Loans extends Component
     {
         $this->begin();
         $this->forgetUpload();
-        $this->reset('correctingId', 'matchingId', 'part', 'early');
+        $this->reset('correctingId', 'matchingId', 'part', 'early', 'observingId', 'observation');
         $this->openId = $id === $this->openId || ! Str::isUuid($id) ? '' : $id;
     }
 
@@ -176,7 +185,7 @@ class Loans extends Component
     public function cancel(): void
     {
         $this->begin();
-        $this->reset('editing', 'form', 'correctingId', 'part', 'matchingId');
+        $this->reset('editing', 'form', 'correctingId', 'part', 'matchingId', 'observingId', 'observation');
     }
 
     /**
@@ -279,6 +288,51 @@ class Loans extends Component
         $instalment = $this->instalment($instalmentId);
         $this->attempt(fn () => $instalment->loan->unmatch($instalment));
         $this->notice = "Échéance n° {$instalment->number} détachée de son paiement. L’opération reste telle quelle au registre.";
+    }
+
+    public function startObserving(string $id): void
+    {
+        $observation = $this->observation($id);
+        $this->observingId = $observation->id;
+        $this->observation = ['on' => $observation->observed_on->toDateString(), 'principal' => $this->plain($observation->principal_cents)];
+    }
+
+    /**
+     * A person enters what a document of the lender says was left to repay at the end of a day, or
+     * corrects an observation already entered. Nothing is written in the register.
+     */
+    public function saveObservation(string $loanId): void
+    {
+        $loan = $this->loan($loanId);
+        $corrected = $this->observingId === '' ? null : $this->observation($this->observingId, $loan);
+        $text = fn (string $key): string => is_string($typed = Arr::get($this->observation, $key)) ? trim($typed) : '';
+        $this->observation = ['on' => $text('on'), 'principal' => $text('principal')];
+        $this->validate(['observation.on' => $this->day(), 'observation.principal' => ['required', 'string']], [
+            'observation.on.before_or_equal' => 'Un constat porte sur aujourd’hui au plus tard : ce qui sera dû un jour à venir ne se constate pas.',
+            'observation.on.*' => 'Indiquez la date du constat.',
+            'observation.principal.required' => 'Indiquez le capital restant dû constaté.',
+        ]);
+        $principal = $this->cents('observation.principal', $this->observation['principal']);
+        $on = CarbonImmutable::parse($this->observation['on']);
+
+        $this->attempt(function () use ($loan, $corrected, $on, $principal): void {
+            if ($corrected === null) {
+                $loan->addObservation($on, $principal);
+            } else {
+                $loan->correctObservation($corrected, $on, $principal);
+            }
+        });
+        $this->reset('observingId', 'observation');
+        $this->notice = ($corrected === null ? 'Constat enregistré' : 'Constat corrigé').' : '.Money::format($principal).' de capital restant dû à la fin du '.$on->format('d/m/Y')
+            .'. Seuls les paiements que la banque date après ce jour en sont déduits. Aucune opération n’est créée, et aucun total ne change.';
+    }
+
+    public function removeObservation(string $id): void
+    {
+        $observation = $this->observation($id);
+        $this->attempt(fn () => $observation->loan->removeObservation($observation));
+        $this->reset('observingId', 'observation');
+        $this->notice = 'Constat du '.$observation->observed_on->format('d/m/Y').' retiré : le capital restant dû est relu sans lui. Ce qu’il disait reste dans les décisions du crédit.';
     }
 
     public function end(string $loanId): void
@@ -412,6 +466,8 @@ class Loans extends Component
             'edited' => $loans->firstWhere('id', $this->editing),
             'rows' => $detail === null ? [] : $detail['rows'],
             'figures' => $detail === null ? null : $detail['figures'],
+            // What was observed of the loan that is open, latest first, each with who entered it.
+            'observations' => $detail === null ? null : $detail['observations']->load('author')->reverse()->values(),
             'choices' => $matching === null ? null : Overview::choices($open, $matching['instalment']),
             'import' => $open === null ? null : $this->importing($open),
             'frequencies' => Loan::FREQUENCIES,
@@ -559,6 +615,17 @@ class Loans extends Component
         Gate::authorize('update', $instalment->loan->account);
 
         return $instalment;
+    }
+
+    /** An observation of a loan the current user sees and may decide about — of that loan, when one is given — or "not found". */
+    private function observation(string $id, ?Loan $of = null): LoanObservation
+    {
+        $this->begin();
+        $observation = Str::isUuid($id) ? LoanObservation::query()->with('loan.account')->find($id) : null;
+        abort_if($observation === null || $observation->loan === null || $observation->loan->account === null || ($of !== null && ! $observation->loan->is($of)), 404);
+        Gate::authorize('update', $observation->loan->account);
+
+        return $observation;
     }
 
     /**

@@ -176,6 +176,20 @@ abstract class LoanCase extends TestCase
     }
 
     /**
+     * What is left to repay of a loan at the end of a day, for the current user: the loan is read
+     * once, as of today, then the answer worked out for that day — the four named values, the one
+     * kept, where it comes from and what is to be known of it. The day observed is given as a text.
+     *
+     * @return array{cents: ?int, origin: string, observed_on: ?string, estimated: bool, missing: int, incoherent: bool, base: ?int, repaid: ?int, theoretical: ?int, payments: ?int, observed: ?int, updated: ?int}
+     */
+    protected function outstanding(Loan $loan, string $on): array
+    {
+        $value = Overview::outstandingOn(Overview::read($loan, CarbonImmutable::today()), CarbonImmutable::parse($on));
+
+        return array_replace($value, ['observed_on' => $value['observed_on']?->toDateString()]);
+    }
+
+    /**
      * What the history of a loan says, in order, with who decided.
      *
      * @return list<string>

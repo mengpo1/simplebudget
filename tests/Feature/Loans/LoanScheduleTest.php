@@ -351,31 +351,33 @@ class LoanScheduleTest extends LoanCase
         $figures = $this->figures($loan);
         // Deemed repaid before the follow-up — an estimate —: 23 632,51 of principal and 15 744,09 of interest.
         $this->assertSame(['count' => 71, 'principal' => 2363251, 'interest' => 1574409, 'insurance' => 0, 'fees' => 0, 'cost' => 1574409], $figures['deemed']);
-        // Nothing is confirmed by a payment. Left to repay, confirmed: 100 000,00 − 23 632,51 = 76 367,49; by the
+        // Nothing is paid by a payment. Left to repay, by the payments: 100 000,00 − 23 632,51 = 76 367,49; by the
         // schedule alone, after the instalment of the 5th of June 2026: 74 171,72.
-        $this->assertSame([0, 0, 7636749, 7417172, 6], [$figures['confirmed']['count'], $figures['confirmed']['paid'], $figures['outstanding'], $figures['theoretical'], $figures['overdue']]);
+        $this->assertSame([0, 0, 7636749, 7417172, 6], [$figures['matched']['count'], $figures['matched']['paid'], $figures['outstanding']['cents'], $figures['outstanding']['theoretical'], $figures['overdue']]);
+        // That value rests on instalments deemed paid — an estimate —, and six instalments due since have no payment.
+        $this->assertSame(['payments', true, 6], [$figures['outstanding']['origin'], $figures['outstanding']['estimated'], $figures['outstanding']['missing']]);
         $this->assertSame(['2026-07-05', 55460], [$figures['next']['on']->toDateString(), $figures['next']['total']]);
 
-        // The six instalments of 2026 paid and set against their lines: 2 195,77 of principal more are confirmed.
+        // The six instalments of 2026 paid and set against their lines: 2 195,77 of principal more are repaid.
         foreach (range(72, 77) as $number) {
             $loan->match($this->instalment($loan, $number), $this->line($this->courant, $this->schedule($loan)[$number][0], -55460));
         }
         $figures = $this->figures($loan);
-        $this->assertSame([6, 6 * 55460, 219577, 113183, 7636749 - 219577, 7417172, 0], [$figures['confirmed']['count'], $figures['confirmed']['paid'], $figures['confirmed']['principal'], $figures['confirmed']['interest'], $figures['outstanding'], $figures['theoretical'], $figures['overdue']]);
-        // A real payment found for an instalment of before the follow-up: it is confirmed, and no longer only deemed paid.
+        $this->assertSame([6, 6 * 55460, 219577, 113183, 7636749 - 219577, 7417172, 0], [$figures['matched']['count'], $figures['matched']['paid'], $figures['matched']['principal'], $figures['matched']['interest'], $figures['outstanding']['cents'], $figures['outstanding']['theoretical'], $figures['overdue']]);
+        // A real payment found for an instalment of before the follow-up: it is paid, and no longer only deemed paid.
         $loan->match($this->instalment($loan, 71), $this->line($this->courant, '2025-12-05', -55460));
         $figures = $this->figures($loan);
-        $this->assertSame([70, 7, 'paid', 7417172], [$figures['deemed']['count'], $figures['confirmed']['count'], $this->states($loan)[71], $figures['outstanding']]);
+        $this->assertSame([70, 7, 'paid', 7417172], [$figures['deemed']['count'], $figures['matched']['count'], $this->states($loan)[71], $figures['outstanding']['cents']]);
 
         // Followed from the start instead: nothing is deemed paid, every instalment without a payment waits.
         $loan->amend($this->terms(['name' => 'Prêt immobilier', 'principal_cents' => 10000000, 'rate_milli_percent' => 3000, 'instalments' => 240, 'started_on' => '2020-01-05', 'first_due_on' => '2020-02-05']));
         $this->assertSame(['unmatched' => 70, 'paid' => 7, 'planned' => 163], array_count_values($this->states($loan)));
-        $this->assertSame(10000000 - 219577 - 36277, $this->figures($loan)['outstanding']);
+        $this->assertSame(10000000 - 219577 - 36277, $this->figures($loan)['outstanding']['cents']);
         // Followed from a day to come: what is due and unpaid is deemed paid, but no instalment to come ever is —
         // 163 stay planned, and what is left is what the schedule leaves today, 74 171,72.
         $loan->amend($this->terms(['name' => 'Prêt immobilier', 'principal_cents' => 10000000, 'rate_milli_percent' => 3000, 'instalments' => 240, 'started_on' => '2020-01-05', 'first_due_on' => '2020-02-05', 'followed_from' => '2030-01-01']));
         $this->assertSame(['deemed' => 70, 'paid' => 7, 'planned' => 163], array_count_values($this->states($loan)));
-        $this->assertSame([7417172, 7417172], [$this->figures($loan)['outstanding'], $this->figures($loan)['theoretical']]);
+        $this->assertSame([7417172, 7417172], [$this->figures($loan)['outstanding']['cents'], $this->figures($loan)['outstanding']['theoretical']]);
     }
 
     public function test_a_loan_is_ended_and_reopened_by_a_person(): void
