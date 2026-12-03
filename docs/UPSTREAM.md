@@ -201,3 +201,18 @@ Les décisions marquées « à arbitrer » attendent le porteur (`ROADMAP.md`, l
 | Firefly III `UserGroup`, `UserRoleEnum` ; Actual `user_access` | Multi-utilisateurs par droits d'accès à des données partagées ; aucune quote-part d'une dépense par personne | Rien à reprendre : la répartition est écrite pour le projet (DF-017, DF-027) |
 | Actual `packages/loot-core/src/server/rules/rule.ts`, `server/budget/goal-template.ts` | Répartition en entiers au prorata, arrondie, le dernier élément absorbant le reste ; pas de plus fort reste | Écarté : le reste irait toujours à la même personne ; la méthode du plus fort reste avec départage fixe, déjà inscrite (`FINANCE.md` §1), est écrite pour le projet |
 
+## 11. Exports, sauvegardes et déploiement (LOT-08)
+
+Examen ciblé fait avant toute implémentation, aux commits épinglés (§1) ; l'étude d'ensemble n'a pas été refaite.
+Les choix qui en découlent sont consignés en AD-026.
+
+| Source | Constat (lu) | Décision |
+|---|---|---|
+| Firefly III `app/Support/Export/ExportDataGenerator.php`, commande `firefly-iii:export-data` | Exports CSV par entité, écrits avec `League\Csv\Writer` et le formateur `League\Csv\EscapeFormula` (préfixe d'apostrophe contre l'injection de formules), construits en mémoire ; dates au format Atom ; un export par utilisateur | Principe retenu : même bibliothèque, déjà présente ici (`league/csv`), et même protection, appliquée aux seules cellules de texte pour ne pas préfixer les montants négatifs. Rien de copié : l'export est écrit pour le registre, en flux |
+| Actual `packages/loot-core/src/server/budgetfiles/backups.ts`, `server/cloud-storage.ts` (`exportBuffer`) | Sauvegarde = copie du fichier SQLite dans une archive, rotation des copies, cache vidé avant export ; restauration par remplacement du fichier, l'état précédent gardé comme « dernière version » | Idées retenues : rotation par nombre, données éphémères exclues, état précédent conservé à la restauration. Mécanisme non repris : la base est PostgreSQL |
+| Laravel `response()->streamDownload()`, `lazyById()` | Réponse en flux native, lecture par lots à mémoire bornée | Retenu pour tous les exports : aucun fichier temporaire, aucun stockage |
+| Livewire `SupportFileDownloads` | Une action qui renvoie un téléchargement le met entièrement en mémoire puis l'encode en base64 dans la réponse | Écarté pour les exports : contrôleur HTTP ordinaire |
+| PostgreSQL 16 `pg_dump` / `pg_restore` (format custom) | Instantané cohérent pendant le service, archive compressée et listable, restauration en une transaction (`--single-transaction --exit-on-error`), exclusion des données d'une table | Retenu tel quel pour la sauvegarde technique ; `pg_dump` exécuté dans le conteneur de la base pour avoir toujours la version du serveur |
+| Image officielle `postgres:16` | Contient `pg_dump`, `pg_restore`, `gpg` et `sha256sum` ; l'image applicative ne contient aucun client PostgreSQL | Aucun outil ajouté à l'image applicative, aucun service de sauvegarde |
+| GnuPG (`gpg --encrypt --recipient-file`) | Chiffrement à clé publique sans trousseau ni base de confiance ; présent sur l'hôte de développement (2.4) et dans l'image PostgreSQL | Retenu : seule la clé publique est sur le serveur. `age` (plus simple, mais à installer partout) écarté |
+| Fortify (double authentification) | Secret TOTP et codes de secours chiffrés avec `APP_KEY` ; mots de passe hachés, indépendants de la clé | `APP_KEY` est un secret de restauration, conservé hors des sauvegardes |
