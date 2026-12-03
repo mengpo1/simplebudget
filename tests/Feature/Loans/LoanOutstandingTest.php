@@ -240,13 +240,15 @@ class LoanOutstandingTest extends LoanCase
         $this->assertStringNotContainsString('<p class="value">', $tile);
         $this->assertSame(1, substr_count($tile, 'class="value'));
         $this->assertDoesNotMatchRegularExpression('/[^0-9]0,00/u', $tile);
-        // The home page leaves it out of the sum and says the sum is not whole; alone, nothing is summed at all.
-        $this->assertSame(['cents' => 0, 'count' => 1, 'origins' => ['observed' => 0, 'updated' => 1, 'payments' => 0], 'estimated' => 0, 'incomplete' => 0, 'incoherent' => 1], Overview::outstanding(null, CarbonImmutable::today()));
+        // The home page leaves it out of the sum and says the sum is not whole; alone, nothing is summed at all — and a
+        // value that is not kept comes from nowhere: no origin is counted for it.
+        $this->assertSame(['cents' => 0, 'count' => 1, 'origins' => ['observed' => 0, 'updated' => 0, 'payments' => 0], 'estimated' => 0, 'incomplete' => 0, 'incoherent' => 1], Overview::outstanding(null, CarbonImmutable::today()));
         $home = Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeInOrder([
-            'Capital restant dû', '<p class="value unknown">inconnu</p>', 'Valeur retenue, sur 1 crédit(s) en cours de ces comptes :', '0 constatée(s), 1 actualisée(s) depuis un constat,',
+            'Capital restant dû', '<p class="value unknown">inconnu</p>', 'Valeur retenue, sur 1 crédit(s) en cours de ces comptes :', '0 constatée(s), 0 actualisée(s) depuis un constat,', '0 d\'après les paiements.',
             'Incohérence pour 1 d\'entre eux : aucune valeur n\'est retenue pour eux, et le total est incomplet.',
         ], false);
         $this->assertStringNotContainsString('€', Str::between($home->html(), '<p class="label">Capital restant dû</p>', 'Valeur retenue, sur 1 crédit(s)'));
+        $this->assertStringNotContainsString('1 actualisée(s)', $home->html());
 
         // By the payments too. The principal of the loan is corrected to 4 000,00 while its schedule still repays
         // 10 000,00: 4 947,95 are repaid for 4 000,00 borrowed. Not zero: no value.
@@ -267,6 +269,35 @@ class LoanOutstandingTest extends LoanCase
         $this->loan->addObservation(CarbonImmutable::parse('2026-08-10'), 300000);
         $this->assertSame([300000, 'observed', '2026-08-10', false, 0], $this->kept($this->loan, '2026-08-20'));
         $this->assertNull($this->outstanding($this->loan, '2026-08-20')['payments']);
+    }
+
+    public function test_the_origins_counted_are_those_of_the_values_kept_and_of_no_loan_without_one(): void
+    {
+        // The loan followed does not hold together — 1 000,00 observed at the end of May, 2 494,55 repaid since —: no
+        // value is kept for it, though it would have been one updated from an observation.
+        $this->loan->addObservation(CarbonImmutable::parse('2026-05-31'), 100000);
+        $this->assertSame([null, 'updated', true], [$this->outstanding($this->loan, '2026-08-20')['cents'], $this->outstanding($this->loan, '2026-08-20')['origin'], $this->outstanding($this->loan, '2026-08-20')['incoherent']]);
+        $tile = fn (array $query = []) => Livewire::actingAs($this->alice)->withQueryParams($query)->test(Dashboard::class);
+
+        // Alone: one loan, no value, no origin.
+        $alone = ['cents' => 0, 'count' => 1, 'origins' => ['observed' => 0, 'updated' => 0, 'payments' => 0], 'estimated' => 0, 'incomplete' => 0, 'incoherent' => 1];
+        $this->assertSame($alone, Overview::outstanding(null, CarbonImmutable::today()));
+        $this->assertSame($alone, $tile()->viewData('loans'));
+
+        // Beside a loan of the joint account observed today — 9 000,00, as the lender says —: two loans, one value in
+        // the sum, and one origin counted — the one of that value.
+        $this->loan($this->joint, ['name' => 'Prêt constaté'])->addObservation(CarbonImmutable::parse('2026-08-20'), 900000);
+        $both = ['cents' => 900000, 'count' => 2, 'origins' => ['observed' => 1, 'updated' => 0, 'payments' => 0], 'estimated' => 0, 'incomplete' => 0, 'incoherent' => 1];
+        $this->assertSame($both, Overview::outstanding(null, CarbonImmutable::today()));
+        $home = $tile()->assertSeeInOrder([
+            'Capital restant dû', $this->euros('9 000,00'), 'partiel', 'Valeur retenue, sur 2 crédit(s) en cours de ces comptes :',
+            '1 constatée(s), 0 actualisée(s) depuis un constat,', '0 d\'après les paiements.',
+            'Incohérence pour 1 d\'entre eux : aucune valeur n\'est retenue pour eux, et le total est incomplet.',
+        ], false);
+        $this->assertSame($both, $home->viewData('loans'));
+        // Each account alone says the same of its own loan.
+        $this->assertSame($alone, Overview::outstanding([$this->courant], CarbonImmutable::today()));
+        $this->assertSame(['cents' => 900000, 'count' => 1, 'origins' => ['observed' => 1, 'updated' => 0, 'payments' => 0], 'estimated' => 0, 'incomplete' => 0, 'incoherent' => 0], Overview::outstanding([$this->joint], CarbonImmutable::today()));
     }
 
     public function test_the_value_follows_a_payment_detached_and_a_line_removed_then_restored(): void
@@ -343,13 +374,14 @@ class LoanOutstandingTest extends LoanCase
         $wrong->match($this->instalment($wrong, 1), $this->line($this->second, '2026-02-05', -85607));
         $this->assertSame([null, 'updated', true], [$this->outstanding($wrong, '2026-08-20')['cents'], $this->outstanding($wrong, '2026-08-20')['origin'], $this->outstanding($wrong, '2026-08-20')['incoherent']]);
 
-        // 4 205,45 + 9 000,00 + 10 000,00 = 23 205,45, on four loans — the fourth being out of the sum.
-        $everything = ['cents' => 2320545, 'count' => 4, 'origins' => ['observed' => 1, 'updated' => 2, 'payments' => 1], 'estimated' => 1, 'incomplete' => 1, 'incoherent' => 1];
+        // 4 205,45 + 9 000,00 + 10 000,00 = 23 205,45, on four loans — the fourth being out of the sum, and of the origins
+        // counted: three values kept, one of each origin.
+        $everything = ['cents' => 2320545, 'count' => 4, 'origins' => ['observed' => 1, 'updated' => 1, 'payments' => 1], 'estimated' => 1, 'incomplete' => 1, 'incoherent' => 1];
         $this->assertSame($everything, Overview::outstanding(null, CarbonImmutable::today()));
         $tile = fn (array $query = []) => Livewire::actingAs($this->alice)->withQueryParams($query)->test(Dashboard::class);
         $home = $tile()->assertSeeInOrder([
             'Capital restant dû', $this->euros('23 205,45'), 'partiel', 'Valeur retenue, sur 4 crédit(s) en cours de ces comptes :',
-            '1 constatée(s), 2 actualisée(s) depuis un constat,', '1 d\'après les paiements.',
+            '1 constatée(s), 1 actualisée(s) depuis un constat,', '1 d\'après les paiements.',
             'Estimation pour 1 d\'entre eux : une ventilation calculée ou une échéance réputée payée entre dans le calcul.',
             'Historique de paiements incomplet pour 1 d\'entre eux : la dette est peut-être surestimée.',
             'Incohérence pour 1 d\'entre eux : aucune valeur n\'est retenue pour eux, et le total est incomplet.', 'href="'.route('loans').'"',

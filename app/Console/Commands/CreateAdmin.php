@@ -7,6 +7,7 @@ use App\Households\Transition;
 use App\Models\AdminAction;
 use App\Models\Household;
 use App\Models\User;
+use DomainException;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -49,22 +50,29 @@ class CreateAdmin extends Command
         }
 
         // Written to the journal like any administrative action; its author is the command line.
-        $user = DB::transaction(function () use ($input, $householdName) {
-            $household = $householdName === '' ? null : Household::query()->firstOrCreate(['name' => $householdName]);
+        try {
+            $user = DB::transaction(function () use ($input, $householdName) {
+                $household = $householdName === '' ? null : Household::query()->firstOrCreate(['name' => $householdName]);
 
-            $user = new User($input);
-            $user->is_admin = true;
-            $user->household_id = $household?->id;
-            $user->save();
+                $user = new User($input);
+                $user->is_admin = true;
+                $user->household_id = $household?->id;
+                $user->save();
 
-            AdminAction::record(AdminActionType::UserCreated, $user, $household === null ? 'administrateur' : "administrateur ; foyer « {$household->name} »");
-            if ($household !== null) {
-                AdminAction::recordNewHouseholdMember($household, $user);
-                Transition::arrived($household);
-            }
+                AdminAction::record(AdminActionType::UserCreated, $user, $household === null ? 'administrateur' : "administrateur ; foyer « {$household->name} »");
+                if ($household !== null) {
+                    AdminAction::recordNewHouseholdMember($household, $user);
+                    Transition::arrived($household, $user);
+                }
 
-            return $user;
-        });
+                return $user;
+            });
+        } catch (DomainException $refusal) {
+            // A household its last member left takes back that person alone: nobody is created, nothing is written.
+            $this->error($refusal->getMessage());
+
+            return self::FAILURE;
+        }
         $this->info("Administrateur « {$user->username} » créé.");
 
         return self::SUCCESS;

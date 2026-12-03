@@ -48,7 +48,7 @@ use Illuminate\Support\Facades\Auth;
  * @phpstan-type Gap array{kind: string, id: string, name: string, reason: string}
  * @phpstan-type Classes array<string, array{cents: int, items: list<Item>}>
  * @phpstan-type State array{day: CarbonImmutable, gross: int, debts: int, net: int, assets: Classes, liabilities: Classes, missing: list<Gap>, complete: bool, elements: array<string, string>}
- * @phpstan-type Change array{first: int, second: int, change: int}
+ * @phpstan-type Change array{first: ?int, second: ?int, change: ?int}
  */
 final class NetWorth
 {
@@ -269,6 +269,10 @@ final class NetWorth
      * first day, on the second, and the difference. The change of the net wealth is the change of
      * the bank balances plus the change of the other values less the change of the debts.
      *
+     * What is not known is never zero (INV-16): a day on which nothing is followed, or of which
+     * nothing is known, has no sum at all, and no difference is then worked out. A day known in
+     * part keeps the sums of what is known of it.
+     *
      * A change of value is a change of state between two days: neither income, nor an amount put
      * aside, nor what an asset brought in. The two days are not directly comparable — and the
      * reasons are given — when one of them is incomplete, or when what the perimeter is made of
@@ -281,15 +285,22 @@ final class NetWorth
     public static function evolution(array $first, array $second): array
     {
         [$before, $after] = [self::figures($first), self::figures($second)];
+        [$blankBefore, $blankAfter] = [self::blank($first), self::blank($second)];
         $rows = [];
         foreach ($before as $what => $cents) {
-            $rows[$what] = ['first' => $cents, 'second' => $after[$what], 'change' => $after[$what] - $cents];
+            $rows[$what] = [
+                'first' => $blankBefore ? null : $cents,
+                'second' => $blankAfter ? null : $after[$what],
+                'change' => $blankBefore || $blankAfter ? null : $after[$what] - $cents,
+            ];
         }
 
         $reasons = [];
         foreach ([$first, $second] as $state) {
             if (! $state['complete']) {
-                $reasons[] = 'le patrimoine au '.$state['day']->format('d/m/Y').' est incomplet : '.count($state['missing']).' élément(s) manquant(s)';
+                $reasons[] = 'le patrimoine au '.$state['day']->format('d/m/Y').(self::blank($state)
+                    ? ' est inconnu : aucun des '.count($state['elements']).' élément(s) n’a de valeur connue'
+                    : ' est incomplet : '.count($state['missing']).' élément(s) manquant(s)');
             }
         }
         [$arrived, $gone] = [array_diff_key($second['elements'], $first['elements']), array_diff_key($first['elements'], $second['elements'])];
@@ -358,6 +369,17 @@ final class NetWorth
         $ends[] = $day->startOfDay();
 
         return $ends;
+    }
+
+    /**
+     * Whether a state has no sum to give: nothing is followed on its day, or nothing of what is
+     * followed has a known value.
+     *
+     * @param  State  $state
+     */
+    private static function blank(array $state): bool
+    {
+        return count($state['missing']) === count($state['elements']);
     }
 
     /**

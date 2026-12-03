@@ -111,7 +111,10 @@ hors de portée (virements scindés, rapprochements de santé défaits), sans su
 opération. Le patrimoine se lit dans « Patrimoine » : un actif saisi sans valorisation a une valeur inconnue,
 jamais nulle, et le total est alors dit incomplet. Les dépenses des comptes joints restent « non réparties »
 tant qu'un membre n'a pas défini la clé du foyer dans « Foyer » : aucune clé n'est appliquée d'office. Aucun
-total existant ne change.
+total existant ne change, à une exception près : une personne qui avait changé de foyer avant le LOT-07
+retrouve le classement de ses lignes privées, et ses totaux par catégorie changent donc une fois. Un foyer
+quitté par son dernier membre n'accueille plus que cette personne : pour quelqu'un d'autre, créez un autre
+foyer.
 
 Sauvegardez la base avant une mise à jour (la sauvegarde intégrée viendra au LOT-08). Les commandes qui
 effacent la base (`docker compose down -v`, `php artisan migrate:fresh`) sont réservées aux essais sur des

@@ -185,6 +185,37 @@ class SplitKeysTest extends SplitCase
         $this->assertSame($register, $this->register());
     }
 
+    public function test_a_confirmation_names_the_part_of_each_member_and_not_only_what_the_lines_add_up_to(): void
+    {
+        // No key yet, and two unsplit lines of 0,01 and 0,03. At 50 / 50 / 0 from 1 February — half a cent each of the
+        // first: the cent goes to the smallest identifier; a cent and a half each of the second: one each, and the third
+        // to the smallest identifier —, Alice would take 0,03 and Bob 0,01.
+        $lines = [$this->spent('2026-02-10', -1, 'Opa'), $this->spent('2026-02-11', -3, 'Opb')];
+        $shares = $this->shares(5000, 5000, 0);
+        $told = Sharing::consequences($this->day('2026-02-01'), $shares);
+        $said = fn (array $read): array => [$read['lines'], $read['cents'], $read['unassigned'], array_map(fn (array $member) => [$member['id'], $member['before'], $member['after']], $read['members'])];
+        $this->assertSame([2, -4, ['lines' => 2, 'cents' => -4], [[$this->alice->id, 0, -3], [$this->bob->id, 0, -1], [$this->chloe->id, 0, 0]]], $said($told));
+
+        // Both amounts are corrected to 0,02 after that reading: as many lines, the same sum, as many of them unsplit —
+        // and other parts: 0,01 each of each line, 0,02 for Alice and 0,02 for Bob.
+        foreach ($lines as $line) {
+            $line->update(['amount_cents' => -2]);
+        }
+        $stored = $this->stored();
+        $again = Sharing::consequences($this->day('2026-02-01'), $shares);
+        $this->assertSame([2, -4, ['lines' => 2, 'cents' => -4], [[$this->alice->id, 0, -2], [$this->bob->id, 0, -2], [$this->chloe->id, 0, 0]]], $said($again));
+
+        // What was confirmed is no longer what would be written: the key is refused, and nothing is written.
+        $this->assertNotSame($told['token'], $again['token']);
+        $this->assertSame(SplitKey::UNCONFIRMED, $this->refusal(fn () => SplitKey::define($this->day('2026-02-01'), $shares, $told['token'])));
+        $this->assertSame([$stored, null, null], [$this->stored(), $this->parts($this->alice, $lines[0]), $this->parts($this->alice, $lines[1])]);
+
+        // Confirmed as it is told now, it is written, and each line is split as it was said.
+        SplitKey::define($this->day('2026-02-01'), $shares, $again['token']);
+        $this->assertSame([$this->abc(-1, -1, 0), $this->abc(-1, -1, 0)], [$this->parts($this->alice, $lines[0]), $this->parts($this->alice, $lines[1])]);
+        $this->assertSame([['2026-02-01', 'defined', $this->alice->id, false, null, $shares]], $this->keys($this->martin->id));
+    }
+
     public function test_a_key_defined_for_an_earlier_day_holds_until_the_day_before_the_next_one(): void
     {
         $this->key($this->alice, '2026-02-01', $this->shares(5000, 3000, 2000));

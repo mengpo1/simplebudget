@@ -330,4 +330,44 @@ class NetWorthTest extends TestCase
         $june = $between('2026-05-31', '2026-06-30');
         $this->assertSame([true, 0, 1000000, 0, 1000000], [$june['comparable'], $june['rows']['bank']['change'], $june['rows']['other']['change'], $june['rows']['debts']['change'], $june['rows']['net']['change']]);
     }
+
+    public function test_a_day_nothing_is_known_of_has_no_sum_and_no_change_is_worked_out_from_it(): void
+    {
+        $between = fn (array $read, string $first, string $second): array => NetWorth::evolution(NetWorth::on($read, CarbonImmutable::parse($first)), NetWorth::on($read, CarbonImmutable::parse($second)));
+        $whats = ['bank', 'other', 'gross', 'overdraft', 'loan', 'debts', 'net'];
+
+        // One savings account, 700,00 since 1 May 2023: the day before, nothing is known of it — neither a zero, nor a
+        // gain of 700,00 —, whichever of the two days it is.
+        $read = $this->reading([$this->account('Ancien', 'savings', 70000, '2023-05-01')], [], [], []);
+        $since = $between($read, '2023-04-30', '2023-12-31');
+        $this->assertSame(array_fill_keys($whats, ['first' => null, 'change' => null]), array_map(fn (array $row) => ['first' => $row['first'], 'change' => $row['change']], $since['rows']));
+        $this->assertSame([70000, 0, 70000, 0, 0, 0, 70000], array_column($since['rows'], 'second'));
+        $this->assertSame([false, ['le patrimoine au 30/04/2023 est inconnu : aucun des 1 élément(s) n’a de valeur connue']], [$since['comparable'], $since['reasons']]);
+        $both = $between($read, '2023-03-31', '2023-04-30');
+        $this->assertSame(array_fill_keys($whats, ['first' => null, 'second' => null, 'change' => null]), $both['rows']);
+        $this->assertSame([
+            'le patrimoine au 31/03/2023 est inconnu : aucun des 1 élément(s) n’a de valeur connue',
+            'le patrimoine au 30/04/2023 est inconnu : aucun des 1 élément(s) n’a de valeur connue',
+        ], $both['reasons']);
+
+        // Nothing followed at all: no sum either, and nothing to say of two days that hold the same nothing.
+        $nothing = $between($this->reading([], [], [], []), '2026-05-31', '2026-06-30');
+        $this->assertSame(array_fill_keys($whats, ['first' => null, 'second' => null, 'change' => null]), $nothing['rows']);
+        $this->assertSame([true, []], [$nothing['comparable'], $nothing['reasons']]);
+
+        // An asset followed and valued from 1 June, and nothing before: the day before has nothing to compare with.
+        $valued = $this->reading([], [], [$this->asset('Terrain', 'real_estate', '2026-06-01', null, ['2026-06-01' => 5000000])], []);
+        $arrived = $between($valued, '2026-05-31', '2026-06-30');
+        $this->assertSame(['first' => null, 'second' => 5000000, 'change' => null], $arrived['rows']['net']);
+        $this->assertSame([false, ['présent(s) au 30/06/2026 et pas au 31/05/2026 : Terrain']], [$arrived['comparable'], $arrived['reasons']]);
+
+        // Known in part, a day keeps the sums of what is known of it, and its changes: 700,00 on both days beside an
+        // account without opening balance.
+        $partial = $between($this->reading([$this->account('Ancien', 'savings', 70000, '2023-05-01'), $this->account('Sans solde', 'checking', null, null)], [], [], []), '2023-05-31', '2023-12-31');
+        $this->assertSame(['first' => 70000, 'second' => 70000, 'change' => 0], $partial['rows']['net']);
+        $this->assertSame([
+            'le patrimoine au 31/05/2023 est incomplet : 1 élément(s) manquant(s)',
+            'le patrimoine au 31/12/2023 est incomplet : 1 élément(s) manquant(s)',
+        ], $partial['reasons']);
+    }
 }

@@ -241,10 +241,10 @@ final class Overview
      * taken, and not said to be over —: the sum of the values kept (outstandingOn()), which the home
      * page sums up.
      *
-     * With what that sum is made of, so that the page can say it: how many loans, how many of each
-     * origin, how many values rest on estimates, how many on payments that are missing, and how many
-     * loans are incoherent. An incoherent loan has no value: it is out of the sum, which is then
-     * incomplete — never counted for zero in silence.
+     * With what that sum is made of, so that the page can say it: how many loans, how many values of
+     * each origin, how many values rest on estimates, how many on payments that are missing, and how
+     * many loans are incoherent. An incoherent loan has no value: it is out of the sum, which is then
+     * incomplete — never counted for zero in silence —, and out of each of these counts but the last.
      *
      * @param  iterable<Account>|null  $accounts  those of these accounts the current user sees; null for all of them
      * @return array{cents: int, count: int, origins: array{observed: int, updated: int, payments: int}, estimated: int, incomplete: int, incoherent: int}
@@ -266,7 +266,8 @@ final class Overview
             }
         }
         $known = array_filter($debts, fn (array $value) => ! $value['incoherent']);
-        $origins = array_count_values(array_column($debts, 'origin'));
+        // Where the values in the sum come from: a loan without a value kept has no origin to count.
+        $origins = array_count_values(array_column($known, 'origin'));
 
         return [
             'cents' => array_sum(array_map(fn (array $value): int => (int) $value['cents'], $known)),

@@ -44,6 +44,10 @@ class Users extends Component
 
     public ?string $temporaryPasswordFor = null;
 
+    /**
+     * Creates a person, in a household or in none. In a household they arrive as by a change of
+     * household (Transition::arrived()): refused there, nobody is created and nothing is written.
+     */
     public function createUser(): void
     {
         $this->beginAction();
@@ -61,15 +65,19 @@ class Users extends Component
         $user->household_id = $household?->id;
         $user->password_change_required = true;
 
-        DB::transaction(function () use ($user, $household) {
-            $user->save();
-            $details = array_filter([$user->is_admin ? 'administrateur' : null, $household ? "foyer « {$household->name} »" : null]);
-            AdminAction::record(AdminActionType::UserCreated, $user, $details === [] ? null : implode(' ; ', $details));
-            if ($household !== null) {
-                AdminAction::recordNewHouseholdMember($household, $user);
-                Transition::arrived($household);
-            }
-        });
+        try {
+            DB::transaction(function () use ($user, $household) {
+                $user->save();
+                $details = array_filter([$user->is_admin ? 'administrateur' : null, $household ? "foyer « {$household->name} »" : null]);
+                AdminAction::record(AdminActionType::UserCreated, $user, $details === [] ? null : implode(' ; ', $details));
+                if ($household !== null) {
+                    AdminAction::recordNewHouseholdMember($household, $user);
+                    Transition::arrived($household, $user);
+                }
+            });
+        } catch (DomainException $refusal) {
+            throw ValidationException::withMessages(['householdId' => $refusal->getMessage()]);
+        }
 
         $this->reset('name', 'username', 'isAdmin', 'householdId');
         $this->showTemporaryPassword($user, $password);

@@ -39,6 +39,25 @@ class WealthPagesTest extends WealthCase
         return Livewire::actingAs($user)->withQueryParams($query)->test(Dashboard::class);
     }
 
+    /**
+     * The table of the evolution as it is read, line by line: what is compared, the first day, the
+     * second, the change.
+     *
+     * @return list<list<string>>
+     */
+    private function compared(Testable $page): array
+    {
+        $table = Str::before(Str::after($page->html(), '<h2>Évolution</h2>'), '</table>');
+        preg_match_all('#<tr[^>]*>(.*?)</tr>#s', $table, $lines);
+
+        return array_map(function (string $line): array {
+            preg_match_all('#<t[hd][^>]*>(.*?)</t[hd]>#s', $line, $cells);
+
+            // The spaces of the page alone are folded: those of an amount are part of what is read.
+            return array_map(fn (string $cell) => trim((string) preg_replace('/[ \t\r\n]+/', ' ', strip_tags($cell))), $cells[1]);
+        }, $lines[1]);
+    }
+
     public function test_the_page_shows_what_is_owned_what_is_owed_and_the_net_wealth_of_each_perimeter(): void
     {
         [$register, $stored] = [$this->register(), $this->stored()];
@@ -322,6 +341,14 @@ class WealthPagesTest extends WealthCase
         ] as [$wrong, $field, $message]) {
             $this->page($this->alice)->call('startCreating')->set($wrong + $typed)->call('save')->assertHasErrors($field)->assertSee($message)->assertSet('editing', 'new')->assertSee('Nouvel actif');
         }
+        // A control character is no part of a name — neither the one the database refuses in the history it keeps, nor a
+        // line break, nor any other —: refused on the field like a name too long, whether the asset is new or corrected.
+        foreach (["Bien\u{0000}exemple", "Bien\nexemple", "Bien\texemple", "Bien\u{001F}exemple", "Bien\u{007F}exemple"] as $name) {
+            $this->page($this->alice)->call('startCreating')->set(['form.name' => $name] + $typed)->call('save')->assertHasErrors(['form.name' => 'not_regex'])
+                ->assertSee('Le nom d’un actif tient en 80 caractères.')->assertSet('editing', 'new')->assertSee('Nouvel actif');
+            $this->page($this->alice)->call('startEditing', $this->pea->id)->set('form.name', $name)->call('save')->assertHasErrors(['form.name' => 'not_regex'])
+                ->assertSee('Le nom d’un actif tient en 80 caractères.')->assertSet('editing', $this->pea->id);
+        }
         // Nothing is being entered: saving is no request of this page; and an identifier that names nothing finds nothing.
         $this->page($this->alice)->call('save')->assertNotFound();
         foreach ([['startEditing', ['abc']], ['startEditing', [(string) Str::uuid()]], ['saveValuation', [(string) Str::uuid()]], ['startValuing', ['1']], ['removeValuation', [(string) Str::uuid()]],
@@ -419,9 +446,11 @@ class WealthPagesTest extends WealthCase
                 'dont crédits', $this->euros('0,00'), $this->euros('11 096,60'), '+'.$this->euros('11 096,60'),
                 'Patrimoine net', $this->euros('10 000,00'), $this->euros('261 810,19'), '+'.$this->euros('251 810,19')])
             ->assertDontSee('est incomplet')
-            // Against a day nothing is known of: said incomplete, with what came since.
+            // Against a day nothing is known of: said unknown, with what came since — and no change is given.
             ->set('reference', '2025-11-30')
-            ->assertSeeInOrder(['Du 30/11/2025 au 15/06/2026', self::NOT_COMPARABLE, 'Le patrimoine au 30/11/2025 est incomplet : 3 élément(s) manquant(s).', 'Présent(s) au 15/06/2026 et pas au 30/11/2025 : Maison exemple, PEA exemple, Prêt auto, Prêt immobilier commun.'])
+            ->assertSeeInOrder(['Du 30/11/2025 au 15/06/2026', self::NOT_COMPARABLE, 'Le patrimoine au 30/11/2025 est inconnu : aucun des 3 élément(s) n’a de valeur connue.', 'Présent(s) au 15/06/2026 et pas au 30/11/2025 : Maison exemple, PEA exemple, Prêt auto, Prêt immobilier commun.',
+                'Aucune variation n&#039;est chiffrée', 'Patrimoine net', 'inconnu', $this->euros('261 810,19'), '—', 'Patrimoine net à la fin de chaque mois'], false)
+            ->assertDontSee('Les variations ci-dessous comparent')
             // A day that is not before the one studied, or that is none: the end of the month before.
             ->set('reference', '2026-06-15')->assertSee('Du 31/05/2026 au 15/06/2026')->assertDontSee(self::NOT_COMPARABLE)
             ->set('reference', 'avant')->assertSee('Du 31/05/2026 au 15/06/2026')
@@ -435,7 +464,7 @@ class WealthPagesTest extends WealthCase
 
         // The history of a day of 2025 stops on that day; an asset archived since is said gone.
         $this->page($this->alice, ['date' => '2025-12-31'])
-            ->assertSeeInOrder(['Patrimoine au 31/12/2025', 'Du 30/11/2025 au 31/12/2025', self::NOT_COMPARABLE, 'Le patrimoine au 30/11/2025 est incomplet : 3 élément(s) manquant(s).',
+            ->assertSeeInOrder(['Patrimoine au 31/12/2025', 'Du 30/11/2025 au 31/12/2025', self::NOT_COMPARABLE, 'Le patrimoine au 30/11/2025 est inconnu : aucun des 3 élément(s) n’a de valeur connue.',
                 'Patrimoine à la fin de chaque année', '31/12/2025', $this->euros('10 000,00'), $this->euros('0,00'), $this->euros('10 000,00')])
             ->assertDontSee('15/06/2026')->assertDontSee('31/01/2026');
         $this->assertSame([$register, $stored], [$this->register(), $this->stored()]);
@@ -444,6 +473,95 @@ class WealthPagesTest extends WealthCase
         $this->page($this->alice)
             ->assertSeeInOrder([self::NOT_COMPARABLE, 'Présent(s) au 31/05/2026 et plus au 15/06/2026 : PEA exemple.', 'Valeur des autres actifs', $this->euros('265 600,00'), $this->euros('255 000,00'), '-'.$this->euros('10 600,00'),
                 'Patrimoine net', $this->euros('261 810,19'), $this->euros('251 210,19'), '-'.$this->euros('10 600,00')]);
+    }
+
+    public function test_the_evolution_gives_neither_a_sum_nor_a_change_for_a_day_nothing_is_known_of(): void
+    {
+        $labels = ['Soldes bancaires (comptes courants et épargne, soldes positifs)', 'Valeur des autres actifs', 'Patrimoine brut', 'dont découverts', 'dont crédits', 'Dettes', 'Patrimoine net'];
+        // The table as it is read: its heading, then each line with what a test says of its three cells.
+        $table = fn (string $first, array $cells): array => [['', "Au {$first}", 'Au 15/06/2026', 'Variation'], ...array_map(fn (string $label, array $line) => [$label, ...$line], $labels, $cells)];
+        $unquantified = "Aucune variation n'est chiffrée : à l'une de ces dates, rien n'est suivi ou rien n'a de valeur connue.";
+        $partial = 'Les variations ci-dessous comparent les seuls éléments connus à chaque date.';
+        [$zero, $unknown, $none] = [$this->euros('0,00'), 'inconnu', 'aucun élément'];
+
+        // A person without household and their only account: 1 234,56 on 1 June, 34,56 spent on the 10th. Read on
+        // 15 June — 1 200,00 — against the end of May, when nothing is known of it: no sum that day, and no change.
+        $sacha = User::factory()->create(['name' => 'Sacha Seul']);
+        $account = Account::factory()->ownedBy($sacha)->opening(123456, '2026-06-01')->create(['name' => 'Courant Sacha']);
+        $this->actingAs($sacha);
+        $this->line($account, '2026-06-10', -3456);
+        [$register, $stored] = [$this->register(), $this->stored()];
+
+        $page = $this->page($sacha)
+            ->assertSeeInOrder(['Du 31/05/2026 au 15/06/2026', self::NOT_COMPARABLE, 'Le patrimoine au 31/05/2026 est inconnu : aucun des 1 élément(s) n’a de valeur connue.', $unquantified, 'Au 31/05/2026'], false)
+            ->assertDontSee('est incomplet')->assertDontSee($partial);
+        $this->assertSame($table('31/05/2026', [
+            [$unknown, $this->euros('1 200,00'), '—'],
+            [$unknown, $zero, '—'],
+            [$unknown, $this->euros('1 200,00'), '—'],
+            [$unknown, $zero, '—'],
+            [$unknown, $zero, '—'],
+            [$unknown, $zero, '—'],
+            [$unknown, $this->euros('1 200,00'), '—'],
+        ]), $this->compared($page));
+
+        // Against a day its balance is known for, the same table gives its figures: 1 234,56, then 34,56 less.
+        $known = [
+            [$this->euros('1 234,56'), $this->euros('1 200,00'), '-'.$this->euros('34,56')],
+            [$zero, $zero, $zero],
+            [$this->euros('1 234,56'), $this->euros('1 200,00'), '-'.$this->euros('34,56')],
+            [$zero, $zero, $zero],
+            [$zero, $zero, $zero],
+            [$zero, $zero, $zero],
+            [$this->euros('1 234,56'), $this->euros('1 200,00'), '-'.$this->euros('34,56')],
+        ];
+        $page->set('reference', '2026-06-05')->assertSee('Du 05/06/2026 au 15/06/2026')->assertDontSee(self::NOT_COMPARABLE)->assertDontSee('est inconnu');
+        $this->assertSame($table('05/06/2026', $known), $this->compared($page));
+
+        // A second account without opening balance: each day is known in part, keeps the sums of what is known of it —
+        // the same figures — and says so; the end of May, of which nothing at all is known, still gives none.
+        Account::factory()->ownedBy($sacha)->create(['name' => 'Compte sans solde', 'opening_balance_cents' => null, 'opening_balance_on' => null]);
+        $page = $this->page($sacha, ['compare' => '2026-06-05'])
+            ->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 05/06/2026 est incomplet : 1 élément(s) manquant(s).', 'Le patrimoine au 15/06/2026 est incomplet : 1 élément(s) manquant(s).', $partial, 'Au 05/06/2026'])
+            ->assertDontSee($unquantified, false);
+        $this->assertSame($table('05/06/2026', $known), $this->compared($page));
+        $page->set('reference', '2026-05-31')
+            ->assertSeeInOrder([self::NOT_COMPARABLE, 'Le patrimoine au 31/05/2026 est inconnu : aucun des 2 élément(s) n’a de valeur connue.', 'Le patrimoine au 15/06/2026 est incomplet : 1 élément(s) manquant(s).', $unquantified], false);
+        $this->assertSame([['Soldes bancaires (comptes courants et épargne, soldes positifs)', $unknown, $this->euros('1 200,00'), '—'], ['Patrimoine net', $unknown, $this->euros('1 200,00'), '—']],
+            [$this->compared($page)[1], $this->compared($page)[7]]);
+
+        // Who follows nothing reads so on each day, and no change either: nothing to compare is not a difference of zero.
+        $page = $this->page($this->admin)->assertDontSee(self::NOT_COMPARABLE)->assertDontSee($unquantified, false);
+        $this->assertSame($table('31/05/2026', array_fill(0, 7, [$none, $none, '—'])), $this->compared($page));
+        // An asset followed and valued since 5 June — 500,00 —: the end of May holds nothing to compare it with.
+        $this->actingAs($this->admin);
+        $this->asset('Bien de Dana', AssetType::Other, '2026-06-05', false, ['2026-06-05' => 50000]);
+        $page = $this->page($this->admin)->assertSeeInOrder([self::NOT_COMPARABLE, 'Présent(s) au 15/06/2026 et pas au 31/05/2026 : Bien de Dana.', $unquantified], false);
+        $this->assertSame($table('31/05/2026', [
+            [$none, $zero, '—'],
+            [$none, $this->euros('500,00'), '—'],
+            [$none, $this->euros('500,00'), '—'],
+            [$none, $zero, '—'],
+            [$none, $zero, '—'],
+            [$none, $zero, '—'],
+            [$none, $this->euros('500,00'), '—'],
+        ]), $this->compared($page));
+
+        // The table of everything Alice sees, both days known, keeps each of its figures (worked out in the test above).
+        $this->assertSame($table('31/05/2026', [
+            [$this->euros('7 806,79'), $this->euros('7 306,79'), '-'.$this->euros('500,00')],
+            [$this->euros('265 600,00'), $this->euros('265 600,00'), $zero],
+            [$this->euros('273 406,79'), $this->euros('272 906,79'), '-'.$this->euros('500,00')],
+            [$zero, $zero, $zero],
+            [$this->euros('11 596,60'), $this->euros('11 096,60'), '-'.$this->euros('500,00')],
+            [$this->euros('11 596,60'), $this->euros('11 096,60'), '-'.$this->euros('500,00')],
+            [$this->euros('261 810,19'), $this->euros('261 810,19'), $zero],
+        ]), $this->compared($this->page($this->alice)));
+
+        // Reading wrote no line; the asset entered above is the only thing the database holds more of.
+        $this->assertSame($register, $this->register());
+        $this->assertNotSame($stored, $this->stored());
+        $this->assertSame(4, DB::table('assets')->count());
     }
 
     public function test_the_savings_accounts_of_the_perimeter_are_told_apart(): void

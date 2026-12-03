@@ -41,16 +41,31 @@ use stdClass;
  * splits its common expenses lists its members, so the key in force is closed in the household
  * left and in the one joined (AD-024, D4) — written like the rest, and shown to the administrator
  * no more than the rest. A person created straight into a household arrives in it as well (arrived()).
+ *
+ * And one thing is kept of the change: what is common to a household — its assets valued by hand,
+ * its keys — stays with it when its last member leaves, so a household left by its last member
+ * takes back that person alone (A3, DF-016). Whoever else is put or created there is refused, by
+ * who belongs where and never by what the household holds.
  */
 final class Transition
 {
+    /** Said to whoever would put somebody else in a household its last member left: the same words whatever it holds. */
+    public const VACATED = 'Ce foyer n’a plus de membre : seule la dernière personne à l’avoir quitté peut y revenir. Créez un autre foyer.';
+
     /**
      * Moves a person into a household, or out of any household when $household is null.
      *
      * Refused while the person holds a joint account: such an account belongs to the household of
      * its holder, who hands it over to another member first (Account::handOverTo()). The refusal
-     * tells the administrator nothing else. Called for an administrator, whose role is checked by
-     * the caller; the journal names them as the author (AD-007).
+     * tells the administrator nothing else. Refused as well when the household joined was left by its
+     * last member and that member is somebody else (admit()). Called for an administrator, whose role
+     * is checked by the caller; the journal names them as the author (AD-007).
+     *
+     * Made again, whole, when the database gives it up because of what somebody else writes at the
+     * same moment: the person corrects lines of their own while their household changes, and the
+     * administrator must not be answered an error that private data caused. Nothing here outlives a
+     * pass that is given up: the person is read again at the head of each one, and everything else
+     * is read in the database, under lock.
      */
     public static function move(User $user, ?Household $household): void
     {
@@ -71,6 +86,9 @@ final class Transition
             // split written by a member at the same moment comes before this change, or after it (SplitKey::hold()).
             $left = $user->household_id;
             DB::table('households')->whereIn('id', array_filter([$left, $household?->id]))->orderBy('id')->lock('for no key update')->pluck('id');
+            if ($household !== null) {
+                self::admit($household->id, $user->id);
+            }
 
             $name = fn (?Household $any) => $any === null ? 'aucun foyer' : "« {$any->name} »";
             $details = $name($user->household).' → '.$name($household);
@@ -78,6 +96,10 @@ final class Transition
             // A person without household keeps their own copy of the initial categories (User::saved).
             $user->forceFill(['household_id' => $household?->id])->save();
             $user->unsetRelation('household');
+            // Its last member gone, the household left takes back nobody else (admit()).
+            if ($left !== null && ! DB::table('users')->where('household_id', $left)->exists()) {
+                DB::table('households')->where('id', $left)->update(['vacated_by' => $user->id]);
+            }
             self::settle($user);
             self::closeKey($left, SplitKeyReason::MemberLeft);
             self::closeKey($household?->id, SplitKeyReason::MemberJoined);
@@ -86,16 +108,20 @@ final class Transition
             if ($household !== null) {
                 AdminAction::recordNewHouseholdMember($household, $user);
             }
-        });
+        }, 3);
     }
 
     /**
      * Unties what the person can no longer reach, and carries the categories of their private lines
      * over to where they now are. Told by the state: nothing here knows which household was left.
      *
-     * Locks, in the order every other write takes them: the person, their private accounts, lines
-     * by identifier, then transfers. No joint account is written — not even the day its recurring
-     * expenses were worked out: nothing changes for those who read it.
+     * Locks, in an order that fits both ways a register is written at the same moment: the person;
+     * their private accounts, shared — an import holds its account before any line, and comes
+     * before or after —; lines by identifier; and only then is the day the recurring expenses of
+     * these accounts were worked out written — a person who corrects a line holds the line before
+     * its account (Transaction::saved), and comes before or after as well —; then transfers. Neither
+     * waits for the other for ever. No joint account is written — not even that day: nothing
+     * changes for those who read it.
      */
     public static function settle(User $user): void
     {
@@ -105,9 +131,8 @@ final class Transition
                 return;
             }
             $household = $person->household_id === null ? null : (int) $person->household_id;
-            $private = DB::table('accounts')->where('owner_id', $user->id)->whereNull('household_id')->orderBy('id')->pluck('id')->all();
-            // Recurring expenses and alerts of the private accounts are read again: the category of their lines is about to change.
-            Detector::due($private);
+            // Shared: whoever writes a line of these accounts goes on, whoever holds one of them whole ends first.
+            $private = DB::table('accounts')->where('owner_id', $user->id)->whereNull('household_id')->orderBy('id')->lock('for key share')->pluck('id')->all();
 
             // Every line written below, locked at once and in order: the lines of the transfers the person declared,
             // and their private lines in a category they no longer see.
@@ -116,6 +141,9 @@ final class Transition
                     ->whereIn('transfer_id', DB::table('transfers')->where('created_by', $user->id)->select('id'))
                     ->orWhere(fn (Builder $carried) => $carried->whereIn('account_id', $private)->whereIn('category_id', self::categoriesLeft($household)->select('id'))))
                 ->orderBy('id')->lockForUpdate()->pluck('id');
+            // Recurring expenses and alerts of the private accounts are read again: the category of their lines is about to
+            // change. Written only now: a person who writes a line holds it before writing that day on its account.
+            Detector::due($private);
 
             self::untieTransfers($user->id, $household);
             self::undoRefunds($user->id, $household, $private);
@@ -289,15 +317,43 @@ final class Transition
     }
 
     /**
-     * A person is created straight into a household: for its key, an arrival like any other (AD-024,
-     * D4). Called in the database transaction that creates the person; the household is held as a
-     * change of household holds it, so that a key written by a member at the same moment comes
-     * before — and is closed — or after, and then lists the newcomer. Nothing is returned or said.
+     * A person is created straight into a household: an arrival like any other — for its key (AD-024,
+     * D4), and for a household its last member left, which refuses them (admit()). Called in the
+     * database transaction that creates the person, which a refusal undoes whole; the household is
+     * held as a change of household holds it, so that a key written by a member at the same moment
+     * comes before — and is closed — or after, and then lists the newcomer. Nothing is returned or said.
      */
-    public static function arrived(Household $household): void
+    public static function arrived(Household $household, User $user): void
     {
         DB::table('households')->where('id', $household->id)->lock('for no key update')->value('id');
+        self::admit($household->id, $user->id);
         self::closeKey($household->id, SplitKeyReason::MemberJoined);
+    }
+
+    /**
+     * A household its last member left takes back that person alone (AD-024, A3; DF-016). What is
+     * common to it stayed with it — assets valued by hand, keys, the names of who shared what —
+     * and would be read by the first person an administrator put there, with nobody left to be told.
+     *
+     * The refusal is told by who belongs where, which the administrator knows already, and never by
+     * what the household holds: the same answer, word for word, whether it has assets, keys,
+     * categories of its own or nothing at all. A household nobody ever left empty — a new one, or
+     * one emptied before this rule — takes anybody.
+     *
+     * Called with the household held. A refusal leaves nothing written: a change of household has
+     * written nothing yet, and the creation of a person is undone whole by its transaction. Whoever
+     * does arrive finds a household that is no longer left by anybody.
+     */
+    private static function admit(int $household, int $userId): void
+    {
+        $vacatedBy = DB::table('households')->where('id', $household)->value('vacated_by');
+        if ($vacatedBy === null) {
+            return;
+        }
+        if ((int) $vacatedBy !== $userId && ! DB::table('users')->where('household_id', $household)->where('id', '!=', $userId)->exists()) {
+            throw new DomainException(self::VACATED);
+        }
+        DB::table('households')->where('id', $household)->update(['vacated_by' => null]);
     }
 
     /**

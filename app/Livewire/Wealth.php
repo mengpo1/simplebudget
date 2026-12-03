@@ -129,7 +129,8 @@ class Wealth extends Component
         $text = fn (string $key): string => is_string($typed = Arr::get($this->form, $key)) ? trim($typed) : '';
         $this->form = array_combine(array_keys(self::BLANK), array_map($text, array_keys(self::BLANK)));
         $this->validate([
-            'form.name' => ['required', 'string', 'max:80'],
+            // No control character: a name is one line, and the database refuses a NUL in the history it keeps of it.
+            'form.name' => ['required', 'string', 'max:80', 'not_regex:/[\x00-\x1F\x7F]/'],
             'form.type' => ['required', Rule::enum(AssetType::class)],
             'form.sharing' => ['required', Rule::in(['private', 'common'])],
             'form.followed_from' => $this->day(),

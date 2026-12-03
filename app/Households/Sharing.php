@@ -254,8 +254,10 @@ final class Sharing
      * keys of the time gave them: the new key lists the members of today, and shares these lines
      * out between them alone.
      *
-     * Nothing is written. The token names exactly what is said here: a key that changes the split
-     * of lines is written only with the token of what its author read (SplitKey::define()).
+     * Nothing is written. The token names exactly what is said here — the parts after as well as
+     * the parts before: lines corrected in between may keep their number and their sum and still be
+     * shared out otherwise —: a key that changes the split of lines is written only with the token
+     * of what its author read (SplitKey::define()).
      *
      * @param  array<int, int>  $shares  hundredths of a percent by identifier of member
      * @return array{from: CarbonImmutable, until: ?CarbonImmutable, lines: int, cents: int, unassigned: array{lines: int, cents: int}, members: list<array{id: int, name: string, current: bool, before: int, after: int}>, token: string}
@@ -288,6 +290,7 @@ final class Sharing
             }
         }
         ksort($before);
+        ksort($after);
 
         return [
             'from' => $startsOn,
@@ -296,7 +299,7 @@ final class Sharing
             'cents' => $cents,
             'unassigned' => $unassigned,
             'members' => array_map(fn (array $person) => $person + ['before' => $before[$person['id']] ?? 0, 'after' => $after[$person['id']] ?? 0], self::people(array_keys($before))),
-            'token' => hash('sha256', (string) json_encode([$startsOn->toDateString(), $until?->toDateString(), $shares, count($splits), $cents, $unassigned, $before])),
+            'token' => hash('sha256', (string) json_encode([$startsOn->toDateString(), $until?->toDateString(), $shares, count($splits), $cents, $unassigned, $before, $after])),
         ];
     }
 

@@ -358,7 +358,11 @@
                         <li>{{ Str::ucfirst($reason) }}.</li>
                     @endforeach
                 </ul>
-                Les variations ci-dessous comparent les seuls éléments connus à chaque date.
+                @if ($evolution['rows']['net']['change'] === null)
+                    Aucune variation n'est chiffrée : à l'une de ces dates, rien n'est suivi ou rien n'a de valeur connue.
+                @else
+                    Les variations ci-dessous comparent les seuls éléments connus à chaque date.
+                @endif
             </div>
         @endif
         <div class="scroll"><table class="plain">
@@ -368,9 +372,10 @@
                     @php($row = $evolution['rows'][$what])
                     <tr @class(['sub' => in_array($what, ['overdraft', 'loan'], true)])>
                         @if ($line['sum']) <th>{{ $line['label'] }}</th> @else <td>{{ $line['label'] }}</td> @endif
-                        <td class="amount">{{ Money::format($row['first']) }}</td>
-                        <td class="amount">{{ Money::format($row['second']) }}</td>
-                        <td class="amount">{{ $signed($row['change']) }}</td>
+                        {{-- A day without any sum says why in the words of the tiles, never as zero; and no change is then given. --}}
+                        <td class="amount">@if ($row['first'] === null) @include('livewire.partials.wealth-figure', ['state' => $before]) @else {{ Money::format($row['first']) }} @endif</td>
+                        <td class="amount">@if ($row['second'] === null) @include('livewire.partials.wealth-figure', ['state' => $after]) @else {{ Money::format($row['second']) }} @endif</td>
+                        <td class="amount">@if ($row['change'] === null) <span class="unknown">—</span> @else {{ $signed($row['change']) }} @endif</td>
                     </tr>
                 @endforeach
             </tbody>

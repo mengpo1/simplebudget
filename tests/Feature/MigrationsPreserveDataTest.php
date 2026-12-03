@@ -120,7 +120,12 @@ class MigrationsPreserveDataTest extends TestCase
         // member did not decide — the household that existed has no key, its common expenses are unsplit, and no part is stored.
         $split = ['split_keys', 'split_key_shares', 'transaction_splits', 'transaction_split_shares'];
         $this->assertSame([true, true, true, true, 0, 0, 0, 0], [...array_map(Schema::hasTable(...), $split), ...array_map(fn (string $table) => DB::table($table)->count(), $split)]);
-        unset($line, $version, $account);
+        // And one column to the households, empty: the one that existed is not said to have been left by its last member.
+        foreach ($after['households'] as &$household) {
+            $this->assertNull($household['vacated_by']);
+            unset($household['vacated_by']);
+        }
+        unset($line, $version, $account, $household);
         $this->assertSame($before, $after);
 
         // The household that existed received the initial categories, common to its members: sub-categories
@@ -381,6 +386,16 @@ class MigrationsPreserveDataTest extends TestCase
         DB::table('split_keys')->delete();
         $this->assertSame([0, 0, 0, 0, 7, 3, 1], array_map(fn (string $table) => DB::table($table)->count(), [...$split, 'transactions', 'users', 'households']));
 
+        // The household remembers the last person to have left it: a person who exists, and who is not erased while it
+        // does — nothing else names this one —; or nobody.
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('households')->where('id', 1)->update(['vacated_by' => 999999])), 'A household left last by nobody who exists.');
+        DB::table('users')->insert(['id' => 4, 'name' => 'Dana Exemple', 'username' => 'dana', 'password' => 'not-a-real-hash', 'is_admin' => false, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('households')->where('id', 1)->update(['vacated_by' => 4]);
+        $this->assertSame('23503', $this->sqlState(fn () => DB::table('users')->where('id', 4)->delete()), 'The last person to have left a household is not erased.');
+        DB::table('households')->where('id', 1)->update(['vacated_by' => null]);
+        $this->assertNull($this->sqlState(fn () => DB::table('users')->where('id', 4)->delete()));
+        $this->assertSame([3, 1, null], [DB::table('users')->count(), DB::table('households')->count(), DB::table('households')->value('vacated_by')]);
+
         // The journal of administration actions is still protected by its trigger.
         try {
             DB::table('admin_actions')->delete();
@@ -436,8 +451,18 @@ class MigrationsPreserveDataTest extends TestCase
         $february = Analysis::totals(Period::month(2026, 2));
         $this->assertSame([-4590, 1], [$february['fixed_charges'], $february['fixed_count']]);
 
-        // The split of the common expenses came last (LOT-07): it is undone first. Its four tables go, and nothing else moves.
+        // What a household remembers of its last member to have left came last (LOT-07): it is undone first. Its column
+        // goes, and nothing else moves — the household is there, with its name and its members.
         $split = ['split_keys', 'split_key_shares', 'transaction_splits', 'transaction_split_shares'];
+        $households = fn (): array => DB::table('households')->orderBy('id')->get(['id', 'name', 'created_at', 'updated_at'])->map(fn (object $row) => (array) $row)->all();
+        $kept = $households();
+        $this->assertSame([true, 1], [Schema::hasColumn('households', 'vacated_by'), count($kept)]);
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertSame([false, true, true, true, true], [Schema::hasColumn('households', 'vacated_by'), ...array_map(Schema::hasTable(...), $split)]);
+        $this->assertSame([$kept, [1, 1, null]], [$households(), DB::table('users')->orderBy('id')->pluck('household_id')->all()]);
+        $this->assertSame([true, null, null, null, null, true, null], $marks('transactions', 'id'));
+
+        // The split of the common expenses came before it: it is undone next. Its four tables go, and nothing else moves.
         $this->assertSame([true, true, true, true], array_map(Schema::hasTable(...), $split));
         $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
         $this->assertSame([false, false, false, false, true, true], [...array_map(Schema::hasTable(...), $split), Schema::hasTable('assets'), Schema::hasTable('asset_valuations')]);
@@ -488,9 +513,11 @@ class MigrationsPreserveDataTest extends TestCase
         }
         $this->travelTo(CarbonImmutable::parse('2026-06-15 12:00'));
 
-        // A synthetic household of two, another household, and a person who belongs to none and has nothing.
+        // A synthetic household of two, another household, and a person who belongs to none and has nothing — and a
+        // household that has no member any more, as LOT-06 could leave one: nothing says who left it last.
         $martin = Household::factory()->create(['name' => 'Foyer Martin']);
         $durand = Household::factory()->create(['name' => 'Foyer Durand']);
+        $empty = Household::factory()->create(['name' => 'Foyer sans membre']);
         $alice = User::factory()->inHousehold($martin)->create(['username' => 'alice']);
         $bob = User::factory()->inHousehold($martin)->create(['username' => 'bob']);
         $erin = User::factory()->create(['username' => 'erin']);
@@ -559,9 +586,17 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame([1, 12, false], [count($loans[0]), count($loans[1]), Schema::hasTable('loan_observations')]);
         $counts = fn (): array => array_map(fn (string $table) => DB::table($table)->count(), ['transactions', 'transaction_versions', 'reimbursements', 'alerts', 'categories']);
         $counted = $counts();
+        $households = $rows('households');
+        $this->assertSame([3, false], [count($households), Schema::hasColumn('households', 'vacated_by')]);
         $this->travel(5)->minutes();
 
         $this->artisan('migrate')->assertSuccessful();
+
+        // The households are what they were, and the update marks none of them: neither the one a member left for
+        // another, nor the one that has no member — nobody is made up as the last to have left it, and it stays open.
+        $this->assertSame($households, array_map(fn (array $row) => array_diff_key($row, ['vacated_by' => true]), $rows('households')));
+        $this->assertSame([null, null, null], array_column($rows('households'), 'vacated_by'));
+        $this->assertSame(0, DB::table('users')->where('household_id', $empty->id)->count());
 
         // The certain transfer is two: the line of the joint account keeps the record, now Alice's, who holds that
         // account; the line of Bob has a record of its own, certain like the first. The supposed one is gone.

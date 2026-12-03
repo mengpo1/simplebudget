@@ -86,6 +86,7 @@
                     <option value="{{ $household->id }}">{{ $household->name }}</option>
                 @endforeach
             </select>
+            @error('householdId') <p class="error" role="alert">{{ $message }}</p> @enderror
 
             <label class="inline"><input type="checkbox" wire:model="isAdmin"> Administrateur</label>
 

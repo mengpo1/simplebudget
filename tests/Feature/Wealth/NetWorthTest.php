@@ -276,9 +276,19 @@ class NetWorthTest extends WealthCase
         // Between two days of the same perimeter, both complete: comparable.
         $this->assertTrue($between('2026-01-31', '2026-06-15')['comparable']);
 
-        // A day when a balance is not known is incomplete: not comparable, whatever the other day.
+        // A day when no balance is known at all is unknown: not comparable, whatever the other day.
         $early = $between('2025-11-30', '2025-12-31');
-        $this->assertSame([false, ['le patrimoine au 30/11/2025 est incomplet : 3 élément(s) manquant(s)']], [$early['comparable'], $early['reasons']]);
+        $this->assertSame([false, ['le patrimoine au 30/11/2025 est inconnu : aucun des 3 élément(s) n’a de valeur connue']], [$early['comparable'], $early['reasons']]);
+        // That day has no sum — never a zero (INV-16) —, so no change is worked out; the other keeps its 10 000,00 of balances.
+        $this->assertSame([
+            'bank' => ['first' => null, 'second' => 1000000, 'change' => null],
+            'other' => ['first' => null, 'second' => 0, 'change' => null],
+            'gross' => ['first' => null, 'second' => 1000000, 'change' => null],
+            'overdraft' => ['first' => null, 'second' => 0, 'change' => null],
+            'loan' => ['first' => null, 'second' => 0, 'change' => null],
+            'debts' => ['first' => null, 'second' => 0, 'change' => null],
+            'net' => ['first' => null, 'second' => 1000000, 'change' => null],
+        ], $early['rows']);
 
         // An asset archived in between has left the perimeter; an asset without valuation makes its day incomplete.
         $this->pea->archive(CarbonImmutable::parse('2026-06-01'));

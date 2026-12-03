@@ -4,8 +4,10 @@ namespace Tests\Feature\Households;
 
 use App\Categories\Categorizer;
 use App\Enums\AlertState;
+use App\Finance\Analysis;
 use App\Finance\Period;
 use App\Health\Coverage;
+use App\Models\Account;
 use App\Models\Alert;
 use App\Models\Category;
 use App\Models\Reimbursement;
@@ -82,6 +84,38 @@ class CategoryCarryOverTest extends HouseholdCase
         $row = collect(Coverage::of(Period::year(2026))['rows'])->first(fn (array $row) => $row['line']->id === $expense->id);
 
         return $row === null ? null : [$row['paid'], $row['refunded'], $row['remaining']];
+    }
+
+    /**
+     * What a person reads of 2026 over a perimeter — everything they see, unless accounts are given:
+     * the totals, then expenses and income by category, each with its sum, its number of lines, and
+     * the same for what is under it.
+     *
+     * @param  list<Account>|null  $accounts
+     * @return array{totals: array<string, ?int>, expense: list<array<int, mixed>>, income: list<array<int, mixed>>}
+     */
+    private function analysis(User $reader, ?array $accounts = null): array
+    {
+        $this->signIn($reader);
+        $byCategory = Analysis::byCategory(Period::year(2026), $accounts);
+        $named = fn (array $rows): array => array_map(fn (array $row) => [$row['category']?->name, $row['total'], $row['count']], $rows);
+        $tree = fn (string $kind): array => array_map(fn (array $row) => [...$named([$row])[0], $named($row['subs'])], $byCategory[$kind]);
+
+        return ['totals' => Analysis::totals(Period::year(2026), $accounts), 'expense' => $tree('expense'), 'income' => $tree('income')];
+    }
+
+    /**
+     * The balance today of each account a person sees, by name.
+     *
+     * @return array<string, ?int>
+     */
+    private function balances(User $reader): array
+    {
+        $this->signIn($reader);
+        $balances = Account::query()->get()->mapWithKeys(fn (Account $account) => [$account->name => $account->balanceOn()])->all();
+        ksort($balances);
+
+        return $balances;
     }
 
     public function test_private_lines_name_the_same_entries_of_the_nomenclature_in_the_household_joined(): void
@@ -294,5 +328,86 @@ class CategoryCarryOverTest extends HouseholdCase
         );
         $this->assertSame($alert->id, Alert::query()->sole()->id);
         $this->assertSame('Alimentation', Alert::query()->sole()->category?->name);
+    }
+
+    public function test_the_totals_and_the_balances_of_everybody_are_the_same_across_a_change_of_household(): void
+    {
+        // What the Martin household made for itself, beside the nomenclature.
+        $garden = $this->custom($this->martin, 'Jardin');
+        // Bob, on his own account — 2 000,00 at the end of 2025 —: a salary of 2 500,00, groceries of 45,00 of which
+        // 10,00 came back, and 30,00 for the garden, each in a common category of the household he is about to leave.
+        $this->line($this->bob, $this->bobCourant, '2026-05-28', 250000, 'Opa', $this->common('work.salary'));
+        $this->line($this->bob, $this->bobCourant, '2026-05-03', -4500, 'Opb', $this->common('food.groceries'));
+        $this->line($this->bob, $this->bobCourant, '2026-05-12', 1000, 'Opc', $this->common('food.groceries'));
+        $this->line($this->bob, $this->bobCourant, '2026-05-15', -3000, 'Opd', $garden);
+        // On the joint account — 1 000,00 —: 20,00 for the garden written by Bob, 15,00 of groceries by Alice. On Alice's
+        // own — nothing at the end of 2025 —: a salary of 1 800,00 and 25,00 of groceries.
+        $this->line($this->bob, $this->joint, '2026-05-04', -2000, 'Ope', $garden);
+        $this->line($this->alice, $this->joint, '2026-05-05', -1500, 'Opf', $this->common('food.groceries'));
+        $this->line($this->alice, $this->aliceCourant, '2026-05-27', 180000, 'Opg', $this->common('work.salary'));
+        $this->line($this->alice, $this->aliceCourant, '2026-05-06', -2500, 'Oph', $this->common('food.groceries'));
+
+        // Totals written by hand: what entered, what left, and their sum; nothing else is known of these lines.
+        $totals = fn (int $income, int $expense, int $balance): array => [
+            'income' => $income, 'expense' => $expense, 'funds_in' => 0, 'funds_out' => 0, 'adjustments' => 0, 'flow_balance' => $balance,
+            'fixed_charges' => 0, 'fixed_count' => 0, 'left_after_fixed_charges' => null, 'exceptional' => 0, 'exceptional_count' => 0,
+            'subscriptions' => 0, 'subscription_count' => 0, 'uncategorised' => 0,
+        ];
+        // Bob's own accounts: 2 500,00 of income; 45,00 − 10,00 + 30,00 = 65,00 of expenses — the groceries 35,00 on two
+        // lines, the garden 30,00 —; 2 435,00 more than at the end of 2025.
+        $his = [
+            'totals' => $totals(250000, -6500, 243500),
+            'expense' => [['Alimentation', -3500, 2, [['Courses', -3500, 2]]], ['Jardin', -3000, 1, [[null, -3000, 1]]]],
+            'income' => [['Revenus d\'activité', 250000, 1, [['Salaire', 250000, 1]]]],
+        ];
+        // With the joint account, while he sees it: 35,00 more of expenses — 20,00 for the garden, 15,00 of groceries.
+        $withJoint = [
+            'totals' => $totals(250000, -10000, 240000),
+            'expense' => [['Alimentation', -5000, 3, [['Courses', -5000, 3]]], ['Jardin', -5000, 2, [[null, -5000, 2]]]],
+            'income' => $his['income'],
+        ];
+        // Alice: 1 800,00 of income; 25,00 + 15,00 of groceries and the 20,00 of the garden. Chloé: the joint account alone.
+        $hers = [
+            'totals' => $totals(180000, -6000, 174000),
+            'expense' => [['Alimentation', -4000, 2, [['Courses', -4000, 2]]], ['Jardin', -2000, 1, [[null, -2000, 1]]]],
+            'income' => [['Revenus d\'activité', 180000, 1, [['Salaire', 180000, 1]]]],
+        ];
+        $chloes = [
+            'totals' => $totals(0, -3500, -3500),
+            'expense' => [['Jardin', -2000, 1, [[null, -2000, 1]]], ['Alimentation', -1500, 1, [['Courses', -1500, 1]]]],
+            'income' => [],
+        ];
+        $nothing = ['totals' => $totals(0, 0, 0), 'expense' => [], 'income' => []];
+        // Balances: 2 000,00 + 2 435,00 for Bob; 1 000,00 − 35,00 in common; 1 800,00 − 25,00 for Alice.
+        $own = [$this->bobCourant, $this->bobLivret];
+        $remaining = fn (): array => [
+            [$this->analysis($this->alice), $this->balances($this->alice)],
+            [$this->analysis($this->chloe), $this->balances($this->chloe)],
+        ];
+        $expected = [
+            [$hers, ['Compte commun' => 96500, 'Courant Alice' => 177500, 'Épargne commune' => 0]],
+            [$chloes, ['Compte commun' => 96500, 'Épargne commune' => 0]],
+        ];
+
+        $this->assertSame([$his, $withJoint], [$this->analysis($this->bob, $own), $this->analysis($this->bob)]);
+        $this->assertSame(['Compte commun' => 96500, 'Courant Bob' => 443500, 'Livret Bob' => 0, 'Épargne commune' => 0], $this->balances($this->bob));
+        $this->assertSame($expected, $remaining());
+        $this->assertSame([$nothing, ['Commun Durand' => 0]], [$this->analysis($this->carol), $this->balances($this->carol)]);
+
+        // Straight from one household to the other.
+        $this->travel(5)->minutes();
+        $this->move($this->bob, $this->durand)->assertHasNoErrors();
+
+        // His own accounts read as before, to the cent and to the line — the garden under his own copy of « Jardin » —;
+        // and they are all he has of lines: the joint account of the household joined holds none.
+        $this->assertSame([$his, $his], [$this->analysis($this->bob, $own), $this->analysis($this->bob)]);
+        $this->assertSame(['Commun Durand' => 0, 'Courant Bob' => 443500, 'Livret Bob' => 0], $this->balances($this->bob));
+        $this->assertSame(
+            [[$this->martin->id, null], [null, $this->bob->id]],
+            DB::table('categories')->where('name', 'Jardin')->orderByRaw('user_id nulls first')->get()->map(fn (object $category) => [$category->household_id, $category->user_id])->all(),
+        );
+        // Those who stay read what they read, his line of the joint account included; and who he joins reads nothing of his.
+        $this->assertSame($expected, $remaining());
+        $this->assertSame([$nothing, ['Commun Durand' => 0]], [$this->analysis($this->carol), $this->balances($this->carol)]);
     }
 }
