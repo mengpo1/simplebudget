@@ -14,5 +14,6 @@ storage/logs/*
 storage/framework/cache/data/*
 storage/framework/sessions/*
 storage/framework/views/*
+backups
 bootstrap/cache/*
 !bootstrap/cache/.gitignore
