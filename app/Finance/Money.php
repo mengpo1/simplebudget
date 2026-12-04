@@ -48,4 +48,15 @@ final class Money
 
         return ($cents < 0 ? '-' : '').$grouped.','.substr($digits, -2).self::NO_BREAK_SPACE.'€';
     }
+
+    /**
+     * -123456 → "-1234,56": the sign, the digits, a comma and two decimals — no grouping, no symbol.
+     * What a file read by a spreadsheet holds (docs/EXPORTS.md).
+     */
+    public static function ungrouped(int $cents): string
+    {
+        $digits = str_pad(ltrim((string) $cents, '-'), 3, '0', STR_PAD_LEFT);
+
+        return ($cents < 0 ? '-' : '').substr($digits, 0, -2).','.substr($digits, -2);
+    }
 }

@@ -129,6 +129,9 @@ class ConcurrentHouseholdChangeTest extends TestCase
     {
         $until = microtime(true) + 10;
         do {
+            // Inside a transaction PostgreSQL shows the connections as they were at the first look: a process that
+            // reached the database after it — the other one, on a busy machine — would never be seen waiting.
+            DB::statement('select pg_stat_clear_snapshot()');
             $waiting = DB::selectOne("select count(*) as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and wait_event_type = 'Lock'")->n;
             if ($waiting > 0) {
                 return true;

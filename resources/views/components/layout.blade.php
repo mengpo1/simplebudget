@@ -24,6 +24,7 @@
                 <a href="{{ route('loans') }}" @class(['current' => request()->routeIs('loans')])>Crédits</a>
                 <a href="{{ route('wealth') }}" @class(['current' => request()->routeIs('wealth')])>Patrimoine</a>
                 <a href="{{ route('household') }}" @class(['current' => request()->routeIs('household')])>Foyer</a>
+                <a href="{{ route('exports') }}" @class(['current' => request()->routeIs('exports')])>Exports</a>
                 {{-- How many alerts wait, among those of the accounts the reader sees: read, never worked out, on each page. --}}
                 @php($waiting = \App\Models\Alert::query()->standing()->where('state', 'open')->count())
                 <a href="{{ route('alerts') }}" @class(['current' => request()->routeIs('alerts')])>Alertes{{ $waiting > 0 ? " ({$waiting})" : '' }}</a>
@@ -54,5 +55,9 @@
 
         {{ $slot }}
     </main>
+
+    @auth
+        <footer class="version">SimpleBudget {{ config('app.version') }}</footer>
+    @endauth
 </body>
 </html>

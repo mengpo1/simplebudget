@@ -29,7 +29,9 @@
         </thead>
         <tbody>
             @foreach ($users as $user)
-                <tr wire:key="user-{{ $user->id }}">
+                {{-- The key carries what changes the buttons of the row: a button kept by the page from one state to the
+                     next would go on asking the confirmation of the action it used to trigger. --}}
+                <tr wire:key="user-{{ $user->id }}-{{ (int) $user->is_admin }}{{ (int) $user->isDisabled() }}{{ (int) ($user->two_factor_secret !== null) }}">
                     <td>{{ $user->username }}</td>
                     <td>{{ $user->name }}</td>
                     <td>

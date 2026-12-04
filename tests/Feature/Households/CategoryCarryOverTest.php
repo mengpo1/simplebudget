@@ -10,6 +10,7 @@ use App\Health\Coverage;
 use App\Models\Account;
 use App\Models\Alert;
 use App\Models\Category;
+use App\Models\Household;
 use App\Models\Reimbursement;
 use App\Models\Scopes\VisibleToCurrentUser;
 use App\Models\Transaction;
@@ -328,6 +329,54 @@ class CategoryCarryOverTest extends HouseholdCase
         );
         $this->assertSame($alert->id, Alert::query()->sole()->id);
         $this->assertSame('Alimentation', Alert::query()->sole()->category?->name);
+    }
+
+    /**
+     * AD-025 (A2), LOT-08: how long a change of household takes tells the administrator who makes it
+     * something of the private data it carries over, and must tell as little as can be. Categories
+     * are carried over by one statement for each table, however many of them the data names, and
+     * alerts are only walked for the categories that alerts name: what the database is asked does
+     * not grow with the number of categories.
+     */
+    public function test_the_number_of_categories_named_does_not_change_how_much_the_database_is_asked(): void
+    {
+        $statements = null;
+        DB::listen(function () use (&$statements): void {
+            if ($statements !== null) {
+                $statements++;
+            }
+        });
+        // How many statements the request of the administrator runs, from the page to its answer.
+        $asked = function (User $user, ?Household $to) use (&$statements): int {
+            $statements = 0;
+            $this->move($user, $to)->assertHasNoErrors();
+            [$count, $statements] = [$statements, null];
+
+            return $count;
+        };
+
+        // Bob has one line of his own, in one common category: he is moved to the Durand household, then back.
+        $lines = [$this->line($this->bob, $this->bobCourant, '2026-05-03', -4200, 'Opa', $this->common('leisure.outings'))];
+        $one = $asked($this->bob, $this->durand);
+        $this->assertSame([[$this->common('leisure.outings', $this->durand)->id, 'manual']], $this->categories($lines));
+        $this->move($this->bob, $this->martin)->assertHasNoErrors();
+
+        // Four lines more, in four other categories — one on his other account, one an income —, and the same move.
+        $lines[] = $this->line($this->bob, $this->bobCourant, '2026-05-04', -1500, 'Opb', $this->common('food.groceries'));
+        $lines[] = $this->line($this->bob, $this->bobLivret, '2026-05-05', -2300, 'Opc', $this->common('food.restaurants'));
+        $lines[] = $this->line($this->bob, $this->bobCourant, '2026-05-06', -6000, 'Opd', $this->common('health.care'));
+        $lines[] = $this->line($this->bob, $this->bobCourant, '2026-05-28', 210000, 'Ope', $this->common('work.salary'));
+        $five = $asked($this->bob, $this->durand);
+
+        // Each of the five was carried over to the same entry of the household joined, with each of its versions…
+        $carried = array_map(fn (string $code) => $this->common($code, $this->durand)->id, ['leisure.outings', 'food.groceries', 'food.restaurants', 'health.care', 'work.salary']);
+        $this->assertSame(array_map(fn (string $id) => [$id, 'manual'], $carried), $this->categories($lines));
+        $this->assertSame(
+            array_map(fn (string $id) => [null, $id], $carried),
+            array_map(fn (Transaction $line) => DB::table('transaction_versions')->where('transaction_id', $line->id)->orderBy('id')->pluck('category_id')->all(), $lines),
+        );
+        // …by as many statements as one line in one category was: one for each table, not one for each category.
+        $this->assertSame($one, $five);
     }
 
     public function test_the_totals_and_the_balances_of_everybody_are_the_same_across_a_change_of_household(): void

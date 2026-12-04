@@ -91,7 +91,7 @@ class Users extends Component
         $password = Str::password(16);
         DB::transaction(function () use ($user, $password) {
             $user->forceFill(['password' => $password, 'password_change_required' => true])->save();
-            $this->endSessionsOf($user);
+            $user->revokeAccess();
             AdminAction::record(AdminActionType::PasswordReset, $user);
         });
         $this->showTemporaryPassword($user, $password);
@@ -129,7 +129,7 @@ class Users extends Component
 
         DB::transaction(function () use ($user) {
             $user->forceFill(['disabled_at' => now()])->save();
-            $this->endSessionsOf($user);
+            $user->revokeAccess();
             AdminAction::record(AdminActionType::UserDisabled, $user);
         });
     }
@@ -144,6 +144,8 @@ class Users extends Component
 
         DB::transaction(function () use ($user) {
             $user->forceFill(['disabled_at' => null])->save();
+            // Disabling revoked everything; an account never comes back with an access of before.
+            $user->revokeAccess();
             AdminAction::record(AdminActionType::UserEnabled, $user);
         });
     }
@@ -221,11 +223,6 @@ class Users extends Component
     {
         $this->temporaryPassword = $password;
         $this->temporaryPasswordFor = $user->username;
-    }
-
-    private function endSessionsOf(User $user): void
-    {
-        DB::table('sessions')->where('user_id', $user->id)->delete();
     }
 
     private function ensureAnotherActiveAdministratorRemains(User $user): void

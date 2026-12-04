@@ -1,10 +1,13 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountIsUsable;
+use App\Http\Middleware\SetSecurityHeaders;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Log;
 
@@ -19,9 +22,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // AuthenticateSession signs out every other session of a user whose password has changed.
         $middleware->web(append: [AuthenticateSession::class, EnsureAccountIsUsable::class]);
 
-        // The application is meant to sit behind a reverse proxy on the same host or private network:
-        // trust its forwarded scheme and client address (HTTPS links, per-address sign-in throttling).
-        $middleware->trustProxies(at: ['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']);
+        // On every answer, whatever the route — a page that does not exist and an error included. First of
+        // all: what another global middleware refuses (a request too large, the maintenance mode) passes here too.
+        $middleware->prepend(SetSecurityHeaders::class);
+
+        // No reverse proxy is trusted here: the framework reads the declared ones from config/trustedproxy.php
+        // (TRUSTED_PROXIES), and without any it ignores every X-Forwarded-* header.
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // A database error is logged without the values of its query, nor the message of the
@@ -40,5 +46,18 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return null;
+        });
+
+        // A second factor that the key of this installation cannot read — APP_KEY changed, or a backup restored
+        // under another key — is said to the person in plain words rather than as a server error. The error
+        // itself still goes to the log, where the administrator of the server finds it.
+        $exceptions->render(function (DecryptException $unreadable, Request $request) {
+            if (! $request->routeIs('two-factor.login.store')) {
+                return null;
+            }
+
+            return redirect()->route('login')->withErrors([
+                'username' => 'La double authentification de ce compte est illisible sur cette installation. Adressez-vous à un administrateur : il peut la retirer, et vous pourrez la réactiver.',
+            ]);
         });
     })->create();

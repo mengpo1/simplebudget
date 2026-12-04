@@ -1,0 +1,75 @@
+# SimpleBudget in production: the application and its PostgreSQL database, nothing else.
+# Self-contained (not an overlay of compose.yaml): `docker compose -f compose.production.yaml up -d --build`,
+# or a Portainer stack. Three variables are required and have no default: APP_KEY, APP_URL, DB_PASSWORD
+# (docker/production.env.example lists them all). Nothing here reads a file of the host: no relative mount.
+# PostgreSQL is reachable by the application only: no port of the database is published.
+services:
+  app:
+    build:
+      # The repository itself, or its Git address when the stack is created without a checkout (Portainer).
+      context: ${SIMPLEBUDGET_BUILD_CONTEXT:-.}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_NAME: ${APP_NAME:-SimpleBudget}
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_KEY: ${APP_KEY:?APP_KEY est obligatoire (clé de chiffrement de l'application, à conserver hors des sauvegardes)}
+      APP_URL: ${APP_URL:?APP_URL est obligatoire (adresse publique de l'application, par exemple https://budget.example.org)}
+      APP_LOCALE: fr
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: pgsql
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-simplebudget}
+      DB_USERNAME: ${DB_USERNAME:-simplebudget}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD est obligatoire (mot de passe de la base PostgreSQL)}
+      SESSION_DRIVER: database
+      # The session cookie is only sent over HTTPS: the application is meant to sit behind an HTTPS reverse proxy.
+      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
+      # Address of the reverse proxy (or its network) whose X-Forwarded-* headers are believed. None by default:
+      # without it the application sees every request as plain HTTP coming from the proxy's own address.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+    ports:
+      # This machine only by default: the reverse proxy reaches it there. APP_BIND=0.0.0.0 exposes it knowingly.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://localhost/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    # What the container writes (application log, access log) is kept by Docker on the host: bounded here,
+    # the oldest lines go first. Without this the file grows until the disk is full.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-simplebudget}
+      POSTGRES_USER: ${DB_USERNAME:-simplebudget}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD est obligatoire (mot de passe de la base PostgreSQL)}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready --username \"$$POSTGRES_USER\" --dbname \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  db-data:

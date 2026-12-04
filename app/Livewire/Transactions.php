@@ -3,11 +3,9 @@
 namespace App\Livewire;
 
 use App\Categories\Categorizer;
-use App\Enums\CategoryKind;
 use App\Enums\TransactionKind;
 use App\Enums\TransactionNature;
-use App\Finance\Flows;
-use App\Finance\Money;
+use App\Finance\RegisterFilter;
 use App\Households\Sharing;
 use App\Households\Split;
 use App\Livewire\Concerns\EntersShares;
@@ -27,7 +25,6 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -59,9 +56,6 @@ class Transactions extends Component
     private const PER_PAGE = 50;
 
     private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'exceptional', 'future', 'sharing', 'label', 'search', 'sort', 'direction'];
-
-    /** The types that list what a total is made of: lines that count, hence none dated after today. */
-    private const COUNTED_TYPES = ['expense', 'income', 'funds_in', 'funds_out', 'adjustment'];
 
     #[Url(as: 'compte')]
     public string $account = '';
@@ -496,96 +490,20 @@ class Transactions extends Component
     }
 
     /**
-     * The lines matching the filters. Every condition bears on lines the reader may see: a filter
-     * naming an account, an amount or a text of someone else simply matches nothing.
+     * The lines matching the filters, as App\Finance\RegisterFilter defines them — for this page and
+     * for the export of its lines alike. A bound that is no amount is left out, and said.
      *
      * @return Builder<Transaction>
      */
     private function filtered(): Builder
     {
-        $query = ($this->type === 'deleted' ? Transaction::onlyTrashed() : Transaction::query())->withNature()->with(['account', 'category.parent']);
-
-        $perimeter = null;
-        if ($this->account !== '') {
-            // One account, or several separated by commas (the perimeter of a synthesis).
-            $ids = explode(',', $this->account);
-            collect($ids)->every(fn (string $id) => Str::isUuid($id)) ? $query->whereIn('transactions.account_id', $ids) : $query->whereRaw('1 = 0');
-            $perimeter = Account::query()->whereKey(array_filter($ids, Str::isUuid(...)))->get();
-        }
-        if ($this->isDate($this->from)) {
-            $query->where('booked_on', '>=', $this->from);
-        }
-        if ($this->isDate($this->to)) {
-            $query->where('booked_on', '<=', $this->to);
-        }
-        foreach (['min' => '>=', 'max' => '<='] as $bound => $operator) {
-            if (trim($this->{$bound}) !== '') {
-                try {
-                    $query->whereRaw("abs(amount_cents) {$operator} ?", [abs(Money::parse($this->{$bound}))]);
-                } catch (InvalidArgumentException) {
-                    $this->addError($bound, 'Montant invalide.');
-                }
-            }
-        }
-        if ($this->category === 'none') {
-            // What the reader sees as uncategorised among the lines that may have a category.
-            $query->ordinary()->where(fn (Builder $line) => $line
-                ->whereNull('transactions.category_id')->orWhereNotIn('transactions.category_id', Category::query()->select('id')));
-        } elseif ($this->category !== '') {
-            // Like the totals: the line of a confirmed transfer has no category that counts (R-17).
-            Str::isUuid($this->category)
-                ? $query->ordinary()->whereIn('transactions.category_id', Category::query()->where(fn (Builder $set) => $set->whereKey($this->category)->orWhere('parent_id', $this->category))->select('id'))
-                : $query->whereRaw('1 = 0');
-        }
-        if ($this->fixed === '1') {
-            // What the indicator counts: a mark only holds while its line is an expense (R-20).
-            $query->whereRaw(Transaction::fixedSql())->countedAs(CategoryKind::Expense);
-        }
-        if ($this->exceptional === '1') {
-            $query->where('transactions.exceptional', true)->countedAs(CategoryKind::Expense);
-        }
-        if ($this->future === '1') {
-            $query->futureDated();
-        }
-        // Among the lines that are split at all — the expenses that count on the joint accounts of the household of
-        // the reader: those that no key covers, or those a person split by hand (AD-024). Anything else lists nothing.
-        match ($this->sharing) {
-            '' => null,
-            'none' => Sharing::unassigned($query),
-            'corrected' => Sharing::corrected($query),
-            default => $query->whereRaw('1 = 0'),
-        };
-        // A filter that lists what a figure is made of lists lines that count: none dated after today,
-        // so that every figure leads to exactly its lines (AD-022). Asked with the filter above, nothing matches.
-        if (in_array($this->type, self::COUNTED_TYPES, true) || $this->category !== '' || $this->fixed === '1' || $this->exceptional === '1') {
-            $query->effective();
-        }
-        if ($this->label !== '') {
-            $query->where('transactions.label_key', $this->label);
-        }
-        match ($this->type) {
-            'expense' => $query->countedAs(CategoryKind::Expense),
-            'income' => $query->countedAs(CategoryKind::Income),
-            'transfer' => $query->inConfirmedTransfer(),
-            // Funds entering or leaving the accounts of the filter — all the reader sees when it names none (R-10).
-            'funds_in' => Flows::crossing($query, $perimeter)->where('transactions.amount_cents', '>', 0),
-            'funds_out' => Flows::crossing($query, $perimeter)->where('transactions.amount_cents', '<', 0),
-            'adjustment' => $query->where('transactions.kind', TransactionKind::Adjustment),
-            default => null,
-        };
-        if (trim($this->search) !== '') {
-            $query->where('label', 'ilike', '%'.addcslashes(trim($this->search), '%_\\').'%');
+        $filter = RegisterFilter::from($this->only(self::FILTERS));
+        $query = $filter->query();
+        foreach ($filter->unreadable as $bound) {
+            $this->addError($bound, 'Montant invalide.');
         }
 
-        $direction = $this->direction === 'asc' ? 'asc' : 'desc';
-        match ($this->sort) {
-            'amount' => $query->orderBy('amount_cents', $direction),
-            'label' => $query->orderBy('label', $direction),
-            default => $query->orderBy('booked_on', $direction),
-        };
-
-        // Identifiers are random: the creation time breaks ties, so that pages are stable.
-        return $query->orderBy('transactions.created_at', $direction)->orderBy('transactions.id');
+        return $query;
     }
 
     /** Clears what the previous action left on screen. */
@@ -722,10 +640,5 @@ class Transactions extends Component
         } catch (DomainException $refusal) {
             throw ValidationException::withMessages([$field => $refusal->getMessage()]);
         }
-    }
-
-    private function isDate(string $text): bool
-    {
-        return preg_match('/^\d{4}-\d{2}-\d{2}$/', $text) === 1 && checkdate((int) substr($text, 5, 2), (int) substr($text, 8, 2), (int) substr($text, 0, 4));
     }
 }

@@ -13,7 +13,8 @@
             <p class="error" role="alert">{{ $message }}</p>
         @enderror
 
-        <label class="inline"><input type="checkbox" name="remember"> Rester connecté sur cet appareil</label>
+        <label class="inline"><input type="checkbox" name="remember"> Rester connecté sur cet appareil (30 jours au plus)</label>
+        <p class="hint">Sans effet pour un compte protégé par la double authentification : le code est demandé à chaque connexion.</p>
 
         <button type="submit">Se connecter</button>
     </form>

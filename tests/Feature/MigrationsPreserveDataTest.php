@@ -125,7 +125,12 @@ class MigrationsPreserveDataTest extends TestCase
             $this->assertNull($household['vacated_by']);
             unset($household['vacated_by']);
         }
-        unset($line, $version, $account, $household);
+        // The closing of LOT-08 adds one column to the users, empty: no access of an account that existed was revoked.
+        foreach ($after['users'] as &$user) {
+            $this->assertNull($user['auth_generation']);
+            unset($user['auth_generation']);
+        }
+        unset($line, $version, $account, $household, $user);
         $this->assertSame($before, $after);
 
         // The household that existed received the initial categories, common to its members: sub-categories
@@ -451,8 +456,18 @@ class MigrationsPreserveDataTest extends TestCase
         $february = Analysis::totals(Period::month(2026, 2));
         $this->assertSame([-4590, 1], [$february['fixed_charges'], $february['fixed_count']]);
 
-        // What a household remembers of its last member to have left came last (LOT-07): it is undone first. Its column
-        // goes, and nothing else moves — the household is there, with its name and its members.
+        // The generation of the accesses of an account came last (closing of LOT-08): it is undone first. Its column
+        // goes, and nothing else moves — the users are there, each with everything else it had.
+        $users = fn (): array => DB::table('users')->orderBy('id')->get()->map(fn (object $row) => array_diff_key((array) $row, ['auth_generation' => true]))->all();
+        $people = $users();
+        $this->assertSame([true, 3], [Schema::hasColumn('users', 'auth_generation'), count($people)]);
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertSame([false, true], [Schema::hasColumn('users', 'auth_generation'), Schema::hasColumn('households', 'vacated_by')]);
+        $this->assertSame($people, $users());
+        $this->assertSame([true, null, null, null, null, true, null], $marks('transactions', 'id'));
+
+        // What a household remembers of its last member to have left came before it (LOT-07): it is undone next. Its
+        // column goes, and nothing else moves — the household is there, with its name and its members.
         $split = ['split_keys', 'split_key_shares', 'transaction_splits', 'transaction_split_shares'];
         $households = fn (): array => DB::table('households')->orderBy('id')->get(['id', 'name', 'created_at', 'updated_at'])->map(fn (object $row) => (array) $row)->all();
         $kept = $households();
@@ -579,7 +594,8 @@ class MigrationsPreserveDataTest extends TestCase
             $rows('accounts', fn ($accounts) => $accounts->where('id', $joint->id)),
             $rows('categories', fn ($categories) => $categories->whereNotNull('household_id')),
             $rows('categories', fn ($categories) => $categories->where('user_id', $erin->id)),
-            $rows('users'), $rows('admin_actions'),
+            // The users, but for the generation of their accesses, which the closing of LOT-08 adds (below).
+            array_map(fn (array $row) => array_diff_key($row, ['auth_generation' => true]), $rows('users')), $rows('admin_actions'),
         ];
         $before = $ofTheHousehold();
         $loans = [$rows('loans'), $rows('loan_instalments')];
@@ -624,6 +640,8 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame($counted, $counts());
         // Nothing of the household, of the journal, nor of the person who had nothing to settle was written.
         $this->assertSame($before, $ofTheHousehold());
+        // The users have one column more, empty: the update revoked the accesses of none of them.
+        $this->assertSame([null, null, null], array_column($rows('users'), 'auth_generation'));
 
         // The loan and its schedule are what they were, to the byte, and nothing was observed for it: what is left to
         // repay is still read by the payments — none is set, so the 10 000,00 borrowed, five instalments due waiting —
@@ -649,6 +667,59 @@ class MigrationsPreserveDataTest extends TestCase
         $this->travel(5)->minutes();
         User::query()->orderBy('id')->get()->each(fn (User $user) => Transition::settle($user));
         $this->assertSame($settled, $everything());
+    }
+
+    /**
+     * The closing of LOT-08 adds the generation of the accesses to the users. The installation is the one of the
+     * commit before it, with users as the application writes them — a token of "Rester connecté", a second factor,
+     * a disabled account, open sessions.
+     */
+    public function test_the_users_of_an_installation_keep_everything_when_the_generation_of_their_accesses_is_added(): void
+    {
+        $this->artisan('db:wipe')->assertSuccessful();
+        $this->artisan('migrate')->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertFalse(Schema::hasColumn('users', 'auth_generation'), 'The starting point is the installation before the generation of accesses.');
+
+        $at = '2026-12-03 09:00:00';
+        $user = fn (int $id, string $username, array $own): array => $own + [
+            'id' => $id, 'name' => ucfirst($username).' Exemple', 'username' => $username, 'password' => "not-a-real-hash-{$id}",
+            'household_id' => null, 'is_admin' => false, 'password_change_required' => false, 'disabled_at' => null, 'remember_token' => null,
+            'two_factor_secret' => null, 'two_factor_recovery_codes' => null, 'two_factor_confirmed_at' => null,
+            'created_at' => $at, 'updated_at' => $at,
+        ];
+        DB::table('households')->insert(['id' => 1, 'name' => 'Foyer synthétique', 'created_at' => $at, 'updated_at' => $at]);
+        DB::table('users')->insert([
+            $user(1, 'alice', ['household_id' => 1, 'is_admin' => true, 'remember_token' => '1796288400.abc']),
+            $user(2, 'bob', ['household_id' => 1, 'two_factor_secret' => 'synthetic-sealed-secret', 'two_factor_recovery_codes' => 'synthetic-sealed-codes', 'two_factor_confirmed_at' => '2026-12-02 08:00:00']),
+            $user(3, 'carol', ['disabled_at' => '2026-12-02 18:30:00', 'password_change_required' => true, 'remember_token' => 'synthetic-token-without-date', 'updated_at' => '2026-12-02 18:30:00']),
+        ]);
+        $session = fn (string $id, ?int $userId): array => ['id' => $id, 'user_id' => $userId, 'ip_address' => '127.0.0.1', 'user_agent' => 'test', 'payload' => 'e30=', 'last_activity' => 1796288400];
+        DB::table('sessions')->insert([$session('session-of-alice', 1), $session('session-of-bob', 2), $session('second-session-of-bob', 2), $session('session-of-nobody', null)]);
+
+        $rows = fn (string $table): array => DB::table($table)->orderBy('id')->get()->map(fn (object $row) => (array) $row)->all();
+        $before = ['users' => $rows('users'), 'sessions' => $rows('sessions'), 'households' => $rows('households')];
+        $this->assertSame([3, 4, 1], array_map(count(...), array_values($before)));
+
+        $this->artisan('migrate')->assertSuccessful();
+
+        // The only difference: the new column, empty on each of the three users. Not a row is rewritten.
+        $withoutGeneration = fn (array $users): array => array_map(fn (array $row) => array_diff_key($row, ['auth_generation' => true]), $users);
+        $this->assertSame([null, null, null], array_column($rows('users'), 'auth_generation'));
+        $this->assertSame($before, ['users' => $withoutGeneration($rows('users')), 'sessions' => $rows('sessions'), 'households' => $rows('households')]);
+
+        // And the application acts on these rows: the accesses of Bob are revoked — a generation for him, his two
+        // sessions closed —, and nothing of anybody else moves.
+        User::query()->findOrFail(2)->revokeAccess();
+        $after = $rows('users');
+        $this->assertSame([null, 40, null], array_map(fn (array $row) => $row['auth_generation'] === null ? null : strlen($row['auth_generation']), $after));
+        $this->assertSame($before['users'], $withoutGeneration($after));
+        $this->assertSame(['session-of-alice', 'session-of-nobody'], array_column($rows('sessions'), 'id'));
+
+        // Undone, the column goes and nothing else moves.
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertFalse(Schema::hasColumn('users', 'auth_generation'));
+        $this->assertSame($before['users'], $rows('users'));
     }
 
     private function sqlState(callable $query): ?string

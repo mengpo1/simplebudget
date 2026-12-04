@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ExportController;
 use App\Http\Controllers\HomeController;
 use App\Livewire\Accounts;
 use App\Livewire\Admin\Users;
@@ -35,6 +36,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/credits', Loans::class)->name('loans');
     Route::get('/patrimoine', Wealth::class)->name('wealth');
     Route::get('/foyer', HouseholdPage::class)->name('household');
+    // Exports are asked by POST: the choice of lines may be long, and no address of an export stays in a history.
+    Route::view('/exports', 'exports')->name('exports');
+    Route::post('/exports/transactions', [ExportController::class, 'transactions'])->name('exports.transactions');
+    Route::post('/exports/donnees', [ExportController::class, 'data'])->name('exports.data');
     Route::view('/profil/securite', 'profile.security')->name('profile.security');
 
     Route::get('/administration/utilisateurs', Users::class)->middleware('can:admin')->name('admin.users');

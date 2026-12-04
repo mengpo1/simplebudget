@@ -115,6 +115,45 @@ class SplitPagesTest extends SplitCase
         $this->foyer($this->chloe, ['periode' => 'custom'])->assertSee('Choisissez le premier et le dernier jour de la période.')->assertDontSee('Mes dépenses privées');
     }
 
+    /**
+     * The members of the splits given by hand are named beside each line: read together, whatever
+     * the number of lines — the page asks the database as much for five of them as for one.
+     *
+     * Four more lines of May, split by hand: − 10,00 all to Alice, − 20,00 all to Bob, − 30,00 all
+     * to Chloé, − 40,00 for a quarter, a quarter and a half.
+     */
+    public function test_the_page_of_the_household_reads_the_members_of_every_split_by_hand_together(): void
+    {
+        $this->write();
+        $asked = function (): int {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->foyer($this->alice)->assertSee('Opérations dont la répartition est corrigée');
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $forOne = $asked();
+
+        foreach ([1 => $this->shares(10000, 0, 0), 2 => $this->shares(0, 10000, 0), 3 => $this->shares(0, 0, 10000), 4 => $this->shares(2500, 2500, 5000)] as $n => $shares) {
+            $line = $this->spent('2026-05-1'.$n, -1000 * $n, 'Opf'.$n);
+            $this->signIn($this->bob);
+            TransactionSplit::correct($line, $shares);
+        }
+
+        $this->assertSame($forOne, $asked());
+        $named = fn (string $alice, string $bob, string $chloe): string => 'Alice Martin '.$this->percent($alice).', Bob Martin '.$this->percent($bob).', Chloé Martin '.$this->percent($chloe);
+        $this->foyer($this->alice)->assertSeeInOrder([
+            'Opérations dont la répartition est corrigée',
+            '10/05/2026', 'Opc', $named('0,00', '100,00', '0,00'),
+            '11/05/2026', 'Opf1', $named('100,00', '0,00', '0,00'),
+            '12/05/2026', 'Opf2', $named('0,00', '100,00', '0,00'),
+            '13/05/2026', 'Opf3', $named('0,00', '0,00', '100,00'),
+            '14/05/2026', 'Opf4', $named('25,00', '25,00', '50,00'),
+            'Historique des clés',
+        ]);
+    }
+
     public function test_a_person_without_household_is_told_so_and_nothing_else(): void
     {
         $this->write();

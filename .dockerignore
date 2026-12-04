@@ -10,7 +10,13 @@ harness
 docs
 tests
 real-data
+storage/app/private/*
+storage/app/public/*
 storage/logs/*
 storage/framework/cache/data/*
 storage/framework/sessions/*
 storage/framework/views/*
+backups
+.phpunit.result.cache
+bootstrap/cache/*
+!bootstrap/cache/.gitignore

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Models\User;
+use Illuminate\Encryption\Encrypter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use PragmaRX\Google2FA\Google2FA;
@@ -110,5 +111,30 @@ class TwoFactorTest extends TestCase
             ->assertSee('Confirmez votre mot de passe')
             ->assertDontSee('Clé de configuration')
             ->assertDontSee(decrypt($user->refresh()->two_factor_secret));
+    }
+
+    /**
+     * After a restoration under another APP_KEY, the secret and the recovery codes cannot be read: the person
+     * is told so on the sign-in page, instead of a server error, and is not signed in.
+     */
+    public function test_a_second_factor_encrypted_under_another_key_is_refused_in_plain_words(): void
+    {
+        $user = $this->userWithTwoFactor();
+        $other = new Encrypter(random_bytes(32), config('app.cipher'));
+        $user->forceFill([
+            'two_factor_secret' => $other->encrypt('SYNTHETICSECRETAB'),
+            'two_factor_recovery_codes' => $other->encrypt(json_encode(['synthetic-recovery-code'])),
+        ])->save();
+
+        foreach ([['code' => '123456'], ['recovery_code' => 'synthetic-recovery-code']] as $answer) {
+            $this->post('/login', ['username' => 'alice', 'password' => self::PASSWORD])->assertRedirect('/two-factor-challenge');
+            $this->post('/two-factor-challenge', $answer)->assertRedirect('/login');
+            $this->assertGuest();
+
+            $this->post('/login', ['username' => 'alice', 'password' => self::PASSWORD])->assertRedirect('/two-factor-challenge');
+            $this->followingRedirects()->post('/two-factor-challenge', $answer)->assertOk()
+                ->assertSee('Se connecter')->assertSee('La double authentification de ce compte est illisible');
+            $this->assertGuest();
+        }
     }
 }

@@ -5,12 +5,14 @@ revenus, dépenses ligne par ligne, charges fixes, abonnements, santé, crédits
 Laravel et PostgreSQL ; utilisable avec de simples imports de fichiers bancaires.
 
 **État : comptes, registre, imports, catégories, analyses, charges fixes, abonnements, santé, crédits,
-patrimoine et finances du foyer (LOT-01 à LOT-07).** On peut se connecter, administrer les utilisateurs et les foyers, tenir ses comptes,
+patrimoine, finances du foyer, exports, sauvegarde et restauration (LOT-01 à LOT-08) — version candidate
+`1.0.0-rc.1`, vérifiée sur des données synthétiques seulement.** On peut se connecter, administrer les utilisateurs et les foyers, tenir ses comptes,
 importer ses relevés, classer ses opérations, comprendre ses dépenses réelles mois par mois et année par
 année, suivre ses charges fixes et ses abonnements, vérifier ce que l'application trouve d'inhabituel,
 rapprocher ses remboursements de santé de ses dépenses, suivre ses crédits avec leur tableau
 d'amortissement, lire son patrimoine brut et net à une date — comptes, épargne, actifs valorisés à la main,
-crédits — et répartir les dépenses des comptes joints entre les membres du foyer. Ce n'est pas un outil de budget prévisionnel ni d'enveloppes : aucune opération future
+crédits —, répartir les dépenses des comptes joints entre les membres du foyer et exporter ses données en
+CSV ou en JSON. Ce n'est pas un outil de budget prévisionnel ni d'enveloppes : aucune opération future
 n'est créée, ni acceptée. Suite : [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Démarrer
@@ -39,8 +41,14 @@ administrateur ne peut pas modifier son propre foyer. Les actions sensibles de l
 réinitialisé, double authentification retirée, foyer ou rôle modifié, compte désactivé) sont consignées dans un
 journal que la personne concernée consulte sur sa page « Sécurité ».
 
-Le conteneur tourne toujours en mode production et n'écoute que sur la machine (`APP_BIND` dans `.env`) :
-placez un reverse proxy HTTPS devant lui avant de l'ouvrir au réseau.
+Le conteneur tourne toujours en mode production et n'écoute que sur la machine (`APP_BIND` dans `.env`).
+`make dev` sert à essayer et à développer : ses identifiants par défaut sont connus de tous.
+
+**Pour une installation réelle**, utilisez `compose.production.yaml` (secrets obligatoires, base non publiée)
+derrière un reverse proxy HTTPS, et mettez en place les sauvegardes chiffrées : tout est décrit, commandes
+comprises, dans le [manuel administrateur](docs/MANUEL-ADMINISTRATEUR.md) (Docker Compose, Portainer, reverse
+proxy, sauvegarde, restauration, mise à jour, diagnostic). L'usage quotidien est dans le
+[manuel utilisateur](docs/MANUEL-UTILISATEUR.md).
 
 Une fois connecté : « Comptes » pour créer vos comptes (privés ou joints, avec leur solde initial), les
 archiver ou les rapprocher d'un solde constaté à la banque ; « Transactions » pour saisir dépenses, revenus et
@@ -117,7 +125,12 @@ retrouve le classement de ses lignes privées, et ses totaux par catégorie chan
 quitté par son dernier membre n'accueille plus que cette personne : pour quelqu'un d'autre, créez un autre
 foyer.
 
-Sauvegardez la base avant une mise à jour (la sauvegarde intégrée viendra au LOT-08). Les commandes qui
+Après la mise à jour vers le LOT-08 (version `1.0.0-rc.1`), une installation placée derrière un reverse proxy
+doit déclarer ce proxy par `TRUSTED_PROXIES` : plus aucun proxy n'est cru par défaut, et sans ce réglage la
+connexion en HTTPS ne fonctionne plus. Les autres points sont dans les
+[notes de version](docs/NOTES-DE-VERSION.md).
+
+Sauvegardez la base avant une mise à jour (`docker/backup.sh`, manuel administrateur §9 et §11). Les commandes qui
 effacent la base (`docker compose down -v`, `php artisan migrate:fresh`) sont réservées aux essais sur des
 données jetables. Seule une base créée avant le LOT-02 reste incompatible (les identifiants des comptes et des
 opérations avaient changé de forme) et doit être recréée.
@@ -151,6 +164,11 @@ construction de l'image Docker sont exécutées par la CI GitHub.
 
 | Document | Contenu |
 |---|---|
+| [docs/MANUEL-UTILISATEUR.md](docs/MANUEL-UTILISATEUR.md) | Manuel utilisateur |
+| [docs/MANUEL-ADMINISTRATEUR.md](docs/MANUEL-ADMINISTRATEUR.md) | Installation, sauvegarde, restauration, mise à jour, diagnostic |
+| [docs/NOTES-DE-VERSION.md](docs/NOTES-DE-VERSION.md) | Version courante : prérequis, mise à jour, limites connues |
+| [CHANGELOG.md](CHANGELOG.md) | Journal des modifications |
+| [docs/EXPORTS.md](docs/EXPORTS.md) | Formats des exports CSV et JSON |
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Exigences |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Décisions validées et décisions d'architecture |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Stratégie, pile technique, modèle |

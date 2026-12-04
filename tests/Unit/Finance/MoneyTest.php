@@ -87,4 +87,23 @@ class MoneyTest extends TestCase
         $this->assertSame("90\u{202F}071\u{202F}992\u{202F}547\u{202F}409,93\u{00A0}€", Money::format($cents));
         $this->assertSame($cents, Money::parse('90 071 992 547 409,93'));
     }
+
+    /**
+     * What a file read by a spreadsheet holds (docs/EXPORTS.md): the sign, the digits, a comma and
+     * two decimals — nothing between the thousands, no symbol, every cent.
+     */
+    public function test_it_writes_cents_without_grouping_for_a_spreadsheet(): void
+    {
+        $this->assertSame('0,00', Money::ungrouped(0));
+        $this->assertSame('0,01', Money::ungrouped(1));
+        $this->assertSame('-0,01', Money::ungrouped(-1));
+        $this->assertSame('0,99', Money::ungrouped(99));
+        $this->assertSame('1,00', Money::ungrouped(100));
+        $this->assertSame('-12,50', Money::ungrouped(-1250));
+        $this->assertSame('1234,56', Money::ungrouped(123456));
+        $this->assertSame('-1000000,00', Money::ungrouped(-100000000));
+        // 2^53 + 1 cents: a floating-point number cannot hold this value (it would end in ...92).
+        $this->assertSame('90071992547409,93', Money::ungrouped(9007199254740993));
+        $this->assertSame('-90071992547409,93', Money::ungrouped(-9007199254740993));
+    }
 }
