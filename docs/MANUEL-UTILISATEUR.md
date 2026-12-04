@@ -187,8 +187,8 @@ Un virement n'est ni un revenu ni une dépense : il relie une sortie d'un compte
 - **Relier deux opérations déjà présentes.** « Modifier » l'une d'elles, lien « La rattacher à un
   virement ». La page « Virements » liste « Son autre moitié est peut-être » : choisissez « C'est le même
   virement ». Si l'autre compte n'est pas dans SimpleBudget : « L'autre compte n'est pas suivi ici ».
-- **Confirmer une proposition.** Après un import, deux opérations de montants opposés, à des dates
-  proches, sur deux de vos comptes sont proposées dans « Virements supposés ». Répondez « C'est un
+- **Confirmer une proposition.** Après un import, deux opérations de montants opposés, à cinq jours près,
+  sur le compte importé et un de vos comptes privés sont proposées dans « Virements supposés ». Répondez « C'est un
   virement » ou « Ce n'est pas un virement ». Tant que vous n'avez pas confirmé, elles comptent comme une
   dépense et un revenu ordinaires.
 - **Ce que cela change dans les totaux.** Confirmé, le virement ne compte plus ni en revenus ni en
@@ -336,7 +336,8 @@ Menu « Santé ». La page suit ce que vos soins vous coûtent une fois les remb
   « Rattacher un remboursement », « Montant imputé », puis « Rattacher ». « Défaire » retire le lien.
 - **Plusieurs remboursements.** Une dépense peut en recevoir plusieurs (assurance maladie, puis mutuelle),
   et un remboursement peut couvrir plusieurs dépenses. « Organisme » précise qui a remboursé.
-- **Reste à charge.** C'est le montant payé moins les remboursements imputés. Exemple : 100 € payés en
+- **Reste à charge.** C'est le montant payé moins les remboursements imputés, tels que vous les voyez ; il
+  n'est jamais négatif (un excédent est signalé « à vérifier »). Exemple : 100 € payés en
   janvier, 70 € remboursés en février. Les analyses comptent chaque opération à sa date : 100 € de dépense
   de santé en janvier, 70 € de moins en février. Le suivi donne le coût net : reste à charge 30 €.
 - **Suivi.** Pour chaque dépense : « Remboursement encore attendu », puis « Noter » (facultatif : ni une
@@ -374,7 +375,8 @@ d'assurance et de frais de chaque échéance.
 - **Constat du prêteur.** Bloc « Constats du capital restant dû » : « Date du constat », « Capital restant
   dû à la fin de ce jour », puis « Ajouter le constat ». Recopiez un relevé, un tableau d'amortissement à
   jour ou une attestation : c'est le moyen le plus sûr d'obtenir un chiffre exact.
-- **Pièges.** « Recalculer l'échéancier » remplace toutes les échéances, même importées ou corrigées. Un
+- **Pièges.** « Recalculer l'échéancier » remplace toutes les échéances, même importées ou corrigées ; il
+  est refusé tant qu'un paiement est rapproché d'une échéance à remplacer : détachez-le d'abord. Un
   crédit ne se supprime pas et ne change pas de compte : « Terminer le crédit » le sort du capital restant
   dû. Les mentions « Estimation », « Historique incomplet » et « Incohérence » sont en section 16.
 
@@ -398,7 +400,7 @@ aucune opération.
   valorisation de ce jour ou d'avant. Rien n'est coté ni revalorisé automatiquement.
 - **Évolution.** « Comparer avec le » choisit la date de référence (par défaut, la fin du mois précédent).
   Suivent le patrimoine net à la fin de chaque mois et de chaque année, puis le bloc « Épargne » :
-  soldes, versements, retraits et intérêts réellement perçus.
+  soldes, versements, retraits, intérêts réellement perçus et ajustements.
 - **Pièges.** Une variation mêle versements, retraits, remboursements et changements de valeur saisis :
   aucune performance n'est calculée. Le passé est recalculé avec ce qui est connu aujourd'hui. Le
   périmètre accessible est ce que vous voyez, pas ce que vous détenez juridiquement.
@@ -452,6 +454,10 @@ Un export vous remet un fichier de vos données, à ouvrir dans un tableur ou un
   « @ » est précédé d'une apostrophe : `'=EXEMPLE` au lieu de `=EXEMPLE`. Cela empêche un tableur de
   l'exécuter comme une formule. Ce n'est pas une erreur : votre libellé n'est pas modifié dans
   SimpleBudget, les montants ne sont jamais touchés, et le JSON contient le texte exact.
+- **Refaire un total depuis un fichier.** La colonne « nature » vaut pour l'ensemble de vos comptes, comme
+  au registre : un virement entre deux de vos comptes reste « Virement interne » même si vous n'exportez
+  que l'un d'eux. Une opération datée après le jour de l'export y figure, alors qu'elle n'est encore
+  comptée dans aucun total à l'écran.
 - **Ce qu'un export n'est pas.** Ce n'est pas une sauvegarde. Il ne contient ni les imports, ni les comptes
   d'utilisateurs, ni les données des autres personnes, ni les chiffres calculés, et il ne se réimporte
   pas. La sauvegarde et sa restauration relèvent de l'administrateur

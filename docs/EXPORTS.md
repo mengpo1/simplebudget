@@ -40,6 +40,16 @@ Tous les exemples sont synthétiques.
   partout (DF-014 : l'application n'a qu'une devise, aucune colonne ne la porte). **Dates** : `AAAA-MM-JJ` ; instants :
   ISO 8601 en UTC (`2026-06-15T10:00:00Z`).
 - Ces fichiers ne se réimportent pas.
+- **Nature** : c'est celle du registre, pour ce lecteur et l'ensemble des comptes qu'il voit (R-10), pas pour le
+  sous-ensemble exporté. Un virement entre deux de ses comptes reste un virement interne dans l'export d'un seul des
+  deux. Pour refaire les entrées et sorties de fonds d'un sous-ensemble de comptes, filtrer le registre par ces types.
+- **Ligne datée après le jour de l'export** : elle sort avec sa nature, sans la mention que le registre affiche
+  (« datée dans le futur »), alors qu'aucun indicateur ne la compte encore (R-28). Un total refait depuis le fichier
+  l'écarte en comparant sa date à celle de l'export. L'application refuse d'écrire une date future : seules des
+  lignes héritées sont concernées.
+- **Envoi interrompu** : les fichiers sont envoyés en flux. Un envoi coupé (réseau, délai du reverse proxy) laisse un
+  fichier incomplet, à ne pas utiliser : un JSON incomplet ne se lit pas ; pour un CSV, relancer l'export en cas de
+  doute. Ce cas n'a pas été essayé.
 
 ## CSV du registre
 

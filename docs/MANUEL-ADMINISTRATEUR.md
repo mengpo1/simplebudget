@@ -296,7 +296,8 @@ dc exec app php artisan app:create-admin secours "Administrateur de secours"
 ```
 
 **Droits sur le serveur.** Le fichier de variables : `root`, mode 600. Le dossier des sauvegardes : mode 700,
-fichiers en 600 (les scripts s'en chargent). L'appartenance au groupe `docker` équivaut à un accès complet à
+fichiers en 600. Le script écrit toujours ses fichiers en 600 et crée le dossier en 700 s'il n'existe pas ;
+il ne change pas les droits d'un dossier créé d'avance (`install -d -m 700 <dossier>`). L'appartenance au groupe `docker` équivaut à un accès complet à
 la machine et aux données. Dans sa propre instance PostgreSQL, le rôle de l'application est le rôle
 propriétaire créé par l'image officielle : il y a tous les droits ; cette instance ne doit servir qu'à
 SimpleBudget.
@@ -457,7 +458,11 @@ docker/restore.sh rollback
 | 17 | l'application n'est pas en bonne santé après la bascule : `rollback` rétablit la base précédente |
 
 Un chargement interrompu (panne, `Ctrl-C`) laisse une base d'attente **sans marque**, que `switch` refuse ;
-relancez `load --replace`. Si le script a été tué brutalement (`kill -9`, coupure de courant), la copie
+relancez `load --replace`. Une bascule ou un retour arrière interrompu (`Ctrl-C`, terminal perdu) relance
+l'application et dit si les bases ont été échangées ; tué brutalement (`kill -9`), le script ne peut rien
+dire ni relancer : regardez `dc ps`, relancez par `dc up -d`, puis cherchez une base `<base>_replaced_<date>`
+pour savoir si l'échange a eu lieu. Ne lancez jamais deux restaurations en même temps : le script n'a pas
+de verrou. Si le script a été tué brutalement (`kill -9`, coupure de courant), la copie
 déchiffrée de la sauvegarde peut rester dans le conteneur de la base (`/tmp/simplebudget-restore.dump`)
 jusqu'au prochain lancement du script, qui la supprime : relancez-le, ne serait-ce que par `verify`. Les
 bases remplacées (`<base>_replaced_<date>`) restent dans PostgreSQL et

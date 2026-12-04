@@ -329,7 +329,9 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - export : un fichier téléchargé sort du contrôle de l'application (dossier de téléchargements,
     tableur, sauvegardes du poste) ; l'apostrophe de protection des formules reste visible dans certains
     tableurs ; les exports ne se réimportent pas ; l'export d'une sélection est borné à environ 10 800
-    lignes cochées (au-delà : exporter les lignes filtrées) ;
+    lignes cochées (au-delà : exporter les lignes filtrées) ; une ligne datée dans le futur sort sans la
+    mention de l'écran et la nature exportée vaut pour l'ensemble des comptes du lecteur (`EXPORTS.md`) ;
+    un envoi interrompu laisse un fichier incomplet (cas non essayé) ;
   - sauvegarde : un échec ne prévient personne de lui-même (code de sortie et `backup.log` à surveiller
     par l'hôte) ; `BACKUP_UNENCRYPTED=yes` écrit une sauvegarde en clair ; la copie hors de la machine
     est à la charge de l'administrateur du serveur ; perdre la clé privée rend les sauvegardes chiffrées
@@ -339,7 +341,9 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     coupure) il la laisse jusqu'à son prochain lancement. Les bases remplacées
     (`<base>_replaced_<date>`) s'accumulent dans PostgreSQL tant que l'administrateur ne les supprime
     pas. La vérification de la clé `APP_KEY` au chargement n'est possible que si la sauvegarde contient au
-    moins un secret de double authentification ;
+    moins un secret de double authentification. Une bascule interrompue par un signal relance
+    l'application et dit l'état des bases ; tuée brutalement, elle peut la laisser arrêtée (`dc up -d`).
+    Le script n'a pas de verrou : deux restaurations lancées en même temps se gêneraient ;
   - `compose.yaml` garde des valeurs par défaut publiques (mot de passe de la base, port de la base
     publié sur la machine) : il sert au développement et à la CI, jamais à des données réelles.
 - **Accès, reverse proxy et journaux** (LOT-08, audit de sécurité indépendant) :
