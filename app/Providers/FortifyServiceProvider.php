@@ -65,7 +65,7 @@ class FortifyServiceProvider extends ServiceProvider
         //    before the code is given (EnsureAccountIsUsable).
         Event::listen(TwoFactorAuthenticationChallenged::class, function (TwoFactorAuthenticationChallenged $event) {
             Session::forget('login.remember');
-            Session::put('login.account', $event->user instanceof User ? $event->user->signInStamp() : null);
+            Session::put('login.account', $event->user->signInStamp());
         });
 
         // After a sign-out no browser holds the token any more (the framework has just replaced it): none is kept,
@@ -80,9 +80,7 @@ class FortifyServiceProvider extends ServiceProvider
         // A second factor now protects the account: what was granted without it ends — the token of "Rester
         // connecté" and every session but the one that has just confirmed the code.
         Event::listen(TwoFactorAuthenticationConfirmed::class, function (TwoFactorAuthenticationConfirmed $event) {
-            if ($event->user instanceof User) {
-                $event->user->revokeAccess(exceptSession: Session::getId());
-            }
+            $event->user->revokeAccess(exceptSession: Session::getId());
         });
     }
 }
