@@ -42,6 +42,8 @@ MARK=simplebudget-restore
 work=
 remote_dump=no
 refused=no
+stopped=no  # yes between the stop of the application by an exchange and its start
+replaced_as=
 
 say() { printf '%s\n' "$*"; }
 
@@ -82,11 +84,30 @@ sql() {
 finish() {
     local status=$?
     trap - EXIT
+    trap '' HUP INT TERM # nothing interrupts the cleaning, least of all the start of an application left stopped
     if [ -n "$work" ]; then
         rm -rf "$work"
     fi
     if [ "$remote_dump" = yes ]; then
         db rm -f "$REMOTE_DUMP" < /dev/null > /dev/null 2>&1 || true
+    fi
+    # An exchange that ends between the stop of the application and its start (signal, failure) never leaves it
+    # stopped: stopping again waits for a stop still under way, then it is started and the state is told.
+    if [ "$stopped" = yes ]; then
+        printf "restore: relance de l'application…\n" >&2 || true
+        docker stop "$APP_CONTAINER" > /dev/null 2>&1 || true
+        if docker start "$APP_CONTAINER" > /dev/null 2>&1; then
+            printf "restore: l'application est relancée.\n" >&2 || true
+        else
+            printf "restore: l'application est restée arrêtée ; relancez-la : docker start %s\n" "$APP_CONTAINER" >&2 || true
+        fi
+        if [ "$status" -ge 128 ]; then
+            case $(sql postgres "SELECT count(*) FROM pg_database WHERE datname = '$replaced_as'" 2> /dev/null || true) in
+                0) printf "restore: interrompu avant l'échange des bases : la base en service est inchangée.\n" >&2 || true ;;
+                1) printf "restore: interrompu après l'échange des bases : la précédente est conservée sous le nom %s (« rollback » la remet en service).\n" "$replaced_as" >&2 || true ;;
+                *) printf "restore: interrompu ; l'état des bases n'a pas pu être lu : cherchez une base %s.\n" "$replaced_as" >&2 || true ;;
+            esac
+        fi
     fi
     # Whatever a failing tool answered, a failure this script did not name is code 1 (a signal keeps its own).
     if [ "$status" -ne 0 ] && [ "$refused" = no ] && [ "$status" -lt 128 ]; then
@@ -249,7 +270,10 @@ load() {
 # never refused: a trial installation may hold another key on purpose, and without such a secret nothing can be tried.
 check_key() {
     local secret code=0
-    secret=$(sql "$STAGING" "SELECT two_factor_secret FROM public.users WHERE two_factor_secret IS NOT NULL LIMIT 1")
+    if ! secret=$(sql "$STAGING" "SELECT two_factor_secret FROM public.users WHERE two_factor_secret IS NOT NULL LIMIT 1"); then
+        say "  Clé APP_KEY : non vérifiée (lecture de la sauvegarde chargée impossible)"
+        return 0
+    fi
     if [ -z "$secret" ]; then
         say "  Clé APP_KEY : non vérifiable (aucune double authentification dans la sauvegarde)"
         return 0
@@ -315,16 +339,18 @@ wait_healthy() {
 # exchange <in service> <its new name> <other database> <its new name>: the application is stopped, the two
 # databases are renamed in one transaction (both or none), the application starts again and applies its migrations.
 exchange() {
+    replaced_as=$2
+    stopped=yes
     say "Arrêt de l'application…"
     docker stop "$APP_CONTAINER" > /dev/null || die 1 "arrêt de l'application impossible ; rien n'a été modifié."
     if ! db psql --no-psqlrc --quiet --set ON_ERROR_STOP=1 --single-transaction --username "$DB_USER" --dbname postgres \
         --command "ALTER DATABASE $1 RENAME TO $2" --command "ALTER DATABASE $3 RENAME TO $4" < /dev/null; then
-        docker start "$APP_CONTAINER" > /dev/null || true
-        die 1 "renommage refusé par PostgreSQL (une autre session ouverte sur ces bases : sauvegarde en cours, psql ?) : rien n'a été modifié, la base en service est inchangée ; l'application est relancée."
+        die 1 "renommage refusé par PostgreSQL (une autre session ouverte sur ces bases : sauvegarde en cours, psql ?) : rien n'a été modifié, la base en service est inchangée."
     fi
     say "Bases renommées. Démarrage de l'application…"
     docker start "$APP_CONTAINER" > /dev/null \
         || die 17 "démarrage de l'application impossible ; l'ancienne base est conservée sous le nom $2 (« rollback » la remet en service)."
+    stopped=no
     wait_healthy \
         || die 17 "l'application n'est pas en bonne santé ; l'ancienne base est conservée sous le nom $2 (« rollback » la remet en service)."
     say "Application en bonne santé."

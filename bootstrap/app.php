@@ -22,8 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // AuthenticateSession signs out every other session of a user whose password has changed.
         $middleware->web(append: [AuthenticateSession::class, EnsureAccountIsUsable::class]);
 
-        // On every answer, whatever the route — a page that does not exist and an error included.
-        $middleware->append(SetSecurityHeaders::class);
+        // On every answer, whatever the route — a page that does not exist and an error included. First of
+        // all: what another global middleware refuses (a request too large, the maintenance mode) passes here too.
+        $middleware->prepend(SetSecurityHeaders::class);
 
         // No reverse proxy is trusted here: the framework reads the declared ones from config/trustedproxy.php
         // (TRUSTED_PROXIES), and without any it ignores every X-Forwarded-* header.

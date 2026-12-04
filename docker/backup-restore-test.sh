@@ -412,6 +412,34 @@ expect_exit 16 "switch refusé : mauvais nom saisi au terminal" restore_typing "
 still_serving() { unchanged && healthy "$dst_port"; }
 check "base en service inchangée, application toujours en service" still_serving
 
+# A switch told to end while the application stops: the script starts the application again and says that
+# nothing was exchanged. The signal is the one nothing ignores here (a hang-up is, under nohup), sent as soon as
+# the stop is announced: stopping a container takes far longer than that.
+interrupted_switch() {
+    local pid code=0 attempt
+    SIMPLEBUDGET_COMPOSE="${dst[*]}" docker/restore.sh switch "--confirm=$dst_project/$dst_database" > "$log" 2>&1 &
+    pid=$!
+    until grep --quiet "Arrêt de l'application" "$log"; do
+        if ! kill -0 "$pid" 2> /dev/null; then
+            return 1
+        fi
+        sleep 0.05
+    done
+    kill -TERM "$pid"
+    wait "$pid" || code=$?
+    if [ "$code" -ne 143 ] || ! logged "l'application est relancée" || ! logged "interrompu avant l'échange des bases"; then
+        return 1
+    fi
+    for ((attempt = 0; attempt < 60; attempt++)); do
+        if healthy "$dst_port"; then
+            break
+        fi
+        sleep 2
+    done
+    marked && healthy "$dst_port"
+}
+check "switch interrompu pendant l'arrêt de l'application (code 143) : application relancée, bases non échangées" interrupted_switch
+
 # --- 4. Switch, comparison, rollback -----------------------------------------------------------------------
 expect_exit 0 "switch confirmé (--confirm=$dst_project/$dst_database)" restore switch "--confirm=$dst_project/$dst_database"
 target_shown() {

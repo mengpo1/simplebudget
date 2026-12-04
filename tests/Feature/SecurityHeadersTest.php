@@ -81,6 +81,25 @@ class SecurityHeadersTest extends TestCase
         $this->assertCarries($this->get('/up')->assertOk(), $header, $value);
     }
 
+    /**
+     * What the framework refuses before any route is looked for passes through the same headers: a request
+     * larger than PHP accepts, and every request while the application is under maintenance.
+     */
+    #[DataProvider('headers')]
+    public function test_a_request_too_large_and_the_maintenance_page_carry_the_header(string $header, string $value): void
+    {
+        $tooLarge = $this->call('POST', '/login', [], [], [], ['CONTENT_LENGTH' => '999999999999']);
+        $this->assertCarries($tooLarge->assertStatus(413), $header, $value);
+
+        config(['app.maintenance.driver' => 'cache', 'app.maintenance.store' => 'array']);
+        app()->maintenanceMode()->activate(['status' => 503]);
+        try {
+            $this->assertCarries($this->get('/login')->assertStatus(503), $header, $value);
+        } finally {
+            app()->maintenanceMode()->deactivate();
+        }
+    }
+
     public function test_an_export_keeps_the_headers_of_a_download(): void
     {
         $response = $this->actingAs($this->member())->post('/exports/transactions', ['format' => 'csv'])->assertOk();
