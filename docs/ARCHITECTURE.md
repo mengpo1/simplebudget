@@ -83,11 +83,19 @@ Les imports de fichiers sont sur le chemin critique ; la synchronisation bancair
 
 ## 5. Déploiement
 
-`compose.yaml` : une image applicative (Apache et PHP 8.3, `Dockerfile`) et PostgreSQL 16. La base n'est
-joignable que depuis la machine (`127.0.0.1`), jamais publiée ; ses données sont dans un volume. Au démarrage,
-le conteneur applique les migrations puis met la configuration en cache ; il refuse de démarrer sans clé
-d'application. Journaux sur la sortie standard. Reverse proxy HTTPS fourni par l'hébergeur. Aucun worker ni
-planificateur tant qu'aucune tâche ne l'exige. Sauvegarde, restauration et mises à jour : LOT-08.
+Deux fichiers Compose, une même image applicative (Apache et PHP 8.3, `Dockerfile`) et PostgreSQL 16.
+`compose.yaml` sert au développement et à la CI : valeurs par défaut, base joignable depuis la machine
+seulement (`127.0.0.1`) pour les tests. `compose.production.yaml` (AD-026) est autonome : `APP_KEY`,
+`APP_URL` et `DB_PASSWORD` obligatoires, aucun port de la base publié, aucun montage de l'hôte, cookies
+`Secure`, rotation des journaux, construction possible depuis l'adresse Git du dépôt (Portainer). Les données
+sont dans un volume ; rien d'autre ne persiste dans les conteneurs. Au démarrage, le conteneur applique les
+migrations puis met la configuration en cache ; il refuse de démarrer sans clé d'application. Journaux sur
+la sortie standard. Le reverse proxy HTTPS est fourni par l'hébergeur et déclaré par `TRUSTED_PROXIES` ;
+l'application pose elle-même ses en-têtes de sécurité, sauf `Strict-Transport-Security`. Aucun worker ni
+planificateur : les sauvegardes sont lancées par le système hôte (`docker/backup.sh` : `pg_dump` chiffré par
+OpenPGP pour une clé publique), la restauration se fait en ligne de commande (`docker/restore.sh` : base
+d'attente, puis renommage confirmé, base remplacée conservée). Procédures et commandes :
+`docs/MANUEL-ADMINISTRATEUR.md`.
 
 ## 6. Index des modules
 
@@ -107,6 +115,9 @@ planificateur tant qu'aucune tâche ne l'exige. Sauvegarde, restauration et mise
 | Crédits | Prêts à taux fixe, tableau d'amortissement calculé en entiers, importé (CSV) ou corrigé, paiement des échéances par des lignes du registre, chiffres rapprochés et estimés, capital restant dû théorique, d'après les paiements, constaté et actualisé (AD-022 à AD-024) | `app/Loans/{Amortisation,Overview,ScheduleImport}.php`, `app/Models/{Loan,LoanInstalment,LoanObservation}.php`, `app/Livewire/Loans.php`, `resources/views/livewire/loans.blade.php`, `resources/views/livewire/partials/loan-*.blade.php`, migration `create_loan_tables` | `tests/Unit/Loans`, `tests/Feature/Loans` |
 | Patrimoine et épargne | Actifs hors comptes bancaires valorisés à la main, patrimoine brut, dettes et patrimoine net par périmètre (privé, commun, accessible), évolution, historique mensuel et annuel, mouvements de l'épargne — recalculés à chaque lecture (AD-024, AD-025) | `app/Wealth/{NetWorth,Savings}.php`, `app/Models/{Asset,AssetValuation}.php`, `app/Enums/AssetType.php`, `app/Livewire/Wealth.php`, `resources/views/livewire/wealth.blade.php`, migration `create_asset_tables` | `tests/Unit/Wealth`, `tests/Feature/Wealth` |
 | Foyer | Changement de foyer en un point (dénouement des relations inaccessibles, catégories, clôture de la clé), transmission d'un compte joint, clés de répartition datées, corrections individuelles, parts au plus fort reste, lecture individuelle complémentaire (AD-024, AD-025) | `app/Households/{Transition,Split,Sharing}.php`, `app/Models/{SplitKey,SplitKeyShare,TransactionSplit,TransactionSplitShare}.php`, `app/Enums/SplitKeyReason.php`, `app/Livewire/HouseholdPage.php`, `app/Livewire/Concerns/EntersShares.php`, migrations `settle_household_changes`, `create_split_tables` | `tests/Unit/Households`, `tests/Feature/Households` |
+| Exports | Registre en CSV et en JSON (lignes cochées ou filtrées), données financières d'une personne en JSON versionné ; téléchargement direct en flux, lecture cohérente, mêmes filtres d'accès que les écrans, cellules de texte du CSV neutralisées (AD-026) | `app/Exports/`, `app/Http/Controllers/ExportController.php`, `app/Finance/RegisterFilter.php`, `resources/views/exports.blade.php`, `docs/EXPORTS.md` | `tests/Feature/Exports` |
+| Sauvegarde et restauration | Archive `pg_dump` chiffrée, somme, journal, rotation ; vérification, chargement dans une base d'attente, bascule par renommage, retour arrière ; hors de l'application (AD-026) | `docker/backup.sh`, `docker/restore.sh` | `docker/backup-restore-test.sh` (deux installations jetables, hors `make ci`) |
+| Réponses HTTP | En-têtes de sécurité et politique de sécurité de contenu sur toute réponse ; proxies de confiance déclarés ; état d'écran falsifié refusé | `app/Http/Middleware/SetSecurityHeaders.php`, `config/{trustedproxy,livewire}.php`, `bootstrap/app.php` | `tests/Feature/SecurityHeadersTest.php`, `tests/Feature/Auth` |
 | Accès | Filtrage unique par titulaire et foyer, autorisations | `app/Models/Scopes/VisibleToCurrentUser.php`, `app/Policies/AccountPolicy.php` | `tests/Feature/Privacy` |
 | Authentification | Connexion, double authentification, mot de passe (Fortify), compte désactivé ou mot de passe provisoire | `app/Providers/FortifyServiceProvider.php`, `app/Http/Middleware/EnsureAccountIsUsable.php`, `config/fortify.php` | `tests/Feature/Auth` |
 | Administration | Utilisateurs et foyers (Livewire), premier administrateur | `app/Livewire/Admin/Users.php`, `app/Console/Commands/CreateAdmin.php` | `tests/Feature/Admin`, `tests/Feature/Console` |

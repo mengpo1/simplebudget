@@ -1,0 +1,501 @@
+# Manuel utilisateur de SimpleBudget
+
+SimpleBudget sert à comprendre vos finances personnelles réelles : ce qui est entré sur vos comptes, ce qui
+en est sorti, ce que vous possédez et ce que vous devez. Il enregistre ce qui s'est passé, jamais ce qui est
+prévu. Ce manuel suit l'ordre du menu. L'installation, les sauvegardes et la création des utilisateurs
+relèvent du [manuel administrateur](MANUEL-ADMINISTRATEUR.md).
+
+Les montants sont en euros et se saisissent comme « 1 234,56 » ou « 12.50 » : un montant illisible est
+refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventés.
+
+## Sommaire
+
+1. [Connexion et sécurité du compte](#1-connexion-et-sécurité-du-compte)
+2. [Comptes](#2-comptes)
+3. [Saisie et correction des opérations](#3-saisie-et-correction-des-opérations)
+4. [Import de relevés CSV et OFX](#4-import-de-relevés-csv-et-ofx)
+5. [Catégorisation](#5-catégorisation)
+6. [Virements entre comptes](#6-virements-entre-comptes)
+7. [Rapprochement bancaire](#7-rapprochement-bancaire)
+8. [Tableau de bord et les trois indicateurs](#8-tableau-de-bord-et-les-trois-indicateurs)
+9. [Analyses](#9-analyses)
+10. [Charges fixes, abonnements et alertes](#10-charges-fixes-abonnements-et-alertes)
+11. [Remboursements de santé](#11-remboursements-de-santé)
+12. [Crédits](#12-crédits)
+13. [Patrimoine](#13-patrimoine)
+14. [Foyer et répartitions](#14-foyer-et-répartitions)
+15. [Exports](#15-exports)
+16. [Valeurs inconnues, partielles et estimées](#16-valeurs-inconnues-partielles-et-estimées)
+17. [Ce que SimpleBudget ne fait pas](#17-ce-que-simplebudget-ne-fait-pas)
+
+## 1. Connexion et sécurité du compte
+
+Il n'y a pas d'inscription : un administrateur crée votre compte et vous remet un identifiant et un mot de
+passe provisoire. Les réglages décrits ici se trouvent dans le menu « Sécurité ».
+
+- **Se connecter.** Saisissez « Identifiant » et « Mot de passe », puis « Se connecter ». La case « Rester
+  connecté sur cet appareil » est facultative. Les essais sont limités à cinq par minute.
+- **Mot de passe provisoire.** À la première connexion, la page « Sécurité » s'ouvre avec le message
+  « Choisissez votre propre mot de passe avant de continuer. » Aucune autre page ne s'ouvre avant.
+  Renseignez « Mot de passe actuel » (le provisoire), « Nouveau mot de passe (12 caractères au moins) » et
+  « Confirmation », puis « Modifier le mot de passe ».
+- **Changement et oubli.** Le même formulaire change votre mot de passe ; vos autres sessions sont alors
+  fermées. En cas d'oubli, il n'existe pas de réinitialisation par courriel : l'administrateur vous remet
+  un nouveau mot de passe provisoire.
+- **Double authentification (facultative).** « Activer », scannez le code avec votre application
+  d'authentification, saisissez le « Code à 6 chiffres », puis « Confirmer l'activation ». Chaque connexion
+  demande ensuite ce code.
+- **Codes de secours.** Ils s'affichent une seule fois, à l'activation : conservez-les en lieu sûr. Chacun
+  permet une connexion si vous perdez votre appareil. « Générer de nouveaux codes de secours » les
+  remplace. Sans appareil ni code, l'administrateur peut retirer la double authentification.
+- **Ce que l'administrateur peut faire.** Créer un utilisateur, réinitialiser un mot de passe, retirer la
+  double authentification, modifier un foyer ou un rôle, désactiver ou réactiver un compte.
+- **Ce qu'il ne peut pas faire.** Lire vos comptes, vos opérations, vos soldes ou vos totaux : son rôle ne
+  lui ouvre aucune donnée financière. Limite à connaître : après avoir réinitialisé votre mot de passe, il
+  pourrait se connecter à votre place. Vous le découvrez, car votre mot de passe ne fonctionne plus et
+  l'action est signée dans votre journal.
+- **Journal des actions qui vous concernent.** Chaque action de l'administration sur votre compte est
+  consignée avec son auteur. Elle s'affiche en tête du tableau de bord (« Actions récentes vous
+  concernant ») pendant trente jours après son premier affichage, puis reste dans « Sécurité », bloc
+  « Actions de l'administration sur votre compte ». Vous seul la lisez ; le journal ne peut être ni modifié
+  ni effacé depuis l'application. L'arrivée d'un nouveau membre dans votre foyer y figure aussi.
+
+## 2. Comptes
+
+Menu « Comptes ». Un compte représente un compte bancaire réel : il porte ses opérations et son solde.
+
+- **Création.** Bloc « Nouveau compte » : « Nom », « Type » (« Compte courant » ou « Épargne »), « Solde
+  initial (facultatif) » et sa date « à la fin du », puis « Créer le compte ».
+- **Compte privé.** Lui, ses opérations, son solde et tous les totaux qui le contiennent sont invisibles aux
+  autres personnes, membres de votre foyer et administrateur compris.
+- **Compte joint.** Cochez « Compte joint, visible et utilisable par les membres de mon foyer » à la
+  création. Tous les membres du foyer le voient et peuvent y saisir, importer et corriger. Seul le titulaire
+  peut le modifier, l'archiver ou le confier à un autre membre (« Transmettre », d'effet immédiat).
+- **Ce choix est définitif** : un compte privé ne devient pas joint, ni l'inverse.
+- **Solde initial et sa date.** C'est le solde relevé sur votre banque à la fin d'un jour donné, aujourd'hui
+  au plus tard. Seules les opérations datées après ce jour s'y ajoutent ; celles du jour même ou d'avant
+  restent dans le registre et dans les revenus et dépenses, sans entrer dans le solde. Sans solde initial,
+  le solde est affiché « inconnu », jamais zéro : complétez-le par « Modifier ».
+  Seules les opérations ont un historique : un changement de nom ou de solde initial d'un compte n'est
+  pas conservé.
+- **Comptes « disponibles ».** Leurs soldes forment les liquidités disponibles du tableau de bord
+  (section 8). À la création, un compte courant en fait partie, un compte d'épargne non. Pour changer :
+  « Modifier », case « Compter son solde dans les liquidités disponibles ».
+- **Archivage.** « Archiver » : le compte quitte les listes de l'accueil et ne reçoit plus d'opération
+  nouvelle. Il garde ses opérations, corrigeables, son solde et sa place dans tous les totaux. Pour le
+  rétablir : « Comptes archivés », puis « Remettre en service ». Un compte ne se supprime pas.
+
+## 3. Saisie et correction des opérations
+
+Menu « Transactions » : c'est le registre, la liste de toutes les opérations des comptes que vous voyez.
+
+- **Saisie rapide.** Bloc « Nouvelle opération » : « Type » (« Dépense », « Revenu » ou « Virement »),
+  « Date », « Compte », « Montant », « Libellé », puis « Ajouter ». Le montant se saisit sans signe : le
+  sens vient du type. Le type, la date et le compte restent en place pour l'opération suivante.
+- **Retrouver.** Filtrez par compte, type, catégorie, dates, montant ou libellé (« Recherche dans le
+  libellé ») ; triez en cliquant sur « Date », « Libellé » ou « Montant ». La colonne « Nature » dit comment
+  la ligne compte pour vous : « Revenu », « Dépense », « Remboursement », « Virement interne », « Entrée de
+  fonds », « Sortie de fonds », « Ajustement » ou « Montant nul ».
+- **Correction.** « Modifier » ouvre la ligne : type, date, compte, montant, libellé, puis « Enregistrer ».
+  Une opération ne se déplace qu'entre deux comptes vus par les mêmes personnes (deux de vos comptes
+  privés, ou deux comptes joints) ; sinon, supprimez-la ici et saisissez-la là. Sur une ligne d'un virement
+  confirmé, seuls la date et le libellé se modifient.
+- **Suppression et restauration.** « Supprimer » retire l'opération des soldes et des totaux sans
+  l'effacer. Pour la reprendre : filtre « Type », choix « Opérations supprimées », puis « Restaurer ».
+- **Historique.** Sous le formulaire de modification, le tableau « Historique » liste chaque création,
+  modification, suppression et restauration, avec sa date et son auteur.
+- **Dates futures.** Une date postérieure à aujourd'hui est refusée : SimpleBudget suit les opérations
+  réelles, pas les prévisions. Une opération déjà datée dans le futur est conservée et signalée « datée
+  dans le futur · non comptée avant le … » : elle n'entre dans aucun solde ni total avant son jour.
+
+## 4. Import de relevés CSV et OFX
+
+Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérations d'un relevé bancaire.
+
+> **Formats bancaires non validés.** Les formats des banques réelles n'ont pas encore été validés par des
+> essais réels : les essais ont porté sur des fichiers synthétiques, et aucune banque n'est déclarée
+> compatible. Vérifiez l'aperçu avant de confirmer ; dans le doute, « Abandonner » n'écrit rien.
+
+1. **Fichiers.** Choisissez le « Compte » et les « Fichiers du relevé », puis « Continuer » : 5 Mo au plus
+   par fichier, dix fichiers au plus. Un fichier ne doit contenir que les opérations du compte choisi.
+2. **Lecture du fichier** (CSV seulement ; un OFX passe à l'étape 3). Indiquez le séparateur, l'encodage,
+   les colonnes et les montants. Les valeurs proposées viennent du fichier : contrôlez-les sur le tableau
+   « Début du fichier, lu ainsi », puis « Prévisualiser ».
+3. **Prévisualisation.** Rien n'est encore écrit. Chaque ligne est comparée au registre et peut être
+   décidée une à une. « Confirmer l'import » écrit tout, ou rien.
+4. **Rapport.** Ce qui a été créé, reconnu déjà présent ou écarté ; à relire dans « Historique », « Détail ».
+
+- **Profil de colonnes.** À l'étape 2, vous désignez les colonnes « Date de l'opération », « Libellé » et,
+  au besoin, « Référence bancaire », le « Format des dates », puis les montants : « Une colonne, avec un
+  signe » ou « Deux colonnes : débit et crédit ». Cochez « Enregistrer ces réglages comme profil, pour les
+  prochains relevés de cette banque » et nommez-le : il sera proposé dans « Profil enregistré » au relevé
+  suivant. Un profil du même nom est remplacé ; il vous est personnel.
+- **Doublons.** La colonne « Comparaison avec le registre » classe chaque ligne, et « Décision » propose
+  un choix que vous pouvez changer :
+  - « Nouvelle » : elle sera créée, sauf si vous choisissez « Ignorer » ;
+  - « Déjà présente (probable) » : une opération du registre lui correspond, et rien n'est créé. Choisissez
+    « C'est une autre opération : créer » si ce sont bien deux opérations ;
+  - « À trancher » : plusieurs opérations peuvent correspondre. L'import ne se confirme pas sans vous ;
+  - « Supprimée précédemment » : une opération supprimée lui correspond ; par défaut, « Ne pas recréer » ;
+  - « Doublon certain » : même identifiant d'opération, même jour et même montant qu'une ligne déjà
+    importée. Elle est écartée sans choix possible ;
+  - « Ligne invalide » : sa date ou son montant ne se lit pas comme déclaré, ou elle est datée après
+    aujourd'hui. Elle n'est jamais importée : saisissez-la à la main après vérification.
+- **Annuler un import.** « Historique », « Détail », « Annuler cet import… » : l'écran annonce les
+  conséquences avant « Confirmer l'annulation ». Seules les opérations créées par cet import vont dans les
+  opérations supprimées, d'où chacune se restaure. Sont conservées celles qui existaient avant, celles
+  corrigées à la main depuis, celles d'un virement confirmé et celles qu'un autre import a retrouvées.
+- **Import en attente.** Il reste dans « Imports à terminer », pour vous seul, et s'efface après sept jours.
+- **Pièges.** Un doublon n'est « certain » qu'avec un OFX, ou un CSV dont vous déclarez la référence « Un
+  identifiant unique par opération, jamais répété » : dans le doute, laissez « Une référence quelconque ».
+  Avec deux colonnes, l'« Écriture des débits » se déclare et n'est jamais devinée. Le solde indiqué par
+  un relevé est comparé au solde calculé, sans rien ajuster (section 7).
+
+## 5. Catégorisation
+
+Menu « Catégories » pour gérer la liste ; le classement des opérations se fait dans « Transactions ».
+
+- **Catégories et sous-catégories.** Deux niveaux, pas plus ; chaque catégorie est de « Dépenses » ou de
+  « Revenus ». Une opération porte une seule catégorie, ou aucune : elle est alors « Non catégorisée ».
+  Une liste de départ est fournie. Vous pouvez créer (« Nouvelle catégorie »), « Renommer » et
+  « Archiver » : une catégorie archivée n'est plus proposée, et les opérations qui la portent la gardent.
+  Une catégorie ne se supprime pas.
+- **Privées et communes.** Une catégorie « Commune au foyer » est vue et modifiable par tous les membres :
+  c'est la seule utilisable sur un compte joint. Une catégorie « Privée » n'est vue que de vous et ne sert
+  que sur vos comptes privés.
+- **Choix à la main.** Cliquez sur la catégorie de la ligne (ou sur « Non catégorisée ») et choisissez.
+  Pour plusieurs lignes : cochez-les, choisissez dans « Catégorie des opérations cochées », puis
+  « Appliquer aux cochées ». Un choix fait à la main n'est jamais remplacé automatiquement.
+- **Règles automatiques.** Vous n'écrivez pas de règles. Classer une opération classe aussi les autres
+  opérations de même libellé et de même sens (sortie ou entrée d'argent) que personne n'a classées à la
+  main. À défaut de tel choix, un dictionnaire de mots-clés intégré propose une catégorie. Tout est calculé
+  sur place, sans service externe. Si rien n'est sûr, l'opération reste « Non catégorisée ». Une catégorie
+  automatique porte la mention « auto » ; choisir « Automatique » rend le choix aux règles.
+- **« Classer automatiquement ».** Ce bouton du registre applique de nouveau le dictionnaire et vos choix
+  aux opérations que personne n'a classées à la main. Aucun choix manuel n'est touché.
+- **Remboursements.** Un choix fait pour une dépense n'enseigne rien aux sommes reçues de même libellé.
+  C'est vous qui classez, une première fois, une somme reçue dans une catégorie de dépense : elle prend la
+  nature « Remboursement », diminue les dépenses de cette catégorie et n'est pas un revenu.
+- **Piège.** Un choix fait sur un compte privé n'enseigne rien aux comptes joints ni aux autres personnes.
+
+## 6. Virements entre comptes
+
+Un virement n'est ni un revenu ni une dépense : il relie une sortie d'un compte à une entrée sur un autre.
+
+- **Saisir un virement.** Dans « Transactions », type « Virement », avec « Depuis le compte » et « Vers le
+  compte ». Les deux lignes sont créées ensemble.
+- **Relier deux opérations déjà présentes.** « Modifier » l'une d'elles, lien « La rattacher à un
+  virement ». La page « Virements » liste « Son autre moitié est peut-être » : choisissez « C'est le même
+  virement ». Si l'autre compte n'est pas dans SimpleBudget : « L'autre compte n'est pas suivi ici ».
+- **Confirmer une proposition.** Après un import, deux opérations de montants opposés, à des dates
+  proches, sur deux de vos comptes sont proposées dans « Virements supposés ». Répondez « C'est un
+  virement » ou « Ce n'est pas un virement ». Tant que vous n'avez pas confirmé, elles comptent comme une
+  dépense et un revenu ordinaires.
+- **Ce que cela change dans les totaux.** Confirmé, le virement ne compte plus ni en revenus ni en
+  dépenses. Si ses deux comptes sont dans le périmètre regardé, c'est un « Virement interne », compté nulle
+  part. Si l'autre compte est hors du périmètre, non suivi ou invisible pour vous, c'est une « Entrée de
+  fonds » ou une « Sortie de fonds », présentée à part et comptée dans le solde des flux.
+- **Exemple.** Alice vire 800 € de son compte privé vers le compte joint. Pour Alice, qui voit les deux
+  comptes, le virement est interne. Pour Bob, qui ne voit que le compte joint, c'est une entrée de fonds.
+- **Corriger.** Seul l'auteur d'un virement peut le modifier (« Modifier le virement »), le défaire
+  (« Dissocier les deux lignes ») ou le supprimer (« Supprimer le virement », les deux lignes ensemble).
+- **Piège.** Un virement importé et jamais confirmé gonfle à la fois vos revenus et vos dépenses.
+
+## 7. Rapprochement bancaire
+
+Le rapprochement vérifie que le solde calculé par SimpleBudget est bien celui de votre banque.
+
+1. Menu « Comptes », action « Rapprocher » sur la ligne du compte.
+2. Saisissez la « Date » et le « Solde constaté à la banque », puis « Comparer ».
+3. Lisez le « Solde calculé » à la fin de ce jour et l'« Écart (constaté − calculé) ». Rien n'est écrit.
+
+- **Sans écart**, le compte est rapproché à cette date.
+- **Avec un écart**, cherchez d'abord l'opération manquante, en trop ou mal saisie. S'il reste inexpliqué,
+  saisissez un « Motif de l'ajustement », puis « Enregistrer un ajustement de … ».
+- **L'ajustement** est une ligne à part, ni revenu ni dépense, datée du jour comparé. Le tableau de bord la
+  compte dans la tuile « Ajustements ». Elle ne se modifie pas : supprimez-la et refaites le rapprochement.
+- **Pièges.** La comparaison n'est possible qu'après la date du solde initial, jamais pour un jour à
+  venir. Un ajustement masque une erreur sans la corriger : gardez-le pour les écarts vraiment inexpliqués.
+
+## 8. Tableau de bord et les trois indicateurs
+
+Le tableau de bord est la page d'accueil. Choisissez la « Période » (du « Mois en cours » à la « Période
+personnalisée ») et cochez les « Comptes » à prendre en compte ; aucun coché, tous vos comptes le sont.
+
+La première rangée donne les totaux de la période : « Revenus encaissés », « Dépenses effectuées »
+(remboursements déduits), « Entrées de fonds », « Sorties de fonds » et « Ajustements ». Viennent ensuite
+« Trois indicateurs, trois questions », toujours affichés séparément :
+
+- **Solde des flux** = revenus − dépenses + entrées de fonds − sorties de fonds. Il mesure ce qui est entré
+  moins ce qui est sorti sur la période. Les virements internes et les ajustements n'y entrent pas. Ce
+  n'est ni un solde de compte, ni un reste à dépenser.
+- **Liquidités disponibles** = somme des soldes des comptes retenus comme disponibles (section 2), au
+  dernier jour de la période, ou aujourd'hui si elle n'est pas finie. C'est un état à une date : il dépend
+  de tout l'historique, pas de la seule période. L'épargne mise à part n'y figure pas.
+- **Reste à vivre après charges fixes** = revenus encaissés − charges fixes payées dans la période. Seules
+  comptent les charges confirmées ou marquées (section 10) : s'il en manque, ce reste est surestimé. Il
+  ignore les autres dépenses et les soldes, et ne prévoit rien.
+
+**Exemple (inventé).** En mars, Alice a un compte courant et un livret non retenu comme disponible.
+
+| Mars | Compte courant | Livret |
+|---|---|---|
+| Solde au 28 février | 1 000 € | 5 000 € |
+| Salaire EXEMPLE | + 2 000 € | |
+| Loyer EXEMPLE (charge fixe) | − 700 € | |
+| Électricité EXEMPLE (charge fixe) | − 100 € | |
+| Courses et autres dépenses | − 600 € | |
+| Virement confirmé vers le livret | − 300 € | + 300 € |
+| Solde au 31 mars | 1 300 € | 5 300 € |
+
+Revenus encaissés : 2 000 €. Dépenses effectuées : 1 400 €. Sur les deux comptes, en mars :
+
+- solde des flux : 2 000 − 1 400 = **600 €** ; le virement, interne, n'est compté nulle part ;
+- liquidités disponibles au 31 mars : **1 300 €**, le solde du compte courant ;
+- reste à vivre après charges fixes : 2 000 − 800 = **1 200 €**.
+
+**En quoi ils diffèrent.** Le premier est un mouvement sur une période, le deuxième un état à une date, le
+troisième une soustraction partielle. Si Alice ne coche que le compte courant, le virement devient une
+sortie de fonds : le solde des flux tombe à 300 €, et les deux autres ne bougent pas.
+
+**Pourquoi ils ne s'additionnent pas.** Le salaire de mars est dans les trois : les additionner le
+compterait trois fois. 600 + 1 300 + 1 200 = 3 100 € ne correspond à rien.
+
+Le reste de la page est donné à part : abonnements payés, dépenses exceptionnelles, alertes à traiter,
+reste à charge santé, capital restant dû, patrimoine net et, pour un membre d'un foyer, « Ma quote-part des
+dépenses communes ». Piège : l'encadré « Période incomplète. » signale des données manquantes (section 16).
+
+## 9. Analyses
+
+Menu « Analyses ». La page compare deux périodes, catégorie par catégorie, et montre douze mois d'évolution.
+
+- **Périodes.** « Comparer » : « deux mois » ou « deux années ». Choisissez la période étudiée, puis
+  « Comparé à » : « Le mois précédent », « Le même mois, un an avant », ou un autre mois. Pour une période
+  en cours, « comparer à date égale » ne retient que les jours terminés, jusqu'à hier, face aux mêmes jours
+  de l'autre période.
+- **Périmètre de comptes.** Les cases « Comptes » limitent l'analyse aux comptes cochés ; aucun coché, tous
+  vos comptes comptent. Une analyse ne dépasse jamais ce que vous voyez.
+- **Comparaisons.** « Totaux » donne chaque montant pour les deux périodes, l'« Écart » (seconde moins
+  première) et la « Variation » en pourcentage. Suivent « Dépenses par catégorie » et « Revenus par
+  catégorie », avec leurs sous-catégories, la répartition des dépenses, puis les dépenses et les revenus
+  mois par mois. Chaque montant mène à ses opérations.
+- **Remboursements.** Les dépenses sont données remboursements déduits : un remboursement diminue les
+  dépenses de sa catégorie, le mois où il est encaissé, et n'est pas un revenu.
+- **Opérations non catégorisées.** Elles forment la ligne « Non catégorisé » et comptent selon leur signe :
+  dépense si l'argent sort, revenu s'il entre. Les classer rend les analyses plus parlantes.
+- **Pièges.** Une période non terminée, ou qui commence avant les premières données d'un compte, est
+  marquée « (incomplète) » : une absence de données n'est pas une absence de dépenses. Un mois postérieur
+  à votre dernier relevé importé n'est pas signalé. La variation n'est pas calculée quand la première
+  période vaut zéro : la case affiche « — ».
+
+## 10. Charges fixes, abonnements et alertes
+
+Menu « Charges et abonnements ». Une dépense récurrente revient à une fréquence identifiable. C'est vous
+qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simple récurrence.
+
+- **Détection.** L'application repère, compte par compte, les paiements d'un même libellé qui reviennent
+  plusieurs fois de suite chaque semaine, mois, trimestre, semestre ou année. Elle les propose dans le bloc
+  « À confirmer ». Tant que vous n'avez rien décidé, ils ne comptent nulle part.
+- **Confirmation ou refus.** « Charge fixe » (ses paiements comptent dans le reste à vivre), « Abonnement »,
+  « Les deux » ou « Simple récurrence ». « Refuser » écarte la proposition, qui ne reviendra plus.
+- **Suivi à la main.** Pour une dépense non détectée : « Transactions », lien « Suivre » sur une ligne.
+- **Ensuite.** « Paiements » montre les paiements et les variations de montant ; « Corriger » change le
+  nom, la fréquence ou la nature ; « Arrêter le suivi » conserve l'historique. L'état « incertain »
+  signale qu'aucun paiement n'est venu depuis plus longtemps qu'attendu : rien ne dit qu'elle est résiliée.
+- **Marque « charge fixe ».** Une opération isolée se marque dans « Transactions » : « Charge fixe », ou
+  « Marquer charges fixes » pour les lignes cochées. Ce que vous dites d'une ligne l'emporte sur la
+  récurrence qui la porte. Aucune dépense n'est une charge fixe d'office, ni par sa catégorie, ni parce
+  qu'elle se répète.
+- **Dépense exceptionnelle.** « Exceptionnelle », ou « Marquer exceptionnelles » pour les lignes cochées.
+  Elle reste comptée dans vos dépenses ; elle est seulement montrée à part, dans la tuile « Dépenses
+  exceptionnelles » et la ligne « dont dépenses exceptionnelles » des analyses.
+- **Alertes.** Menu « Alertes » : nouvelle récurrence, abonnement potentiel, hausse de tarif potentielle,
+  dépense inhabituelle, hausse inhabituelle d'une catégorie. Chacune donne ses chiffres et le lien « Voir
+  les opérations concernées ». Vous répondez, par exemple « Inhabituelle, en effet », « Rien
+  d'inhabituel », « Dépense exceptionnelle », ou simplement « Vu ».
+- **Dépense inhabituelle.** C'est une proposition à vérifier, jamais une accusation. Un paiement est
+  signalé quand il dépasse chacun des paiements précédents du même libellé (cinq au moins sur un an) et
+  vaut au moins le double de leur médiane. Inhabituel ne veut pas dire anormal : une alerte est une
+  question, jamais le signe d'une fraude ou d'une erreur.
+- **Pièges.** Les « équivalents » mensuel et annuel sont des estimations tirées du dernier montant payé :
+  ni un paiement, ni une prévision. Rien n'est jamais prévu ni écrit dans le registre. Les alertes restent
+  dans l'application : ni courriel, ni message. Un paiement toutes les deux semaines n'est pas détecté
+  (suivez-le à la main) ; un paiement toutes les quatre semaines est lu comme mensuel, et son équivalent
+  annuel compte donc douze paiements au lieu de treize.
+
+## 11. Remboursements de santé
+
+Menu « Santé ». La page suit ce que vos soins vous coûtent une fois les remboursements reçus.
+
+- **Ce qui apparaît.** Une dépense figure ici dès qu'elle est classée en « Santé » ou dans une de ses
+  sous-catégories. Les cotisations de mutuelle sont des primes d'assurance, pas des soins : elles ne sont
+  pas suivies ici.
+- **Rattacher un remboursement.** Rattacher relie deux opérations déjà présentes : rien n'est créé, aucun
+  montant ni aucune date ne change. Depuis le bloc « Remboursements à rattacher », quand une seule dépense
+  convient, la colonne « Proposition » offre « Rattacher … ». Depuis la dépense : « Remboursements », liste
+  « Rattacher un remboursement », « Montant imputé », puis « Rattacher ». « Défaire » retire le lien.
+- **Plusieurs remboursements.** Une dépense peut en recevoir plusieurs (assurance maladie, puis mutuelle),
+  et un remboursement peut couvrir plusieurs dépenses. « Organisme » précise qui a remboursé.
+- **Reste à charge.** C'est le montant payé moins les remboursements imputés. Exemple : 100 € payés en
+  janvier, 70 € remboursés en février. Les analyses comptent chaque opération à sa date : 100 € de dépense
+  de santé en janvier, 70 € de moins en février. Le suivi donne le coût net : reste à charge 30 €.
+- **Suivi.** Pour chaque dépense : « Remboursement encore attendu », puis « Noter » (facultatif : ni une
+  recette, ni une opération) ; « Terminer le suivi » quand plus rien n'est attendu, « Rouvrir le suivi »
+  pour y revenir. L'état est « non remboursée », « partiellement remboursée », « remboursée » ou « suivi
+  terminé ».
+- **Pièges.** Une somme reçue rattachée est classée en Santé : elle diminue les dépenses de santé du mois
+  où elle est encaissée et n'est pas un revenu. Une dépense d'un compte privé ne se rapproche pas d'un
+  remboursement reçu sur un compte joint. Aucun taux de remboursement n'est calculé, et aucune donnée
+  médicale n'est demandée.
+
+## 12. Crédits
+
+Menu « Crédits ». Chaque mensualité reste une seule opération bancaire, comptée une fois dans vos dépenses.
+Un crédit n'ajoute aucune opération et ne change aucun total : il décrit la part de capital, d'intérêts,
+d'assurance et de frais de chaque échéance.
+
+- **Création.** « Ajouter un crédit » : nom, « Compte de prélèvement », « Capital emprunté », « Taux annuel
+  fixe (%) », « Nombre d'échéances », « Périodicité », assurance, frais de dossier, « Date du prêt » et
+  « Première échéance », puis « Créer le crédit et calculer son échéancier ». Pour un crédit ancien, « Suivi
+  à partir du » répute payées les échéances antérieures, sans exiger leur historique bancaire.
+- **Échéancier.** « Détail » ouvre le « Tableau d'amortissement ». Le calcul ne couvre que les prêts à taux
+  fixe et à échéances constantes, et c'est une estimation, jamais l'échéancier de votre banque. Pour les
+  chiffres exacts, ou pour un autre type de prêt, importez celui du prêteur (bloc « Échéancier du
+  prêteur », fichier CSV) ou corrigez une échéance (« Corriger »). La colonne « Origine » dit d'où vient
+  chaque échéance : « calculée (estimation) », « fournie par le prêteur » ou « corrigée à la main ».
+- **Rattachement des paiements.** Une échéance n'est « payée » que rapprochée d'une opération réelle du
+  compte de prélèvement. Si une seule opération du montant exact existe autour de sa date, elle est
+  proposée : « Rapprocher ce paiement ». Sinon, « Choisir un paiement ». « Détacher » défait le lien.
+- **Capital restant dû.** Quatre valeurs sont toujours nommées. « Théorique » : ce que l'échéancier laisse
+  après la dernière échéance échue, payée ou non. « D'après les paiements » : le capital emprunté moins
+  celui des échéances payées, ou réputées payées avant le suivi. « Dernier constat » : le montant donné par
+  le prêteur à une date. « Retenu » : le dernier constat, diminué du capital des échéances payées depuis ;
+  sans constat, la valeur d'après les paiements. Le tableau de bord et le patrimoine reprennent le retenu.
+- **Constat du prêteur.** Bloc « Constats du capital restant dû » : « Date du constat », « Capital restant
+  dû à la fin de ce jour », puis « Ajouter le constat ». Recopiez un relevé, un tableau d'amortissement à
+  jour ou une attestation : c'est le moyen le plus sûr d'obtenir un chiffre exact.
+- **Pièges.** « Recalculer l'échéancier » remplace toutes les échéances, même importées ou corrigées. Un
+  crédit ne se supprime pas et ne change pas de compte : « Terminer le crédit » le sort du capital restant
+  dû. Les mentions « Estimation », « Historique incomplet » et « Incohérence » sont en section 16.
+
+## 13. Patrimoine
+
+Menu « Patrimoine ». C'est un état à une date : le « Patrimoine brut » (ce qui est possédé), les « Dettes »
+(ce qui est dû) et le « Patrimoine net » (brut moins dettes). Il est recalculé à chaque lecture et ne crée
+aucune opération.
+
+- **Périmètre et date.** « Date » choisit le jour, aujourd'hui au plus tard. Pour un membre d'un foyer,
+  « Périmètre » propose « Accessible » (tout ce que vous voyez), « Privé » et « Commun » (comptes joints et
+  actifs communs, identique pour chaque membre).
+- **Comptes et crédits.** Ils entrent d'eux-mêmes : un compte par son solde (un découvert compte en
+  dette), un crédit par son capital restant dû retenu. Ne les saisissez pas une seconde fois comme actifs.
+- **Actifs valorisés à la main.** « Ajouter un actif » : « Nom », « Nature » (placement financier,
+  assurance-vie, portefeuille de titres, immobilier, autre), « Appartenance » (privé ou commun au foyer,
+  choix définitif) et « Suivi à partir du », puis « Suivre cet actif ». Un actif vendu ou clôturé
+  s'archive (« Archiver l'actif ») : il ne se supprime pas.
+- **Valorisations datées.** « Valorisations et historique » : « Date de la valorisation », « Valeur à la
+  fin de ce jour », puis « Ajouter la valorisation ». À une date donnée, la valeur retenue est la dernière
+  valorisation de ce jour ou d'avant. Rien n'est coté ni revalorisé automatiquement.
+- **Évolution.** « Comparer avec le » choisit la date de référence (par défaut, la fin du mois précédent).
+  Suivent le patrimoine net à la fin de chaque mois et de chaque année, puis le bloc « Épargne » :
+  soldes, versements, retraits et intérêts réellement perçus.
+- **Pièges.** Une variation mêle versements, retraits, remboursements et changements de valeur saisis :
+  aucune performance n'est calculée. Le passé est recalculé avec ce qui est connu aujourd'hui. Le
+  périmètre accessible est ce que vous voyez, pas ce que vous détenez juridiquement.
+
+## 14. Foyer et répartitions
+
+Menu « Foyer ». Un foyer réunit des personnes qui partagent des comptes joints ; chacun appartient à un
+foyer au plus.
+
+- **Membres.** La page les liste. C'est l'administrateur qui crée le foyer et y place les personnes.
+- **Comptes joints.** Tout membre les voit et peut y écrire (section 2). Rien de privé n'est partagé.
+- **Clé de répartition.** Les dépenses des comptes joints se répartissent entre les membres selon la clé
+  en vigueur à la date de chaque opération. « Définir une clé de répartition » : « Date d'effet »
+  (aujourd'hui au plus tard) et la part de chaque membre, puis « Enregistrer la clé ». Les parts
+  totalisent exactement 100 % ; un membre peut avoir 0 %. Tout membre peut définir une clé. Si elle change
+  la répartition d'opérations existantes, l'écran en montre les conséquences avant « Confirmer et
+  enregistrer la clé ». Une clé est remplacée, jamais effacée : voir « Historique des clés ».
+- **Répartition corrigée d'une dépense.** Dans « Transactions », sur une dépense d'un compte joint :
+  « Corriger la répartition », puis « Enregistrer la répartition ». Elle remplace la clé pour cette
+  opération seulement ; « Revenir à la clé » la retire.
+- **Lecture.** « Dépenses communes sur une période » donne « Mes dépenses privées » (vous seul lisez ce
+  chiffre), « Dépenses communes entières », « Ma quote-part des dépenses communes », « Total individuel
+  des dépenses réparties » et « Dépenses communes non réparties », puis la part de chaque membre.
+- **Ce qu'une répartition n'est pas.** Ni un virement, ni une dette. Aucune opération n'est créée, aucun
+  solde ne change, et personne ne doit rien à personne du fait de ce calcul. Les trois indicateurs du
+  tableau de bord n'en tiennent aucun compte.
+- **Arrivée d'un membre.** Elle passe par l'administrateur. La personne voit tout l'historique des comptes
+  joints, et rien de privé des autres. Les membres en sont avertis par leur journal (section 1).
+- **Départ d'un membre.** La personne transmet d'abord les comptes joints dont elle est titulaire : sinon
+  le changement est refusé. Elle perd aussitôt l'accès aux comptes joints, et garde ses comptes privés.
+- **Après une arrivée ou un départ**, la clé en vigueur est close. Les dépenses communes datées de ce jour
+  ou après restent « non réparties » jusqu'à ce qu'un membre définisse une nouvelle clé. Les clés passées
+  gardent leurs membres, la personne partie portant la mention « (ancien membre) ».
+- **Pièges.** Une dépense « non répartie » n'est dans la part de personne : ce n'est pas une part de zéro.
+  Seules les dépenses des comptes joints sont réparties, pas une dépense commune payée d'un compte privé.
+
+## 15. Exports
+
+Un export vous remet un fichier de vos données, à ouvrir dans un tableur ou un autre programme.
+
+- **Depuis le registre.** En bas de « Transactions », bloc « Exporter » : « Exporter les opérations
+  cochées », ou « Exporter toutes les opérations filtrées », toutes pages confondues. Chaque choix existe
+  en « CSV », pour un tableur, et en « JSON ». Le fichier reprend ce que la page montre, dans le même ordre.
+- **Toutes vos données.** Menu « Exports », bouton « Télécharger toutes mes données financières (JSON) » :
+  comptes, catégories, opérations et leur historique, virements, remboursements de santé, charges
+  récurrentes, alertes, crédits, actifs et clés de répartition. Le fichier contient exactement ce que les
+  pages vous montrent : ni les comptes privés d'autrui, ni la ligne d'un virement que vous ne voyez pas.
+- **Le fichier CSV.** Une ligne par opération, colonnes séparées par des points-virgules. Les dates
+  s'écrivent `AAAA-MM-JJ` et les montants `-1234,56`.
+- **L'apostrophe devant certains libellés.** Dans le CSV, un texte qui commence par « = », « + », « - » ou
+  « @ » est précédé d'une apostrophe : `'=EXEMPLE` au lieu de `=EXEMPLE`. Cela empêche un tableur de
+  l'exécuter comme une formule. Ce n'est pas une erreur : votre libellé n'est pas modifié dans
+  SimpleBudget, les montants ne sont jamais touchés, et le JSON contient le texte exact.
+- **Ce qu'un export n'est pas.** Ce n'est pas une sauvegarde. Il ne contient ni les imports, ni les comptes
+  d'utilisateurs, ni les données des autres personnes, ni les chiffres calculés, et il ne se réimporte
+  pas. La sauvegarde et sa restauration relèvent de l'administrateur
+  ([manuel administrateur](MANUEL-ADMINISTRATEUR.md)).
+- **Piège.** Ces fichiers contiennent vos données bancaires en clair : conservez-les en lieu sûr.
+
+## 16. Valeurs inconnues, partielles et estimées
+
+SimpleBudget préfère ne pas afficher un chiffre plutôt qu'afficher un chiffre faux. Ce qui n'est pas connu
+n'est jamais compté pour zéro : un solde manquant affiché 0,00 € fausserait tous les totaux sans que rien
+le signale. L'écran dit donc ce qui manque, en toutes lettres.
+
+- « inconnu » : la donnée de départ manque. Pour un compte, aucun solde initial n'est renseigné, ou la date
+  regardée le précède : « Comptes », « Modifier ». Pour un actif, ajoutez une valorisation.
+- « partiel » (liquidités disponibles, épargne, capital restant dû) : le total n'additionne que les
+  éléments connus. Complétez les soldes inconnus.
+- « incomplet » : pour le patrimoine, l'encadré « Patrimoine incomplet. » liste chaque élément sans valeur
+  connue, avec sa raison. Pour le reste à vivre, aucune charge fixe payée sur la période n'est confirmée
+  ni marquée : confirmez-en dans « Charges et abonnements ».
+- « Non calculé » (patrimoine net) : rien n'est connu de tout un côté, ce qui est possédé ou ce qui est
+  dû. La différence ne peut pas être faite ; le côté connu garde sa propre somme.
+- « aucun compte », « aucun élément », « aucune dette connue », « — » : il n'y a rien à additionner, ou
+  rien de connu. L'écran le dit au lieu d'afficher zéro.
+- « Période incomplète. », « (incomplète) », « mois non terminé », « données incomplètes » : la période
+  n'est pas finie, ou commence avant les premières données d'un compte. Importez l'historique manquant.
+- « non répartie », « Non catégorisée » : aucune clé ne couvre la dépense commune (section 14) ; aucune
+  catégorie n'est choisie (section 5).
+- « datée dans le futur · non comptée avant le … » : l'opération existe, mais ne compte pas encore.
+- « calculée (estimation) », « Estimation » (crédits) : un échéancier calculé ici, ou une échéance réputée
+  payée avant le suivi, entre dans le chiffre. Importez l'échéancier du prêteur ou saisissez un constat.
+- « Historique incomplet » (crédits) : des échéances échues n'ont pas de paiement rapproché ; la dette est
+  peut-être surestimée. Rapprochez les paiements.
+- « Incohérence » (crédits) : aucune valeur n'est retenue, et rien n'est compté pour zéro. Corrigez le
+  constat, l'échéancier ou les rapprochements.
+- « Équivalent mensuel », « Équivalent annuel » : une estimation tirée du dernier montant payé et de la
+  fréquence ; ni un paiement, ni une prévision.
+- « auto », « à vérifier » : une catégorie attribuée automatiquement, que vous pouvez corriger ; une
+  proposition ou une anomalie possible, jamais une certitude.
+
+## 17. Ce que SimpleBudget ne fait pas
+
+- Pas de synchronisation bancaire : les opérations viennent de vos fichiers CSV ou OFX, ou de la saisie.
+- Pas de budget prévisionnel, d'enveloppes ni d'opérations à venir : seules les opérations réelles comptent.
+- Pas de suivi des espèces, pas d'autre devise que l'euro, pas de pièces justificatives jointes.
+- Pas de ventilation d'une opération entre plusieurs catégories, pas de règles automatiques à écrire.
+- Pas de dettes entre membres (« qui doit combien à qui »), ni de quotes-parts de propriété du patrimoine.
+- Pas de courriels ni de notifications externes, pas de cotation automatique des placements.
