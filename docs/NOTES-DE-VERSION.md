@@ -41,16 +41,26 @@ redémarrage, contrôles. Points propres à cette version :
   connexion ne fonctionne plus (manuel administrateur, §5).
 - **Cookies** : `compose.yaml` ne force plus `SESSION_SECURE_COOKIE=false` ; les cookies sont `Secure` dès que
   la requête arrive en HTTPS par un proxy déclaré. Retirez cette ligne de votre fichier `.env` si elle y est.
+  Avec `compose.production.yaml`, ils sont toujours `Secure` : en HTTP simple, la page de connexion
+  s'affiche mais l'envoi du formulaire répond « 419 Page expirée ». Passez par l'adresse HTTPS.
 - **Passer à `compose.production.yaml`** est recommandé pour des données réelles. Le projet Compose et le
   volume restent les mêmes si le nom du projet ne change pas (`-p`, ou le nom du dossier). `DB_PASSWORD`
   devient obligatoire et doit être **celui déjà fixé dans le volume** (par défaut `simplebudget` en
-  développement) : changez d'abord le mot de passe du rôle dans PostgreSQL si vous voulez le renforcer. Le
-  port de la base n'est plus publié.
+  développement) : changez d'abord le mot de passe du rôle dans PostgreSQL si vous voulez le renforcer. Avec un
+  autre mot de passe, l'application redémarre en boucle (« password authentication failed ») sans rien
+  abîmer. Le port de la base n'est plus publié : un outil de la machine qui s'y connectait cesse de
+  fonctionner (les scripts de sauvegarde passent par `docker exec`).
+- **Nom du projet** : lancez la nouvelle version depuis le même dossier, ou avec le même `-p <projet>`. Un
+  autre nom de projet désigne un autre volume : l'application démarrerait vide, à côté de vos données.
+- **Aucune opération de schéma** depuis la dernière version de développement (fin du lot 7) : le premier
+  démarrage n'a rien à migrer. Depuis une version plus ancienne, les migrations manquantes sont appliquées au
+  démarrage, comme à chaque mise à jour.
 - **Politique de sécurité de contenu** : le navigateur n'exécute plus que les scripts de l'application. Une
   extension de navigateur qui injecte des scripts dans la page peut être bloquée.
 
 Une ancienne image n'annule pas les migrations : le retour arrière est la restauration de la sauvegarde
-préalable (manuel administrateur, §11).
+préalable (manuel administrateur, §11). Pour revenir au code précédent, reconstruisez (`--build`) : la
+nouvelle image a repris le nom de l'ancienne.
 
 ## Limites connues
 

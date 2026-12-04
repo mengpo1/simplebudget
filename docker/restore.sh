@@ -340,6 +340,7 @@ switch() {
     replaced=${DB_NAME}_replaced_$(date -u +%Y%m%dt%H%M%Sz)
     show_target "Base d'attente            " "$STAGING"
     say "  Chargement                 : ${mark#"$MARK "}"
+    check_key
     say "La base d'attente devient la base en service ; l'actuelle est conservée sous le nom $replaced."
     confirm
     exchange "$DB_NAME" "$replaced" "$STAGING" "$DB_NAME"

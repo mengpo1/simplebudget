@@ -347,7 +347,7 @@ docker/backup.sh
 
 | Réglage | Défaut | Rôle |
 |---|---|---|
-| `SIMPLEBUDGET_COMPOSE` | `docker compose -f compose.production.yaml` | Commande Compose de l'installation |
+| `SIMPLEBUDGET_COMPOSE` | `docker compose -f compose.production.yaml` | Commande Compose de l'installation. La valeur par défaut ne convient que si les variables de la pile sont dans l'environnement : dans une tâche planifiée, donnez toujours `--env-file` (et `-p <projet>` si la commande n'est pas lancée depuis le dossier de l'installation). Un chemin contenant une espace n'est pas accepté |
 | `SIMPLEBUDGET_DB_CONTAINER` | — | Nom du conteneur de la base, à la place de Compose (Portainer) |
 | `BACKUP_DIR` | `./backups` | Destination |
 | `BACKUP_KEEP` | `14` | Nombre de sauvegardes conservées ; les plus anciennes sont supprimées |
@@ -426,7 +426,8 @@ docker/restore.sh load /chemin/simplebudget-20260101T031500Z.dump.gpg
 ```
 
 3. Mettre en service. Le script affiche la cible (projet, conteneurs, base en service et base d'attente
-   avec leurs contenus) et demande de saisir le nom de la base en service ; sans terminal, il exige
+   avec leurs contenus), rappelle si la clé `APP_KEY` est celle de la sauvegarde, et demande de saisir le
+   nom de la base en service ; sans terminal, il exige
    `--confirm=<projet>/<base>`. Il arrête l'application, renomme les deux bases en une transaction, relance
    l'application et attend qu'elle soit en bonne santé :
 
@@ -485,6 +486,9 @@ git -C /opt/simplebudget fetch --tags && git -C /opt/simplebudget checkout <vers
 dc up -d --build
 ```
 
+   Lancez toujours Compose **depuis le dossier de l'installation** (ou avec le même `-p <projet>`) : le nom
+   du projet désigne le volume des données. Depuis un autre dossier, sans `-p`, Compose démarrerait une
+   installation vide à côté de la vôtre — vos données ne seraient pas perdues, mais plus servies.
 7. **Contrôles de santé** : `dc ps` (les deux services « healthy »), `dc logs --tail 50 app` (migrations
    appliquées, pas d'erreur), `dc exec app php artisan migrate:status` (aucune migration « Pending »).
 8. **Données et permissions** : connectez-vous ; comparez les soldes des comptes et le tableau de bord à ce
@@ -498,8 +502,9 @@ est la restauration de la sauvegarde préalable :
 git -C /opt/simplebudget checkout <version précédente> && dc up -d --build
 ```
 
-puis `docker/restore.sh load <sauvegarde préalable>` et `docker/restore.sh switch` (§10). Ce qui a été saisi
-depuis la mise à jour est perdu : décidez vite. Si `migrate:status` montrait, avant et après, la même liste
+puis `docker/restore.sh load <sauvegarde préalable>` et `docker/restore.sh switch` (§10). `--build` est
+indispensable : la construction de la nouvelle version a repris le nom de l'image, et sans lui Compose
+relancerait la nouvelle. Ce qui a été saisi depuis la mise à jour est perdu : décidez vite. Si `migrate:status` montrait, avant et après, la même liste
 de migrations, la base n'a pas changé et le retour au code précédent suffit.
 
 **Correctifs de sécurité des images.** Sans changer de version de SimpleBudget, reconstruisez de temps en
@@ -564,6 +569,26 @@ curl --fail --silent --output /dev/null --write-out '%{http_code}\n' http://127.
 | À la connexion : « La double authentification de ce compte est illisible… » | `APP_KEY` différente de celle qui a chiffré les secrets (restauration, clé changée) | remettre la clé d'origine ; sinon §14 |
 | `restore.sh` : code 15 | sauvegarde plus récente que l'application | mettre l'application à jour, puis `load --replace` |
 | Disque plein | sauvegardes, bases remplacées, images Docker anciennes | `BACKUP_KEEP` ; supprimer les bases remplacées validées ; `docker image prune` |
+
+### Volumes et temps de réponse
+
+Mesures sur des données synthétiques (30 000 puis 100 000 opérations, un foyer de deux personnes), sur la
+machine d'essai : des ordres de grandeur, pas des garanties.
+
+| Parcours | 30 000 opérations | 100 000 opérations |
+|---|---:|---:|
+| Pages de consultation (registre, tableau de bord, analyses, santé, crédits, patrimoine, foyer) | moins de 0,35 s | moins de 0,5 s |
+| Charges et abonnements | 0,2 s | 0,65 s |
+| Export du registre entier (18 000 puis 61 000 lignes visibles) | 2 s | 7 s |
+| Export complet des données d'une personne | 6 s | 19 s |
+| Import d'un relevé de 5 000 lignes : aperçu, puis confirmation | 0,6 s, puis 2,2 s | 0,7 s, puis 2,3 s |
+| Détection des charges récurrentes (au plus une fois par jour et par compte, ou à la demande) | 0,5 s | moins de 1,8 s |
+| Changement de foyer d'une personne | 0,5 à 0,65 s | 1,7 à 2,1 s |
+
+La mémoire d'une requête reste sous 60 Mo, sauf l'import d'un relevé de 5 000 lignes sur un compte déjà dense
+(jusqu'à 125 Mo ; limite de l'image : 512 Mo). Aucun cache n'est à régler. Deux pistes mesurées n'ont pas été
+appliquées et attendent une décision ([ROADMAP.md](ROADMAP.md)) : un index pour les paiements des charges
+récurrentes, et le réglage `jit = off` de PostgreSQL, qui accélère les pages profondes du registre.
 
 ## 13. Commandes destructrices
 

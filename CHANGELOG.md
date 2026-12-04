@@ -38,6 +38,9 @@ porteur. Aucune étiquette Git, aucune release et aucune image ne sont publiées
   `compose.production.yaml`, toujours.
 - **Changement de foyer** : les catégories sont reportées en une instruction par table ; l'opération est
   plus rapide et son résultat est inchangé.
+- **Performances** : l'export du registre lit ses lignes en temps linéaire (18 000 lignes : 2 s au lieu de
+  11 s) ; le compteur d'alertes de l'en-tête ne ralentit plus chaque page sur un gros registre ; la page du
+  foyer lit ensemble les membres des répartitions corrigées. Résultats inchangés.
 - Un état d'écran falsifié est refusé proprement au lieu de provoquer une erreur du serveur.
 
 ### Contenu fonctionnel (LOT-01 à LOT-07)
