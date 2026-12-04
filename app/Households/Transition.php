@@ -248,10 +248,11 @@ final class Transition
     private static function carryCategories(User $user, ?int $household, array $private): void
     {
         $left = fn (): Builder => self::categoriesLeft($household)->select('id');
+        $ofAlerts = DB::table('alerts')->whereIn('account_id', $private)->whereIn('category_id', $left())->distinct()->pluck('category_id');
         $named = collect([
             DB::table('transactions')->whereIn('account_id', $private)->whereIn('category_id', $left())->distinct()->pluck('category_id'),
             DB::table('transaction_versions')->whereIn('account_id', $private)->whereIn('category_id', $left())->distinct()->pluck('category_id'),
-            DB::table('alerts')->whereIn('account_id', $private)->whereIn('category_id', $left())->distinct()->pluck('category_id'),
+            $ofAlerts,
             DB::table('categories')->where('user_id', $user->id)->whereIn('parent_id', $left())->distinct()->pluck('parent_id'),
         ])->flatten()->unique()->values();
         if ($named->isEmpty()) {
@@ -267,16 +268,36 @@ final class Transition
         $from = $from->union(self::categoriesLeft($household)->whereIn('id', $from->pluck('parent_id')->filter()->unique()->values()->all())->get()->keyBy('id'));
 
         $equivalents = [];
+        $carried = [];   // the equivalent of each category named, by its identifier
+        $pairs = [];
         foreach ($named as $id) {
             $category = $from->get($id);
             if ($category === null) {
                 continue;
             }
-            $to = self::equivalent($category, $from, $byCode, $user->id, $equivalents);
-            // The category alone: neither where it came from, nor the day the line last changed, nor any version.
-            DB::table('transactions')->whereIn('account_id', $private)->where('category_id', $id)->update(['category_id' => $to]);
-            DB::table('transaction_versions')->whereIn('account_id', $private)->where('category_id', $id)->update(['category_id' => $to]);
-            DB::table('categories')->where('user_id', $user->id)->where('parent_id', $id)->update(['parent_id' => $to]);
+            $carried[$id] = self::equivalent($category, $from, $byCode, $user->id, $equivalents);
+            $pairs[] = '('.DB::escape($id).'::uuid, '.DB::escape($carried[$id]).'::uuid)';
+        }
+        if ($carried === []) {
+            return;
+        }
+
+        // One statement for each table, however many categories are named: how long a change of household takes must
+        // tell as little as can be of what it carries over (AD-025, A2). The category alone: neither where it came
+        // from, nor the day the line last changed, nor any version.
+        $carry = fn (string $table, string $column): Builder => DB::table($table)
+            ->join(DB::raw('(values '.implode(', ', $pairs).') as carried (id, equivalent)'), 'carried.id', '=', "{$table}.{$column}");
+        $carry('transactions', 'category_id')->whereIn('transactions.account_id', $private)->updateFrom(['category_id' => DB::raw('carried.equivalent')]);
+        $carry('transaction_versions', 'category_id')->whereIn('transaction_versions.account_id', $private)->updateFrom(['category_id' => DB::raw('carried.equivalent')]);
+        $carry('categories', 'parent_id')->where('categories.user_id', $user->id)->updateFrom(['parent_id' => DB::raw('carried.equivalent')]);
+
+        // Alerts one category at a time, in the same order, and only for the categories that alerts name. No alert is
+        // written on these accounts meanwhile: whoever works them out holds the account whole (Detector::refresh()),
+        // and waits for the shared lock this change holds on it (settle()).
+        foreach ($carried as $id => $to) {
+            if (! $ofAlerts->containsStrict($id)) {
+                continue;
+            }
             // An alert names its category in what tells it from any other: an alert a person answered is not raised
             // again under another name. Should one already stand there for the same month, this one keeps its own.
             DB::table('alerts')->whereIn('account_id', $private)->where('category_id', $id)
