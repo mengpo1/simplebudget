@@ -262,7 +262,7 @@ class ExportPrivacyTest extends SplitCase
             'Courant Bob', 'Livret Bob', $this->bobCourant->id, $this->bobLivret->id, ';-800,00;', ':-80000,', ';300,00;', ':30000,', 'internal_transfer', 'Virement interne',
         ];
         $told = fn (string $nature, int $cents, string $on, string $label): array => [
-            'booked_on' => $on, 'account' => ['id' => $this->joint->id, 'name' => 'Compte commun'], 'label' => $label, 'original_label' => $label,
+            'booked_on' => $on, 'future_dated' => false, 'account' => ['id' => $this->joint->id, 'name' => 'Compte commun'], 'label' => $label, 'original_label' => $label,
             'amount_cents' => $cents, 'currency' => 'EUR', 'category' => null, 'nature' => $nature, 'fixed_charge' => false, 'exceptional' => false, 'deleted' => false,
         ];
         $history = fn (int $cents, string $on, string $label): array => [[
@@ -291,9 +291,9 @@ class ExportPrivacyTest extends SplitCase
             foreach (explode("\r\n", $files['register, CSV']) as $row) {
                 $rows[substr($row, 0, 36)] = substr($row, 36);
             }
-            $this->assertSame(';2026-02-01;"Compte commun";"Apport au commun";"Apport au commun";800,00;EUR;;;"Entrée de fonds";non;non;non', $rows[$this->lines['in joint']->id]);
+            $this->assertSame(';2026-02-01;"Compte commun";"Apport au commun";"Apport au commun";800,00;EUR;;;"Entrée de fonds";non;non;non;non', $rows[$this->lines['in joint']->id]);
             $this->assertSame($rows[$this->lines['in joint']->id], $rows[$this->lines['in alone']->id]);
-            $this->assertSame(';2026-02-02;"Compte commun";"Reprise du commun";"Reprise du commun";-300,00;EUR;;;"Sortie de fonds";non;non;non', $rows[$this->lines['out joint']->id]);
+            $this->assertSame(';2026-02-02;"Compte commun";"Reprise du commun";"Reprise du commun";-300,00;EUR;;;"Sortie de fonds";non;non;non;non', $rows[$this->lines['out joint']->id]);
             $this->assertSame($rows[$this->lines['out joint']->id], $rows[$this->lines['out alone']->id]);
             // A transfer is told to who declared it, and to nobody else.
             $this->assertSame([], $this->collection($reader, 'transfers'));
@@ -409,7 +409,7 @@ class ExportPrivacyTest extends SplitCase
         $files = $this->files($this->admin);
 
         $this->assertNowhere($everybody, $files);
-        $this->assertSame("\u{FEFF}identifiant;date;compte;libelle;libelle_original;montant;devise;categorie;sous_categorie;nature;charge_fixe;exceptionnelle;supprimee\r\n", $files['register, CSV']);
+        $this->assertSame("\u{FEFF}identifiant;date;compte;libelle;libelle_original;montant;devise;categorie;sous_categorie;nature;charge_fixe;exceptionnelle;supprimee;datee_dans_le_futur\r\n", $files['register, CSV']);
         $this->assertSame(
             '{"format":"simplebudget-export","version":1,"scope":"transactions","exported_at":"2026-06-15T10:00:00Z",'."\n".'"filters":{"sort":"date","direction":"asc"},'."\n".'"transactions":['."\n".']'."\n".'}'."\n",
             $files['register, JSON'],

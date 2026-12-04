@@ -31,6 +31,10 @@ work=$(mktemp -d /tmp/sbtest.XXXXXX)
 log=$work/last.log
 backups=$work/backups
 passed=0
+# The restorations of the trial are given this directory for their temporary files: what they leave is seen there.
+mkdir "$work/tmp"
+root=$PWD
+dst_lock=
 
 compose_files=(--file compose.production.yaml)
 if [ -n "${SBTEST_COMPOSE_OVERRIDE:-}" ]; then
@@ -51,6 +55,9 @@ cleanup() {
     "${dst[@]}" down --volumes --rmi local --remove-orphans > /dev/null 2>&1
     gpgconf --homedir "$work/gnupg" --kill all > /dev/null 2>&1
     gpgconf --homedir "$work/gnupg-other" --kill all > /dev/null 2>&1
+    if [ -n "$dst_lock" ]; then
+        rmdir "$dst_lock" > /dev/null 2>&1
+    fi
     rm -rf "$work"
     if [ "$status" -eq 0 ]; then
         say "Total : $passed contrôles réussis, 0 échec (${SECONDS} s)."
@@ -145,6 +152,22 @@ state_of() { fingerprint "$dst_db" "$dst_user" "$1" && dst_sql "SELECT 'oid ' ||
 unchanged() { [ "$(state_of "$dst_database")" = "$before" ]; }
 untouched() { unchanged && [ -z "$(waiting_database)" ]; }
 waiting_database() { dst_sql "SELECT coalesce(shobj_description(oid, 'pg_database'), 'unmarked') FROM pg_database WHERE datname = '$waiting'"; }
+# What no restoration may leave once it has ended, however it ends short of being killed outright: the archive
+# in clear in the database container of the target, and its working directory on this host.
+clear_archive_left() { docker exec "$dst_db" test -e /tmp/simplebudget-restore.dump; }
+nothing_left() { ! clear_archive_left && [ -z "$(ls -A "$work/tmp")" ]; }
+replaced_databases() { dst_sql "SELECT datname FROM pg_database WHERE datname LIKE '${dst_database}_replaced_%' ORDER BY datname"; }
+# key_told <same|different|unverifiable>: "load" and "switch" give that answer about the APP_KEY, and no other.
+key_told() {
+    local answer
+    for answer in 'same:VÉRIFIÉE, c.est celle de la sauvegarde' 'different:DIFFÉRENTE de celle de la sauvegarde' 'unverifiable:NON VÉRIFIABLE \('; do
+        if [ "${answer%%:*}" = "$1" ]; then
+            logged "Clé APP_KEY : ${answer#*:}" || return 1
+        elif logged "Clé APP_KEY : ${answer#*:}"; then
+            return 1
+        fi
+    done
+}
 ephemeral_rows='SELECT (SELECT count(*) FROM sessions) + (SELECT count(*) FROM cache) + (SELECT count(*) FROM cache_locks)'
 healthy() { [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:$1/up")" = 200 ]; }
 archives() { find "$1" -maxdepth 1 -type f \( -name 'simplebudget-*.dump' -o -name 'simplebudget-*.dump.gpg' \) | LC_ALL=C sort; }
@@ -159,7 +182,12 @@ free_port() {
 }
 
 backup() { SIMPLEBUDGET_COMPOSE="${src[*]}" BACKUP_DIR=$backups BACKUP_KEEP=2 BACKUP_PUBLIC_KEY=$work/backup-public.asc docker/backup.sh; }
-restore() { SIMPLEBUDGET_COMPOSE="${dst[*]}" GNUPGHOME=$work/gnupg docker/restore.sh "$@"; }
+restore() { SIMPLEBUDGET_COMPOSE="${dst[*]}" GNUPGHOME=$work/gnupg TMPDIR=$work/tmp docker/restore.sh "$@"; }
+# The same target reached by the names of its containers, from another directory.
+restore_elsewhere() {
+    (cd / && SIMPLEBUDGET_COMPOSE=false SIMPLEBUDGET_DB_CONTAINER=$dst_db SIMPLEBUDGET_APP_CONTAINER=$dst_project-app-1 \
+        TMPDIR=$work/tmp "$root/docker/restore.sh" "$@")
+}
 # The same, typed at a terminal: the answer to the confirmation is its first argument.
 restore_typing() {
     local answer=$1 command
@@ -304,6 +332,28 @@ later_backup() {
 check "sauvegarde d'une « version plus récente » (une migration inconnue, le temps de cette sauvegarde)" later_backup
 later=$(archives "$work/backups-later")
 
+# Two backups holding a secret of two-factor authentication, as an installation where it is used makes them: one
+# encrypted with the APP_KEY of the source, which the target shares, one with a key the target does not hold.
+# secret_backup <directory> <same|other>: the secret is there for the time of this backup only.
+secret_backup() {
+    local secret
+    # shellcheck disable=SC2016 # PHP, run by the application of the source
+    secret=$("${src[@]}" exec -T app php -r '
+        require "vendor/autoload.php";
+        $app = require "bootstrap/app.php";
+        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        $encrypter = $argv[1] === "same" ? app("encrypter") : new Illuminate\Encryption\Encrypter(random_bytes(32), config("app.cipher"));
+        echo $encrypter->encrypt("synthetic second factor");' "$2" < /dev/null) \
+        && [[ $secret =~ ^[A-Za-z0-9+/=]+$ ]] \
+        && src_sql "UPDATE users SET two_factor_secret = '$secret' WHERE username = 'sbadmin'" \
+        && SIMPLEBUDGET_COMPOSE="${src[*]}" BACKUP_DIR=$1 BACKUP_PUBLIC_KEY=$work/backup-public.asc docker/backup.sh \
+        && src_sql "UPDATE users SET two_factor_secret = NULL WHERE username = 'sbadmin'"
+}
+check "sauvegarde contenant un second facteur chiffré par la clé APP_KEY de la source" secret_backup "$work/backups-key-same" same
+check "sauvegarde contenant un second facteur chiffré par une autre clé APP_KEY" secret_backup "$work/backups-key-other" other
+key_same=$(archives "$work/backups-key-same")
+key_other=$(archives "$work/backups-key-other")
+
 sleep 1
 expect_exit 0 "troisième sauvegarde chiffrée" backup
 archive=$(archives "$backups" | tail -n 1)
@@ -334,10 +384,13 @@ check "journaux sans secret ni donnée (clé d'application, mots de passe, libel
 check "installation cible neuve et isolée, en bonne santé (port $dst_port, base $dst_database, propriétaire $dst_user)" \
     "${dst[@]}" up --build --detach --wait --wait-timeout 600
 before=$(state_of "$dst_database")
+# The lock of this target, which restore.sh leaves in /tmp as an empty directory: removed with the rest at the end.
+dst_lock=/tmp/simplebudget-restore-$(docker inspect --format '{{ .Id }}' "$dst_db").lock
 
 expect_exit 0 "verify : somme, déchiffrement, archive relue en entier" restore verify "$archive"
 check "verify affiche la date et la version de PostgreSQL de l'archive" logged 'créée le 20[0-9-]+ [0-9:]+ UTC, PostgreSQL 16\.'
 expect_exit 0 "verify d'une sauvegarde non chiffrée" restore verify "$clear_archive"
+check "après verify : ni archive en clair dans le conteneur de la base, ni dossier de travail sur l'hôte" nothing_left
 
 mkdir "$work/damaged"
 damaged=$work/damaged/${archive##*/}
@@ -349,9 +402,11 @@ expect_exit 10 "archive corrompue (octets modifiés) : somme refusée" restore l
 with_checksum "$damaged"
 expect_exit 12 "archive corrompue, somme recalculée : déchiffrement refusé" restore load "$damaged"
 check "base en service inchangée, aucune base d'attente" untouched
+check "après un déchiffrement refusé : ni archive en clair, ni dossier de travail" nothing_left
 
-expect_exit 11 "mauvaise clé privée : refusée" env "SIMPLEBUDGET_COMPOSE=${dst[*]}" "GNUPGHOME=$work/gnupg-other" docker/restore.sh load "$archive"
+expect_exit 11 "mauvaise clé privée : refusée" env "SIMPLEBUDGET_COMPOSE=${dst[*]}" "GNUPGHOME=$work/gnupg-other" "TMPDIR=$work/tmp" docker/restore.sh load "$archive"
 check "base en service inchangée, aucune base d'attente" untouched
+check "après une clé privée refusée : ni archive en clair, ni dossier de travail" nothing_left
 
 head -c $(($(wc -c < "$archive") / 2)) "$archive" > "$damaged"
 with_checksum "$damaged"
@@ -361,19 +416,23 @@ head -c $(($(wc -c < "$clear_archive") / 2)) "$clear_archive" > "$truncated"
 with_checksum "$truncated"
 expect_exit 12 "archive en clair tronquée, somme recalculée : refusée par pg_restore" restore load "$truncated"
 check "base en service inchangée, aucune base d'attente" untouched
+check "après une archive tronquée refusée : ni archive en clair, ni dossier de travail" nothing_left
 
 expect_exit 15 "sauvegarde d'une version plus récente (migration inconnue) : refusée" restore load "$later"
 unmarked() { [ "$(waiting_database)" = unmarked ]; }
 named_and_unmarked() { logged 2999_01_01_000000_from_a_later_version && unmarked; }
 check "la migration inconnue est nommée ; base d'attente laissée sans marque" named_and_unmarked
+check "après un refus venu après le chargement : ni archive en clair, ni dossier de travail" nothing_left
 expect_exit 14 "switch refusé : base d'attente sans marque" restore switch "--confirm=$dst_project/$dst_database"
 expect_exit 13 "load refusé sans --replace : base d'attente déjà présente" restore load "$archive"
 check "base en service inchangée" unchanged
 
-# A restoration killed while it loads: the process group of the script dies as soon as the loading has begun.
+# A restoration ended while it loads: the process group of the script gets the signal as soon as the loading
+# has begun, and the script must end with the code of that signal.
+# interrupted_load <signal> <exit code>
 interrupted_load() {
-    local pid
-    SIMPLEBUDGET_COMPOSE="${dst[*]}" GNUPGHOME=$work/gnupg setsid docker/restore.sh load --replace "$archive" > "$work/interrupted.log" 2>&1 &
+    local pid code=0
+    SIMPLEBUDGET_COMPOSE="${dst[*]}" GNUPGHOME=$work/gnupg TMPDIR=$work/tmp setsid docker/restore.sh load --replace "$archive" > "$work/interrupted.log" 2>&1 &
     pid=$!
     until grep --quiet 'Chargement dans' "$work/interrupted.log"; do
         if ! kill -0 "$pid" 2> /dev/null; then
@@ -382,14 +441,33 @@ interrupted_load() {
         fi
         sleep 0.05
     done
-    kill -KILL -- "-$pid"
-    wait "$pid" 2> /dev/null
+    kill "-$1" -- "-$pid"
+    wait "$pid" 2> /dev/null || code=$?
     cat "$work/interrupted.log"
-    ! kill -0 "$pid" 2> /dev/null && ! grep --quiet 'Sauvegarde chargée' "$work/interrupted.log"
+    ! kill -0 "$pid" 2> /dev/null && ! grep --quiet 'Sauvegarde chargée' "$work/interrupted.log" && [ "$code" -eq "$2" ]
 }
-check "restauration interrompue : processus tué pendant le chargement" interrupted_load
+# Told to end (the signal a terminal that closes or a "kill" sends): the script still cleans up after itself.
+check "restauration interrompue par un signal (TERM) pendant le chargement : code 143" interrupted_load TERM 143
+cleaned_up() { unmarked && nothing_left; }
+check "base d'attente sans marque ; ni archive en clair dans le conteneur, ni dossier de travail sur l'hôte" cleaned_up
+
+# Killed outright, it cleans nothing: the archive in clear stays in the database container, readable by its
+# owner alone, and on this host a private working directory that holds the status lines of gpg and no data.
+check "restauration interrompue : processus tué pendant le chargement" interrupted_load KILL 137
+left_in_container=$(docker exec "$dst_db" stat --format '%U %a' /tmp/simplebudget-restore.dump 2>&1) || true
+left_on_host=$(find "$work/tmp" -mindepth 1 -printf '%y %m %P\n' | sed 's/work\.[A-Za-z0-9]*/work.X/' | LC_ALL=C sort | tr '\n' ',')
+left_private() {
+    [ "$left_in_container" = "$(docker exec "$dst_db" id --user --name) 600" ] \
+        && [ "$left_on_host" = 'd 700 simplebudget-restore-work.X,f 600 simplebudget-restore-work.X/status,' ] \
+        && ! grep --quiet --recursive PGDMP "$work/tmp"
+}
+check "arrêt brutal : archive en clair restée dans le conteneur, à son seul propriétaire ($left_in_container) ; dossier de travail privé sur l'hôte, sans donnée" left_private
+# What the administrator's manual tells to remove by hand; the next command removes the archive by itself.
+rm -r "$work/tmp"/simplebudget-restore-work.*
 check "base d'attente présente mais sans marque" unmarked
 expect_exit 14 "switch refusé après une restauration interrompue" restore switch "--confirm=$dst_project/$dst_database"
+leftover_removed() { logged 'Archive en clair laissée par une restauration interrompue brutalement : supprimée' && nothing_left; }
+check "cette commande a supprimé l'archive en clair restée dans le conteneur, et le dit" leftover_removed
 check "base en service inchangée" unchanged
 
 expect_exit 0 "nouveau load possible (--replace) : sauvegarde chargée dans la base d'attente" restore load --replace "$archive"
@@ -397,8 +475,12 @@ summarised() {
     logged 'Archive du +: 20[0-9-]+ [0-9:]+ UTC' && logged 'utilisateurs 1, foyers 1, comptes 2, transactions 20000'
 }
 check "résumé affiché : date de l'archive, 1 utilisateur, 1 foyer, 2 comptes, 20 000 transactions" summarised
+# This backup holds no secret of two-factor authentication: nothing can be tried, and that is not "different".
+unverifiable_told() { key_told unverifiable && logged 'aucun second facteur dans la sauvegarde' && logged 'rien ne prouve' && logged 'Comparez vous-même'; }
+check "clé APP_KEY annoncée NON VÉRIFIABLE, avec sa raison et ce qu'il reste à comparer à la main (ni « vérifiée », ni « différente »)" unverifiable_told
 no_clear_archive() { ! docker exec "$dst_db" test -e /tmp/simplebudget-restore.dump; }
 check "aucune copie en clair de l'archive laissée dans le conteneur de la base" no_clear_archive
+check "aucun dossier de travail laissé sur l'hôte" nothing_left
 marked() { [[ $(waiting_database) == 'simplebudget-restore loaded='* ]] && unchanged; }
 check "base d'attente marquée ; base en service inchangée" marked
 same_as_source() { fingerprint "$dst_db" "$dst_user" "$1" | diff "$work/source.fingerprint" -; }
@@ -409,8 +491,46 @@ check "tables éphémères (sessions, cache, cache_locks) vides dans la base d'a
 expect_exit 16 "switch refusé : --confirm erroné" restore switch "--confirm=$dst_project/autre"
 expect_exit 16 "switch refusé : ni terminal ni --confirm" restore switch
 expect_exit 16 "switch refusé : mauvais nom saisi au terminal" restore_typing "$waiting" switch
+expect_exit 16 "switch refusé : --allow-different-key ne confirme rien" restore switch --allow-different-key
+no_dispensation() { ! logged 'DÉROGATION'; }
+check "clé non vérifiable : la dérogation est sans effet et n'est pas annoncée" no_dispensation
 still_serving() { unchanged && healthy "$dst_port"; }
 check "base en service inchangée, application toujours en service" still_serving
+
+# One restoration at a time on a target. A switch left waiting for its confirmation at a terminal holds the
+# lock: whatever is asked of this target meanwhile is refused, also by the names of its containers and from
+# another directory, and is accepted once the first command has ended.
+mkfifo "$work/answer"
+waiting_switch() {
+    local command
+    printf -v command '%q ' env "SIMPLEBUDGET_COMPOSE=${dst[*]}" "TMPDIR=$work/tmp" docker/restore.sh switch
+    script --quiet --return --command "$command" /dev/null < "$work/answer" > "$work/holder.log" 2>&1 &
+    holder=$!
+    exec 7> "$work/answer"
+    until grep --quiet 'Pour confirmer' "$work/holder.log"; do
+        if ! kill -0 "$holder" 2> /dev/null; then
+            cat "$work/holder.log"
+            return 1
+        fi
+        sleep 0.05
+    done
+}
+check "une bascule attend sa confirmation au terminal : elle tient le verrou de la cible" waiting_switch
+expect_exit 19 "verify refusé pendant ce temps" restore verify "$archive"
+expect_exit 19 "load --replace refusé pendant ce temps" restore load --replace "$archive"
+expect_exit 19 "switch confirmé refusé pendant ce temps, par les noms des conteneurs et depuis un autre dossier" \
+    restore_elsewhere switch "--confirm=$dst_project/$dst_database"
+undisturbed() { kill -0 "$holder" 2> /dev/null && marked && healthy "$dst_port" && nothing_left; }
+check "rien n'a bougé : première commande toujours en attente, base d'attente marquée, base en service inchangée et servie" undisturbed
+answered() {
+    local code=0
+    printf 'non\n' >&7 && exec 7>&-
+    wait "$holder" || code=$?
+    cat "$work/holder.log"
+    [ "$code" -eq 16 ]
+}
+check "première commande terminée (confirmation refusée, code 16) : elle rend le verrou" answered
+expect_exit 0 "verrou rendu : verify de nouveau accepté" restore verify "$archive"
 
 # A switch told to end while the application stops: the script starts the application again and says that
 # nothing was exchanged. The signal is the one nothing ignores here (a hang-up is, under nohup), sent as soon as
@@ -449,6 +569,7 @@ target_shown() {
         && logged "Base d.attente +: $waiting \(utilisateurs 1, foyers 1, comptes 2, transactions 20000\)"
 }
 check "cible affichée sans ambiguïté (projet, conteneurs, bases et leurs nombres de lignes)" target_shown
+check "switch rappelle la clé APP_KEY NON VÉRIFIABLE et ne refuse pas pour autant" unverifiable_told
 # A page is read to its end before it is searched: "grep --quiet" would stop its sender at the first match.
 serving() {
     local page
@@ -482,3 +603,44 @@ expect_exit 0 "rollback du rollback, par les noms des conteneurs (SIMPLEBUDGET_D
     docker/restore.sh rollback "--confirm=$dst_project/$dst_database"
 restored_again() { healthy "$dst_port" && [ "$(state_of "$dst_database")" = "$restored" ]; }
 check "base restaurée de nouveau en service, telle qu'avant le retour arrière ; application en bonne santé" restored_again
+
+# --- 5. APP_KEY of the installation against the one of the backup ------------------------------------------
+expect_exit 0 "load d'une sauvegarde dont le second facteur est chiffré par la clé APP_KEY de la cible" restore load "$key_same"
+check "clé APP_KEY annoncée VÉRIFIÉE (ni « différente », ni « non vérifiable »)" key_told same
+expect_exit 16 "clé vérifiée : --allow-different-key ne confirme toujours rien" restore switch --allow-different-key
+verified_without_dispensation() { key_told same && no_dispensation; }
+check "clé vérifiée : la dérogation est sans effet et n'est pas annoncée" verified_without_dispensation
+
+expect_exit 0 "load --replace d'une sauvegarde dont le second facteur est chiffré par une autre clé : chargée quand même" restore load --replace "$key_other"
+different_told() { key_told different && logged 'seconds facteurs illisibles' && logged '« switch » refusera la mise en service'; }
+check "clé APP_KEY annoncée DIFFÉRENTE ; load prévient que switch refusera" different_told
+examinable() { [[ $(waiting_database) == 'simplebudget-restore loaded='* ]] && [ "$(dst_sql 'SELECT count(*) FROM transactions' "$waiting")" = 20000 ]; }
+check "la sauvegarde reste examinable dans la base d'attente (marquée, 20 000 transactions)" examinable
+serving=$(state_of "$dst_database")
+replaced_before=$(replaced_databases)
+expect_exit 18 "switch refusé : clé APP_KEY différente, malgré un --confirm exact" restore switch "--confirm=$dst_project/$dst_database"
+refusal_explained() {
+    key_told different && logged 'seconds facteurs illisibles' && logged 'clé APP_KEY d.origine' \
+        && logged 'pour un essai isolé seulement' && logged 'switch --allow-different-key' && ! logged "Arrêt de l'application"
+}
+check "le refus dit ce qui casserait (seconds facteurs illisibles) et les deux issues (clé d'origine, dérogation)" refusal_explained
+expect_exit 18 "switch refusé de même au terminal, le bon nom de base étant saisi" restore_typing "$dst_database" switch
+never_asked() { ! logged 'Pour confirmer' && ! logged "Arrêt de l'application"; }
+check "refus prononcé avant toute demande de confirmation et tout arrêt de l'application" never_asked
+not_switched() {
+    healthy "$dst_port" && [ "$(state_of "$dst_database")" = "$serving" ] && [ "$(replaced_databases)" = "$replaced_before" ] \
+        && [[ $(waiting_database) == 'simplebudget-restore loaded='* ]] && nothing_left
+}
+check "rien n'a changé : application en service, bases non échangées, base d'attente toujours là et marquée" not_switched
+expect_exit 2 "--allow-different-key refusée hors de switch (usage)" restore rollback --allow-different-key "--confirm=$dst_project/$dst_database"
+check "rien n'a changé après ce refus d'usage" not_switched
+
+expect_exit 0 "switch --allow-different-key confirmé : bascule faite par dérogation" restore switch --allow-different-key "--confirm=$dst_project/$dst_database"
+dispensation_told() { key_told different && logged 'DÉROGATION --allow-different-key' && logged 'essai isolé'; }
+check "dérogation annoncée en clair, avec la clé DIFFÉRENTE" dispensation_told
+switched_by_dispensation() {
+    healthy "$dst_port" && [ "$(dst_sql 'SELECT count(*) FROM users WHERE two_factor_secret IS NOT NULL' "$dst_database")" = 1 ] \
+        && [ -z "$(waiting_database)" ] && [ "$(replaced_databases | grep --count .)" -eq $(($(grep --count . <<< "$replaced_before") + 1)) ]
+}
+check "base à l'autre clé en service, application en bonne santé, base précédente conservée" switched_by_dispensation
+check "à la fin : ni archive en clair dans le conteneur de la base, ni dossier de travail sur l'hôte" nothing_left

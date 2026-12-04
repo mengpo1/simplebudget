@@ -133,7 +133,7 @@ class DataExportTest extends SplitCase
             'amount_cents' => $cents, 'category' => $category, 'category_source' => $source, 'fixed_charge' => null, 'exceptional' => false,
         ];
         $this->assertSame([
-            'id' => $shopping->id, 'booked_on' => '2026-02-03', 'account' => $this->jointAccount(), 'label' => 'Courses de février', 'original_label' => 'Courses du mois',
+            'id' => $shopping->id, 'booked_on' => '2026-02-03', 'future_dated' => false, 'account' => $this->jointAccount(), 'label' => 'Courses de février', 'original_label' => 'Courses du mois',
             'amount_cents' => -12000, 'currency' => 'EUR', 'category' => $category($groceries, 'Courses', 'food', 'Alimentation'),
             'nature' => 'expense', 'fixed_charge' => false, 'exceptional' => false, 'deleted' => false,
             'history' => [

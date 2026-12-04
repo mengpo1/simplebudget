@@ -6,12 +6,21 @@
 #   docker/restore.sh verify <file>              checksum, decryption, the whole archive read back
 #   docker/restore.sh load [--replace] <file>    verify, then load into the waiting database <database>_restore
 #                                                (--replace: an existing waiting database is dropped first)
-#   docker/restore.sh switch [--confirm=<project>/<database>]
+#   docker/restore.sh switch [--confirm=<project>/<database>] [--allow-different-key]
 #                                                put the waiting database in service; the one in service is kept
 #                                                as <database>_replaced_<UTC time>, in lower case as PostgreSQL
 #                                                writes an unquoted name
 #   docker/restore.sh rollback [--confirm=<project>/<database>]
 #                                                put the most recent replaced database back in service
+#
+# "load" and "switch" tell whether the APP_KEY of the installation is the one of the backup: verified the same,
+# found different, or not verifiable. Found different, "load" still loads, for the backup to be examined in the
+# waiting database, and "switch" refuses before it stops or changes anything. --allow-different-key lifts that
+# refusal and nothing else, for an isolated trial: it confirms nothing, and --confirm never stands for it.
+#
+# One restoration at a time on a target: every command holds a lock (flock) on the empty directory
+# /tmp/simplebudget-restore-<id of the database container>.lock. The lock ends with the script however it ends;
+# the directory stays, and never has to be removed.
 #
 # Run from the directory of the installation. Settings (environment variables):
 #   SIMPLEBUDGET_COMPOSE          Compose command of the installation, with its file of variables, for instance
@@ -26,8 +35,9 @@
 # Exit codes: 0 done; 1 failed; 2 refused (usage, settings, missing tool); 10 checksum absent or wrong;
 # 11 private key absent or wrong; 12 archive unreadable; 13 waiting database already there; 14 no waiting or
 # replaced database fit to be put in service; 15 backup of a more recent version; 16 confirmation refused;
-# 17 application not healthy after the renaming.
-# Needs: bash, docker, sha256sum, and gpg for an encrypted backup.
+# 17 application not healthy after the renaming; 18 APP_KEY found different from the one of the backup (switch
+# refused); 19 another restoration is running on this target.
+# Needs: bash, docker, flock, sha256sum, and gpg for an encrypted backup.
 set -euo pipefail
 umask 077
 
@@ -44,6 +54,7 @@ remote_dump=no
 refused=no
 stopped=no  # yes between the stop of the application by an exchange and its start
 replaced_as=
+key_state=  # what check_key found: same, different or unverifiable
 
 say() { printf '%s\n' "$*"; }
 
@@ -61,8 +72,10 @@ usage() {
 Usage :
   docker/restore.sh verify <fichier>
   docker/restore.sh load [--replace] <fichier>
-  docker/restore.sh switch [--confirm=<projet>/<base>]
+  docker/restore.sh switch [--confirm=<projet>/<base>] [--allow-different-key]
   docker/restore.sh rollback [--confirm=<projet>/<base>]
+--allow-different-key : pour un essai isolé seulement, met en service malgré une clé APP_KEY différente de celle
+de la sauvegarde ; ne confirme rien.
 EOF
     exit 2
 }
@@ -148,6 +161,33 @@ resolve() {
     [ -n "$PROJECT" ] || PROJECT=$DB_CONTAINER_NAME
 }
 
+# One restoration at a time on a target. The lock is the one of flock(1) on an empty directory of /tmp named
+# after the database container: the same for every account of this host, whatever directory the script runs from.
+# /tmp is open to all, so nothing is ever written under that name: mkdir follows no link and truncates nothing,
+# and the descriptor is opened for reading. The lock belongs to the processes of this run and ends with them,
+# however they end: there is never a stale lock to remove.
+lock() {
+    local id directory leftover
+    command -v flock > /dev/null || die 2 "outil manquant sur cet hôte : flock (util-linux)."
+    id=$(docker inspect --format '{{ .Id }}' "$DB_CONTAINER") || id=
+    [[ $id =~ ^[0-9a-f]{64}$ ]] || die 2 "identifiant du conteneur de la base illisible : $DB_CONTAINER_NAME."
+    directory=/tmp/simplebudget-restore-$id.lock
+    mkdir -m 755 "$directory" 2> /dev/null || true
+    if [ -L "$directory" ] || [ ! -d "$directory" ] || ! exec 9< "$directory"; then
+        die 2 "verrou inutilisable : $directory doit être un dossier lisible."
+    fi
+    flock --nonblock 9 \
+        || die 19 "restauration déjà en cours : une autre commande docker/restore.sh tient le verrou de cette installation (conteneur $DB_CONTAINER_NAME, $directory) ; rien n'a été modifié."
+    # Under the lock no other restoration runs on this target: an archive in clear found now was left by a run
+    # that was killed outright.
+    # shellcheck disable=SC2016
+    leftover=$(db sh -c 'if [ -e "$1" ]; then rm -f "$1" && echo removed; fi' sh "$REMOTE_DUMP" < /dev/null) \
+        || die 1 "conteneur de la base injoignable : $DB_CONTAINER_NAME."
+    if [ -n "$leftover" ]; then
+        say "Archive en clair laissée par une restauration interrompue brutalement : supprimée du conteneur de la base."
+    fi
+}
+
 require_application() {
     [ -n "$APP_CONTAINER" ] \
         || die 2 "conteneur de l'application inconnu : SIMPLEBUDGET_APP_CONTAINER accompagne SIMPLEBUDGET_DB_CONTAINER."
@@ -190,7 +230,7 @@ verify() {
     remote_dump=yes
     if [[ $name == *.gpg ]]; then
         command -v gpg > /dev/null || die 2 "outil manquant sur cet hôte : gpg (GnuPG)."
-        work=$(mktemp -d)
+        work=$(mktemp -d "${TMPDIR:-/tmp}/simplebudget-restore-work.XXXXXXXXXX")
         # Only the exit code of gpg tells a sound decryption: on a damaged file it may write every byte and
         # report DECRYPTION_OKAY in its status lines before it fails.
         # shellcheck disable=SC2016
@@ -262,20 +302,35 @@ load() {
     say "  Contenu     : $(summary "$STAGING")"
     say "  Migrations  : $pending à appliquer au démarrage de l'application (0 = même version)"
     check_key
+    if [ "$key_state" = different ]; then
+        say "« switch » refusera la mise en service tant que cette clé diffère : donnez d'abord à l'installation la clé" >&2
+        say "APP_KEY d'origine (fichier de variables, puis « up -d ») ; la base d'attente reste chargée." >&2
+    fi
     say "La base en service ($DB_NAME) n'a pas été touchée. Mise en service : docker/restore.sh switch"
 }
 
+# unverifiable <why>: nothing was tried, which proves neither that the key is the one of the backup nor that it
+# is another. Told, never refused: only what can be checked by hand is recalled.
+unverifiable() {
+    key_state=unverifiable
+    say "  Clé APP_KEY : NON VÉRIFIABLE ($1)"
+    say "ATTENTION : rien ne prouve que la clé APP_KEY de cette installation est celle de la sauvegarde, ni qu'elle en" >&2
+    say "diffère. Comparez vous-même la variable APP_KEY de cette installation à celle de l'installation d'origine" >&2
+    say "avant la mise en service." >&2
+}
+
 # Whether the APP_KEY of this installation reads what the backup encrypted with its own: tried on one secret of
-# two-factor authentication, handed to the application on its standard input and never written anywhere. Told,
-# never refused: a trial installation may hold another key on purpose, and without such a secret nothing can be tried.
+# two-factor authentication, handed to the application on its standard input and never written anywhere. Three
+# answers, kept in $key_state: the same key (the secret was read), a different one (it was not: "switch" refuses),
+# or not verifiable (no such secret in the backup, or the trial could not take place).
 check_key() {
     local secret code=0
     if ! secret=$(sql "$STAGING" "SELECT two_factor_secret FROM public.users WHERE two_factor_secret IS NOT NULL LIMIT 1"); then
-        say "  Clé APP_KEY : non vérifiée (lecture de la sauvegarde chargée impossible)"
+        unverifiable "lecture de la sauvegarde chargée impossible"
         return 0
     fi
     if [ -z "$secret" ]; then
-        say "  Clé APP_KEY : non vérifiable (aucune double authentification dans la sauvegarde)"
+        unverifiable "aucun second facteur dans la sauvegarde : rien ne permet d'essayer la clé"
         return 0
     fi
     docker exec -i "$APP_CONTAINER" php -r '
@@ -288,14 +343,18 @@ check_key() {
             exit(3);
         }' <<< "$secret" > /dev/null 2>&1 || code=$?
     case $code in
-        0) say "  Clé APP_KEY : celle de la sauvegarde" ;;
-        3)
-            say "  Clé APP_KEY : DIFFÉRENTE de celle de la sauvegarde"
-            say "ATTENTION : avec la clé APP_KEY de cette installation, les personnes protégées par une double" >&2
-            say "authentification ne pourront pas se connecter. Donnez à l'installation la clé d'origine avant la mise" >&2
-            say "en service, ou un administrateur devra retirer leur double authentification." >&2
+        0)
+            key_state=same
+            say "  Clé APP_KEY : VÉRIFIÉE, c'est celle de la sauvegarde (elle en déchiffre un second facteur)"
             ;;
-        *) say "  Clé APP_KEY : non vérifiée (l'application n'a pas pu l'essayer, code $code)" ;;
+        3)
+            key_state=different
+            say "  Clé APP_KEY : DIFFÉRENTE de celle de la sauvegarde (elle n'en déchiffre pas un second facteur)"
+            say "ATTENTION : mise en service avec la clé APP_KEY de cette installation, cette sauvegarde aurait des" >&2
+            say "seconds facteurs illisibles : les personnes protégées par une double authentification ne pourraient" >&2
+            say "plus se connecter." >&2
+            ;;
+        *) unverifiable "l'application n'a pas pu essayer la clé, code $code" ;;
     esac
 }
 
@@ -367,6 +426,18 @@ switch() {
     show_target "Base d'attente            " "$STAGING"
     say "  Chargement                 : ${mark#"$MARK "}"
     check_key
+    # A key found different is refused here, before the confirmation, which never stands for the dispensation,
+    # and before anything is stopped or renamed.
+    if [ "$key_state" = different ]; then
+        if [ "$allow_different_key" != yes ]; then
+            say "Deux issues : donner à l'installation la clé APP_KEY d'origine (fichier de variables, puis « up -d ») et" >&2
+            say "relancer « switch », la base d'attente restant chargée ; ou, pour un essai isolé seulement," >&2
+            say "« switch --allow-different-key » (manuel de l'administrateur, « Restauration »)." >&2
+            die 18 "clé APP_KEY différente : mise en service refusée ; rien n'a été modifié, l'application est restée en service."
+        fi
+        say "DÉROGATION --allow-different-key : la mise en service se poursuit malgré une clé APP_KEY différente. À réserver" >&2
+        say "à un essai isolé : les doubles authentifications de la sauvegarde y seront illisibles." >&2
+    fi
     say "La base d'attente devient la base en service ; l'actuelle est conservée sous le nom $replaced."
     confirm
     exchange "$DB_NAME" "$replaced" "$STAGING" "$DB_NAME"
@@ -392,9 +463,11 @@ file=
 replace=no
 CONFIRM=
 confirm_given=no
+allow_different_key=no
 for argument in "$@"; do
     case $argument in
         --replace) replace=yes ;;
+        --allow-different-key) allow_different_key=yes ;;
         --confirm=*)
             CONFIRM=${argument#--confirm=}
             confirm_given=yes
@@ -406,6 +479,10 @@ for argument in "$@"; do
             ;;
     esac
 done
+# The dispensation belongs to "switch" alone.
+if [ "$allow_different_key" = yes ] && [ "$action" != switch ]; then
+    usage
+fi
 
 case $action in
     verify)
@@ -413,6 +490,7 @@ case $action in
             usage
         fi
         resolve
+        lock
         verify "$file"
         ;;
     load)
@@ -420,6 +498,7 @@ case $action in
             usage
         fi
         resolve
+        lock
         load "$file" "$replace"
         ;;
     switch | rollback)
@@ -427,6 +506,7 @@ case $action in
             usage
         fi
         resolve
+        lock
         "$action"
         ;;
     *) usage ;;

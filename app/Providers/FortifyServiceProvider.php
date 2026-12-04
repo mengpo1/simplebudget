@@ -4,14 +4,19 @@ namespace App\Providers;
 
 use App\Actions\Fortify\UpdateUserPassword;
 use App\Models\User;
+use Illuminate\Auth\Events\Logout;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Illuminate\Support\Timebox;
 use Laravel\Fortify\Actions\RedirectIfTwoFactorAuthenticatable;
+use Laravel\Fortify\Events\TwoFactorAuthenticationChallenged;
+use Laravel\Fortify\Events\TwoFactorAuthenticationConfirmed;
 use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
@@ -52,5 +57,32 @@ class FortifyServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('two-factor', fn (Request $request) => Limit::perMinute(5)->by($request->session()->get('login.id')));
+
+        // When the code of the second factor is asked:
+        //  - "Rester connecté" does not exist for such an account: the choice made on the sign-in form is dropped,
+        //    so no cookie follows it (User::getRememberToken() refuses such a token anyway);
+        //  - the sign-in keeps the state of the account it was granted for, and ends if the account changes
+        //    before the code is given (EnsureAccountIsUsable).
+        Event::listen(TwoFactorAuthenticationChallenged::class, function (TwoFactorAuthenticationChallenged $event) {
+            Session::forget('login.remember');
+            Session::put('login.account', $event->user instanceof User ? $event->user->signInStamp() : null);
+        });
+
+        // After a sign-out no browser holds the token any more (the framework has just replaced it): none is kept,
+        // so that the next "Rester connecté" starts thirty days of its own instead of ending those of a token
+        // dated at the sign-out.
+        Event::listen(Logout::class, function (Logout $event) {
+            if ($event->user instanceof User) {
+                $event->user->forgetRememberToken();
+            }
+        });
+
+        // A second factor now protects the account: what was granted without it ends — the token of "Rester
+        // connecté" and every session but the one that has just confirmed the code.
+        Event::listen(TwoFactorAuthenticationConfirmed::class, function (TwoFactorAuthenticationConfirmed $event) {
+            if ($event->user instanceof User) {
+                $event->user->revokeAccess(exceptSession: Session::getId());
+            }
+        });
     }
 }

@@ -45,7 +45,7 @@ final class Lines
     /**
      * One line, loaded with withNature(), withOriginalLabel(), its account and its category.
      *
-     * @return array{id: string, booked_on: string, account: ?array{id: string, name: string}, label: string, original_label: ?string, amount_cents: int, currency: string, category: ?array{id: string, name: string, parent: ?array{id: string, name: string}}, nature: string, fixed_charge: bool, exceptional: bool, deleted: bool}
+     * @return array{id: string, booked_on: string, future_dated: bool, account: ?array{id: string, name: string}, label: string, original_label: ?string, amount_cents: int, currency: string, category: ?array{id: string, name: string, parent: ?array{id: string, name: string}}, nature: string, fixed_charge: bool, exceptional: bool, deleted: bool}
      */
     public static function describe(Transaction $line): array
     {
@@ -55,6 +55,8 @@ final class Lines
         return [
             'id' => $line->id,
             'booked_on' => $line->booked_on->toDateString(),
+            // Dated after the day of the export: the line is kept and shown, and counts nowhere before its day (R-28).
+            'future_dated' => $line->isFutureDated(),
             'account' => self::account($line->account),
             'label' => $line->label,
             'original_label' => is_string($original) ? $original : null,

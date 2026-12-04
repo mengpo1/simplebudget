@@ -18,7 +18,7 @@ use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
- * REQ-24, R-10, R-20, INV-01: the totals a person works out again from an exported file are those of their
+ * REQ-24, R-10, R-20, R-28, INV-01: the totals a person works out again from an exported file are those of their
  * dashboard for the same period, to the cent, and each reader gets the nature their own accounts give a line.
  * Every expected sum below was added up by hand from the amounts written in the test: none is read from the
  * code under test.
@@ -70,11 +70,14 @@ class ExportTotalsTest extends TestCase
         return $sums;
     }
 
-    /** @return array<string, int> */
-    private function dashboardTotals(User $reader): array
+    /**
+     * @param  array{du: string, au: string}  $period
+     * @return array<string, int>
+     */
+    private function dashboardTotals(User $reader, array $period = self::MARCH): array
     {
         $totals = Livewire::actingAs($reader->refresh())
-            ->withQueryParams(['periode' => 'custom'] + self::MARCH)
+            ->withQueryParams(['periode' => 'custom'] + $period)
             ->test(Dashboard::class)
             ->viewData('totals');
 
@@ -155,5 +158,79 @@ class ExportTotalsTest extends TestCase
             'adjustments' => 0,
             'flow_balance' => 76001,
         ], $this->dashboardTotals($bob));
+    }
+
+    /**
+     * R-28: a line dated after the day of the export is kept and shown, and counts nowhere before its day. Both
+     * files say which lines those are, without changing a date or an amount: left out, the sum of a file is the
+     * total of the dashboard again.
+     */
+    public function test_a_line_dated_after_the_day_of_the_export_says_so_and_stays_out_of_the_totals(): void
+    {
+        $june = ['du' => '2026-06-01', 'au' => '2026-06-30'];
+        $this->travelTo(CarbonImmutable::parse('2026-06-15 12:00'));
+        $zoe = User::factory()->create();
+        $this->actingAs($zoe);
+        $account = Account::factory()->ownedBy($zoe)->opening(0, '2025-12-31')->create(['name' => 'Courant']);
+        $this->line($account, '2026-06-14', -1000, 'Hier');
+        $this->line($account, '2026-06-15', -2000, 'Ce jour');
+        // Written while their day had come, read before it: the application refuses to write a date to come.
+        $this->travelTo(CarbonImmutable::parse('2026-06-20 12:00'));
+        $this->line($account, '2026-06-20', -4000, 'Plus tard');
+        $this->line($account, '2026-06-19', -8000, 'Plus tard et retiree')->delete();
+        $this->travelTo(CarbonImmutable::parse('2026-06-15 12:00'));
+
+        // Each row of a file by its label: date, amount, removed, dated after the day of the export.
+        $csv = function (array $input) use ($zoe): array {
+            $rows = array_filter(explode("\r\n", substr($this->csvFile($zoe, $input), 3)));
+            $this->assertStringEndsWith(';supprimee;datee_dans_le_futur', array_shift($rows));
+            $told = [];
+            foreach ($rows as $row) {
+                $cells = str_getcsv($row, ';', '"', '');
+                $told[$cells[3]] = [$cells[1], $cells[5], $cells[12], $cells[13]];
+            }
+
+            return $told;
+        };
+        $json = function (string $file): array {
+            $told = [];
+            foreach (json_decode($file, true, flags: JSON_THROW_ON_ERROR)['transactions'] as $line) {
+                $told[$line['label']] = [$line['booked_on'], $line['amount_cents'], $line['deleted'], $line['future_dated']];
+            }
+
+            return $told;
+        };
+
+        $this->assertSame([
+            'Hier' => ['2026-06-14', '-10,00', 'non', 'non'],
+            'Ce jour' => ['2026-06-15', '-20,00', 'non', 'non'],
+            'Plus tard' => ['2026-06-20', '-40,00', 'non', 'oui'],
+        ], $csv($june + ['tri' => 'date', 'sens' => 'asc']));
+        $this->assertSame(['Plus tard et retiree' => ['2026-06-19', '-80,00', 'oui', 'oui']], $csv(['type' => 'deleted']));
+        $this->assertSame([
+            'Hier' => ['2026-06-14', -1000, false, false],
+            'Ce jour' => ['2026-06-15', -2000, false, false],
+            'Plus tard' => ['2026-06-20', -4000, false, true],
+        ], $json($this->jsonFile($zoe, $june + ['tri' => 'date', 'sens' => 'asc'])));
+        // The file of every record says the same of the same lines, the removed one included.
+        $everything = $json($this->everything($zoe));
+        ksort($everything);
+        $this->assertSame([
+            'Ce jour' => ['2026-06-15', -2000, false, false],
+            'Hier' => ['2026-06-14', -1000, false, false],
+            'Plus tard' => ['2026-06-20', -4000, false, true],
+            'Plus tard et retiree' => ['2026-06-19', -8000, true, true],
+        ], $everything);
+
+        // By hand: the expenses of June that count are -1000 - 2000 = -3000; with the line to come, -7000.
+        $counted = array_sum(array_map(fn (array $row) => $row[3] ? 0 : $row[1], $json($this->jsonFile($zoe, $june))));
+        $this->assertSame(-3000, $counted);
+        $this->assertSame(-3000, $this->dashboardTotals($zoe, $june)['expense']);
+
+        // Its day come, the same line counts and says so, and nothing was written in between.
+        $this->travelTo(CarbonImmutable::parse('2026-06-20 12:00'));
+        $this->assertSame(['2026-06-20', '-40,00', 'non', 'non'], $csv($june)['Plus tard']);
+        $this->assertSame(['2026-06-20', -4000, false, false], $json($this->jsonFile($zoe, $june))['Plus tard']);
+        $this->assertSame(-7000, $this->dashboardTotals($zoe, $june)['expense']);
     }
 }

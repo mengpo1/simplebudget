@@ -65,18 +65,18 @@ class RegisterJsonExportTest extends TestCase
         $expected = self::OPENING
             .'"filters":{"sort":"date","direction":"asc"},'."\n"
             .'"transactions":['."\n"
-            .'{"id":"00000000-0000-4000-8000-000000000001","booked_on":"2026-01-02","account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
+            .'{"id":"00000000-0000-4000-8000-000000000001","booked_on":"2026-01-02","future_dated":false,"account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
             .'"label":"=Corrigé; à la main","original_label":"Café crème « Élan » a/b \"c\"","amount_cents":-1250,"currency":"EUR","category":null,'
             .'"nature":"expense","fixed_charge":false,"exceptional":false,"deleted":false},'."\n"
-            .'{"id":"00000000-0000-4000-8000-000000000002","booked_on":"2026-01-08","account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
+            .'{"id":"00000000-0000-4000-8000-000000000002","booked_on":"2026-01-08","future_dated":false,"account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
             .'"label":"Panier du samedi","original_label":"Panier du samedi","amount_cents":-4210,"currency":"EUR",'
             .'"category":{"id":"'.$groceries->id.'","name":"Courses","parent":{"id":"'.$food->id.'","name":"Alimentation"}},'
             .'"nature":"expense","fixed_charge":true,"exceptional":true,"deleted":false},'."\n"
-            .'{"id":"00000000-0000-4000-8000-000000000003","booked_on":"2026-01-09","account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
+            .'{"id":"00000000-0000-4000-8000-000000000003","booked_on":"2026-01-09","future_dated":false,"account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
             .'"label":"Grosse rentrée","original_label":"Grosse rentrée","amount_cents":123456789012,"currency":"EUR",'
             .'"category":{"id":"'.$food->id.'","name":"Alimentation","parent":null},'
             .'"nature":"expense","fixed_charge":false,"exceptional":false,"deleted":false},'."\n"
-            .'{"id":"00000000-0000-4000-8000-000000000004","booked_on":"2026-01-10","account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
+            .'{"id":"00000000-0000-4000-8000-000000000004","booked_on":"2026-01-10","future_dated":false,"account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
             .'"label":"Rien du tout","original_label":"Rien du tout","amount_cents":0,"currency":"EUR","category":null,'
             .'"nature":"nil","fixed_charge":false,"exceptional":false,"deleted":false}'."\n"
             .']'."\n"
@@ -129,7 +129,7 @@ class RegisterJsonExportTest extends TestCase
     public function test_a_filter_that_cannot_be_read_is_never_repeated(): void
     {
         $this->line(1, '2026-01-02', -1250, 'Seule ligne');
-        $one = '{"id":"00000000-0000-4000-8000-000000000001","booked_on":"2026-01-02","account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
+        $one = '{"id":"00000000-0000-4000-8000-000000000001","booked_on":"2026-01-02","future_dated":false,"account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
             .'"label":"Seule ligne","original_label":"Seule ligne","amount_cents":-1250,"currency":"EUR","category":null,"nature":"expense","fixed_charge":false,"exceptional":false,"deleted":false}';
 
         // Left out, as on the page: a day that does not exist, a bound that is no amount, a type, a sort and a direction nobody knows.
@@ -167,7 +167,7 @@ class RegisterJsonExportTest extends TestCase
         $this->line(1, '2026-01-02', -1250, 'Première');
         $this->line(2, '2026-01-03', -2000, 'Deuxième');
         $this->line(3, '2026-01-04', -3000, 'Troisième');
-        $row = fn (int $n, string $on, string $label, int $cents) => '{"id":"00000000-0000-4000-8000-00000000000'.$n.'","booked_on":"'.$on.'","account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
+        $row = fn (int $n, string $on, string $label, int $cents) => '{"id":"00000000-0000-4000-8000-00000000000'.$n.'","booked_on":"'.$on.'","future_dated":false,"account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},'
             .'"label":"'.$label.'","original_label":"'.$label.'","amount_cents":'.$cents.',"currency":"EUR","category":null,"nature":"expense","fixed_charge":false,"exceptional":false,"deleted":false}';
 
         $json = $this->jsonFile($this->zoe, [

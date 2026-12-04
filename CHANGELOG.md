@@ -8,16 +8,18 @@ jour et les limites connues de la version courante sont dans
 
 ## 1.0.0-rc.1 — version candidate, non publiée
 
-Première version proposée comme stable. Elle est « candidate » parce qu'elle n'a été vérifiée que sur des
-données synthétiques et des installations d'essai : elle ne deviendra `1.0.0` qu'après validation par le
-porteur. Aucune étiquette Git, aucune release et aucune image ne sont publiées.
+Première version proposée comme stable, validée comme version candidate par le porteur le 2026-12-04. Elle
+est « candidate » parce qu'elle n'a été vérifiée que sur des données synthétiques et des installations
+d'essai : elle ne deviendra `1.0.0` que sur décision du porteur. Aucune étiquette Git, aucune release et
+aucune image ne sont publiées.
 
 ### Ajouté (LOT-08)
 
 - **Exports** : le registre en CSV ou en JSON (opérations cochées, ou toutes les opérations filtrées) et
   l'ensemble des données financières d'une personne en JSON versionné. Un export ne contient que ce que son
   auteur voit à l'écran ; les cellules de texte du CSV sont protégées contre l'exécution de formules dans un
-  tableur ([docs/EXPORTS.md](docs/EXPORTS.md)).
+  tableur ; chaque opération exportée dit si elle est datée dans le futur — elle ne compte alors dans aucun
+  total avant son jour ([docs/EXPORTS.md](docs/EXPORTS.md)).
 - **Sauvegarde technique** complète par `pg_dump`, chiffrée par OpenPGP pour une clé publique, avec somme
   SHA-256, journal, rotation et codes de sortie (`docker/backup.sh`).
 - **Restauration** en ligne de commande, en deux temps, vers une base d'attente puis par renommage, la base
@@ -42,6 +44,21 @@ porteur. Aucune étiquette Git, aucune release et aucune image ne sont publiées
   11 s) ; le compteur d'alertes de l'en-tête ne ralentit plus chaque page sur un gros registre ; la page du
   foyer lit ensemble les membres des répartitions corrigées. Résultats inchangés.
 - Un état d'écran falsifié est refusé proprement au lieu de provoquer une erreur du serveur.
+- **« Rester connecté »** : trente jours au plus, au lieu de quatre cents — le serveur refuse lui-même une
+  connexion mémorisée plus ancienne ; sans effet pour un compte protégé par la double authentification, dont
+  chaque connexion demande le code. Les connexions mémorisées par une version précédente ne sont plus
+  reconnues : chacun se reconnecte une fois après la mise à jour.
+- **Révocation des accès** : désactiver un compte, le réactiver ou réinitialiser son mot de passe ferme ses
+  sessions, annule son « rester connecté » et abandonne une connexion restée en attente du code de double
+  authentification ; confirmer la double authentification ferme les autres sessions du compte.
+- **Restauration** : `restore.sh switch` refuse de mettre en service une sauvegarde quand la clé `APP_KEY`
+  de l'installation est constatée différente de celle de la sauvegarde (code 18), avant toute confirmation
+  et tout arrêt ; la sauvegarde reste consultable dans la base d'attente. `load` et `switch` affichent l'un
+  de trois états : clé vérifiée, différente, non vérifiable. L'option `--allow-different-key`, distincte de
+  la confirmation, lève ce refus pour un essai isolé. Une seule restauration à la fois par installation
+  (code 19 ; `flock` est désormais requis sur l'hôte pour restaurer). Une archive déchiffrée laissée par un
+  arrêt brutal est supprimée par la commande suivante, qui le dit. Les libellés « Clé APP_KEY : … » ont
+  changé.
 
 ### Contenu fonctionnel (LOT-01 à LOT-07)
 

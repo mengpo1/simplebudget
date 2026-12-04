@@ -41,6 +41,9 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // "Rester connecté": minutes the cookie lasts, instead of the 400 days of the framework. The server
+            // refuses the token itself past the same age (User::getRememberToken()).
+            'remember' => User::REMEMBER_DAYS * 24 * 60,
         ],
     ],
 

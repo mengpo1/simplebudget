@@ -52,7 +52,8 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Répartitions cloisonnées par foyer (AD-024, A3 et D ; R-36 ; DF-016) | Une clé et ses parts ne sont lues que par les membres **actuels** de son foyer — un ancien membre ne lit plus rien, un nouveau lit tout l'historique ; une correction individuelle suit sa ligne, donc son compte joint (filtre d'accès unique, quatre branches). Toute lecture passe par une seule règle (`Sharing::among`) limitée aux comptes joints du foyer du lecteur : une ligne privée n'entre dans aucune répartition, aucun compteur, aucun message, même par identifiant forgé (404, même réponse que pour une ligne inconnue). Les chiffres « dépenses privées » et « total individuel » ne sont calculés que pour le lecteur lui-même et n'entrent dans aucun chiffre commun ; les parts de chaque membre ne portent que sur les comptes joints, que tous les membres voient déjà. La clôture d'une clé au changement de composition est écrite dans la transaction du changement, sans message, sans entrée au journal d'administration et sans différence observable pour l'administrateur. Limites : les noms des anciens membres restent lisibles dans les clés et les parts passées, y compris par un nouvel arrivant ; l'entrée de clôture apprend aux membres qu'une arrivée ou un départ a eu lieu ce jour-là. | `SplitPrivacyTest`, `SplitPagesTest`, `SplitCompositionTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
 | Proxies de confiance déclarés (LOT-08, audit C-01) | Aucun reverse proxy n'est cru par défaut. `TRUSTED_PROXIES` (adresse du proxy ou de son réseau ; `config/trustedproxy.php`) désigne les seuls dont les en-têtes `X-Forwarded-*` fixent le schéma, l'hôte et l'adresse cliente ; sans lui, ces en-têtes sont ignorés d'où qu'ils viennent. La limitation des tentatives ne se contourne donc plus en annonçant une autre adresse : 429 au sixième essai. Ce qu'il faut régler derrière un proxy, et ce qui se passe sinon, est en §3 | `TrustedProxiesTest` |
-| Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
+| Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées, jeton « rester connecté » révoqué et session courante fermée à la requête suivante ; la réactivation ne rend aucun accès antérieur | `SignInTest`, `UserAdministrationTest`, `PersistentAccessTest` |
+| « Rester connecté » (arbitrage de clôture du LOT-08, AD-028) | 30 jours au plus : durée du cookie (`config/auth.php`) et âge maximal du jeton, daté à l'émission et refusé par le serveur au-delà (`User::getRememberToken()`). Aucun pour un compte protégé par un second facteur : le choix est abandonné quand le code est demandé, et un jeton resté sur un tel compte est refusé. Révoqué avec les sessions (`User::revokeAccess()`) à la désactivation, à la réactivation, au mot de passe posé par un administrateur et à la confirmation d'un second facteur (hors session en cours) ; oublié à la déconnexion. Une connexion en attente du code du second facteur, que ces révocations ne peuvent pas supprimer (sa session n'appartient encore à personne), est abandonnée dès que le compte a changé depuis la saisie du mot de passe (`EnsureAccountIsUsable`) | `PersistentAccessTest` (cookies réels, sessions en base) |
 | Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions. Cookies marqués `Secure` dès que la requête est vue en HTTPS — par un proxy déclaré — sans réglage (LOT-08, audit C-03 : `SESSION_SECURE_COOKIE` n'est plus forcé à `false`) ; `compose.production.yaml` l'impose à toute requête (`true`) | `SignInTest`, `SecureCookiesTest` |
 | Double authentification facultative | TOTP et codes de secours (Fortify), activation après nouvelle saisie du mot de passe ; secrets chiffrés en base | `TwoFactorTest` |
 | Base de test dédiée | Avant toute remise à zéro, `tests/TestCase.php` refuse une base dont le nom ne finit pas par `_test`, un autre moteur que PostgreSQL et une configuration mise en cache | `TestDatabaseGuardTest` |
@@ -61,7 +62,7 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | État de formulaire forgé (LOT-08, audit C-06) | Un écouteur unique (`AppServiceProvider`) répond « introuvable » à une requête Livewire qui laisserait sans valeur une propriété d'écran qui en porte toujours une : rien à la place d'un texte, d'un interrupteur ou d'une liste, texte vide à la place d'une liste. Une liste à la place d'un texte est refusée par le cadriciel (« page expirée », 419). Ni erreur 500 ni ligne au journal technique. Ce qui répond encore 500 est en §3 | `ForgedLivewireStateTest` |
 | Exports bornés à ce que voit le lecteur (LOT-08 ; DF-016, DF-033, AD-026) | Requêtes `POST` authentifiées avec jeton CSRF, servies en flux sans fichier temporaire ni cache, sans adresse `GET`, signée ou permanente. Toute lecture passe par les modèles filtrés (`VisibleToCurrentUser`) dans un instantané de lecture ; les filtres sont ceux de l'écran (`RegisterFilter`). Une ressource liée invisible n'apparaît ni par identifiant, ni par compteur, ni par structure, ni par montant ; aucun secret d'authentification, ni import, ni journal administratif ; un administrateur n'exporte que ce qu'il voit. CSV : cellules de texte protégées contre l'exécution de formules (`League\Csv\EscapeFormula`), montants intacts (`EXPORTS.md`) | `tests/Feature/Exports/` |
 | Sauvegarde technique chiffrée (LOT-08 ; REQ-24, AD-026) | `docker/backup.sh`, lancé par l'hôte : `pg_dump` dans le conteneur de la base, archive vérifiée lisible, chiffrée par OpenPGP pour une **clé publique** (le serveur ne peut pas relire ses sauvegardes), somme SHA-256, dossier `0700` et fichiers `0600`, écriture en `.partial` puis renommage, verrou, rotation, journal sans secret. Ni `APP_KEY`, ni mot de passe de la base, ni clé privée dans la sauvegarde ou à côté. Aucune sauvegarde depuis l'application : ce n'est pas un droit de l'administrateur applicatif | essai `docker/backup-restore-test.sh` (hors CI) ; restauration réelle du lot |
-| Restauration en ligne de commande, en deux temps (LOT-08 ; AD-026) | `docker/restore.sh` : vérification (somme, déchiffrement, archive, versions), chargement dans une base d'attente marquée, puis bascule par renommage après affichage de la cible et confirmation explicite (`<projet>/<base>`) ; la base remplacée est conservée, `rollback` la rétablit. La base en service n'est jamais écrite avant la confirmation ; une sauvegarde plus récente que l'application est refusée ; une clé `APP_KEY` différente de celle de la sauvegarde est signalée. Aucun écran de restauration | même essai ; restauration réelle du lot |
+| Restauration en ligne de commande, en deux temps (LOT-08 ; AD-026) | `docker/restore.sh` : vérification (somme, déchiffrement, archive, versions), chargement dans une base d'attente marquée, puis bascule par renommage après affichage de la cible et confirmation explicite (`<projet>/<base>`) ; la base remplacée est conservée, `rollback` la rétablit. La base en service n'est jamais écrite avant la confirmation ; une sauvegarde plus récente que l'application est refusée. Clé `APP_KEY` (arbitrage de clôture du LOT-08, AD-028) : `load` et `switch` disent si elle est vérifiée, différente ou non vérifiable ; constatée **différente** de celle de la sauvegarde, elle fait refuser la bascule (code 18) avant toute confirmation et tout arrêt, la sauvegarde restant consultable dans la base d'attente ; seule l'option `--allow-different-key`, distincte de la confirmation et réservée aux essais isolés, lève ce refus ; une clé non vérifiable est annoncée comme telle, sans refus. Un verrou `flock` propre à l'installation visée (dossier `/tmp/simplebudget-restore-<identifiant du conteneur de la base>.lock`) refuse toute seconde commande lancée depuis le même hôte (code 19). Aucun écran de restauration | même essai ; restauration réelle du lot |
 | Déploiement de production (LOT-08 ; AD-026) | `compose.production.yaml` : `APP_KEY`, `APP_URL` et `DB_PASSWORD` obligatoires, sans valeur par défaut ; PostgreSQL jamais publié ; application sur `127.0.0.1` sauf réglage ; cookies `Secure` ; journaux bornés. `compose.yaml` reste le fichier de développement et de la CI, avec ses valeurs par défaut publiques | `DeploymentFilesTest` ; job `docker` de la CI (fichier de développement) |
 | Dépendances | Versions verrouillées ; `composer audit` en CI ; licences vérifiées en revue (MIT, BSD, Apache-2.0) | job `checks` de la CI |
 | Fichiers importés (AD-015) | 5 Mo et 20 000 lignes au plus par fichier, dix fichiers par envoi ; seul un texte lisible dans un encodage connu, ou un relevé OFX, est accepté ; le nom du fichier n'est qu'un libellé, jamais un chemin. La copie envoyée, et la note que Livewire tient à côté (nom, taille), sont effacées à la soumission, que le fichier soit accepté, refusé ou arrêté par une validation. Un fichier trop large (plus de 50 colonnes) ou aux cellules démesurées n'est pas lu. Le fichier d'un import en attente est gardé en base, visible de son seul auteur, puis effacé : à la confirmation, à l'abandon, ou au bout de sept jours | `ImportPagesTest`, `ImportEngineTest` |
@@ -336,14 +337,23 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     par l'hôte) ; `BACKUP_UNENCRYPTED=yes` écrit une sauvegarde en clair ; la copie hors de la machine
     est à la charge de l'administrateur du serveur ; perdre la clé privée rend les sauvegardes chiffrées
     définitivement illisibles ;
-  - restauration : pendant un chargement, l'archive déchiffrée existe dans le conteneur de la base
-    (`/tmp/simplebudget-restore.dump`) ; le script l'efface en sortant, mais tué brutalement (`kill -9`,
-    coupure) il la laisse jusqu'à son prochain lancement. Les bases remplacées
+  - restauration : pendant `verify` et `load`, l'archive déchiffrée existe dans le conteneur de la base
+    (`/tmp/simplebudget-restore.dump`, à son seul propriétaire, mode 0600) ; sur l'hôte, un dossier privé
+    (mode 0700) ne reçoit que le compte rendu de gpg, aucune donnée. Le script efface l'une et l'autre en
+    sortant, mais tué brutalement (`kill -9`, coupure) il les laisse : l'archive, jusqu'à la commande
+    `restore.sh` suivante sur cette installation, quelle qu'elle soit, qui la supprime sous le verrou et le
+    dit ; le dossier de l'hôte, jusqu'à ce qu'on le supprime à la main (manuel administrateur §10). Les
+    bases remplacées
     (`<base>_replaced_<date>`) s'accumulent dans PostgreSQL tant que l'administrateur ne les supprime
-    pas. La vérification de la clé `APP_KEY` au chargement n'est possible que si la sauvegarde contient au
-    moins un secret de double authentification. Une bascule interrompue par un signal relance
-    l'application et dit l'état des bases ; tuée brutalement, elle peut la laisser arrêtée (`dc up -d`).
-    Le script n'a pas de verrou : deux restaurations lancées en même temps se gêneraient ;
+    pas. La vérification de la clé `APP_KEY` n'est possible que si la sauvegarde contient au moins un
+    secret de double authentification et si l'application répond : sinon la clé est dite « non
+    vérifiable » et la bascule n'est pas refusée — à l'administrateur de comparer les clés. La dérogation
+    `--allow-different-key` met en service une base dont les seconds facteurs sont illisibles : elle est
+    faite pour un essai isolé, et reste le seul recours quand la clé d'origine est définitivement perdue.
+    Une bascule interrompue par un signal relance l'application et dit l'état des bases ; tuée
+    brutalement, elle peut la laisser arrêtée (`dc up -d`). Le verrou des restaurations ne vaut que
+    depuis un même hôte et protège des maladresses, non d'un compte local malveillant, qui peut au pire
+    faire refuser une restauration ; il n'exclut pas une sauvegarde lancée en même temps ;
   - `compose.yaml` garde des valeurs par défaut publiques (mot de passe de la base, port de la base
     publié sur la machine) : il sert au développement et à la CI, jamais à des données réelles.
 - **Accès, reverse proxy et journaux** (LOT-08, audit de sécurité indépendant) :
@@ -367,12 +377,27 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     réponse. Au proxy d'imposer l'hôte ;
   - cookies : en accès direct sans HTTPS (essai sur la machine), ils voyagent sans `Secure` — c'est voulu ;
     `SESSION_SECURE_COOKIE=false` reste possible et ne convient pas à des données réelles ;
-  - « rester connecté » : cookie de 400 jours (valeur du cadriciel), qui rouvre l'accès sans mot de passe
-    et, sur cet appareil, **sans le code de double authentification**. « Se déconnecter » ferme l'appareil
-    utilisé et invalide les cookies « rester connecté » de tous les appareils, mais une autre session
-    ouverte reste valide jusqu'à 120 minutes d'inactivité : seul un changement de mot de passe ferme toutes
-    ses sessions. Un cookie « rester connecté » émis avant une désactivation refonctionne après la
-    réactivation du compte ;
+  - « rester connecté » (arbitrage de clôture du LOT-08, AD-028) : 30 jours au plus (30 × 24 heures) — durée
+    du cookie, et âge au-delà duquel le serveur refuse le jeton lui-même, daté à son émission ; un jeton écrit par une
+    version antérieure, sans date, est refusé. Il n'existe pas pour un compte protégé par un second
+    facteur : rien n'est émis à sa connexion, et un jeton resté sur un tel compte ne rouvre rien. Il est
+    révoqué, avec les sessions, par la désactivation du compte (la réactivation ne rend aucun accès), par
+    un mot de passe posé par un administrateur et par la confirmation d'un second facteur, qui ne garde que
+    la session en cours. Une connexion restée entre le mot de passe et le code du second facteur n'est pas
+    une session du compte : elle garde l'état du compte au moment du mot de passe (sa date de dernière
+    modification, à la seconde, et l'empreinte de son mot de passe) et est abandonnée s'il a changé —
+    désactivation, réactivation, mot de passe posé par un administrateur, ou toute autre modification du
+    compte, mais non une simple déconnexion ; la personne redonne son mot de passe. La date se compare à
+    la seconde : une désactivation suivie d'une réactivation, toutes deux survenues dans la seconde même
+    où le compte venait d'être modifié et le mot de passe saisi, lui échapperaient ; un mot de passe posé
+    par un administrateur ne lui échappe pas. Limites qui restent : pendant ces 30 jours, sur un compte sans second facteur,
+    l'appareil rouvre l'accès sans mot de passe ; le jeton est unique par compte, donc partagé par ses
+    appareils — un second appareil qui coche la case reçoit la durée restante du jeton, pas 30 jours
+    neufs ; « Se déconnecter » ferme l'appareil utilisé et invalide « rester connecté » sur tous les
+    appareils, mais une autre session ouverte reste valide jusqu'à 120 minutes d'inactivité : seuls un
+    changement de mot de passe ou la confirmation d'un second facteur ferment les autres sessions ; les
+    révocations suppriment des lignes de la table `sessions` et supposent donc `SESSION_DRIVER=database`,
+    que fixent les deux fichiers Compose ; il n'y a pas d'écran listant les sessions d'un compte ;
   - un mot de passe provisoire n'a pas de date d'expiration : il reste valable tant que la personne ne s'est
     pas connectée. Le compte d'un administrateur n'est pas tenu d'avoir un second facteur, alors qu'il ouvre
     indirectement tous les autres ;
@@ -391,7 +416,8 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - restauration : les secrets de double authentification sont chiffrés avec la clé d'application. Une base
     restaurée sans la **même** clé les rend illisibles — les personnes concernées ne se connectent plus tant
     qu'un administrateur n'a pas retiré leur second facteur — et invalide sessions et cookies : la clé se
-    sauvegarde à part de la base. `restore.sh load` le signale, et la personne lit à la connexion une
+    sauvegarde à part de la base. `restore.sh load` le signale, `switch` refuse alors la bascule (code 18), et
+    si elle est faite quand même par dérogation la personne lit à la connexion une
     phrase qui le dit au lieu d'une erreur du serveur ; rien d'autre ne l'annonce au démarrage.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.
 - Le garde-fou refuse toute fusion par un agent et n'a pas de mécanisme d'autorisation ponctuelle. La fusion

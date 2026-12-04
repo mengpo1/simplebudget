@@ -33,8 +33,12 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 Il n'y a pas d'inscription : un administrateur crée votre compte et vous remet un identifiant et un mot de
 passe provisoire. Les réglages décrits ici se trouvent dans le menu « Sécurité ».
 
-- **Se connecter.** Saisissez « Identifiant » et « Mot de passe », puis « Se connecter ». La case « Rester
-  connecté sur cet appareil » est facultative. Les essais sont limités à cinq par minute.
+- **Se connecter.** Saisissez « Identifiant » et « Mot de passe », puis « Se connecter ». Les essais sont
+  limités à cinq par minute.
+- **Rester connecté.** La case « Rester connecté sur cet appareil (30 jours au plus) » est facultative :
+  ce navigateur rouvre alors votre session sans mot de passe pendant 30 jours au plus. Passé ce délai, ou
+  après une déconnexion, reconnectez-vous. Ne la cochez pas sur un appareil partagé. Elle est sans effet
+  pour un compte protégé par la double authentification : le code est demandé à chaque connexion.
 - **Mot de passe provisoire.** À la première connexion, la page « Sécurité » s'ouvre avec le message
   « Choisissez votre propre mot de passe avant de continuer. » Aucune autre page ne s'ouvre avant.
   Renseignez « Mot de passe actuel » (le provisoire), « Nouveau mot de passe (12 caractères au moins) » et
@@ -44,12 +48,14 @@ passe provisoire. Les réglages décrits ici se trouvent dans le menu « Sécuri
   un nouveau mot de passe provisoire.
 - **Double authentification (facultative).** « Activer », scannez le code avec votre application
   d'authentification, saisissez le « Code à 6 chiffres », puis « Confirmer l'activation ». Chaque connexion
-  demande ensuite ce code.
+  demande ensuite ce code. À la confirmation, vos sessions ouvertes sur d'autres appareils sont fermées et
+  « Rester connecté » cesse de valoir partout : seul le navigateur qui vient de confirmer reste connecté.
 - **Codes de secours.** Ils s'affichent une seule fois, à l'activation : conservez-les en lieu sûr. Chacun
   permet une connexion si vous perdez votre appareil. « Générer de nouveaux codes de secours » les
   remplace. Sans appareil ni code, l'administrateur peut retirer la double authentification.
 - **Ce que l'administrateur peut faire.** Créer un utilisateur, réinitialiser un mot de passe, retirer la
-  double authentification, modifier un foyer ou un rôle, désactiver ou réactiver un compte.
+  double authentification, modifier un foyer ou un rôle, désactiver ou réactiver un compte. Un compte
+  désactivé perd ses sessions et son « Rester connecté » ; réactivé, il demande une nouvelle connexion.
 - **Ce qu'il ne peut pas faire.** Lire vos comptes, vos opérations, vos soldes ou vos totaux : son rôle ne
   lui ouvre aucune donnée financière. Limite à connaître : après avoir réinitialisé votre mot de passe, il
   pourrait se connecter à votre place. Vous le découvrez, car votre mot de passe ne fonctionne plus et
@@ -457,7 +463,9 @@ Un export vous remet un fichier de vos données, à ouvrir dans un tableur ou un
 - **Refaire un total depuis un fichier.** La colonne « nature » vaut pour l'ensemble de vos comptes, comme
   au registre : un virement entre deux de vos comptes reste « Virement interne » même si vous n'exportez
   que l'un d'eux. Une opération datée après le jour de l'export y figure, alors qu'elle n'est encore
-  comptée dans aucun total à l'écran.
+  comptée dans aucun total à l'écran : la colonne « datee_dans_le_futur » du CSV dit « oui » pour elle
+  (`future_dated` dans le JSON). Écartez ces lignes, comme les lignes supprimées, pour retrouver les
+  totaux de l'écran.
 - **Ce qu'un export n'est pas.** Ce n'est pas une sauvegarde. Il ne contient ni les imports, ni les comptes
   d'utilisateurs, ni les données des autres personnes, ni les chiffres calculés, et il ne se réimporte
   pas. La sauvegarde et sa restauration relèvent de l'administrateur

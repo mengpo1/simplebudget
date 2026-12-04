@@ -43,10 +43,15 @@ Tous les exemples sont synthétiques.
 - **Nature** : c'est celle du registre, pour ce lecteur et l'ensemble des comptes qu'il voit (R-10), pas pour le
   sous-ensemble exporté. Un virement entre deux de ses comptes reste un virement interne dans l'export d'un seul des
   deux. Pour refaire les entrées et sorties de fonds d'un sous-ensemble de comptes, filtrer le registre par ces types.
-- **Ligne datée après le jour de l'export** : elle sort avec sa nature, sans la mention que le registre affiche
-  (« datée dans le futur »), alors qu'aucun indicateur ne la compte encore (R-28). Un total refait depuis le fichier
-  l'écarte en comparant sa date à celle de l'export. L'application refuse d'écrire une date future : seules des
-  lignes héritées sont concernées.
+- **Ligne datée dans le futur** (R-28) : une ligne datée après le jour de l'export — le jour civil de l'installation
+  au moment du téléchargement — sort avec sa date, son montant et sa nature inchangés, et le fichier la signale :
+  colonne `datee_dans_le_futur` en CSV, clé `future_dated` en JSON. C'est la mention « datée dans le futur · non
+  comptée avant le … » du registre : aucun solde, total ni indicateur ne la compte avant son jour. L'information ne
+  tient qu'à la date : une ligne supprimée et datée dans le futur sort `oui` dans les deux colonnes, alors que le
+  registre, qui la montre comme supprimée, n'affiche pas cette mention pour elle. Un total refait
+  depuis le fichier écarte ces lignes, comme les lignes supprimées. L'information vaut au jour de l'export : le
+  jour venu, la même ligne compte, sans aucune écriture, et un nouvel export la dit effective. L'application refuse
+  d'écrire une date future : seules des lignes déjà présentes sont concernées.
 - **Envoi interrompu** : les fichiers sont envoyés en flux. Un envoi coupé (réseau, délai du reverse proxy) laisse un
   fichier incomplet, à ne pas utiliser : un JSON incomplet ne se lit pas ; pour un CSV, relancer l'export en cas de
   doute. Ce cas n'a pas été essayé.
@@ -71,6 +76,7 @@ contient `;`, un guillemet, un retour à la ligne, une tabulation ou une espace 
 | `charge_fixe` | `oui` ou `non` (ce que compte l'indicateur, R-20) |
 | `exceptionnelle` | `oui` ou `non` (R-25) |
 | `supprimee` | `oui` ou `non` ; les lignes supprimées ne sortent qu'avec le filtre « supprimées » |
+| `datee_dans_le_futur` | `non` : ligne effective, datée du jour de l'export au plus tard ; `oui` : datée après ce jour, non comptée avant sa date (R-28) |
 
 **Injection de formules** : une cellule de texte (`compte`, `libelle`, `libelle_original`, `categorie`, `sous_categorie`) qui
 commence par `=`, `+`, `-`, `@`, une tabulation ou un retour chariot est préfixée d'une apostrophe (`League\Csv\EscapeFormula`).
@@ -78,9 +84,9 @@ Une cellule qui commence déjà par une apostrophe en reçoit une de plus, pour 
 sont jamais préfixés : un montant négatif reste un nombre. Le JSON contient toujours le texte exact.
 
 ```
-identifiant;date;compte;libelle;libelle_original;montant;devise;categorie;sous_categorie;nature;charge_fixe;exceptionnelle;supprimee
-00000000-0000-4000-8000-000000000007;2026-01-08;"Compte chèques";"Panier du samedi";"Panier du samedi";-42,10;EUR;Alimentation;Courses;Dépense;oui;oui;non
-00000000-0000-4000-8000-000000000001;2026-02-01;"Compte chèques";'=SOMME(A1:A9);'=SOMME(A1:A9);-10,00;EUR;;;Dépense;non;non;non
+identifiant;date;compte;libelle;libelle_original;montant;devise;categorie;sous_categorie;nature;charge_fixe;exceptionnelle;supprimee;datee_dans_le_futur
+00000000-0000-4000-8000-000000000007;2026-01-08;"Compte chèques";"Panier du samedi";"Panier du samedi";-42,10;EUR;Alimentation;Courses;Dépense;oui;oui;non;non
+00000000-0000-4000-8000-000000000001;2026-02-01;"Compte chèques";'=SOMME(A1:A9);'=SOMME(A1:A9);-10,00;EUR;;;Dépense;non;non;non;non
 ```
 
 ## JSON
@@ -92,13 +98,15 @@ fichier. Enveloppe commune :
 {"format":"simplebudget-export","version":1,"scope":"transactions","exported_at":"2026-06-15T10:00:00Z",
 "filters":{"type":"expense","sort":"date","direction":"desc"},
 "transactions":[
-{"id":"00000000-0000-4000-8000-000000000007","booked_on":"2026-01-08","account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},"label":"Panier du samedi","original_label":"Panier du samedi","amount_cents":-4210,"currency":"EUR","category":{"id":"ca700000-0000-4000-8000-000000000002","name":"Courses","parent":{"id":"ca700000-0000-4000-8000-000000000001","name":"Alimentation"}},"nature":"expense","fixed_charge":true,"exceptional":true,"deleted":false}
+{"id":"00000000-0000-4000-8000-000000000007","booked_on":"2026-01-08","future_dated":false,"account":{"id":"acc00000-0000-4000-8000-000000000001","name":"Compte chèques"},"label":"Panier du samedi","original_label":"Panier du samedi","amount_cents":-4210,"currency":"EUR","category":{"id":"ca700000-0000-4000-8000-000000000002","name":"Courses","parent":{"id":"ca700000-0000-4000-8000-000000000001","name":"Alimentation"}},"nature":"expense","fixed_charge":true,"exceptional":true,"deleted":false}
 ]
 }
 ```
 
 **Politique de version** : `version` n'augmente que pour un changement incompatible (clé retirée ou renommée, type ou sens
 modifié). L'ajout d'une clé ou d'une collection ne change pas la version : un lecteur ignore les clés qu'il ne connaît pas.
+C'est le cas de `future_dated`, ajoutée avant la première version stable ; de même, la colonne `datee_dans_le_futur` est
+ajoutée en dernière position du CSV, sans déplacer les autres.
 
 ### Ligne (`transactions[]`, dans les deux fichiers)
 
@@ -106,6 +114,7 @@ modifié). L'ajout d'une clé ou d'une collection ne change pas la version : un 
 |---|---|---|
 | `id` | chaîne | identifiant de la ligne |
 | `booked_on` | date | date de l'opération |
+| `future_dated` | booléen | `false` : ligne effective, datée du jour de l'export au plus tard ; `true` : datée après ce jour, non comptée avant sa date (R-28) |
 | `account` | `{id, name}` | compte de la ligne |
 | `label`, `original_label` | chaîne, chaîne ou `null` | libellé actuel ; libellé à la création |
 | `amount_cents` | entier | montant signé, en centimes |

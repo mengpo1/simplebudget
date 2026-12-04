@@ -281,6 +281,13 @@ de passe, retirer une double authentification, donner ou retirer le rôle admini
 réactiver un compte. Ces actions sont consignées dans un journal ; la personne concernée lit ce qui la
 concerne sur sa page « Sécurité ».
 
+Désactiver un compte ferme aussitôt toutes ses sessions et révoque son « Rester connecté » ; le réactiver ne
+rend aucun de ces accès : la personne se reconnecte avec son mot de passe. Réinitialiser un mot de passe
+fait de même. Une connexion restée en attente du code de double authentification est abandonnée elle
+aussi : la personne redonne son mot de passe. « Rester connecté » vaut 30 jours au plus et n'existe pas
+pour un compte protégé par la double authentification. Ces révocations suppriment des lignes de la table `sessions` : gardez
+`SESSION_DRIVER=database`, que les deux fichiers Compose fixent.
+
 Garde-fous : un administrateur ne peut ni désactiver son propre compte ni modifier son propre foyer ; il
 reste toujours au moins un administrateur actif. Une personne titulaire de comptes joints doit les
 transmettre à un autre membre avant de changer de foyer : le dernier membre d'un foyer, s'il en est
@@ -379,7 +386,7 @@ copiez le dossier (les fichiers sont chiffrés) vers une autre machine ou un sto
 restauration complète dans une installation séparée (§10).
 
 Le dépôt contient un essai automatique de toute la chaîne sur deux installations jetables
-(`docker/backup-restore-test.sh`, une soixantaine de contrôles, données synthétiques) : utile après une
+(`docker/backup-restore-test.sh`, une centaine de contrôles, données synthétiques) : utile après une
 modification des scripts, pas en production.
 
 ## 10. Restauration
@@ -417,17 +424,28 @@ docker/restore.sh verify /chemin/simplebudget-20260101T031500Z.dump.gpg
 
 2. Charger dans la base d'attente (`<base>_restore`). Le script affiche la date de l'archive, le nombre
    d'utilisateurs, de foyers, de comptes et d'opérations, le nombre de migrations que l'application
-   appliquera, et si la clé `APP_KEY` de l'installation est **celle de la sauvegarde** (il l'essaie sur un
-   secret de double authentification, quand la sauvegarde en contient). Une clé différente n'arrête pas le
-   chargement, mais elle est signalée : corrigez-la avant la mise en service. Une sauvegarde d'une version
-   **plus récente** que l'application installée est refusée :
+   appliquera, et **l'état de la clé `APP_KEY`** de l'installation, qu'il essaie sur un secret de double
+   authentification de la sauvegarde (trois réponses possibles, tableau ci-dessous). Une clé différente
+   n'arrête pas le chargement — la sauvegarde reste consultable dans la base d'attente — mais la mise en
+   service sera refusée. Une sauvegarde d'une version **plus récente** que l'application installée est
+   refusée :
 
 ```bash
 docker/restore.sh load /chemin/simplebudget-20260101T031500Z.dump.gpg
 ```
 
+| Réponse affichée | Ce qui est établi | Mise en service |
+|---|---|---|
+| `VÉRIFIÉE` | la clé de l'installation déchiffre un second facteur de la sauvegarde : c'est la clé d'origine | possible |
+| `DIFFÉRENTE` | elle ne le déchiffre pas : ce n'est pas la clé d'origine | **refusée** (code 18) |
+| `NON VÉRIFIABLE` | rien, ni dans un sens ni dans l'autre : la sauvegarde ne contient aucun second facteur, ou l'essai n'a pas pu avoir lieu (la raison est affichée) | possible : comparez d'abord vous-même la variable `APP_KEY` de l'installation à celle de l'installation d'origine |
+
+   La base d'attente se consulte sans rien mettre en service
+   (`dc exec db psql --username simplebudget --dbname simplebudget_restore`) ; fermez cette session avant
+   `switch`, qui ne renomme pas une base où une session est ouverte.
+
 3. Mettre en service. Le script affiche la cible (projet, conteneurs, base en service et base d'attente
-   avec leurs contenus), rappelle si la clé `APP_KEY` est celle de la sauvegarde, et demande de saisir le
+   avec leurs contenus), rappelle l'état de la clé `APP_KEY`, et demande de saisir le
    nom de la base en service ; sans terminal, il exige
    `--confirm=<projet>/<base>`. Il arrête l'application, renomme les deux bases en une transaction, relance
    l'application et attend qu'elle soit en bonne santé :
@@ -435,6 +453,20 @@ docker/restore.sh load /chemin/simplebudget-20260101T031500Z.dump.gpg
 ```bash
 docker/restore.sh switch
 ```
+
+   **Clé `APP_KEY` différente** : `switch` refuse (code 18) avant toute demande de confirmation et avant
+   tout arrêt. Rien n'est modifié, l'application reste en service, la base d'attente reste chargée. Remettez
+   la clé d'origine dans le fichier de variables de l'installation, appliquez-la (`dc up -d`, qui recrée le
+   conteneur de l'application), puis relancez `switch`, qui essaie de nouveau la clé. La confirmation,
+   saisie ou donnée par `--confirm`, ne lève jamais ce refus.
+
+   **Dérogation, pour un essai isolé seulement** : `docker/restore.sh switch --allow-different-key` met en
+   service malgré une clé différente, et l'annonce (« DÉROGATION »). Cette option ne confirme rien — la
+   confirmation ordinaire reste exigée —, n'a aucun effet quand la clé est vérifiée ou non vérifiable, et
+   n'est acceptée que par `switch`. Après une telle mise en service, les doubles authentifications de la
+   sauvegarde sont illisibles : les personnes qui en ont une ne se connectent plus tant qu'un administrateur
+   applicatif ne la leur a pas retirée (§14). Ne l'employez jamais sur l'installation en service, hors le cas
+   où la clé d'origine est définitivement perdue (§14).
 
 4. Vérifier dans l'application : connexion, soldes des comptes, dernières opérations, un compte privé
    toujours invisible aux autres. Si quelque chose ne va pas, revenir à la base précédente :
@@ -456,16 +488,41 @@ docker/restore.sh rollback
 | 15 | sauvegarde d'une version plus récente (de PostgreSQL ou de SimpleBudget) |
 | 16 | confirmation refusée : rien n'a été modifié |
 | 17 | l'application n'est pas en bonne santé après la bascule : `rollback` rétablit la base précédente |
+| 18 | clé `APP_KEY` différente de celle de la sauvegarde : mise en service refusée, rien n'a été modifié |
+| 19 | une autre restauration est en cours sur la même installation : rien n'a été modifié |
 
-Un chargement interrompu (panne, `Ctrl-C`) laisse une base d'attente **sans marque**, que `switch` refuse ;
-relancez `load --replace`. Une bascule ou un retour arrière interrompu (`Ctrl-C`, terminal perdu) relance
-l'application et dit si les bases ont été échangées ; tué brutalement (`kill -9`), le script ne peut rien
-dire ni relancer : regardez `dc ps`, relancez par `dc up -d`, puis cherchez une base `<base>_replaced_<date>`
-pour savoir si l'échange a eu lieu. Ne lancez jamais deux restaurations en même temps : le script n'a pas
-de verrou. Si le script a été tué brutalement (`kill -9`, coupure de courant), la copie
-déchiffrée de la sauvegarde peut rester dans le conteneur de la base (`/tmp/simplebudget-restore.dump`)
-jusqu'au prochain lancement du script, qui la supprime : relancez-le, ne serait-ce que par `verify`. Les
-bases remplacées (`<base>_replaced_<date>`) restent dans PostgreSQL et
+**Une seule restauration à la fois.** Chaque commande — `verify` comprise, qui dépose l'archive déchiffrée
+au même endroit que `load` — prend un verrou propre à l'installation visée : un dossier vide
+`/tmp/simplebudget-restore-<identifiant du conteneur de la base>.lock`, le même quels que soient le compte
+de l'hôte et le dossier d'où le script est lancé. Une seconde commande sur la même installation est refusée
+aussitôt (code 19), sans rien modifier ; deux installations différentes ne se gênent pas. Le verrou est tenu
+par les processus de la commande, pas par le dossier : il disparaît avec eux, quelle que soit leur fin. Le
+dossier vide peut rester dans `/tmp` ; il n'y a jamais rien à supprimer pour débloquer une restauration. Ce
+verrou ne vaut que pour les commandes lancées depuis ce même hôte (`flock`, du paquet util-linux, y est
+requis, comme pour la sauvegarde).
+
+**Archive déchiffrée.** Pendant `verify` et `load`, l'archive déchiffrée n'existe que dans le conteneur de
+la base (`/tmp/simplebudget-restore.dump`), lisible de son seul propriétaire (mode 0600) ; sur l'hôte, un
+dossier privé (`/tmp/simplebudget-restore-work.…`, mode 0700) ne reçoit que le compte rendu de gpg, aucune
+donnée. Le script supprime l'une et l'autre en sortant : réussite, refus, erreur, `Ctrl-C`, `kill`.
+
+**Interruption ordinaire** (`Ctrl-C`, terminal perdu, `kill`). Un chargement interrompu laisse une base
+d'attente **sans marque**, que `switch` refuse ; relancez `load --replace`. Une bascule ou un retour arrière
+interrompu relance l'application et dit si les bases ont été échangées.
+
+**Interruption brutale** (`kill -9`, coupure de courant, arrêt de la machine). Le script n'a rien pu
+nettoyer, relancer ni dire ; rien de ce qui était en service n'a été supprimé. Vérifiez, dans cet ordre :
+
+| Ce qui peut rester | Le constater | Que faire |
+|---|---|---|
+| L'application arrêtée (interruption pendant `switch` ou `rollback`) | `dc ps` : `app` absent ou arrêté | `dc up -d` |
+| Un échange de bases fait, ou non (même interruption) | `dc exec db psql --username simplebudget --dbname postgres --list` : une base `<base>_replaced_<date>` à l'heure (UTC) de l'interruption existe si l'échange a eu lieu — les deux renommages se font ensemble ou pas du tout | échange fait : contrôlez l'application (étape 4), ou revenez en arrière par `docker/restore.sh rollback` ; échange non fait : la base d'attente est intacte, relancez `docker/restore.sh switch` |
+| Une base d'attente sans marque (interruption pendant `load`) | `docker/restore.sh switch` répond « marque absente » (code 14) | `docker/restore.sh load --replace <fichier>`, qui met aussi fin à un chargement resté en cours dans le conteneur ; si vous renoncez, supprimez cette base (§13) |
+| L'archive déchiffrée dans le conteneur de la base (interruption pendant `verify` ou `load`) | `dc exec db ls -l /tmp/simplebudget-restore.dump` | la commande `docker/restore.sh` suivante sur cette installation, quelle qu'elle soit (`verify`, `load --replace`…), supprime d'abord cette archive, sous le verrou, et le dit ; ou, aucune restauration n'étant en cours, `dc exec db rm -f /tmp/simplebudget-restore.dump` |
+| Un dossier de travail sur l'hôte (compte rendu de gpg, aucune donnée) | `ls -d /tmp/simplebudget-restore-work.*` | supprimez ce dossier (`rm -r`) |
+| Du verrou : rien | — | rien à faire. Un code 19 dans les instants qui suivent le `kill -9` du seul script signale qu'une commande Docker qu'il avait lancée (chargement, arrêt de l'application) se termine encore : relancez un peu plus tard |
+
+Les bases remplacées (`<base>_replaced_<date>`) restent dans PostgreSQL et
 occupent du disque : une fois la restauration validée, supprimez-les une à une, en relisant le nom (§13).
 Elles ne figurent pas dans les sauvegardes suivantes.
 
@@ -573,6 +630,8 @@ curl --fail --silent --output /dev/null --write-out '%{http_code}\n' http://127.
 | Erreur 504 à l'import ou à l'export | délai du proxy inférieur à 120 s | §5 |
 | À la connexion : « La double authentification de ce compte est illisible… » | `APP_KEY` différente de celle qui a chiffré les secrets (restauration, clé changée) | remettre la clé d'origine ; sinon §14 |
 | `restore.sh` : code 15 | sauvegarde plus récente que l'application | mettre l'application à jour, puis `load --replace` |
+| `restore.sh` : code 18 | la clé `APP_KEY` de l'installation n'est pas celle de la sauvegarde | remettre la clé d'origine, `dc up -d`, relancer `switch` (§10) |
+| `restore.sh` : code 19 | une autre commande `restore.sh` vise la même installation, ou une commande Docker lancée par un script tué se termine encore | attendre sa fin ; il n'y a rien à supprimer (§10) |
 | Disque plein | sauvegardes, bases remplacées, images Docker anciennes | `BACKUP_KEEP` ; supprimer les bases remplacées validées ; `docker image prune` |
 
 ### Volumes et temps de réponse
@@ -605,8 +664,9 @@ récurrentes, et le réglage `jit = off` de PostgreSQL, qui accélère les pages
 | `php artisan migrate:fresh`, `migrate:refresh`, `migrate:reset`, `db:wipe` | effacent toutes les tables |
 | `php artisan migrate:rollback` | annule des migrations et peut supprimer des colonnes et leurs données |
 | `php artisan key:generate`, changer `APP_KEY` | rend illisibles les secrets de double authentification, ferme toutes les sessions |
-| `DROP DATABASE …` dans `psql` | supprime une base ; ne l'utilisez que pour une base remplacée (`…_replaced_…`), nom relu |
+| `DROP DATABASE …` dans `psql` | supprime une base ; ne l'utilisez que pour une base remplacée (`…_replaced_…`) ou une base d'attente abandonnée (`…_restore`), nom relu |
 | `docker/restore.sh load --replace` | supprime la base **d'attente** précédente (jamais la base en service) |
+| `docker/restore.sh switch --allow-different-key` | met en service une sauvegarde dont les doubles authentifications seront illisibles ; essai isolé seulement (§10) |
 | Supprimer des fichiers de `BACKUP_DIR` | perte de sauvegardes ; la rotation s'en charge (`BACKUP_KEEP`) |
 
 Supprimer une base remplacée, une fois la restauration validée :
@@ -628,10 +688,13 @@ les conteneurs mais **conservent** les données.
 | Mise à jour ratée | retour arrière par la sauvegarde préalable (§11) |
 | Erreur de manipulation dans la base | restaurer la dernière sauvegarde dans une installation séparée, vérifier, puis restaurer en service (§10) |
 | Volume perdu, disque ou machine hors service | nouvelle installation (§3) avec **le même fichier de variables**, puis restauration (§10) |
-| `APP_KEY` perdue | la base se restaure et les mots de passe fonctionnent, mais les doubles authentifications sont illisibles : voir ci-dessous |
+| `APP_KEY` perdue | la base se restaure et les mots de passe fonctionnent, mais les doubles authentifications sont illisibles, et `restore.sh switch` refuse une sauvegarde qui en contient (code 18) : voir ci-dessous |
 | Clé privée des sauvegardes perdue | les sauvegardes chiffrées existantes sont définitivement illisibles : créer une nouvelle paire, remplacer la clé publique, refaire une sauvegarde aussitôt |
 
 **Après la perte d'`APP_KEY`** : générez-en une nouvelle et démarrez. Toutes les sessions sont fermées. Les
 mots de passe ne dépendent pas de cette clé. Les utilisateurs qui avaient activé la double authentification
 ne peuvent plus la franchir : un administrateur applicatif sans double authentification (au besoin créé
 depuis le serveur, §8) la retire à chacun sur la page « Utilisateurs et foyers », et chacun la réactive.
+Si vous devez en plus restaurer une sauvegarde qui contient des doubles authentifications, `switch` la
+refusera sous la nouvelle clé (code 18) : c'est le seul cas, hors essai isolé, où
+`switch --allow-different-key` s'emploie sur l'installation en service (§10).

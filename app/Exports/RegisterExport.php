@@ -24,7 +24,7 @@ final class RegisterExport
 {
     public const HEADER = [
         'identifiant', 'date', 'compte', 'libelle', 'libelle_original', 'montant', 'devise',
-        'categorie', 'sous_categorie', 'nature', 'charge_fixe', 'exceptionnelle', 'supprimee',
+        'categorie', 'sous_categorie', 'nature', 'charge_fixe', 'exceptionnelle', 'supprimee', 'datee_dans_le_futur',
     ];
 
     private const CHUNK = 500;
@@ -73,6 +73,7 @@ final class RegisterExport
             $csv->insertOne([
                 $told['id'], $told['booked_on'], $account, $label, $original, Money::ungrouped($told['amount_cents']), $told['currency'],
                 $top, $sub, Lines::natureLabel($line), self::yesNo($told['fixed_charge']), self::yesNo($told['exceptional']), self::yesNo($told['deleted']),
+                self::yesNo($told['future_dated']),
             ]);
         }
     }

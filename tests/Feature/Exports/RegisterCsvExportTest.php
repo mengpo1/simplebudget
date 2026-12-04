@@ -27,7 +27,7 @@ class RegisterCsvExportTest extends TestCase
 
     private const BOM = "\xEF\xBB\xBF";
 
-    private const HEADER = "identifiant;date;compte;libelle;libelle_original;montant;devise;categorie;sous_categorie;nature;charge_fixe;exceptionnelle;supprimee\r\n";
+    private const HEADER = "identifiant;date;compte;libelle;libelle_original;montant;devise;categorie;sous_categorie;nature;charge_fixe;exceptionnelle;supprimee;datee_dans_le_futur\r\n";
 
     private const ACCOUNT = 'acc00000-0000-4000-8000-000000000001';
 
@@ -95,26 +95,26 @@ class RegisterCsvExportTest extends TestCase
         $this->travelTo(CarbonImmutable::parse('2026-06-15 12:00'));
 
         $expected = self::BOM.self::HEADER
-            ."00000000-0000-4000-8000-000000000001;2026-01-02;\"Compte chèques\";\"Café crème « Élan »\";\"Café crème « Élan »\";-12,50;EUR;;;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000002;2026-01-03;\"Compte chèques\";\"Dit \"\"bonjour\"\" a/b\";\"Dit \"\"bonjour\"\" a/b\";-0,01;EUR;;;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000003;2026-01-04;\"Compte chèques\";\"Avant;après\";\"Avant;après\";0,00;EUR;;;\"Montant nul\";non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000004;2026-01-05;\"Compte chèques\";\"Ligne une\nligne deux\";\"Ligne une\nligne deux\";1234567890,12;EUR;;;Revenu;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000005;2026-01-06;\"Compte chèques\";Cloche\x07fin;Cloche\x07fin;0,01;EUR;;;Revenu;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000006;2026-01-07;\"Compte chèques\";\"Bail corrigé\";\"Libellé banque\";-700,00;EUR;;;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000007;2026-01-08;\"Compte chèques\";\"Panier du samedi\";\"Panier du samedi\";-42,10;EUR;Alimentation;Courses;Dépense;oui;oui;non\r\n"
-            ."00000000-0000-4000-8000-000000000008;2026-01-09;\"Compte chèques\";\"Avoir magasin\";\"Avoir magasin\";15,00;EUR;Alimentation;Courses;Remboursement;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000009;2026-06-20;\"Compte chèques\";\"Datée plus tard\";\"Datée plus tard\";-3,00;EUR;;;Dépense;non;non;non\r\n";
+            ."00000000-0000-4000-8000-000000000001;2026-01-02;\"Compte chèques\";\"Café crème « Élan »\";\"Café crème « Élan »\";-12,50;EUR;;;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000002;2026-01-03;\"Compte chèques\";\"Dit \"\"bonjour\"\" a/b\";\"Dit \"\"bonjour\"\" a/b\";-0,01;EUR;;;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000003;2026-01-04;\"Compte chèques\";\"Avant;après\";\"Avant;après\";0,00;EUR;;;\"Montant nul\";non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000004;2026-01-05;\"Compte chèques\";\"Ligne une\nligne deux\";\"Ligne une\nligne deux\";1234567890,12;EUR;;;Revenu;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000005;2026-01-06;\"Compte chèques\";Cloche\x07fin;Cloche\x07fin;0,01;EUR;;;Revenu;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000006;2026-01-07;\"Compte chèques\";\"Bail corrigé\";\"Libellé banque\";-700,00;EUR;;;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000007;2026-01-08;\"Compte chèques\";\"Panier du samedi\";\"Panier du samedi\";-42,10;EUR;Alimentation;Courses;Dépense;oui;oui;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000008;2026-01-09;\"Compte chèques\";\"Avoir magasin\";\"Avoir magasin\";15,00;EUR;Alimentation;Courses;Remboursement;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000009;2026-06-20;\"Compte chèques\";\"Datée plus tard\";\"Datée plus tard\";-3,00;EUR;;;Dépense;non;non;non;oui\r\n";
 
         $this->assertSame($expected, $this->csvFile($this->zoe, ['tri' => 'date', 'sens' => 'asc']));
 
         // The removed line, and nothing else, under the filter that lists removed lines.
         $this->assertSame(
-            self::BOM.self::HEADER."00000000-0000-4000-8000-000000000010;2026-01-10;\"Compte chèques\";\"Ligne retirée\";\"Ligne retirée\";-9,00;EUR;;;Dépense;non;non;oui\r\n",
+            self::BOM.self::HEADER."00000000-0000-4000-8000-000000000010;2026-01-10;\"Compte chèques\";\"Ligne retirée\";\"Ligne retirée\";-9,00;EUR;;;Dépense;non;non;oui;non\r\n",
             $this->csvFile($this->zoe, ['type' => 'deleted']),
         );
         // The line dated after today, alone, under the filter that lists those.
         $this->assertSame(
-            self::BOM.self::HEADER."00000000-0000-4000-8000-000000000009;2026-06-20;\"Compte chèques\";\"Datée plus tard\";\"Datée plus tard\";-3,00;EUR;;;Dépense;non;non;non\r\n",
+            self::BOM.self::HEADER."00000000-0000-4000-8000-000000000009;2026-06-20;\"Compte chèques\";\"Datée plus tard\";\"Datée plus tard\";-3,00;EUR;;;Dépense;non;non;non;oui\r\n",
             $this->csvFile($this->zoe, ['futur' => '1']),
         );
     }
@@ -139,13 +139,13 @@ class RegisterCsvExportTest extends TestCase
         $this->line(7, '2026-02-07', -1000, "'déjà une apostrophe");
 
         $expected = self::BOM.self::HEADER
-            ."00000000-0000-4000-8000-000000000001;2026-02-01;'=Compte;'=SOMME(A1:A9);'=SOMME(A1:A9);-10,00;EUR;'=Cat;;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000002;2026-02-02;'+Compte;'+SOMME(A1:A9);'+SOMME(A1:A9);-10,00;EUR;'+Cat;;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000003;2026-02-03;'-Compte;'-SOMME(A1:A9);'-SOMME(A1:A9);-10,00;EUR;'-Cat;;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000004;2026-02-04;'@Compte;'@SOMME(A1:A9);'@SOMME(A1:A9);-10,00;EUR;'@Cat;;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000005;2026-02-05;\"'\tCompte\";\"'\tSOMME(A1:A9)\";\"'\tSOMME(A1:A9)\";-10,00;EUR;\"'\tCat\";;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000006;2026-02-06;\"'\rCompte\";\"'\rSOMME(A1:A9)\";\"'\rSOMME(A1:A9)\";-10,00;EUR;\"'\rCat\";;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000007;2026-02-07;\"Compte chèques\";\"''déjà une apostrophe\";\"''déjà une apostrophe\";-10,00;EUR;;;Dépense;non;non;non\r\n";
+            ."00000000-0000-4000-8000-000000000001;2026-02-01;'=Compte;'=SOMME(A1:A9);'=SOMME(A1:A9);-10,00;EUR;'=Cat;;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000002;2026-02-02;'+Compte;'+SOMME(A1:A9);'+SOMME(A1:A9);-10,00;EUR;'+Cat;;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000003;2026-02-03;'-Compte;'-SOMME(A1:A9);'-SOMME(A1:A9);-10,00;EUR;'-Cat;;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000004;2026-02-04;'@Compte;'@SOMME(A1:A9);'@SOMME(A1:A9);-10,00;EUR;'@Cat;;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000005;2026-02-05;\"'\tCompte\";\"'\tSOMME(A1:A9)\";\"'\tSOMME(A1:A9)\";-10,00;EUR;\"'\tCat\";;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000006;2026-02-06;\"'\rCompte\";\"'\rSOMME(A1:A9)\";\"'\rSOMME(A1:A9)\";-10,00;EUR;\"'\rCat\";;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000007;2026-02-07;\"Compte chèques\";\"''déjà une apostrophe\";\"''déjà une apostrophe\";-10,00;EUR;;;Dépense;non;non;non;non\r\n";
 
         $csv = $this->csvFile($this->zoe, ['tri' => 'date', 'sens' => 'asc']);
 
@@ -176,9 +176,9 @@ class RegisterCsvExportTest extends TestCase
 
         $this->assertSame(
             self::BOM.self::HEADER
-            ."00000000-0000-4000-8000-000000000001;2026-03-01;\"Compte chèques\";\"Sans catégorie\";\"Sans catégorie\";-20,00;EUR;;;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000002;2026-03-02;\"Compte chèques\";\"Dans une catégorie\";\"Dans une catégorie\";-30,00;EUR;Alimentation;;Dépense;non;non;non\r\n"
-            ."00000000-0000-4000-8000-000000000003;2026-03-03;\"Compte chèques\";\"Dans une sous-catégorie\";\"Dans une sous-catégorie\";-40,00;EUR;Alimentation;\"Restaurants et cafés\";Dépense;non;non;non\r\n",
+            ."00000000-0000-4000-8000-000000000001;2026-03-01;\"Compte chèques\";\"Sans catégorie\";\"Sans catégorie\";-20,00;EUR;;;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000002;2026-03-02;\"Compte chèques\";\"Dans une catégorie\";\"Dans une catégorie\";-30,00;EUR;Alimentation;;Dépense;non;non;non;non\r\n"
+            ."00000000-0000-4000-8000-000000000003;2026-03-03;\"Compte chèques\";\"Dans une sous-catégorie\";\"Dans une sous-catégorie\";-40,00;EUR;Alimentation;\"Restaurants et cafés\";Dépense;non;non;non;non\r\n",
             $this->csvFile($this->zoe, ['tri' => 'date', 'sens' => 'asc']),
         );
     }

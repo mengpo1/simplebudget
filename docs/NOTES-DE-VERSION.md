@@ -1,7 +1,8 @@
 # Notes de version — SimpleBudget 1.0.0-rc.1
 
-Version **candidate**, proposée comme première version stable. Elle n'est pas publiée : aucune étiquette Git,
-aucune release, aucune image. Elle deviendra `1.0.0` sur décision du porteur.
+Version **candidate**, proposée comme première version stable et validée comme candidate par le porteur le
+2026-12-04. Elle n'est pas publiée : aucune étiquette Git, aucune release, aucune image. Elle deviendra `1.0.0`
+sur décision du porteur.
 
 ## Ce que « candidate » veut dire
 
@@ -20,7 +21,7 @@ Rien n'a été vérifié sur une installation réelle ni sur des relevés bancai
 - Une machine Linux avec Docker Engine et Compose v2 (essais : Docker 29, Compose 5), Git ; un accès sortant
   vers GitHub, Docker Hub et Packagist pour construire l'image.
 - Un reverse proxy HTTPS devant l'application (Caddy, nginx ou autre) et un nom de domaine.
-- Pour les sauvegardes : `bash`, `gpg` (GnuPG 2), `flock`, `sha256sum` sur le serveur ; une paire de clés
+- Pour les sauvegardes et la restauration : `bash`, `gpg` (GnuPG 2), `flock`, `sha256sum` sur le serveur ; une paire de clés
   OpenPGP créée ailleurs.
 - Aucun autre service : ni Redis, ni file d'attente, ni planificateur, ni service externe.
 
@@ -57,6 +58,9 @@ redémarrage, contrôles. Points propres à cette version :
   démarrage, comme à chaque mise à jour.
 - **Politique de sécurité de contenu** : le navigateur n'exécute plus que les scripts de l'application. Une
   extension de navigateur qui injecte des scripts dans la page peut être bloquée.
+- **« Rester connecté »** : les connexions mémorisées par une version antérieure (400 jours) ne sont plus
+  reconnues. Chacun se reconnecte une fois ; la case vaut désormais 30 jours au plus, et plus du tout pour
+  un compte protégé par la double authentification.
 
 Une ancienne image n'annule pas les migrations : le retour arrière est la restauration de la sauvegarde
 préalable (manuel administrateur, §11). Pour revenir au code précédent, reconstruisez (`--build`) : la
@@ -80,8 +84,14 @@ principales, pour décider d'installer :
 - **Calculs** : seuls les prêts à taux fixe et à échéances constantes sont calculés ; les seuils de détection
   des charges récurrentes et des dépenses inhabituelles sont fixes ; une période postérieure aux dernières
   données d'un compte n'est pas signalée comme incomplète.
-- **Session** : « Rester connecté sur cet appareil » garde la session longtemps et ne redemande pas le second
-  facteur ; se déconnecter ne ferme pas les sessions des autres appareils (changer de mot de passe le fait).
+- **Session** : « Rester connecté sur cet appareil » vaut 30 jours au plus et n'existe pas pour un compte
+  protégé par la double authentification ; sans elle, l'appareil rouvre l'accès sans mot de passe pendant ce
+  délai. Se déconnecter ne ferme pas les sessions des autres appareils (changer de mot de passe ou confirmer
+  une double authentification le fait).
+- **Restauration** : la mise en service d'une sauvegarde est refusée quand la clé `APP_KEY` de l'installation
+  est constatée différente de celle de la sauvegarde ; elle ne peut l'être que si la sauvegarde contient au
+  moins une double authentification — sinon la clé est dite « non vérifiable » et c'est à vous de la
+  comparer. Une seule restauration à la fois par installation, depuis un même serveur.
 - **Exploitation** : une sauvegarde qui échoue ne prévient personne d'elle-même ; les bases remplacées par
   une restauration sont à supprimer à la main ; Portainer en mode Swarm ou Kubernetes n'a pas été essayé.
 - **Dépôt** : la protection de la branche `main` sur GitHub n'est pas configurée (réglage du dépôt, à la main
