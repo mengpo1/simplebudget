@@ -2,10 +2,12 @@
 
 use App\Http\Middleware\EnsureAccountIsUsable;
 use App\Http\Middleware\SetSecurityHeaders;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Log;
 
@@ -43,5 +45,18 @@ return Application::configure(basePath: dirname(__DIR__))
             }
 
             return null;
+        });
+
+        // A second factor that the key of this installation cannot read — APP_KEY changed, or a backup restored
+        // under another key — is said to the person in plain words rather than as a server error. The error
+        // itself still goes to the log, where the administrator of the server finds it.
+        $exceptions->render(function (DecryptException $unreadable, Request $request) {
+            if (! $request->routeIs('two-factor.login.store')) {
+                return null;
+            }
+
+            return redirect()->route('login')->withErrors([
+                'username' => 'La double authentification de ce compte est illisible sur cette installation. Adressez-vous à un administrateur : il peut la retirer, et vous pourrez la réactiver.',
+            ]);
         });
     })->create();

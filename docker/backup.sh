@@ -5,8 +5,10 @@
 #   docker/backup.sh          run from the directory of the installation (by hand, cron or a systemd timer)
 #
 # Settings (environment variables):
-#   SIMPLEBUDGET_COMPOSE         Compose command of the installation
-#                                (default: docker compose -f compose.production.yaml)
+#   SIMPLEBUDGET_COMPOSE         Compose command of the installation, with its file of variables, for instance
+#                                "docker compose --env-file /etc/simplebudget/production.env -f compose.production.yaml"
+#                                (default: docker compose -f compose.production.yaml, which only works when the
+#                                required variables of the stack are in the environment)
 #   SIMPLEBUDGET_DB_CONTAINER    name of the database container, instead of Compose (Portainer)
 #   BACKUP_DIR                   where the backups go (default: ./backups)
 #   BACKUP_KEEP                  number of backups kept (default: 14)
@@ -107,7 +109,10 @@ locked=yes
 step=container
 rm -f "$BACKUP_DIR"/*.partial
 if [ -z "$DB_CONTAINER" ]; then
-    DB_CONTAINER=$("${COMPOSE[@]}" ps --quiet db)
+    DB_CONTAINER=$("${COMPOSE[@]}" ps --quiet db) || {
+        say "backup: commande Compose inutilisable : ${COMPOSE[*]} (si elle réclame des variables, donnez-lui le fichier de l'installation par --env-file, dans SIMPLEBUDGET_COMPOSE)." >&2
+        exit 1
+    }
     [ -n "$DB_CONTAINER" ] || {
         say "backup: conteneur « db » introuvable ou arrêté (commande : ${COMPOSE[*]})." >&2
         exit 1

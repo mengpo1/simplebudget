@@ -14,8 +14,10 @@
 #                                                put the most recent replaced database back in service
 #
 # Run from the directory of the installation. Settings (environment variables):
-#   SIMPLEBUDGET_COMPOSE          Compose command of the installation
-#                                 (default: docker compose -f compose.production.yaml)
+#   SIMPLEBUDGET_COMPOSE          Compose command of the installation, with its file of variables, for instance
+#                                 "docker compose --env-file /etc/simplebudget/production.env -f compose.production.yaml"
+#                                 (default: docker compose -f compose.production.yaml, which only works when the
+#                                 required variables of the stack are in the environment)
 #   SIMPLEBUDGET_DB_CONTAINER and SIMPLEBUDGET_APP_CONTAINER
 #                                 names of the two containers, instead of Compose (Portainer)
 #   GNUPGHOME                     keyring holding the private key, when it is not the default one of gpg
@@ -103,7 +105,7 @@ resolve() {
     local identity
     command -v docker > /dev/null || die 2 "outil manquant sur cet hôte : docker."
     if [ -z "$DB_CONTAINER" ]; then
-        DB_CONTAINER=$("${COMPOSE[@]}" ps --quiet db) || die 2 "commande Compose inutilisable : ${COMPOSE[*]}."
+        DB_CONTAINER=$("${COMPOSE[@]}" ps --quiet db) || die 2 "commande Compose inutilisable : ${COMPOSE[*]} (si elle réclame des variables, donnez-lui le fichier de l'installation par --env-file, dans SIMPLEBUDGET_COMPOSE)."
         [ -n "$DB_CONTAINER" ] || die 2 "conteneur « db » introuvable ou arrêté (commande : ${COMPOSE[*]})."
         APP_CONTAINER=$("${COMPOSE[@]}" ps --all --quiet app)
     fi
@@ -238,7 +240,39 @@ load() {
     say "  Archive du  : $ARCHIVE_DATE"
     say "  Contenu     : $(summary "$STAGING")"
     say "  Migrations  : $pending à appliquer au démarrage de l'application (0 = même version)"
+    check_key
     say "La base en service ($DB_NAME) n'a pas été touchée. Mise en service : docker/restore.sh switch"
+}
+
+# Whether the APP_KEY of this installation reads what the backup encrypted with its own: tried on one secret of
+# two-factor authentication, handed to the application on its standard input and never written anywhere. Told,
+# never refused: a trial installation may hold another key on purpose, and without such a secret nothing can be tried.
+check_key() {
+    local secret code=0
+    secret=$(sql "$STAGING" "SELECT two_factor_secret FROM public.users WHERE two_factor_secret IS NOT NULL LIMIT 1")
+    if [ -z "$secret" ]; then
+        say "  Clé APP_KEY : non vérifiable (aucune double authentification dans la sauvegarde)"
+        return 0
+    fi
+    docker exec -i "$APP_CONTAINER" php -r '
+        require "vendor/autoload.php";
+        $app = require "bootstrap/app.php";
+        $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+        try {
+            Illuminate\Support\Facades\Crypt::decrypt(trim(stream_get_contents(STDIN)));
+        } catch (Illuminate\Contracts\Encryption\DecryptException) {
+            exit(3);
+        }' <<< "$secret" > /dev/null 2>&1 || code=$?
+    case $code in
+        0) say "  Clé APP_KEY : celle de la sauvegarde" ;;
+        3)
+            say "  Clé APP_KEY : DIFFÉRENTE de celle de la sauvegarde"
+            say "ATTENTION : avec la clé APP_KEY de cette installation, les personnes protégées par une double" >&2
+            say "authentification ne pourront pas se connecter. Donnez à l'installation la clé d'origine avant la mise" >&2
+            say "en service, ou un administrateur devra retirer leur double authentification." >&2
+            ;;
+        *) say "  Clé APP_KEY : non vérifiée (l'application n'a pas pu l'essayer, code $code)" ;;
+    esac
 }
 
 # show_target <role of the other database> <its name>
