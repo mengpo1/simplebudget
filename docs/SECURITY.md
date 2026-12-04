@@ -53,7 +53,7 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
 | Proxies de confiance déclarés (LOT-08, audit C-01) | Aucun reverse proxy n'est cru par défaut. `TRUSTED_PROXIES` (adresse du proxy ou de son réseau ; `config/trustedproxy.php`) désigne les seuls dont les en-têtes `X-Forwarded-*` fixent le schéma, l'hôte et l'adresse cliente ; sans lui, ces en-têtes sont ignorés d'où qu'ils viennent. La limitation des tentatives ne se contourne donc plus en annonçant une autre adresse : 429 au sixième essai. Ce qu'il faut régler derrière un proxy, et ce qui se passe sinon, est en §3 | `TrustedProxiesTest` |
 | Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées, jeton « rester connecté » révoqué et session courante fermée à la requête suivante ; la réactivation ne rend aucun accès antérieur | `SignInTest`, `UserAdministrationTest`, `PersistentAccessTest` |
-| « Rester connecté » (arbitrage de clôture du LOT-08, AD-028) | 30 jours au plus : durée du cookie (`config/auth.php`) et âge maximal du jeton, daté à l'émission et refusé par le serveur au-delà (`User::getRememberToken()`). Aucun pour un compte protégé par un second facteur : le choix est abandonné quand le code est demandé, et un jeton resté sur un tel compte est refusé. Révoqué avec les sessions (`User::revokeAccess()`) à la désactivation, à la réactivation, au mot de passe posé par un administrateur et à la confirmation d'un second facteur (hors session en cours) ; oublié à la déconnexion. Une connexion en attente du code du second facteur, que ces révocations ne peuvent pas supprimer (sa session n'appartient encore à personne), est abandonnée dès que le compte a changé depuis la saisie du mot de passe (`EnsureAccountIsUsable`) | `PersistentAccessTest` (cookies réels, sessions en base) |
+| « Rester connecté » (arbitrage de clôture du LOT-08, AD-028) | 30 jours au plus : durée du cookie (`config/auth.php`) et âge maximal du jeton, daté à l'émission et refusé par le serveur au-delà (`User::getRememberToken()`). Aucun pour un compte protégé par un second facteur : le choix est abandonné quand le code est demandé, et un jeton resté sur un tel compte est refusé. Révoqué avec les sessions (`User::revokeAccess()`) à la désactivation, à la réactivation, au mot de passe posé par un administrateur et à la confirmation d'un second facteur (hors session en cours) ; oublié à la déconnexion. Une connexion en attente du code du second facteur, que ces révocations ne peuvent pas supprimer (sa session n'appartient encore à personne), est abandonnée dès que les accès du compte ont été révoqués, ou que son mot de passe ou son second facteur a changé, depuis la saisie du mot de passe : elle garde l'empreinte de la génération des accès du compte — identifiant aléatoire renouvelé à chaque révocation (`users.auth_generation`, AD-029) —, de son mot de passe et de son second facteur (`User::signInStamp()`, `EnsureAccountIsUsable`) ; aucune horloge n'intervient | `PersistentAccessTest` (cookies réels, sessions en base ; horloge figée) |
 | Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions. Cookies marqués `Secure` dès que la requête est vue en HTTPS — par un proxy déclaré — sans réglage (LOT-08, audit C-03 : `SESSION_SECURE_COOKIE` n'est plus forcé à `false`) ; `compose.production.yaml` l'impose à toute requête (`true`) | `SignInTest`, `SecureCookiesTest` |
 | Double authentification facultative | TOTP et codes de secours (Fortify), activation après nouvelle saisie du mot de passe ; secrets chiffrés en base | `TwoFactorTest` |
 | Base de test dédiée | Avant toute remise à zéro, `tests/TestCase.php` refuse une base dont le nom ne finit pas par `_test`, un autre moteur que PostgreSQL et une configuration mise en cache | `TestDatabaseGuardTest` |
@@ -349,7 +349,8 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     secret de double authentification et si l'application répond : sinon la clé est dite « non
     vérifiable » et la bascule n'est pas refusée — à l'administrateur de comparer les clés. La dérogation
     `--allow-different-key` met en service une base dont les seconds facteurs sont illisibles : elle est
-    faite pour un essai isolé, et reste le seul recours quand la clé d'origine est définitivement perdue.
+    faite pour un essai isolé, et reste le seul recours quand la clé d'origine est définitivement perdue
+    — usage de dernier recours validé par le porteur (AD-029).
     Une bascule interrompue par un signal relance l'application et dit l'état des bases ; tuée
     brutalement, elle peut la laisser arrêtée (`dc up -d`). Le verrou des restaurations ne vaut que
     depuis un même hôte et protège des maladresses, non d'un compte local malveillant, qui peut au pire
@@ -384,13 +385,18 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     révoqué, avec les sessions, par la désactivation du compte (la réactivation ne rend aucun accès), par
     un mot de passe posé par un administrateur et par la confirmation d'un second facteur, qui ne garde que
     la session en cours. Une connexion restée entre le mot de passe et le code du second facteur n'est pas
-    une session du compte : elle garde l'état du compte au moment du mot de passe (sa date de dernière
-    modification, à la seconde, et l'empreinte de son mot de passe) et est abandonnée s'il a changé —
-    désactivation, réactivation, mot de passe posé par un administrateur, ou toute autre modification du
-    compte, mais non une simple déconnexion ; la personne redonne son mot de passe. La date se compare à
-    la seconde : une désactivation suivie d'une réactivation, toutes deux survenues dans la seconde même
-    où le compte venait d'être modifié et le mot de passe saisi, lui échapperaient ; un mot de passe posé
-    par un administrateur ne lui échappe pas. Limites qui restent : pendant ces 30 jours, sur un compte sans second facteur,
+    une session du compte : elle garde l'empreinte de ce pour quoi elle a été accordée — la génération des
+    accès du compte (identifiant aléatoire, renouvelé à chaque révocation ; AD-029), son mot de passe et
+    son second facteur — et est abandonnée dès que l'un des trois a changé : désactivation, réactivation,
+    mot de passe posé par un administrateur ou changé par la personne, second facteur confirmé ou retiré,
+    mais non une simple déconnexion, ni une modification sans rapport avec l'authentification (nom, foyer,
+    rôle), ni la régénération ou l'usage d'un code de secours ailleurs (les codes sont relus à chaque
+    présentation) ; la personne redonne son mot de passe. Aucune horloge n'intervient : la première version
+    comparait la date de modification du compte, à la seconde, et laissait passer une désactivation suivie
+    d'une réactivation survenues dans la seconde même du mot de passe — ce cas est fermé. Limite qui
+    reste, par construction : la vérification se fait au début de la requête, et une révocation survenue
+    pendant les quelques millisecondes du traitement de la requête qui présente le code n'est pas vue par
+    elle (il en va de même d'un mot de passe en cours de vérification). Autres limites : pendant ces 30 jours, sur un compte sans second facteur,
     l'appareil rouvre l'accès sans mot de passe ; le jeton est unique par compte, donc partagé par ses
     appareils — un second appareil qui coche la case reçoit la durée restante du jeton, pas 30 jours
     neufs ; « Se déconnecter » ferme l'appareil utilisé et invalide « rester connecté » sur tous les

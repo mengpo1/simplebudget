@@ -557,7 +557,7 @@ class ExportPrivacyTest extends SplitCase
     public function test_no_file_says_how_anybody_signs_in(): void
     {
         $this->key($this->alice, '2026-01-01', $this->shares(5000, 3000, 2000));
-        $secrets = ['password', 'remember_token', 'two_factor', 'username', 'session', '"email"', '"user_id"', '"owner_id"', '"household_id"', '"created_by"'];
+        $secrets = ['password', 'remember_token', 'auth_generation', 'two_factor', 'username', 'session', '"email"', '"user_id"', '"owner_id"', '"household_id"', '"created_by"'];
         foreach (User::withoutGlobalScope(VisibleToCurrentUser::class)->get() as $user) {
             // What each person signs in with, and what the database keeps of their password.
             array_push($secrets, '"'.$user->username.'"', (string) $user->password, (string) $user->remember_token);

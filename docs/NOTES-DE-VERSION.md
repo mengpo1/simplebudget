@@ -53,9 +53,11 @@ redémarrage, contrôles. Points propres à cette version :
   fonctionner (les scripts de sauvegarde passent par `docker exec`).
 - **Nom du projet** : lancez la nouvelle version depuis le même dossier, ou avec le même `-p <projet>`. Un
   autre nom de projet désigne un autre volume : l'application démarrerait vide, à côté de vos données.
-- **Aucune opération de schéma** depuis la dernière version de développement (fin du lot 7) : le premier
-  démarrage n'a rien à migrer. Depuis une version plus ancienne, les migrations manquantes sont appliquées au
-  démarrage, comme à chaque mise à jour.
+- **Une opération de schéma** depuis la dernière version de développement (fin du lot 7) : au premier
+  démarrage, une colonne vide est ajoutée aux utilisateurs (`users.auth_generation`, la génération des accès
+  d'un compte). Aucune donnée existante n'est modifiée ; personne n'est déconnecté par cette opération.
+  Depuis une version plus ancienne, les migrations manquantes sont appliquées au démarrage, comme à chaque
+  mise à jour.
 - **Politique de sécurité de contenu** : le navigateur n'exécute plus que les scripts de l'application. Une
   extension de navigateur qui injecte des scripts dans la page peut être bloquée.
 - **« Rester connecté »** : les connexions mémorisées par une version antérieure (400 jours) ne sont plus

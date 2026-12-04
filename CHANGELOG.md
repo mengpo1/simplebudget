@@ -50,7 +50,10 @@ aucune image ne sont publiées.
   reconnues : chacun se reconnecte une fois après la mise à jour.
 - **Révocation des accès** : désactiver un compte, le réactiver ou réinitialiser son mot de passe ferme ses
   sessions, annule son « rester connecté » et abandonne une connexion restée en attente du code de double
-  authentification ; confirmer la double authentification ferme les autres sessions du compte.
+  authentification, quel que soit l'instant ; confirmer la double authentification ferme les autres sessions
+  du compte.
+- **Base de données** : une opération de schéma, appliquée au premier démarrage — une colonne vide ajoutée
+  aux utilisateurs. Aucune donnée existante n'est modifiée.
 - **Restauration** : `restore.sh switch` refuse de mettre en service une sauvegarde quand la clé `APP_KEY`
   de l'installation est constatée différente de celle de la sauvegarde (code 18), avant toute confirmation
   et tout arrêt ; la sauvegarde reste consultable dans la base d'attente. `load` et `switch` affichent l'un

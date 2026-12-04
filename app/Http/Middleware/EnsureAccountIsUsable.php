@@ -12,7 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
  * Runs on every web request.
  *  - A user disabled by an administrator is signed out at once, whatever session they still hold.
  *  - A user whose password was set by an administrator must choose their own before anything else.
- *  - A sign-in that waits for its second factor ends if its account changed since the password was given.
+ *  - A sign-in that waits for its second factor ends if the accesses of its account were revoked, or its
+ *    password or its second factor changed, since the password was given.
  */
 class EnsureAccountIsUsable
 {
@@ -47,8 +48,9 @@ class EnsureAccountIsUsable
     /**
      * Between the password and the code of the second factor, the session belongs to no one yet: disabling the
      * account, enabling it again or setting its password cannot find it (User::revokeAccess()). It keeps the
-     * state of the account it was granted for (FortifyServiceProvider, User::signInStamp()) and is forgotten
-     * here when the account is no longer in that state: the person gives the password again.
+     * generation of accesses, the password and the second factor it was granted for (FortifyServiceProvider,
+     * User::signInStamp()) and is forgotten here when the account has left them: the person gives the password
+     * again.
      */
     private function endOutdatedSignIn(Request $request): void
     {

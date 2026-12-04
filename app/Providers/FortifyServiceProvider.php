@@ -61,8 +61,8 @@ class FortifyServiceProvider extends ServiceProvider
         // When the code of the second factor is asked:
         //  - "Rester connecté" does not exist for such an account: the choice made on the sign-in form is dropped,
         //    so no cookie follows it (User::getRememberToken() refuses such a token anyway);
-        //  - the sign-in keeps the state of the account it was granted for, and ends if the account changes
-        //    before the code is given (EnsureAccountIsUsable).
+        //  - the sign-in keeps what it was granted for — the generation of accesses of the account, its password,
+        //    its second factor — and ends if any of them changes before the code is given (EnsureAccountIsUsable).
         Event::listen(TwoFactorAuthenticationChallenged::class, function (TwoFactorAuthenticationChallenged $event) {
             Session::forget('login.remember');
             Session::put('login.account', $event->user->signInStamp());

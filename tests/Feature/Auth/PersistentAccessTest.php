@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -42,8 +43,9 @@ class PersistentAccessTest extends TestCase
 
     /**
      * One request of the browser. Nothing of the previous request survives in the test process — neither the
-     * user the guard had resolved, nor a controller built around that guard, nor the session held in memory,
-     * nor a cookie still queued: only the cookies.
+     * user the guard had resolved, nor a controller built around that guard, nor the session held in memory
+     * or by the redirector (what an answer flashes is then read where it was written), nor a cookie still
+     * queued: only the cookies.
      *
      * @param  array<string, string>  $data
      */
@@ -55,6 +57,7 @@ class PersistentAccessTest extends TestCase
         }
         $this->app['session']->forgetDrivers();
         $this->app->forgetInstance('session.store');
+        $this->app->forgetInstance('redirect');
         Cookie::flushQueuedCookies();
         $this->defaultCookies = [];
         $this->unencryptedCookies = $this->jar;
@@ -403,7 +406,7 @@ class PersistentAccessTest extends TestCase
 
         $this->browse('post', '/login', ['username' => 'alice', 'password' => self::PASSWORD])->assertRedirect('/two-factor-challenge');
         $this->travel(1)->minutes();
-        // Nothing else of the account is written: the revocation alone marks it as changed.
+        // Nothing else of the account is written: the revocation alone starts another generation of accesses.
         User::query()->findOrFail($alice->id)->revokeAccess();
 
         $this->browse('post', '/two-factor-challenge', ['code' => $this->codeOf($secret)])->assertRedirect('/two-factor-challenge');
@@ -417,7 +420,8 @@ class PersistentAccessTest extends TestCase
         [$alice, $secret] = $this->userWithSecondFactor('alice');
 
         // The account was written, its password was given and the administrator sets another one, all within one
-        // second: the date of update of the account tells nothing, its password does.
+        // second: the date of update of the account tells nothing; its password and the generation of its
+        // accesses do.
         $this->browse('post', '/login', ['username' => 'alice', 'password' => self::PASSWORD])->assertRedirect('/two-factor-challenge');
         $before = DB::table('users')->where('id', $alice->id)->value('updated_at');
         Livewire::actingAs($admin)->test(Users::class)->call('resetPassword', $alice->id)->assertHasNoErrors();
@@ -461,5 +465,135 @@ class PersistentAccessTest extends TestCase
         $this->assertGuest();
         $this->browse('post', '/two-factor-challenge', ['code' => $this->codeOf($secret)])->assertRedirect('/');
         $this->assertSignedInAs($alice);
+    }
+
+    /**
+     * The residual case of the first version, which compared the date of update of the account, kept to the
+     * second: disabled then enabled again within the very second of the password, the account is afterwards as it
+     * was — same date, same password, not disabled. The generation of its accesses alone tells it was revoked.
+     */
+    public function test_an_account_disabled_and_enabled_again_within_one_second_ends_a_sign_in_waiting_for_its_second_factor(): void
+    {
+        $this->freezeSecond();
+        $admin = User::factory()->admin()->create();
+        [$alice, $secret] = $this->userWithSecondFactor('alice');
+        $password = ['username' => 'alice', 'password' => self::PASSWORD];
+        $row = fn (): array => (array) DB::table('users')->where('id', $alice->id)->first();
+
+        $this->browse('post', '/login', $password)->assertRedirect('/two-factor-challenge');
+        $before = $row();
+        foreach (['disable', 'enable'] as $action) {
+            Livewire::actingAs($admin)->test(Users::class)->call($action, $alice->id)->assertHasNoErrors();
+        }
+        $after = $row();
+
+        // The clock has not moved, and nothing of the account differs but the generation: none yet, then a random one.
+        $this->assertNull($before['auth_generation']);
+        $this->assertSame(40, strlen((string) $after['auth_generation']));
+        unset($before['auth_generation'], $after['auth_generation']);
+        $this->assertSame($before, $after);
+        $this->assertSame(now()->toDateTimeString(), $after['updated_at']);
+
+        $this->browse('post', '/two-factor-challenge', ['code' => $this->codeOf($secret)])->assertRedirect('/two-factor-challenge');
+        $this->assertGuest();
+        $this->browse('get', '/two-factor-challenge')->assertRedirect('/login');
+        $this->assertSignedOut();
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $alice->id)->count());
+
+        // Nothing is lost for the person: the password given again, then the code, sign in — still in that second.
+        $this->browse('post', '/login', $password)->assertRedirect('/two-factor-challenge');
+        $this->browse('post', '/two-factor-challenge', ['code' => $this->codeOf($secret)])->assertRedirect('/');
+        $this->assertSignedInAs($alice);
+    }
+
+    public function test_each_revocation_starts_a_new_generation_of_accesses_and_a_sign_out_starts_none(): void
+    {
+        $this->freezeSecond();
+        $alice = User::factory()->create(['username' => 'alice']);
+        $generation = fn (): ?string => DB::table('users')->where('id', $alice->id)->value('auth_generation');
+
+        // An account has none before its first revocation, and a sign-out is not one.
+        $this->signInAndStay('alice');
+        $this->browse('post', '/logout')->assertRedirect('/');
+        $this->assertNull($generation());
+
+        // Each revocation writes another one, whatever the model that revokes held when it was read…
+        $stale = User::query()->findOrFail($alice->id);
+        User::query()->findOrFail($alice->id)->revokeAccess();
+        $first = $generation();
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{40}$/', (string) $first);
+        $stale->revokeAccess();
+        $second = $generation();
+        $this->assertMatchesRegularExpression('/^[A-Za-z0-9]{40}$/', (string) $second);
+        $this->assertNotSame($first, $second);
+
+        // … and that model knows it: saved afterwards for something else, it does not bring an older one back.
+        $this->assertSame($second, $stale->auth_generation);
+        $stale->forceFill(['name' => 'Alice Exemple'])->save();
+        $this->assertSame($second, $generation());
+
+        // It is no more shown than the password or the token.
+        $this->assertArrayNotHasKey('auth_generation', $stale->fresh()->toArray());
+    }
+
+    /**
+     * The second factor is taken away while its code is awaited (by an administrator here): there is no code to
+     * give any more. The sign-in in progress ends plainly, as it did when the date of the account was compared —
+     * not on the message of an unreadable second factor — and the password alone now signs in.
+     */
+    public function test_a_second_factor_removed_meanwhile_ends_a_sign_in_waiting_for_it(): void
+    {
+        $this->freezeSecond();
+        $admin = User::factory()->admin()->create();
+        [$alice, $secret] = $this->userWithSecondFactor('alice');
+        $password = ['username' => 'alice', 'password' => self::PASSWORD];
+
+        $this->browse('post', '/login', $password)->assertRedirect('/two-factor-challenge');
+        Livewire::actingAs($admin)->test(Users::class)->call('resetTwoFactor', $alice->id)->assertHasNoErrors();
+        // Removing a second factor is not a revocation: the generation of the accesses stays.
+        $this->assertNull(DB::table('users')->where('id', $alice->id)->value('auth_generation'));
+
+        // The ordinary refusal of a code, as after a revocation — not the message of an unreadable second factor,
+        // which is said about the identifier and sends to the sign-in form at once.
+        $this->browse('post', '/two-factor-challenge', ['code' => $this->codeOf($secret)])
+            ->assertRedirect('/two-factor-challenge')->assertSessionHasErrors('code')->assertSessionDoesntHaveErrors('username');
+        $this->assertGuest();
+        $this->browse('get', '/two-factor-challenge')->assertRedirect('/login');
+        $this->browse('get', '/login')->assertOk()->assertDontSee('illisible');
+
+        $this->browse('post', '/login', $password)->assertRedirect('/');
+        $this->assertSignedInAs($alice);
+    }
+
+    /**
+     * A password changed by the person on one browser ends the sign-in another browser had begun with the
+     * former one: a revocation is not needed for that, and the clock is not either.
+     */
+    public function test_a_password_changed_by_the_person_ends_a_sign_in_waiting_for_its_second_factor(): void
+    {
+        $this->freezeSecond();
+        [$alice, $secret] = $this->userWithSecondFactor('alice');
+        $password = ['username' => 'alice', 'password' => self::PASSWORD];
+
+        // A first browser is signed in; a second one has given the password and waits for the code.
+        $this->browse('post', '/login', $password)->assertRedirect('/two-factor-challenge');
+        $this->browse('post', '/two-factor-challenge', ['code' => $this->codeOf($secret)])->assertRedirect('/');
+        $first = $this->jar;
+        $this->jar = [];
+        $this->browse('post', '/login', $password)->assertRedirect('/two-factor-challenge');
+        $second = $this->jar;
+
+        $this->jar = $first;
+        $chosen = 'another horse battery';
+        $this->browse('post', '/user/password', ['_method' => 'PUT', 'current_password' => self::PASSWORD, 'password' => $chosen, 'password_confirmation' => $chosen])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check($chosen, (string) DB::table('users')->where('id', $alice->id)->value('password')));
+        $this->assertNull(DB::table('users')->where('id', $alice->id)->value('auth_generation'));
+
+        $this->jar = $second;
+        $this->browse('post', '/two-factor-challenge', ['code' => $this->codeOf($secret)])->assertRedirect('/two-factor-challenge');
+        $this->assertGuest();
+        $this->browse('get', '/two-factor-challenge')->assertRedirect('/login');
+        $this->assertSignedOut();
     }
 }

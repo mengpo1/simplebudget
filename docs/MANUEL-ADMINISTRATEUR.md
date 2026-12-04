@@ -284,7 +284,7 @@ concerne sur sa page « Sécurité ».
 Désactiver un compte ferme aussitôt toutes ses sessions et révoque son « Rester connecté » ; le réactiver ne
 rend aucun de ces accès : la personne se reconnecte avec son mot de passe. Réinitialiser un mot de passe
 fait de même. Une connexion restée en attente du code de double authentification est abandonnée elle
-aussi : la personne redonne son mot de passe. « Rester connecté » vaut 30 jours au plus et n'existe pas
+aussi, même si tout s'est passé dans la même seconde : la personne redonne son mot de passe. « Rester connecté » vaut 30 jours au plus et n'existe pas
 pour un compte protégé par la double authentification. Ces révocations suppriment des lignes de la table `sessions` : gardez
 `SESSION_DRIVER=database`, que les deux fichiers Compose fixent.
 
@@ -460,7 +460,8 @@ docker/restore.sh switch
    conteneur de l'application), puis relancez `switch`, qui essaie de nouveau la clé. La confirmation,
    saisie ou donnée par `--confirm`, ne lève jamais ce refus.
 
-   **Dérogation, pour un essai isolé seulement** : `docker/restore.sh switch --allow-different-key` met en
+   **Dérogation, pour un essai isolé ou en dernier recours** (clé d'origine définitivement perdue, §14) :
+   `docker/restore.sh switch --allow-different-key` met en
    service malgré une clé différente, et l'annonce (« DÉROGATION »). Cette option ne confirme rien — la
    confirmation ordinaire reste exigée —, n'a aucun effet quand la clé est vérifiée ou non vérifiable, et
    n'est acceptée que par `switch`. Après une telle mise en service, les doubles authentifications de la
@@ -666,7 +667,7 @@ récurrentes, et le réglage `jit = off` de PostgreSQL, qui accélère les pages
 | `php artisan key:generate`, changer `APP_KEY` | rend illisibles les secrets de double authentification, ferme toutes les sessions |
 | `DROP DATABASE …` dans `psql` | supprime une base ; ne l'utilisez que pour une base remplacée (`…_replaced_…`) ou une base d'attente abandonnée (`…_restore`), nom relu |
 | `docker/restore.sh load --replace` | supprime la base **d'attente** précédente (jamais la base en service) |
-| `docker/restore.sh switch --allow-different-key` | met en service une sauvegarde dont les doubles authentifications seront illisibles ; essai isolé seulement (§10) |
+| `docker/restore.sh switch --allow-different-key` | met en service une sauvegarde dont les doubles authentifications seront illisibles ; essai isolé, ou dernier recours quand la clé d'origine est définitivement perdue (§10, §14) |
 | Supprimer des fichiers de `BACKUP_DIR` | perte de sauvegardes ; la rotation s'en charge (`BACKUP_KEEP`) |
 
 Supprimer une base remplacée, une fois la restauration validée :

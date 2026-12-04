@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Laravel\Fortify\TwoFactorAuthenticatable;
 
 /**
@@ -24,9 +25,10 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property bool $is_admin
  * @property bool $password_change_required
  * @property CarbonImmutable|null $disabled_at
+ * @property string|null $auth_generation
  */
 #[Fillable(['name', 'username', 'password'])]
-#[Hidden(['password', 'remember_token', 'two_factor_secret', 'two_factor_recovery_codes'])]
+#[Hidden(['password', 'remember_token', 'auth_generation', 'two_factor_secret', 'two_factor_recovery_codes'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -113,8 +115,8 @@ class User extends Authenticatable
 
     /**
      * No browser is signed in again by "Rester connecté" from now on. Written whatever this model holds in memory:
-     * another request may have set a token since it was read. The account itself is not changed: its date of
-     * update stays as it is (a sign-out is not a revocation).
+     * another request may have set a token since it was read. Nothing else of the account changes: a sign-out is
+     * not a revocation, and leaves the generation of its accesses as it is.
      */
     public function forgetRememberToken(): void
     {
@@ -124,25 +126,30 @@ class User extends Authenticatable
 
     /**
      * What a sign-in that waits for its second factor keeps of the account it was granted for
-     * (FortifyServiceProvider, EnsureAccountIsUsable): another value as soon as the account is updated — its date
-     * of update is kept to the second — or its password changes.
+     * (FortifyServiceProvider, EnsureAccountIsUsable): another value as soon as the accesses of the account are
+     * revoked — their generation is renewed —, its password changes, or the second factor that is awaited is
+     * removed or replaced. No clock is involved.
      */
     public function signInStamp(): string
     {
-        return hash('sha256', $this->updated_at?->getTimestamp().'|'.$this->password);
+        return hash('sha256', $this->auth_generation.'|'.$this->password.'|'.$this->two_factor_secret);
     }
 
     /**
      * Ends every access granted so far: the token of "Rester connecté" and the sessions, but the one given
      * (the session of the person acting on their own account). Sessions are rows of the database:
      * SESSION_DRIVER=database is set by both Compose files.
+     *
+     * The accesses of the account start a new generation, a random identifier kept in its row: a sign-in that
+     * still waits for its second factor belongs to no session of the account, and ends because it was granted in
+     * the previous one (signInStamp()). Written whatever this model holds in memory, as the token is.
      */
     public function revokeAccess(?string $exceptSession = null): void
     {
         $this->forgetRememberToken();
-        // Marked as updated, whatever was saved before: a sign-in of this account that still waits for its second
-        // factor ends (signInStamp()).
-        static::query()->whereKey($this->getKey())->update(['updated_at' => $this->freshTimestamp()]);
+        $generation = Str::random(40);
+        static::query()->whereKey($this->getKey())->toBase()->update(['auth_generation' => $generation]);
+        $this->forceFill(['auth_generation' => $generation])->syncOriginalAttribute('auth_generation');
 
         DB::table('sessions')->where('user_id', $this->id)
             ->when($exceptSession !== null, fn ($sessions) => $sessions->where('id', '!=', $exceptSession))
