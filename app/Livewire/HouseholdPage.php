@@ -13,6 +13,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -151,6 +152,9 @@ class HouseholdPage extends Component
         foreach ($history as $entry) {
             $inForce = $entry['in_force'] ? $entry['key'] : $inForce;
         }
+        $reading = $period === null ? null : Sharing::reading($period);
+        // The members of each split by hand are named beside it: read together, not one split after the other.
+        (new Collection(array_column($reading['corrected'] ?? [], 'correction')))->loadMissing('shares.member');
 
         return view('livewire.household-page', [
             'household' => $household,
@@ -161,7 +165,7 @@ class HouseholdPage extends Component
             'inForce' => $inForce,
             // Not named "period": that is the choice made in the list, a public property the view receives too.
             'span' => $period,
-            'reading' => $period === null ? null : Sharing::reading($period),
+            'reading' => $reading,
             'typedTotal' => $this->defining ? $this->typedTotal(Arr::get($this->key, 'shares'), Sharing::memberIds()) : null,
             'told' => $this->defining && $this->proposed ? $this->told() : null,
         ]);

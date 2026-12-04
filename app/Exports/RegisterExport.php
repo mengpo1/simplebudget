@@ -6,7 +6,7 @@ use App\Finance\Money;
 use App\Finance\RegisterFilter;
 use App\Models\Category;
 use App\Models\Transaction;
-use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\LazyCollection;
 use League\Csv\EscapeFormula;
 use League\Csv\Writer;
 
@@ -60,7 +60,7 @@ final class RegisterExport
         // A cell of text that a spreadsheet would read as a formula starts with an apostrophe instead (OWASP, CSV
         // injection). Only text: an amount this application writes, negative or not, is a number.
         $formulas = new EscapeFormula;
-        foreach ($this->lines()->lazy(self::CHUNK) as $line) {
+        foreach ($this->lines() as $line) {
             $told = Lines::describe($line);
             $category = $told['category'];
             [$account, $label, $original, $top, $sub] = $formulas->escapeRecord([
@@ -80,16 +80,38 @@ final class RegisterExport
     public function json(): void
     {
         Json::open('transactions', ['filters' => $this->filters()]);
-        Json::collection('transactions', $this->lines()->lazy(self::CHUNK)->map(Lines::describe(...)));
+        Json::collection('transactions', $this->lines()->map(Lines::describe(...)));
         Json::close();
     }
 
     /**
-     * @return Builder<Transaction>
+     * The lines of the file, in the order of the register, read CHUNK at a time and never all at
+     * once. Their order is asked first, once, as identifiers alone, taken as they are needed; each
+     * reading then takes the next lines by their keys, through the same query. Read page after page
+     * by their rank instead, the whole register was sorted again for each reading, and every line
+     * before the page worked out again: the time of a file grew as the square of its lines (LOT-08, T7).
+     *
+     * The export reads one state of the database (App\Exports\Snapshot): an identifier of the first
+     * reading names its line in the next ones.
+     *
+     * @return LazyCollection<int, Transaction>
      */
-    private function lines(): Builder
+    private function lines(): LazyCollection
     {
-        return Lines::withOriginalLabel($this->ticked === null ? $this->filter->query() : $this->filter->ticked($this->ticked));
+        $query = Lines::withOriginalLabel($this->ticked === null ? $this->filter->query() : $this->filter->ticked($this->ticked));
+
+        return LazyCollection::make(function () use ($query) {
+            $ids = $query->clone()->toBase()->select('transactions.id')->cursor()->pluck('id');
+            foreach ($ids->chunk(self::CHUNK) as $chunk) {
+                $lines = $query->clone()->reorder()->whereKey($chunk->values()->all())->get()->keyBy('id');
+                foreach ($chunk as $id) {
+                    $line = $lines->get($id);
+                    if ($line !== null) {
+                        yield $line;
+                    }
+                }
+            }
+        });
     }
 
     /**

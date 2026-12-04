@@ -104,13 +104,19 @@ class Alert extends Model
      * The alerts that still stand: one about a line that was removed, or moved to another account,
      * is not shown while the line is away — it comes back with the line.
      *
+     * The line is looked up by its key, among the lines the reader sees: asked as "one of the lines
+     * of the account", the database read every line of the account for each alert — on every page,
+     * since the layout counts the alerts that wait (LOT-08, T7).
+     *
      * @param  Builder<Alert>  $query
      */
     public function scopeStanding(Builder $query): void
     {
         $query->where(fn (Builder $alert) => $alert
             ->whereNull($this->qualifyColumn('transaction_id'))
-            ->orWhereIn($this->qualifyColumn('transaction_id'), Transaction::query()->select('transactions.id')->whereColumn('transactions.account_id', $this->qualifyColumn('account_id'))));
+            ->orWhereExists(Transaction::query()->select('transactions.id')
+                ->whereColumn('transactions.id', $this->qualifyColumn('transaction_id'))
+                ->whereColumn('transactions.account_id', $this->qualifyColumn('account_id'))));
     }
 
     /**
