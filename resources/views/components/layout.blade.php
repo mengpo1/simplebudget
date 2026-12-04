@@ -55,5 +55,9 @@
 
         {{ $slot }}
     </main>
+
+    @auth
+        <footer class="version">SimpleBudget {{ config('app.version') }}</footer>
+    @endauth
 </body>
 </html>

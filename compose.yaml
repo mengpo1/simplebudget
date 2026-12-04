@@ -24,7 +24,10 @@ services:
       DB_USERNAME: ${DB_USERNAME:-simplebudget}
       DB_PASSWORD: ${DB_PASSWORD:-simplebudget}
       SESSION_DRIVER: database
-      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
+      # "null" = not set: cookies are marked Secure when the request is seen over HTTPS, and only then.
+      SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-null}
+      # Address of the reverse proxy (or its network) whose X-Forwarded-* headers are believed. None by default.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       CACHE_STORE: database
       QUEUE_CONNECTION: database
     ports:

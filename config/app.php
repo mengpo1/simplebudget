@@ -17,6 +17,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Installed Version
+    |--------------------------------------------------------------------------
+    |
+    | The one line of the VERSION file at the root of the application, shown at
+    | the foot of every page to a signed-in person.
+    |
+    */
+
+    'version' => trim((string) file_get_contents(base_path('VERSION'))),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Environment
     |--------------------------------------------------------------------------
     |

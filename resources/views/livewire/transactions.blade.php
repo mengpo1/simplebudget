@@ -329,7 +329,9 @@
         </p>
 
         {{-- Plain forms, sent by the browser itself: the file is a direct download, never a Livewire answer. The filters are
-             those of the page; the ticked lines are read from the page as it stands, in one field (Alpine, as Livewire ships it). --}}
+             those of the page; the ticked lines are read from the page as it stands, in one field (Alpine, as Livewire ships it).
+             Its script is the one that evaluates no text as code (config/livewire.php): only the list itself and its own
+             members are read here, no global object. --}}
         <section class="card">
             <h2>Exporter</h2>
             @if ($errors->getBag('export')->has('ids'))
@@ -340,10 +342,10 @@
                 @foreach (RegisterFilter::ADDRESS as $filter => $as)
                     <input type="hidden" name="{{ $as }}" value="{{ $this->{$filter} }}">
                 @endforeach
-                <input type="hidden" name="ids" :value="Object.values($wire.selected).join(',')">
+                <input type="hidden" name="ids" :value="$wire.selected.join(',')">
                 <span>Exporter les opérations cochées :</span>
-                <button type="submit" class="secondary" name="format" value="csv" :disabled="Object.values($wire.selected).length === 0">CSV</button>
-                <button type="submit" class="secondary" name="format" value="json" :disabled="Object.values($wire.selected).length === 0">JSON</button>
+                <button type="submit" class="secondary" name="format" value="csv" :disabled="$wire.selected.length === 0">CSV</button>
+                <button type="submit" class="secondary" name="format" value="json" :disabled="$wire.selected.length === 0">JSON</button>
             </form>
             <form method="POST" action="{{ route('exports.transactions') }}" class="actions">
                 @csrf

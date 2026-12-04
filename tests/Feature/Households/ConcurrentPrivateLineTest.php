@@ -135,13 +135,13 @@ class ConcurrentPrivateLineTest extends TestCase
                 // Heard after the guards of the model, which hold the line (Transaction::booted()).
                 Transaction::updating(function (): void {
                     if (! $this->anotherWaits()) {
-                        throw new RuntimeException('The change of household never waited for the line.');
+                        throw new RuntimeException('The change of household never waited for the line. '.$this->others());
                     }
                 });
                 Transaction::query()->findOrFail($this->line->id)->update(['amount_cents' => $cents]);
                 $signal = SIGUSR1;
-            } catch (QueryException) {
-                $signal = SIGUSR2;
+            } catch (Throwable $stopped) {
+                $signal = $this->tells($stopped);
             } finally {
                 // Leaves at once, without running the end of the test in the child.
                 posix_kill(posix_getpid(), $signal);
@@ -171,13 +171,13 @@ class ConcurrentPrivateLineTest extends TestCase
                 DB::beginTransaction();
                 DB::table('accounts')->where('id', $this->private->id)->lockForUpdate()->value('id');
                 if (! $this->anotherWaits()) {
-                    throw new RuntimeException('The change of household never waited.');
+                    throw new RuntimeException('The change of household never waited. '.$this->others());
                 }
                 DB::table('transactions')->where('id', $this->line->id)->lockForUpdate()->value('id');
                 DB::commit();
                 $signal = SIGUSR1;
-            } catch (QueryException) {
-                $signal = SIGUSR2;
+            } catch (Throwable $stopped) {
+                $signal = $this->tells($stopped);
             } finally {
                 // Leaves at once, without running the end of the test in the child.
                 posix_kill(posix_getpid(), $signal);
@@ -186,6 +186,34 @@ class ConcurrentPrivateLineTest extends TestCase
         DB::reconnect();
 
         return $pid;
+    }
+
+    /** The file in which a second process says what stopped it: outcome() reads it into the message of a failure. */
+    private function reason(int $pid): string
+    {
+        return sys_get_temp_dir().'/simplebudget-concurrent-'.$pid.'.txt';
+    }
+
+    /**
+     * In the second process: writes down what stopped it, and answers the signal it ends with — the
+     * database giving it up (SIGUSR2), or anything else (SIGKILL), as before the reason was kept.
+     */
+    private function tells(Throwable $stopped): int
+    {
+        file_put_contents($this->reason(posix_getpid()), $stopped::class.': '.$stopped->getMessage());
+
+        return $stopped instanceof QueryException ? SIGUSR2 : SIGKILL;
+    }
+
+    /** What the other connections to this database are doing, for a second process that waited in vain. */
+    private function others(): string
+    {
+        DB::statement('select pg_stat_clear_snapshot()');
+        $seen = DB::select('select pid, state, wait_event_type, wait_event, round(extract(epoch from clock_timestamp() - state_change)::numeric, 1) as seconds, left(query, 90) as query from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()');
+
+        return 'Other connections: '.($seen === [] ? 'none' : implode(' | ', array_map(
+            fn (object $one) => "{$one->pid} {$one->state} ".($one->wait_event_type ?? '-').'/'.($one->wait_event ?? '-')." for {$one->seconds} s [{$one->query}]", $seen,
+        ))).'.';
     }
 
     /** Whether another connection holds the line — or the account, when told so —, asked for up to ten seconds. */
@@ -212,6 +240,9 @@ class ConcurrentPrivateLineTest extends TestCase
     {
         $until = microtime(true) + 10;
         do {
+            // Inside a transaction PostgreSQL shows the connections as they were at the first look: a process that
+            // reached the database after it — the other one, on a busy machine — would never be seen waiting.
+            DB::statement('select pg_stat_clear_snapshot()');
             $waiting = DB::selectOne("select count(*) as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and wait_event_type = 'Lock'")->n;
             if ($waiting > 0) {
                 return true;
@@ -223,16 +254,23 @@ class ConcurrentPrivateLineTest extends TestCase
     }
 
     /**
-     * How the second process ended: "done", "given up" by the database, or "failed".
+     * How the second process ended: "done", "given up" by the database, or "failed" — and then how it
+     * left (signal or exit code) and what it said had stopped it, so that a failure names its cause.
      */
     private function outcome(int $pid): string
     {
         pcntl_waitpid($pid, $status);
+        $why = '';
+        if (is_file($this->reason($pid))) {
+            $why = ' — '.file_get_contents($this->reason($pid));
+            unlink($this->reason($pid));
+        }
+        $left = pcntl_wifsignaled($status) ? 'signal '.pcntl_wtermsig($status) : 'exit code '.pcntl_wexitstatus($status);
 
         return match (pcntl_wtermsig($status)) {
             SIGUSR1 => 'done',
-            SIGUSR2 => 'given up',
-            default => 'failed',
+            SIGUSR2 => 'given up'.$why,
+            default => "failed ({$left})".$why,
         };
     }
 

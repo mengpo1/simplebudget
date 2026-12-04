@@ -29,6 +29,9 @@ services:
       SESSION_DRIVER: database
       # The session cookie is only sent over HTTPS: the application is meant to sit behind an HTTPS reverse proxy.
       SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-true}
+      # Address of the reverse proxy (or its network) whose X-Forwarded-* headers are believed. None by default:
+      # without it the application sees every request as plain HTTP coming from the proxy's own address.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       CACHE_STORE: database
       QUEUE_CONNECTION: database
     ports:
@@ -40,6 +43,13 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+    # What the container writes (application log, access log) is kept by Docker on the host: bounded here,
+    # the oldest lines go first. Without this the file grows until the disk is full.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
   db:
     image: postgres:16
@@ -55,6 +65,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
 
 volumes:
   db-data:

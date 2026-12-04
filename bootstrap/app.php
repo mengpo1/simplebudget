@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsureAccountIsUsable;
+use App\Http\Middleware\SetSecurityHeaders;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,9 +20,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // AuthenticateSession signs out every other session of a user whose password has changed.
         $middleware->web(append: [AuthenticateSession::class, EnsureAccountIsUsable::class]);
 
-        // The application is meant to sit behind a reverse proxy on the same host or private network:
-        // trust its forwarded scheme and client address (HTTPS links, per-address sign-in throttling).
-        $middleware->trustProxies(at: ['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']);
+        // On every answer, whatever the route — a page that does not exist and an error included.
+        $middleware->append(SetSecurityHeaders::class);
+
+        // No reverse proxy is trusted here: the framework reads the declared ones from config/trustedproxy.php
+        // (TRUSTED_PROXIES), and without any it ignores every X-Forwarded-* header.
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // A database error is logged without the values of its query, nor the message of the

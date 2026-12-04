@@ -24,7 +24,7 @@ Limite assumée : l'administrateur **du serveur** (accès à la base, aux fichie
 techniquement lire toutes les données. La confidentialité entre membres est garantie par l'application, pas
 contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08).
 
-## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-07)
+## 1 bis. Mesures en place dans l'application (LOT-01 à LOT-08)
 
 | Mesure | Mise en œuvre | Tests |
 |---|---|---|
@@ -51,11 +51,14 @@ contre l'hébergeur. À détailler dans la documentation de déploiement (LOT-08
 | Patrimoine cloisonné (AD-024, C ; R-35 ; DF-016) | Un actif privé n'est visible que de son détenteur ; un actif commun, des membres actuels de son foyer ; ses valorisations et son historique le suivent (filtre d'accès unique). Les trois périmètres ne lisent que ce que le lecteur voit : le commun est identique pour chaque membre, l'accessible est le privé du lecteur plus le commun — aucune soustraction de totaux ne donne le patrimoine privé d'un autre membre, et aucune consolidation de patrimoines privés n'existe. Un identifiant d'actif ou de valorisation hors de portée répond comme un identifiant inexistant (404, même message). L'administrateur ne voit que son propre patrimoine. Le nom d'un actif refuse les caractères de contrôle (un caractère NUL provoquait une erreur 500). Limite : l'historique d'un actif commun garde le nom de chaque auteur, ancien membre compris, lisible par les membres actuels. | `WealthPrivacyTest`, `AssetTest`, `WealthPagesTest` |
 | Répartitions cloisonnées par foyer (AD-024, A3 et D ; R-36 ; DF-016) | Une clé et ses parts ne sont lues que par les membres **actuels** de son foyer — un ancien membre ne lit plus rien, un nouveau lit tout l'historique ; une correction individuelle suit sa ligne, donc son compte joint (filtre d'accès unique, quatre branches). Toute lecture passe par une seule règle (`Sharing::among`) limitée aux comptes joints du foyer du lecteur : une ligne privée n'entre dans aucune répartition, aucun compteur, aucun message, même par identifiant forgé (404, même réponse que pour une ligne inconnue). Les chiffres « dépenses privées » et « total individuel » ne sont calculés que pour le lecteur lui-même et n'entrent dans aucun chiffre commun ; les parts de chaque membre ne portent que sur les comptes joints, que tous les membres voient déjà. La clôture d'une clé au changement de composition est écrite dans la transaction du changement, sans message, sans entrée au journal d'administration et sans différence observable pour l'administrateur. Limites : les noms des anciens membres restent lisibles dans les clés et les parts passées, y compris par un nouvel arrivant ; l'entrée de clôture apprend aux membres qu'une arrivée ou un départ a eu lieu ce jour-là. | `SplitPrivacyTest`, `SplitPagesTest`, `SplitCompositionTest` |
 | Limitation des tentatives | 5 par minute pour un identifiant depuis une adresse, et pour le code de double authentification | `SignInTest` |
+| Proxies de confiance déclarés (LOT-08, audit C-01) | Aucun reverse proxy n'est cru par défaut. `TRUSTED_PROXIES` (adresse du proxy ou de son réseau ; `config/trustedproxy.php`) désigne les seuls dont les en-têtes `X-Forwarded-*` fixent le schéma, l'hôte et l'adresse cliente ; sans lui, ces en-têtes sont ignorés d'où qu'ils viennent. La limitation des tentatives ne se contourne donc plus en annonçant une autre adresse : 429 au sixième essai. Ce qu'il faut régler derrière un proxy, et ce qui se passe sinon, est en §3 | `TrustedProxiesTest` |
 | Compte désactivé | Refusé comme un mot de passe faux ; tout échec dure une seconde, quel qu'en soit le motif ; sessions supprimées et session courante fermée à la requête suivante | `SignInTest`, `UserAdministrationTest` |
-| Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions ; `SESSION_SECURE_COOKIE=true` à régler derrière HTTPS | `SignInTest` |
+| Sessions | En base, cookie `HttpOnly` et `SameSite=Lax`, identifiant régénéré à la connexion ; un changement de mot de passe ferme toutes les autres sessions. Cookies marqués `Secure` dès que la requête est vue en HTTPS — par un proxy déclaré — sans réglage (LOT-08, audit C-03 : `SESSION_SECURE_COOKIE` n'est plus forcé à `false`) ; `compose.production.yaml` l'impose à toute requête (`true`) | `SignInTest`, `SecureCookiesTest` |
 | Double authentification facultative | TOTP et codes de secours (Fortify), activation après nouvelle saisie du mot de passe ; secrets chiffrés en base | `TwoFactorTest` |
 | Base de test dédiée | Avant toute remise à zéro, `tests/TestCase.php` refuse une base dont le nom ne finit pas par `_test`, un autre moteur que PostgreSQL et une configuration mise en cache | `TestDatabaseGuardTest` |
-| Conteneur | Toujours en mode production sans page de débogage ; n'écoute que sur la machine (`127.0.0.1`) sauf réglage explicite ; refuse de démarrer sans clé d'application | job `docker` de la CI |
+| Conteneur | Toujours en mode production sans page de débogage ; n'écoute que sur la machine (`127.0.0.1`) sauf réglage explicite ; refuse de démarrer sans clé d'application. Depuis le LOT-08 (audit C-09, C-10, C-14) : n'annonce ni la version de PHP ni celle d'Apache ; `robots.txt` demande de ne rien indexer ; journaux des deux services bornés dans `compose.production.yaml` (cinq fichiers de 10 Mo) ; l'image n'embarque ni les fichiers laissés par un essai d'import sur le poste (`storage/app`), ni cache de configuration, ni résultats de tests | job `docker` de la CI, `DeploymentFilesTest` |
+| En-têtes de sécurité (LOT-08, audit C-05) | Sur toute réponse de l'application — page, redirection, erreur, export, `/up` — : `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin` et une `Content-Security-Policy` qui n'admet que les fichiers de l'application, aucun script écrit dans la page ni texte évalué comme du code (`script-src 'self'`), aucun cadre, aucun formulaire vers l'extérieur. Livewire est servi dans sa variante sans évaluation de texte (`config/livewire.php`, `csp_safe`), ce qui contraint les vues : expressions simples, pas d'objet global. Vérifié dans un navigateur réel sur toutes les pages, sans violation. Pas de `Strict-Transport-Security` : il relève du reverse proxy. Limites en §3 | `SecurityHeadersTest` |
+| État de formulaire forgé (LOT-08, audit C-06) | Un écouteur unique (`AppServiceProvider`) répond « introuvable » à une requête Livewire qui laisserait sans valeur une propriété d'écran qui en porte toujours une : rien à la place d'un texte, d'un interrupteur ou d'une liste, texte vide à la place d'une liste. Une liste à la place d'un texte est refusée par le cadriciel (« page expirée », 419). Ni erreur 500 ni ligne au journal technique. Ce qui répond encore 500 est en §3 | `ForgedLivewireStateTest` |
 | Dépendances | Versions verrouillées ; `composer audit` en CI ; licences vérifiées en revue (MIT, BSD, Apache-2.0) | job `checks` de la CI |
 | Fichiers importés (AD-015) | 5 Mo et 20 000 lignes au plus par fichier, dix fichiers par envoi ; seul un texte lisible dans un encodage connu, ou un relevé OFX, est accepté ; le nom du fichier n'est qu'un libellé, jamais un chemin. La copie envoyée, et la note que Livewire tient à côté (nom, taille), sont effacées à la soumission, que le fichier soit accepté, refusé ou arrêté par une validation. Un fichier trop large (plus de 50 colonnes) ou aux cellules démesurées n'est pas lu. Le fichier d'un import en attente est gardé en base, visible de son seul auteur, puis effacé : à la confirmation, à l'abandon, ou au bout de sept jours | `ImportPagesTest`, `ImportEngineTest` |
 | OFX lu sans analyseur XML | Lecture par balises, sans libxml : ni DTD, ni entité externe, ni inclusion ; seules les cinq entités prédéfinies et les références numériques sont décodées | `OfxReaderTest` |
@@ -130,8 +133,10 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     encore imiter les signes d'une précision par des caractères voisins, les vrais signes encadrant toujours
     le nom ;
   - le déclencheur protège le journal contre les requêtes de l'application, pas contre qui écrit du SQL à sa
-    place : le rôle de base de données de l'application est propriétaire de la table et pourrait désactiver le
-    déclencheur. Aucun écran ne le permet ; c'est la limite de l'administrateur du serveur (§1).
+    place : le rôle de base de données de l'application est super-utilisateur de PostgreSQL (celui que crée
+    l'image de la base) et pourrait désactiver le déclencheur, comme lire ou réécrire toute la base. Aucun
+    écran ne le permet ; c'est la limite de l'administrateur du serveur (§1), étendue à tout processus de la
+    machine qui atteint la base avec son mot de passe.
 - **Imports** (AD-015) :
   - un fichier envoyé mais jamais soumis (page quittée avant « Continuer ») reste dans le stockage privé
     temporaire de Livewire jusqu'à son nettoyage : au prochain envoi, passé vingt-quatre heures ;
@@ -152,9 +157,11 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     indépendante a relevé jusqu'à 400 Mo sur un historique plus chargé (mesures en ligne de commande, pas
     sous Apache). L'image Docker porte les limites de PHP à 512 Mo et 120 s : la marge est réduite pour les
     très gros relevés, et un autre hébergement doit prévoir au moins autant ;
-  - un état de formulaire forgé d'un type inattendu (tableau à la place d'un texte) sur les champs typés des
-    écrans peut encore donner une erreur 500, identique dans tous les cas et sans fuite, comme au LOT-02 ; les
-    actions qui prennent un numéro de ligne ou un choix les refusent proprement ;
+  - un état de formulaire forgé d'un type inattendu sur les champs typés des écrans ne donne plus d'erreur
+    500 : une liste à la place d'un texte reçoit « page expirée » (419, par le cadriciel ; en mode débogage
+    seulement, une erreur), une valeur absente « introuvable » (404, LOT-08) ; les actions qui prennent un
+    numéro de ligne ou un choix les refusent proprement. Ce qui répond encore 500 est sous « Santé et
+    crédits » ;
   - le fichier d'un import en attente est en base, en clair comme le reste des données : il relève de la
     protection de la base et de ses sauvegardes. Un import abandonné sans retour de quiconque sur l'écran des
     imports n'est effacé qu'à la prochaine ouverture de cet écran, par n'importe quel utilisateur, passé sept jours ;
@@ -172,8 +179,10 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   de fonds déclarée par quelqu'un d'autre, ce qui est la règle voulue, mais pas d'où viennent les fonds.
   **Identifiants** : comptes, transactions et virements ont des identifiants aléatoires (AD-009), qui ne disent
   plus rien du nombre ni de l'ordre des autres. Les tables techniques (utilisateurs, foyers, journal, historique
-  des lignes) gardent des numéros qui se suivent ; aucun écran ne les montre, sauf le numéro de ses propres profils d'import
-  dans le formulaire de celui qui les a créés. Un identifiant n'est pas un
+  des lignes) gardent des numéros qui se suivent ; aucun écran ne les affiche, mais le code source des pages
+  porte le numéro de ses propres profils d'import (formulaire de celui qui les a créés) et le numéro
+  d'utilisateur de chaque membre de son foyer (transmission d'un compte joint, clé de répartition, correction
+  d'une répartition) : aucun droit n'en découle. Un identifiant n'est pas un
   secret : il figure dans les adresses et l'historique du navigateur, et ne donne aucun droit. L'identifiant du
   virement d'une ligne, masqué à l'affichage et à la sérialisation, reste lisible par le code.
   **Registre** : le nom de l'auteur d'une modification est visible de qui voit la ligne ; l'historique d'un
@@ -257,8 +266,14 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     étapes ; il est effacé à la confirmation, à l'abandon et à tout refus ; une session abandonnée en cours
     d'import le laisse jusqu'à la purge de ce stockage ;
   - le tableau d'amortissement est rendu d'un bloc (environ 1 Mo pour 600 échéances), sans pagination ;
-  - une requête forgée qui met `null` dans une propriété de texte d'un écran antérieur (accueil, charges)
-    provoque une erreur 500 sans rien révéler ; l'écran de santé la traite comme « introuvable ».
+  - une requête forgée qui met `null` dans une propriété d'écran qui porte toujours une valeur répond
+    « introuvable » sur tous les écrans depuis le LOT-08 (avant : erreur 500 sur l'accueil, le registre, les
+    virements, les analyses, les charges et les alertes). Répondent encore 500, pour un membre connecté
+    seulement et sans rien révéler (corps `{"message": "Server Error"}`) : une propriété inconnue et l'appel
+    direct de `mount`, sur chaque écran ; la saisie du registre (`entry`) envoyée sous une forme inattendue ;
+    `paginators` mis à un nombre (registre, imports). Chacune écrit au journal technique une entrée d'environ
+    18 Ko — pile d'appels, numéro d'utilisateur, nom de la propriété forgée, aucune donnée bancaire — : un
+    membre qui rejoue la requête en boucle remplit le journal, que seule sa rotation borne (ci-dessous).
 - **Patrimoine et foyer** (LOT-07) :
   - **canal indirect de divulgation, accepté provisoirement** (arbitrage de clôture A2 du 2026-12-03,
     AD-025) : la durée d'un changement de foyer croît avec le nombre de lignes privées de la personne
@@ -286,6 +301,52 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - la migration `2026_12_06` appelle le code de l'application et n'a pas de retour arrière.
 - Déploiement : images Docker référencées par étiquette et non par empreinte ; sauvegarde, restauration et
   réglages fins du reverse proxy au LOT-08.
+- **Accès, reverse proxy et journaux** (LOT-08, audit de sécurité indépendant) :
+  - un reverse proxy en place mais **non déclaré** (`TRUSTED_PROXIES` vide) : l'application ignore ce qu'il
+    transmet. Elle écrit alors des adresses `http://` (feuille de style, script, formulaires, redirections) ;
+    sur une page servie en HTTPS, un navigateur ne charge ni cette feuille de style ni ce script (contenu
+    mixte) : déclarer le proxy est une étape obligatoire de l'installation, y compris pour une installation
+    antérieure au LOT-08, où les réseaux privés étaient crus d'office. Tous les visiteurs partagent alors
+    l'adresse du proxy : la limitation des tentatives ne porte plus que sur l'identifiant (qui connaît un
+    identifiant peut en retarder la connexion, cinq essais par minute) ;
+  - un proxy **déclaré** choisit l'adresse cliente que l'application croit : publier en plus le port sur le
+    réseau (`APP_BIND=0.0.0.0`) laisserait un visiteur direct, vu sous une adresse de confiance, annoncer
+    l'adresse de son choix. Une plage déclarée trop large a le même effet ;
+  - verrou de Livewire par adresse (comportement de la bibliothèque, sans réglage) : dix états à la somme de
+    contrôle fausse en dix minutes depuis une adresse, sans session ni jeton, et toute action Livewire de
+    cette adresse reçoit 429 pendant dix minutes — les pages s'affichent, plus aucune action n'aboutit, rien
+    n'est journalisé. Derrière un proxy déclaré qui transmet l'adresse cliente, un visiteur ne bloque que
+    lui-même ; sinon, tous ceux qui partagent son adresse ;
+  - l'hôte de la requête n'est pas contrôlé par l'application : une redirection reprend un en-tête `Host`
+    forgé. Aucun courriel n'est envoyé et aucune page n'est mise en cache : seul le demandeur reçoit cette
+    réponse. Au proxy d'imposer l'hôte ;
+  - cookies : en accès direct sans HTTPS (essai sur la machine), ils voyagent sans `Secure` — c'est voulu ;
+    `SESSION_SECURE_COOKIE=false` reste possible et ne convient pas à des données réelles ;
+  - « rester connecté » : cookie de 400 jours (valeur du cadriciel), qui rouvre l'accès sans mot de passe
+    et, sur cet appareil, **sans le code de double authentification**. « Se déconnecter » ferme l'appareil
+    utilisé et invalide les cookies « rester connecté » de tous les appareils, mais une autre session
+    ouverte reste valide jusqu'à 120 minutes d'inactivité : seul un changement de mot de passe ferme toutes
+    ses sessions. Un cookie « rester connecté » émis avant une désactivation refonctionne après la
+    réactivation du compte ;
+  - un mot de passe provisoire n'a pas de date d'expiration : il reste valable tant que la personne ne s'est
+    pas connectée. Le compte d'un administrateur n'est pas tenu d'avoir un second facteur, alors qu'il ouvre
+    indirectement tous les autres ;
+  - les filtres du registre sont dans l'adresse des pages (clé de libellé bancaire, texte cherché, bornes de
+    montant, identifiant de compte) : ils s'écrivent dans le journal d'accès d'Apache, dans celui du reverse
+    proxy et dans l'historique du navigateur. « Aucune donnée bancaire dans les journaux » (§1) vaut pour le
+    journal de l'application, pas pour les journaux d'accès : ne jamais en transmettre un sans l'avoir relu.
+    `Referrer-Policy: same-origin` empêche qu'une telle adresse parte vers un autre site ;
+  - journaux : bornés dans `compose.production.yaml` seulement ; `compose.yaml` (développement, CI) garde le
+    comportement de Docker, sans rotation ;
+  - en-têtes de sécurité : posés par l'application, donc absents des fichiers que le serveur web sert
+    lui-même (feuille de style, `robots.txt`) ; la politique garde `style-src 'unsafe-inline'`, que Livewire
+    et les graphiques exigent ; pas de `Strict-Transport-Security` sans réglage du proxy ;
+  - image : `COPY . .` embarque tout ce que `.dockerignore` n'écarte pas — un fichier déposé à la racine du
+    dépôt part dans l'image ;
+  - restauration : les secrets de double authentification sont chiffrés avec la clé d'application. Une base
+    restaurée sans la **même** clé les rend illisibles — les personnes concernées ne se connectent plus tant
+    qu'un administrateur n'a pas retiré leur second facteur — et invalide sessions et cookies : la clé se
+    sauvegarde à part de la base.
 - `main` local : `git rebase`, `reset`, `pull` et `branch -f` ne sont pas filtrés ; seul le push l'est.
 - Le garde-fou refuse toute fusion par un agent et n'a pas de mécanisme d'autorisation ponctuelle. La fusion
   de la PR du LOT-00, demandée par le porteur, est passée par un script que le garde-fou n'inspecte pas ;
