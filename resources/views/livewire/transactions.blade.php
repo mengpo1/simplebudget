@@ -1,4 +1,5 @@
 @use('App\Finance\Money')
+@use('App\Finance\RegisterFilter')
 
 <div>
     <h1>Transactions</h1>
@@ -326,5 +327,35 @@
                 <button type="button" class="link" wire:click="nextPage">Page suivante</button>
             @endif
         </p>
+
+        {{-- Plain forms, sent by the browser itself: the file is a direct download, never a Livewire answer. The filters are
+             those of the page; the ticked lines are read from the page as it stands, in one field (Alpine, as Livewire ships it). --}}
+        <section class="card">
+            <h2>Exporter</h2>
+            @if ($errors->getBag('export')->has('ids'))
+                <p class="error" role="alert">{{ $errors->getBag('export')->first('ids') }}</p>
+            @endif
+            <form method="POST" action="{{ route('exports.transactions') }}" class="actions">
+                @csrf
+                @foreach (RegisterFilter::ADDRESS as $filter => $as)
+                    <input type="hidden" name="{{ $as }}" value="{{ $this->{$filter} }}">
+                @endforeach
+                <input type="hidden" name="ids" :value="Object.values($wire.selected).join(',')">
+                <span>Exporter les opérations cochées :</span>
+                <button type="submit" class="secondary" name="format" value="csv" :disabled="Object.values($wire.selected).length === 0">CSV</button>
+                <button type="submit" class="secondary" name="format" value="json" :disabled="Object.values($wire.selected).length === 0">JSON</button>
+            </form>
+            <form method="POST" action="{{ route('exports.transactions') }}" class="actions">
+                @csrf
+                @foreach (RegisterFilter::ADDRESS as $filter => $as)
+                    <input type="hidden" name="{{ $as }}" value="{{ $this->{$filter} }}">
+                @endforeach
+                <span>Exporter toutes les opérations filtrées ({{ $lines->total() }}) :</span>
+                <button type="submit" class="secondary" name="format" value="csv">CSV</button>
+                <button type="submit" class="secondary" name="format" value="json">JSON</button>
+            </form>
+            <p class="hint">CSV pour un tableur, JSON pour un autre programme. Le fichier contient ce que cette page vous montre de ces opérations, dans le même ordre.
+                <a href="{{ route('exports') }}">Exporter toutes mes données</a></p>
+        </section>
     @endif
 </div>
