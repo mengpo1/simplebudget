@@ -257,7 +257,7 @@ dans le dépôt ni dans le harnais, et aucun de ses fichiers, tables ou scripts 
 | Dépôt | `nextlevelbuilder/ui-ux-pro-max-skill` sur GitHub, public ; cloné en lecture seule hors du dépôt, envoi vers l'amont désactivé |
 | Version et commit | 2.15.0 (`skill.json`, `plugin.json`) ; commit `10c940056cce709c05df020b40e7113d62b3a30e` du 2026-12-06, 136 commits après l'étiquette `v2.15.0` |
 | Licence | MIT, © 2024 Next Level Builder ; compatible avec AGPL-3.0-or-later ; la mention de copyright suivrait toute copie |
-| Contenu | 92 fichiers, 4,1 Mo : une consigne de 243 lignes en anglais, des tables CSV (styles, palettes, typographies, graphiques, règles d'ergonomie, conseils par pile technique dont Laravel) et six scripts Python |
+| Contenu | Skill étudié : 92 fichiers, 4,1 Mo, relevés pendant l'audit (le périmètre exact de ce décompte n'a pas été conservé ; au commit épinglé, le dépôt entier compte 787 fichiers, dont 89 sous `.claude/skills/ui-ux-pro-max/`) : une consigne de 243 lignes en anglais, des tables CSV (styles, palettes, typographies, graphiques, règles d'ergonomie, conseils par pile technique dont Laravel) et six scripts Python |
 | Scripts | Bibliothèque standard de Python uniquement ; ni accès réseau, ni sous-processus ; ils n'écrivent un fichier que sur option explicite, dans le dossier indiqué ; leurs 280 tests unitaires passent sous Python 3.13 |
 | Non exécuté | L'installateur npm `ui-ux-pro-max-cli` (2.5.0) |
 

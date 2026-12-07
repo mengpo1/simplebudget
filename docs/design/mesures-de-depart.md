@@ -188,6 +188,21 @@ SVG sans alternative / total ; libellés de lien identiques menant à des cibles
 
 Le repère `nav` porte un nom accessible (`aria-label`) : non. Langue déclarée de la page : `fr`.
 
+### 1.6 Lignes du registre
+
+Liste par défaut de 50 opérations (écran `04-transactions`), pour trois périmètres. Hauteurs en px, ordinateur / tablette / téléphone.
+« Par fenêtre » : hauteur de la fenêtre ÷ hauteur médiane d'une ligne ; ce n'est pas le nombre de lignes visibles d'emblée, qui est de zéro (§1.2).
+« Éléments par ligne » : éléments actionnables d'une ligne, en moyenne.
+
+| Périmètre | Hauteur médiane O / T / P | Hauteur, de la plus basse à la plus haute O / T / P | Par fenêtre O / T / P | Hauteur du tableau O / T / P | Éléments par ligne |
+|---|---|---|---|---|---|
+| Tous les comptes | 140 / 164 / 302 | 68–212 / 68–212 / 230–374 | 6,4 / 7,2 / 2,8 | 7147 / 8059 / 14483 | 5,1 |
+| Un compte privé | 116 / 140 / 278 | 92–140 / 92–164 / 230–302 | 7,7 / 8,4 / 3 | 5899 / 7051 / 13715 | 4,6 |
+| Un compte joint | 116 / 212 / 302 | 68–164 / 68–236 / 230–374 | 7,7 / 5,6 / 2,8 | 6163 / 10411 / 15443 | 5,7 |
+
+Les 47 tableaux des vues de l'application (comptés dans le code, 20 fichiers) passent tous en blocs empilés sous 640 px, sans en-tête ni libellé
+par cellule : c'est le « 47 » des critères de réception.
+
 ## 2. Douze tâches courantes : gestes et défilements
 
 ### 2.1 Décomptes
@@ -473,7 +488,7 @@ Résultat (ordinateur) : Faite. Proposition : « 16/11/2026 VIR SEPA CPAM PARIS 
 
 #### Tâche 11b — Rattacher un remboursement de santé depuis la ligne de la dépense (sans proposition)
 
-Résultat (ordinateur) : Faite. Dépense : « 03/12/2026 Dr Lefebvre Pediatre Santé › Médecins et soins Compte joint 30,00 € 0,00 € — 30,00 € non remboursée Remboursements Terminer le suivi Voir l'opération ». Message : « 30,00 € de « VIR SEPA MUTUELLE HARMONIE EXEMPLE REMB SOINS » imputés à « Dr Lefebvre Pediatre ». Aucune opération n’est créée, et chacune garde son montant et sa date. Ce rapprochement vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées. » 
+Résultat (ordinateur) : Faite. Dépense : « 03/12/2026 Dr Lefebvre Pediatre Santé › Médecins et soins Compte joint 30,00 € 0,00 € — 30,00 € non remboursée Remboursements Terminer le suivi Voir l'opération ». Message : « 30,00 € de « VIR SEPA MUTUELLE HARMONIE EXEMPLE REMB SOINS » imputés à « Dr Lefebvre Pediatre ». Aucune opération n’est créée, et chacune garde son montant et sa date. Ce rapprochement vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées. »
 
 | Nº | Geste | Quoi | Défilé cumulé O (px) | Défilé cumulé P (px) |
 |---|---|---|---|---|

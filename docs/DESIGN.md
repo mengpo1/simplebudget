@@ -61,10 +61,16 @@ Cinq liens quittent le menu, sans que leur page ni leur adresse change :
 - **Mes comptes** (Q3, ajout 5) : sous le menu latéral, le **nom** des comptes que la personne voit, sans
   aucun montant ; chaque nom mène aux opérations du compte. Les comptes archivés n'y sont pas. Test négatif :
   un compte privé n'est jamais listé chez une autre personne.
-- **Compteurs** (Q3, ajout 2) : le nombre d'opérations à catégoriser à côté d'« Opérations » et, comme sur
-  les maquettes, celui des remboursements de santé en attente à côté de « Santé » ; le nombre d'alertes
-  ouvertes sur la cloche. Chacun existe déjà sur son écran et se met à jour au chargement de page suivant.
-  Test négatif : l'activité d'un compte privé ne fait bouger aucun compteur d'une autre personne.
+- **Compteurs** (Q3, ajout 2) : le nombre d'opérations à catégoriser à côté d'« Opérations » ; le nombre
+  d'alertes ouvertes sur la cloche, que le menu actuel affiche déjà à côté d'« Alertes ». Ils se mettent à
+  jour au chargement de page suivant. Test négatif : l'activité d'un compte privé ne fait bouger aucun
+  compteur d'une autre personne. Les maquettes montrent un second compteur, à côté de « Santé » : le rapport
+  validé ne prévoit dans le menu que celui d'« Opérations » (§6, « montré, non validé »).
+- **Aucun écran ne perd son accès en cours de route.** Le menu à onze entrées, « Mes comptes », le compteur
+  d'« Opérations », la cloche et le menu de l'utilisateur arrivent avec la structure, en UX-01 ; l'onglet
+  « Virements à confirmer » en UX-02 ; la liste « À traiter » en UX-04. Tant que l'onglet n'existe pas,
+  « Virements » garde un accès visible (lien transitoire, à préciser en UX-01 et à rapporter) ; il ne
+  disparaît que dans le lot qui livre son remplaçant.
 - **Un seul champ de recherche par écran** : celui de l'en-tête sur tous les écrans, sauf le registre, qui
   garde le sien dans sa barre d'outils. Sur téléphone, l'en-tête n'en porte pas.
 - **Socle d'accessibilité** : lien d'évitement en premier arrêt de tabulation, un titre de niveau 1 par page,
@@ -76,6 +82,8 @@ Cinq liens quittent le menu, sans que leur page ni leur adresse change :
 L'accueil s'ouvre sur le mois en cours ; le mois précédent est à un geste, par une flèche. L'avis de période
 incomplète (R-21) reste au-dessus des chiffres. **Cinq indicateurs prioritaires** ouvrent l'écran. Leurs noms,
 leurs définitions et leurs liens vers les opérations sont inchangés (R-19, R-20) ; seul leur rang change.
+L'ordre ci-dessous est celui des maquettes : une proposition, que le mandat ne fixe pas (l'écran actuel
+présente le solde des flux, puis les liquidités, puis le reste à vivre).
 
 | Rang | Indicateur | Ce qui reste affiché, définition repliée ou non |
 |---|---|---|
@@ -92,7 +100,8 @@ leurs définitions et leurs liens vers les opérations sont inchangés (R-19, R-
   téléphone.
 - **« À traiter »** (Q3, ajout 2) : ce qui attend une décision, avec un nombre par ligne — opérations à
   catégoriser, alertes ouvertes, virements supposés, imports à terminer, dépenses récurrentes proposées,
-  remboursements de santé en attente. Chaque nombre existe déjà sur son écran.
+  remboursements de santé à rattacher. Chaque nombre compte ce que son écran liste déjà : aucune règle
+  nouvelle, mais une lecture nouvelle, avec son test négatif.
 - **Écarts** (Q3, ajout 3) : sous les revenus et sous les dépenses, l'écart avec le mois précédent et avec le
   même mois un an avant, par le calcul des analyses (R-21). **Pour une période terminée seulement** : tant que
   le mois est en cours, l'accueil n'affiche aucun écart, dit « mois en cours » et renvoie aux analyses (Q8).
@@ -111,7 +120,7 @@ leurs définitions et leurs liens vers les opérations sont inchangés (R-19, R-
   cochées ; liste sur deux lignes sur téléphone.
 - Onglets : toutes, à catégoriser, virements à confirmer, charges fixes, datées dans le futur.
 - **Nombre d'opérations trouvées** en tête de liste (Q3, ajout 9). Les nouveaux totaux du registre et de la
-  sélection sont **reportés** : aucun chiffre nouveau n'apparaît.
+  sélection sont **reportés** : aucun total nouveau n'apparaît dans le registre ni dans la barre de sélection.
 - **Le libellé de la banque reste accessible en entier** : le détail d'une ligne le donne, avec la date, le
   compte, la catégorie et sa provenance, l'origine de la ligne et sa note.
 - Sur téléphone, le haut de l'écran reste court : six opérations entièrement visibles au premier écran (§7).
@@ -126,11 +135,21 @@ ni réglage, ni moyen de s'y soustraire.
 - Catégorie modifiable depuis la ligne, avec recherche dans les catégories.
 - **File « À catégoriser », regroupée par libellé** (Q3, ajout 1) : les opérations sans catégorie que la
   personne voit, regroupées par clé de libellé et par sens, du groupe le plus nombreux au plus rare ; chaque
-  groupe donne son nombre d'opérations, la somme de leurs montants, leurs dates et leurs comptes, puis un
-  choix de catégorie. Cette somme par libellé appartient à l'ajout 1 tel qu'il a été validé ; elle n'est pas
-  l'un des totaux reportés du registre et de la sélection (§4.1). La revue financière de UX-03 la vérifie.
+  groupe donne son nombre d'opérations, leurs dates et leurs comptes, puis un choix de catégorie. Les
+  maquettes y ajoutent la somme des montants du groupe, que le rapport décrivait avec l'ajout 1 (« un nombre
+  et une somme par libellé »). Les nouveaux totaux du registre étant reportés (§4.1), cette somme est **à
+  confirmer par le porteur avant UX-03**.
+- Une catégorie n'est proposée d'avance dans la file que dans un cas : la personne a déjà fait ce choix sur
+  l'un de ses comptes privés, là où R-18 interdit de l'appliquer seule. La proposition n'est visible que
+  d'elle et n'est jamais appliquée sans un geste.
 - **Choix manuels** (arbitrage du porteur) : les opérations explicitement sélectionnées et classées sont des
   choix manuels ; les autres suivent automatiquement selon R-18.
+- **Bouton « Classer les N » d'un groupe de la file** : deux lectures restent possibles. Lecture proposée,
+  celle du rapport : le bouton appelle l'action groupée actuelle sur les N lignes du groupe, qui deviennent
+  N choix manuels. Variante que le rapport laissait à trancher : un seul choix manuel, les N − 1 autres
+  lignes devenant « apprises ». Un choix manuel n'est jamais remplacé par un recalcul, une ligne apprise
+  peut l'être (R-18) : la différence n'est donc pas que d'affichage. **À confirmer par le porteur avant
+  UX-03**, avec la revue financière.
 - Sont préservés : les choix manuels existants, les provenances (manuelle, apprise, dictionnaire), le sens
   des opérations (une sortie n'enseigne rien à une entrée) et la confidentialité (un choix fait sur un compte
   privé n'enseigne rien aux comptes joints ni aux autres personnes).
@@ -172,7 +191,7 @@ réservée à ce qui demande une décision. La planche de référence est `docs/
 
 ### 5.1 Jetons
 
-| Jeton | Valeur | Rôle | Contraste sur blanc |
+| Jeton | Valeur | Rôle | Contraste |
 |---|---|---|---|
 | Encre | `#0F172A` | Texte principal, montants | 17,9:1 |
 | Encre secondaire | `#334155` | Texte courant des tableaux | 10,4:1 |
@@ -180,13 +199,14 @@ réservée à ce qui demande une décision. La planche de référence est `docs/
 | Primaire | `#1E40AF` | Action principale, lien, élément actif | 8,7:1 |
 | Positif | `#047857` | Entrées d'argent, état réussi | 5,5:1 |
 | Négatif | `#B91C1C` | Erreurs, suppression | 6,5:1 |
-| Attention | `#92400E` sur `#FEF3C7` | À traiter, à trancher | 6,4:1 |
+| Attention | `#92400E` sur `#FEF3C7` | À traiter, à trancher | 6,4:1 sur son fond |
 | Bordure de champ | `#64748B` | Contour des champs et des cases | 4,8:1 |
 | Série, série douce | `#257DE0`, `#84B9F3` | Graphiques : période étudiée, période comparée | couleurs actuelles, conservées |
 | Fond, surface, filet | `#F4F6F8`, `#FFFFFF`, `#E2E8F0` | Plan de page, cartes, séparateurs | sans objet |
 
-Contrastes calculés selon la formule WCAG ; le seuil AA est de 4,5:1 pour le texte et de 3:1 pour les contours
-de champs. Les noms exacts des variables CSS sont ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
+Contrastes calculés selon la formule WCAG, sur fond blanc sauf mention ; le seuil AA est de 4,5:1 pour le
+texte et de 3:1 pour les contours de champs et les éléments graphiques. Les noms exacts des variables CSS sont
+ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
 
 ### 5.2 Règles
 
@@ -228,7 +248,8 @@ Noms Lucide employés par les maquettes : `arrow-down`, `arrow-up`, `bell`, `cha
 
 Onze pages HTML statiques et leur feuille de style, dans `docs/design/maquettes/`. Elles s'ouvrent dans un
 navigateur depuis un clone du dépôt, sans serveur : aucun script, aucun appel extérieur. Leurs chiffres et
-leurs libellés sont inventés. Elles montrent une direction validée, pas un comportement vérifié.
+leurs libellés sont inventés. Elles montrent une direction validée, pas un comportement vérifié ; quelques
+éléments qu'elles montrent ne sont pas validés (liste plus bas).
 
 | Fichier | Ce qu'il montre |
 |---|---|
@@ -256,15 +277,33 @@ Ajustements demandés par le porteur à la validation, et ce que les maquettes e
 | Actions principales d'au moins 44 × 44 px sur téléphone | Boutons, champs, listes, boutons à pictogramme et barre du bas à 44 px ; cibles secondaires à 40 px |
 | Supprimer les fonctionnalités reportées | Retirés : tableau annuel des catégories, totaux du registre et de la sélection |
 
+**Montré par les maquettes, non validé.** Ces éléments ne figurent pas parmi les neuf ajouts arbitrés en Q3.
+Le rapport en évoque deux dans ses parcours proposés — la plus forte hausse en tête des analyses, la
+suggestion tirée des choix précédents — sans les avoir soumis à un arbitrage. Aucun n'existe dans
+l'application. Ils ne se réalisent pas sans arbitrage du porteur, à demander avant le lot concerné :
+
+| Maquette | Élément | Pourquoi il demande un arbitrage | Lot concerné |
+|---|---|---|---|
+| `analyses-annee.html` | « Moyenne mensuelle… sur 11 mois terminés », « Mois le plus dépensier » | Chiffres nouveaux ; une moyenne demande une règle d'arrondi | UX-05 |
+| `analyses.html` | « Plus forte hausse », « Plus forte baisse » | Mise en avant nouvelle, tirée du tableau des écarts | UX-05 |
+| `import.html` | Colonne « Catégorie proposée », « 34 catégorisées d'après vos choix · 7 à catégoriser » | Catégorisation calculée avant la confirmation : comportement nouveau de l'import | UX-06 |
+| `accueil.html`, `plus.html` | « 9 libellés · 196,00 € en novembre » ; « Remboursements de santé attendus · Depuis plus de 30 jours » | Somme et critère d'ancienneté nouveaux ; le rapport compte les « remboursements à rattacher », que l'écran « Santé » liste déjà | UX-04 |
+| `operations-categorie.html` | « Suggestion… d'après 14 opérations » | Lecture nouvelle : une proposition et un décompte tirés de choix antérieurs, là où R-18 n'a pas classé la ligne | UX-03 |
+| `categoriser.html` | Somme des montants de chaque groupe | Décrite avec l'ajout 1, mais les nouveaux totaux du registre sont reportés : à confirmer (§4.2) | UX-03 |
+| toutes | Compteur à côté de « Santé » dans le menu | Le rapport ne prévoit dans le menu que le compteur d'« Opérations » | UX-01 |
+
 Ce que les maquettes ne montrent pas : la sélection de plusieurs lignes sur téléphone (non dessinée) ; les
 analyses dans leur état par défaut pour une période en cours, par périodes entières ; un mois en cours sur
-l'accueil (elles montrent un mois terminé) ; les écrans de suivi et d'organisation.
+l'accueil (elles montrent un mois terminé) ; les écrans de suivi et d'organisation. Les cartes de l'accueil
+y sont plus légères que ce que §3 exige : ni ajustements ni liens sous le solde des flux, pas de lien vers
+les charges fixes comptées, pas de « dépenses exceptionnelles » dans la bande « Suivis ».
 
 ## 7. Critères de réception
 
 Objectifs mesurables validés par le porteur. « Avant » est mesuré sur l'interface actuelle
-(`design/mesures-de-depart.md`) ; « Maquette » sur les maquettes ajustées, par le même procédé. Sauf mention,
-les valeurs se lisent dans l'ordre ordinateur (1440 × 900), tablette (820 × 1180), téléphone (390 × 844).
+(`design/mesures-de-depart.md`, dont §1.6 pour les lignes du registre) ; « Maquette » sur les maquettes
+ajustées, par le même procédé. Sauf mention, les valeurs se lisent dans l'ordre ordinateur (1440 × 900),
+tablette (820 × 1180), téléphone (390 × 844).
 
 **Tout écart à un objectif est signalé explicitement**, avec sa raison, dans le compte rendu du lot. Une cible
 n'est jamais ajustée après coup sans que le porteur le sache. Aucune cible ne prime sur l'exactitude
@@ -304,7 +343,7 @@ Hauteur à faire défiler pour amener la cible au centre de la fenêtre, en écr
 | Mesure | Avant | Cible | Lot |
 |---|---|---|---|
 | Tâche la plus coûteuse des douze | 7,0 / 18,8 | aucune au-delà de 1,5 / 4,0 | UX-08 |
-| Somme des parcours mesurés (douze tâches, dont une en deux variantes) | 31,2 / 106,7 | ≤ 10 / ≤ 35 | UX-08 |
+| Somme des parcours mesurés (les douze tâches et la variante 2b ; la variante 11b n'est pas comptée) | 31,2 / 106,7 | ≤ 10 / ≤ 35 | UX-08 |
 | Importer le relevé suivant | 8 gestes · 1,6 / 8,5 | ≤ 5 gestes, plus un par ligne douteuse · ≤ 0,5 / ≤ 3,0 | UX-06 |
 | Trouver la catégorie qui a le plus augmenté et voir ses opérations | 8 gestes · 4,7 / 15,7 | ≤ 4 gestes · ≤ 1,0 / ≤ 3,0 | UX-05 |
 | Lire le reste à vivre et sa composition | 5 gestes · 3,1 / 11,0 | ≤ 1 geste · 0 / ≤ 0,5 | UX-04 |
@@ -326,7 +365,7 @@ Fenêtre de 390 × 844 px, au toucher.
 | Taille des cibles | 397 sur 404 sous 44 px de haut | 3 sur 21 à 40 px (secondaires), aucune en dessous | ≥ 44 × 44 px pour la barre du bas et les actions principales ; ≥ 40 px de haut pour les autres, liens dans une phrase exceptés | UX-01, UX-02 |
 | Cases à cocher du registre | 13 px | zone de 40 px sur tablette ; non dessinées sur téléphone | zone de toucher ≥ 40 px | UX-02 |
 | Saisir une dépense | 4 gestes, 2 champs · 2,5 écrans défilés · sans catégorie | — | ≤ 4 gestes, catégorie comprise · aucun défilement | UX-02 |
-| Tableaux lus en pile sans libellé de colonne | 47 | — | 0 | UX-01, UX-07 |
+| Tableaux lus en pile sans libellé de colonne | 47 : tous les tableaux des vues, comptés dans le code | — | 0 | UX-01, UX-07 |
 | Débordement horizontal de la page | 5 écrans entre 641 et 1 024 px | 0 sur les pages mesurées, aux trois tailles | 0 à 360, 390, 768, 820, 1 024, 1 280 et 1 440 px | UX-01 |
 
 ### 7.5 Clavier et structure
@@ -339,13 +378,20 @@ Fenêtre de 390 × 844 px, au toucher.
 ### 7.6 Écarts déjà connus à la clôture de UX-00
 
 - **Accueil sur téléphone** : avec cinq indicateurs, la liste « À traiter » commence à 724 px du haut ; seul
-  son titre tient dans le premier écran (784 px utiles au-dessus de la barre du bas). Conséquence acceptée du
-  choix de cinq indicateurs.
+  son titre tient dans le premier écran (784 px utiles au-dessus de la barre du bas). C'est la conséquence
+  annoncée du choix de cinq indicateurs.
+- **Accueil, « 5 sur 5 »** : mesuré sur des cartes plus légères que ce que §3 exige (§6). Sur téléphone, la
+  dernière carte finit à 708 px pour 784 px utiles : les mentions et les liens manquants peuvent coûter des
+  lignes. À remesurer en UX-04, avec les cartes complètes ; les mentions obligatoires priment sur la cible.
 - **Registre sur téléphone** : trois cibles secondaires mesurent 40 px de haut (deux pastilles de filtre et
   « Tout effacer ») : conformes à la cible des actions secondaires, sous celle des actions principales.
-- **Ordinateur** : les maquettes gardent des cibles sous les 40 px de la règle (noms des comptes du menu à
-  32 px, flèches de période à 38 px, petits boutons de 30 à 32 px). À porter à 40 px dans les composants de
-  UX-01, ou à signaler comme écart dans son compte rendu.
+- **Ordinateur** : les maquettes gardent de nombreuses cibles sous les 40 px de la règle (§5.2). Sur le
+  registre, 35 cibles sur 71 : 13 cases à cocher de 24 × 24 px, 11 sélecteurs de catégorie et « Tout
+  effacer » à 28 px de haut, 2 pastilles de filtre, 2 petits boutons et 4 noms de comptes à 32 px, 2 flèches
+  de période de 38 × 38 px. Sur les autres pages : aides « Définition » de 24 × 24 px, liens de tableau à
+  28 px, choix de l'import à 30 px, onglets de période à 34 px. Aucune cible mesurée n'est sous 24 × 24 px. La règle
+  des 40 px et celle des lignes de 38 px à la souris ne se tiennent pas ensemble pour une cible placée dans
+  une ligne : à trancher en UX-01, et à rapporter au porteur comme écart ou comme règle précisée.
 - **Import sur téléphone** : deux lignes visibles au premier écran, première ligne à 0,61 écran. Aucune
   cible ne porte sur cette mesure ; à reprendre en UX-06.
 - **Sélection multiple sur téléphone** : non dessinée ; la cible des cases à cocher n'y est donc pas vérifiée.
@@ -377,9 +423,10 @@ Fenêtre de 390 × 844 px, au toucher.
   script ; la hauteur défilée est un modèle, qui sous-estime ; aucun temps humain n'est mesuré.
 - **Les maquettes sont des images fixes** en HTML et CSS, avec des chiffres inventés : les décomptes « après »
   sont des estimations jusqu'à la mesure de chaque lot.
-- **Scripts de mesure, générateur du jeu synthétique et captures hors dépôt.** Ils sont dans une archive
-  remise au porteur (151 fichiers), ni dans Git ni dans une sauvegarde ; les 592 captures de l'audit (217 Mo)
-  ne sont pas conservées et se refont. Les scripts portent les chemins de la session d'audit et n'ont tourné
+- **Scripts de mesure, générateur du jeu synthétique et captures hors dépôt.** Ils sont dans deux archives
+  remises au porteur — celle de l'audit (151 fichiers) et celle des maquettes ajustées, avec le script de
+  leurs mesures —, ni dans Git ni dans une sauvegarde ; les 592 captures de l'audit (217 Mo) ne sont pas
+  conservées et se refont. Les scripts portent les chemins de la session d'audit et n'ont tourné
   que là. Sans cette archive, refaire les mesures demande de réécrire les scripts à partir des méthodes
   décrites dans `design/mesures-de-depart.md`.
 - **Contrôle des textes absents** : un filet, pas une preuve. Il dit qu'un texte existe dans le dépôt, pas
@@ -388,4 +435,7 @@ Fenêtre de 390 × 844 px, au toucher.
   pas les autres façons d'affirmer une absence. La règle de lot de §1 reste donc nécessaire.
 - **Skill UI UX Pro Max** : employé hors dépôt, à une version épinglée (`UPSTREAM.md` §12). Ses
   recommandations ont été triées ; une partie contredisait les contraintes du projet.
+- **Série claire des graphiques** : `#84B9F3` a un contraste de 2,06:1 sur blanc, sous le seuil de 3:1 des
+  éléments graphiques. Les deux bleus actuels sont conservés tels que validés ; chaque graphique est doublé
+  de son tableau. À réexaminer à la passe d'accessibilité de UX-08.
 - **Séparateur de milliers à l'import** : `FINANCE.md` §5.
