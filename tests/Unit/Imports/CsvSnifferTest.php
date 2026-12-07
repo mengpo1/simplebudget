@@ -253,6 +253,11 @@ class CsvSnifferTest extends TestCase
             'apostrophe thousands' => [["1'234.56", '-7.00'], ['.', "'"]],
             'thousands written without a separator' => [['1234,56', '-7,00'], [',', '']],
             'no amount reaches a thousand' => [['-12,50', '3,20'], [',', '']],
+            'a sign written after the amount' => [['1 234,56-', '7,00'], [',', ' ']],
+            'a typographic minus sign' => [["\u{2212}1 234,56", '7,00'], [',', ' ']],
+            'a plus sign' => [['+1 234,56', '-7,00'], [',', ' ']],
+            'amounts followed by the euro sign' => [['1 234,56 €', '-7,00 €'], [',', ' ']],
+            'a cell that says zero without decimals' => [['0', '1 234,56'], [',', ' ']],
             'a dot and three digits: thousands or decimals' => [['1.234', '5.678'], null],
             'a comma and three digits: thousands or decimals' => [['1,234', '5,678'], null],
             'whole euros only: no decimal separator is written' => [['1 234', '50'], null],
@@ -298,6 +303,16 @@ class CsvSnifferTest extends TestCase
 
         // Read by hand in the file: comma decimals everywhere; a space in line 5 (debit 1 900,00) and in line 38 (credit 2 790,00).
         $this->assertSame(['decimal_separator' => ',', 'thousands_separator' => ' '], CsvSniffer::separators($content, $suggested));
+    }
+
+    public function test_the_comma_between_thousands_of_a_comma_delimited_file_is_read_inside_its_quotes(): void
+    {
+        // An English export: columns delimited by commas, the amount with its own comma kept between quotes.
+        $content = "Date,Label,Amount\n13/02/2026,PURCHASE,\"1,234.56\"\n14/02/2026,PURCHASE,-7.00\n";
+        $suggested = CsvSniffer::suggest($content);
+        $this->assertSame([',', 'Amount'], [$suggested['delimiter'] ?? null, $suggested['amount_column'] ?? null]);
+
+        $this->assertSame(['decimal_separator' => '.', 'thousands_separator' => ','], CsvSniffer::separators($content, $suggested));
     }
 
     public function test_the_no_break_space_of_a_windows_1252_file_is_the_space_between_thousands(): void

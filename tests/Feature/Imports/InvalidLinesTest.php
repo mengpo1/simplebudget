@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Imports;
 
+use App\Imports\CsvProfile;
 use App\Livewire\ImportPage;
 use App\Livewire\Imports;
 use App\Models\Account;
@@ -132,15 +133,23 @@ class InvalidLinesTest extends TestCase
 
         // The defect of UX-00: "no thousands separator" stated for a file that writes "1 900,00" and "2 790,00".
         // What the file shows is said next to the setting, which stays as the user put it.
-        $page = $this->page($id)->set('settings.debit_sign', 'positive')->set('settings.thousands_separator', 'none')
-            ->assertSee('D\'après les montants de ce fichier, le séparateur de milliers est', false)->assertSet('settings.thousands_separator', 'none')
+        $page = $this->page($id)->set('settings.debit_sign', 'positive');
+        // Emptied, the field is not filled again in the user's place, and nothing is read without it.
+        $page->set('settings.thousands_separator', '')->assertSee('Indiquez-le ci-dessus : il n\'est pas choisi à votre place.', false)
+            ->call('preview')->assertHasErrors('settings');
+        $this->assertSame(0, DB::table('import_rows')->count());
+        $page->set('settings.thousands_separator', 'none')
+            ->assertSee('D\'après les montants de ce fichier, le séparateur de milliers est', false)->assertSee('et non celui indiqué ci-dessus')
+            ->assertSet('settings.thousands_separator', 'none')
             ->call('preview')->assertHasNoErrors()->assertSee('Étape 3 sur 4');
 
         // Announced, counted, with the reason, apart from the lines left out by choice and from the duplicates.
         $page->assertSee('2 ligne(s) sur 40 ne peuvent pas être importées')->assertSee('2 ligne(s) — Montant illisible.')
             ->assertSee('Ce ne sont ni des lignes ignorées par choix, ni des doublons')
             ->assertSee('Les totaux et la période ci-dessous ne les comptent pas')->assertSee('hors lignes invalides')
-            ->assertSee('Voir ces lignes')->assertSee('Modifier la lecture du fichier');
+            ->assertSee('vient souvent d\'un réglage de lecture', false)
+            ->assertSee('Voir ces lignes')->assertSee('Modifier la lecture du fichier')
+            ->assertSee('Pour confirmer, cochez d\'abord la case ci-dessus', false);
         $summary = $page->viewData('summary');
         $this->assertSame([40, ['invalid' => 2, 'new' => 38], ['created' => 38, 'invalid' => 2], ['Montant illisible.' => 2]], [$summary['lines'], collect($summary['classes'])->sortKeys()->all(), collect($summary['outcomes'])->sortKeys()->all(), $summary['reasons']]);
         $this->assertSame([self::IN_WITHOUT_INVALID, self::OUT_WITHOUT_INVALID], [$summary['in'], $summary['out']]);
@@ -179,7 +188,8 @@ class InvalidLinesTest extends TestCase
 
         // The box is there, not ticked; ticked, the thirty-eight valid lines are written and the two others are not.
         $page->assertSee('J\'importe ce relevé sans ses 2 ligne(s) invalide(s)', false)->assertSet('withoutInvalid', false);
-        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')
+        $page->set('withoutInvalid', true)->assertDontSee('Pour confirmer, cochez d\'abord la case ci-dessus', false)
+            ->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')
             ->assertSee('2 ligne(s) sur 40 n\'ont pas été importées')->assertSee('2 ligne(s) — Montant illisible.')
             ->assertSee('38 transaction(s) créée(s)')->assertSee('0 ignorée(s)')->assertSee('2 invalide(s)');
         $this->assertSame(38, DB::table('transactions')->count());
@@ -222,6 +232,14 @@ class InvalidLinesTest extends TestCase
         $page->set('withoutInvalid', true);
         $this->actingAs($this->alice);
         Import::findOrNotFound($id)->decide(2, 'skip');
+        $page->call('confirm')->assertHasErrors('import')->assertSee('a changé depuis l’affichage de cette page')->assertSet('withoutInvalid', false);
+        $this->assertSame(0, DB::table('transactions')->count());
+
+        // Ticked, then the file is read again in another window, with the very same settings and to the very same lines:
+        // another reading is another preview — refused, and asked again.
+        $page->set('withoutInvalid', true);
+        $elsewhere = Import::findOrNotFound($id);
+        $elsewhere->read(CsvProfile::fromArray($elsewhere->settings));
         $page->call('confirm')->assertHasErrors('import')->assertSee('a changé depuis l’affichage de cette page')->assertSet('withoutInvalid', false);
         $this->assertSame(0, DB::table('transactions')->count());
 
@@ -272,6 +290,15 @@ class InvalidLinesTest extends TestCase
         $page->set('settings.thousands_separator', '.')->call('preview')->assertHasNoErrors();
         $this->assertSame([123400, 567800], DB::table('import_rows')->orderBy('position')->pluck('amount_cents')->all());
 
+        // The doubt may come late in a file: sixty amounts written "12,50", then one "1,234.56". Neither separator is
+        // proposed — not even the decimal one that the first lines show.
+        $lateId = $this->draft("Date;Libellé;Montant\r\n".str_repeat("13/02/2026;ACHAT;-12,50\r\n", 60)."14/02/2026;ACHAT;1,234.56\r\n", 'doute-tardif.csv');
+        $late = $this->page($lateId)->assertSet('settings.amount_column', 'Montant')->assertSet('settings.date_format', 'd/m/Y')
+            ->assertSet('settings.decimal_separator', '')->assertSet('settings.thousands_separator', '')
+            ->assertSee('ne suffisent pas à proposer le séparateur de milliers');
+        $late->call('preview')->assertHasErrors('settings');
+        $this->assertSame(0, DB::table('import_rows')->where('import_id', $lateId)->count());
+
         // Stated as decimals: three decimals are refused, never rounded — and the statement has then no valid line.
         $page->call('remap')->set('settings.decimal_separator', '.')->set('settings.thousands_separator', 'none')->call('preview')->assertHasNoErrors()
             ->assertSee('2 ligne(s) sur 2 ne peuvent pas être importées')->assertSee('2 ligne(s) — Montant illisible.');
@@ -313,6 +340,30 @@ class InvalidLinesTest extends TestCase
         $this->assertSame([' ', 1], [$profile()[0]['thousands_separator'], $profile()[2]]);
     }
 
+    public function test_a_file_that_writes_no_thousands_separator_says_nothing_against_a_setting(): void
+    {
+        // No amount of this file reaches a thousand: it is read the same whatever the thousands separator.
+        $id = $this->draft("Date;Libellé;Montant\r\n02/11/2026;PRLV LOYER NOVEMBRE;-700,00\r\n03/11/2026;CB LIBRAIRIE MARTIN;-23,50\r\n", 'petit-releve.csv');
+        // The profile of this bank says "space", rightly: its statements write "2 790,00" when an amount is that large.
+        $settings = [
+            'delimiter' => ';', 'encoding' => 'UTF-8', 'has_header' => true, 'skip_lines' => 0, 'date_format' => 'd/m/Y', 'decimal_separator' => ',', 'thousands_separator' => ' ',
+            'date_column' => 'Date', 'label_columns' => ['Libellé'], 'amount_column' => 'Montant', 'debit_column' => null, 'credit_column' => null,
+            'invert_sign' => false, 'reference_column' => null, 'debit_sign' => null, 'reference_is_unique' => false,
+        ];
+        DB::table('import_profiles')->insert(['user_id' => $this->alice->id, 'name' => 'Banque Exemple', 'settings' => json_encode($settings), 'created_at' => now(), 'updated_at' => now()]);
+
+        // Without a profile, "none" is proposed: every amount is read without one.
+        $page = $this->page($id)->assertSet('settings.decimal_separator', ',')->assertSet('settings.thousands_separator', 'none')
+            ->assertDontSee('D\'après les montants de ce fichier', false)->assertDontSee('ne suffisent pas à proposer');
+        // With the profile, "space" stays, and nothing is said against it — here, or back from the preview.
+        $page->set('profileId', (string) DB::table('import_profiles')->value('id'))->assertSet('settings.thousands_separator', ' ')
+            ->assertDontSee('D\'après les montants de ce fichier', false);
+        $page->call('preview')->assertHasNoErrors()->assertSee('Étape 3 sur 4')->assertDontSee('ne peuvent pas être importées');
+        $this->assertSame([-70000, -2350], DB::table('import_rows')->orderBy('position')->pluck('amount_cents')->all());
+        $page->call('remap')->assertSet('settings.thousands_separator', ' ')->assertDontSee('D\'après les montants de ce fichier', false);
+        $this->assertSame(' ', json_decode((string) DB::table('import_profiles')->value('settings'), true)['thousands_separator']);
+    }
+
     public function test_an_ofx_statement_is_read_as_before_and_its_invalid_lines_are_announced_too(): void
     {
         $ofx = (string) file_get_contents(base_path('tests/Fixtures/statements/statement-sgml.ofx'));
@@ -340,13 +391,33 @@ class InvalidLinesTest extends TestCase
         $this->assertSame([11, 121228], [DB::table('transactions')->where('account_id', $other->id)->count(), $other->balanceOn(CarbonImmutable::parse('2026-05-31'))]);
     }
 
-    public function test_the_warning_and_its_reasons_are_for_those_who_see_the_account_only(): void
+    public function test_the_invalid_lines_of_an_import_are_told_to_those_who_see_its_account_only(): void
     {
-        $id = $this->draft();
-        $this->preview($id, 'none');
+        $carol = User::factory()->inHousehold(Household::factory()->create())->create(['name' => 'Carol Durand']);
+        $joint = Account::factory()->ownedBy($this->alice)->joint()->opening(0, '2026-01-01')->create(['name' => 'Compte joint']);
 
-        // Bob is of the same household, but the account is Alice's own: the import does not exist for him.
-        $this->page($id, $this->bob)->assertNotFound();
-        Livewire::actingAs($this->bob)->test(Imports::class)->assertDontSee('releve-novembre.csv')->assertDontSee('invalide(s)');
+        // Two statements imported without their two invalid lines: one into Alice's own account, one into the joint account.
+        $own = $this->draft();
+        $this->preview($own, 'none')->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors();
+        $this->actingAs($this->alice);
+        $shared = Import::start($joint, 'releve-joint.csv', self::statement())->id;
+        $this->preview($shared, 'none')->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors();
+
+        // Alice reads both: the report with its warning and its reasons, the history with its counts.
+        $this->page($own)->assertSee('2 ligne(s) sur 40 n\'ont pas été importées')->assertSee('2 ligne(s) — Montant illisible.');
+        Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('releve-novembre.csv')->assertSee('releve-joint.csv')
+            ->assertSee('38 créée(s), 0 déjà présente(s), 0 ignorée(s), 2 invalide(s)');
+
+        // Bob, of the same household, reads the import of the joint account — and nothing of the one of Alice's own account.
+        $this->page($shared, $this->bob)->assertSee('2 ligne(s) sur 40 n\'ont pas été importées')->assertSee('2 ligne(s) — Montant illisible.');
+        $this->page($own, $this->bob)->assertNotFound();
+        Livewire::actingAs($this->bob)->test(Imports::class)->assertSee('releve-joint.csv')->assertSee('2 invalide(s)')->assertDontSee('releve-novembre.csv');
+        $this->assertSame(1, substr_count(Livewire::actingAs($this->bob)->test(Imports::class)->html(), 'invalide(s)'));
+
+        // Carol, of another household, reads neither: no report, no line of the history, no count, no reason.
+        $this->page($own, $carol)->assertNotFound();
+        $this->page($shared, $carol)->assertNotFound();
+        Livewire::actingAs($carol)->test(Imports::class)->assertDontSee('releve-novembre.csv')->assertDontSee('releve-joint.csv')
+            ->assertDontSee('invalide(s)')->assertDontSee('Montant illisible');
     }
 }

@@ -164,8 +164,9 @@ Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérat
   sur le tableau « Début du fichier, lu ainsi ». Quand les montants ne permettent pas de trancher — « 1.234 »
   peut valoir mille deux cent trente-quatre euros, ou un euro et des millièmes —, le champ affiche
   « Choisir… » et « Prévisualiser » attend votre choix : rien n'est supposé à votre place. Un profil
-  enregistré s'applique tel que vous l'avez enregistré ; si les montants du fichier montrent un autre
-  séparateur, un message le signale sous les réglages, sans rien modifier.
+  enregistré s'applique tel que vous l'avez enregistré ; si le fichier écrit ses milliers avec un autre
+  séparateur, un message le signale sous les réglages, sans rien modifier. Un fichier dont aucun montant
+  n'atteint mille euros ne dit rien contre votre profil : gardez-le.
 - **Lignes qui ne peuvent pas être importées.** Si une date ou un montant ne se lit pas, la prévisualisation
   l'annonce dans un encadré : le nombre de lignes concernées, leurs motifs (« Montant illisible », « Date
   illisible », « Datée dans le futur »…), « Voir ces lignes » et, pour un CSV, « Modifier la lecture du
@@ -174,9 +175,10 @@ Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérat
   sur les montants de mille euros ou plus vient presque toujours du séparateur de milliers ; « Date
   illisible » sur toutes les lignes, du format des dates. Corrigez le réglage et prévisualisez de nouveau.
 - **Importer sans les lignes invalides.** Si elles ne peuvent pas être lues — une ligne abîmée, une
-  opération datée après aujourd'hui —, cochez « J'importe ce relevé sans ses … ligne(s) invalide(s) » :
-  « Confirmer l'import » n'est disponible qu'ensuite. La case n'est jamais cochée d'avance, et elle se décoche
-  dès que la prévisualisation change (une ligne décidée, le fichier relu). Les lignes valides sont alors
+  opération datée après aujourd'hui, qui s'importera à partir de son jour —, cochez « J'importe ce relevé sans
+  ses … ligne(s) invalide(s) » : « Confirmer l'import » n'est disponible qu'ensuite. La case n'est jamais
+  cochée d'avance, et elle se décoche dès que la prévisualisation change (une ligne décidée, le fichier relu,
+  même dans une autre fenêtre). Les lignes valides sont alors
   importées ; les autres restent à saisir à la main après vérification, et le rapport comme l'historique
   rappellent leur nombre : « … créée(s), … déjà présente(s), … ignorée(s), … invalide(s) ». Un relevé dont
   aucune ligne ne se lit ne se confirme pas : modifiez sa lecture, ou abandonnez-le.

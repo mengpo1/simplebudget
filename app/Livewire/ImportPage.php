@@ -40,7 +40,7 @@ class ImportPage extends Component
     private const PER_PAGE = 50;
 
     /** "No thousands separator" as a field of the form: an empty field means "not chosen yet", never "none". */
-    private const NO_THOUSANDS = 'none';
+    public const NO_THOUSANDS = 'none';
 
     public string $importId = '';
 
@@ -69,7 +69,7 @@ class ImportPage extends Component
     /** Ticked on the preview shown, and for it only: the statement is imported without its invalid lines. */
     public bool $withoutInvalid = false;
 
-    /** The thousands separator the amounts of the file show, as a field of the form; '' when they do not say. */
+    /** The thousands separator the amounts of the file are written with; '' when none is written, or when they do not say. */
     #[Locked]
     public string $fileThousands = '';
 
@@ -360,19 +360,23 @@ class ImportPage extends Component
     }
 
     /**
-     * What the file suggests (App\Imports\CsvSniffer), the separators of its amounts included. The
-     * thousands separator its amounts show is kept apart too: it is said next to that field when the
-     * settings of a profile, or of an earlier reading, state another one — never put in their place.
+     * What the file suggests (App\Imports\CsvSniffer). The two separators of its amounts are proposed
+     * together, from every amount of the file, or not at all: the decimal separator the first lines
+     * show is not proposed alone. A thousands separator its amounts are written with is kept apart
+     * too: it is said next to that field when the settings of a profile, or of an earlier reading,
+     * state another one — never put in their place. A file that writes none says nothing against a
+     * setting: its amounts are read the same with any.
      *
      * @return array<string, mixed> some keys of App\Imports\CsvProfile::toArray()
      */
     private function suggested(string $content): array
     {
         $found = CsvSniffer::suggest($content);
-        $found = CsvSniffer::separators($content, $found) + $found;
-        $this->fileThousands = $this->formOf($found)['thousands_separator'];
+        $separators = CsvSniffer::separators($content, $found);
+        unset($found['decimal_separator']);
+        $this->fileThousands = $separators['thousands_separator'] ?? '';
 
-        return $found;
+        return $separators + $found;
     }
 
     /**

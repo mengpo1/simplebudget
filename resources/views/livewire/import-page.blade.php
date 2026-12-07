@@ -194,7 +194,7 @@
                             <option value=".">Point (12.50)</option>
                         </select>
                     </div>
-                    @php($thousandsOptions = ['none' => 'Aucun (1234)', ' ' => 'Espace (1 234)', '.' => 'Point (1.234)', ',' => 'Virgule (1,234)', "'" => "Apostrophe (1'234)"])
+                    @php($thousandsOptions = [\App\Livewire\ImportPage::NO_THOUSANDS => 'Aucun (1234)', ' ' => 'Espace (1 234)', '.' => 'Point (1.234)', ',' => 'Virgule (1,234)', "'" => "Apostrophe (1'234)"])
                     <div>
                         <label for="thousands-separator">Séparateur de milliers</label>
                         <select id="thousands-separator" wire:model.live="settings.thousands_separator" required>
@@ -203,15 +203,16 @@
                         </select>
                     </div>
                 </div>
-                {{-- Never chosen in the user's place: proposed when the amounts of the file leave no doubt, asked otherwise. --}}
-                @if (! isset($thousandsOptions[$fileThousands]))
-                    @if (($settings['thousands_separator'] ?? '') === '')
-                        <p class="hint">Les montants de ce fichier ne suffisent pas à proposer le séparateur de milliers : indiquez-le
-                            (« Aucun » si cette banque écrit 1234,56 sans rien entre les milliers).</p>
-                    @endif
-                @elseif ($fileThousands !== ($settings['thousands_separator'] ?? ''))
+                {{-- Never chosen in the user's place: proposed when the amounts of the file leave no doubt, asked otherwise.
+                     A separator the file is written with is told when the setting is another one; a file that writes none
+                     says nothing against a setting. --}}
+                @php($chosenThousands = $settings['thousands_separator'] ?? '')
+                @if (isset($thousandsOptions[$fileThousands]) && $fileThousands !== $chosenThousands)
                     <p class="notice" role="status">D'après les montants de ce fichier, le séparateur de milliers est
-                        « {{ $thousandsOptions[$fileThousands] }} », et non celui indiqué ci-dessus. Vérifiez ce réglage : il n'est pas modifié à votre place.</p>
+                        « {{ $thousandsOptions[$fileThousands] }} »@if ($chosenThousands !== ''), et non celui indiqué ci-dessus. Vérifiez ce réglage : il n'est pas modifié à votre place.@else. Indiquez-le ci-dessus : il n'est pas choisi à votre place.@endif</p>
+                @elseif ($chosenThousands === '')
+                    <p class="hint">Les montants de ce fichier ne suffisent pas à proposer le séparateur de milliers : indiquez-le
+                        (« Aucun » si cette banque écrit 1234,56 sans rien entre les milliers).</p>
                 @endif
 
                 <h3>Profil</h3>
@@ -253,8 +254,8 @@
 
             @if ($invalid > 0)
                 {{-- Never mixed with the lines left out by choice or with the duplicates: these could not be read, or not imported yet. --}}
-                <div class="notice warning" @if ($import->isDraft()) role="alert" @endif>
-                    <p><strong>{{ $invalid }} ligne(s) sur {{ $summary['lines'] }} {{ $import->isDraft() ? 'ne peuvent pas être importées' : 'n\'ont pas été importées' }} :
+                <div class="notice warning">
+                    <p @if ($import->isDraft()) role="alert" @endif><strong>{{ $invalid }} ligne(s) sur {{ $summary['lines'] }} {{ $import->isDraft() ? 'ne peuvent pas être importées' : 'n\'ont pas été importées' }} :
                         {{ $import->isDraft() ? 'elles ne seront pas écrites dans le registre.' : 'elles ne sont pas dans le registre.' }}</strong>
                         Ce ne sont ni des lignes ignorées par choix, ni des doublons. Les totaux et la période ci-dessous ne les comptent pas.</p>
                     <ul>
@@ -342,6 +343,9 @@
                     @endif
                     <button type="button" class="secondary" wire:click="abandon" wire:confirm="Abandonner cet import ? Son fichier sera effacé.">Abandonner</button>
                 </div>
+                @if ($invalid > 0 && $invalid < $summary['lines'] && ! $withoutInvalid)
+                    <p class="hint">Pour confirmer, cochez d'abord la case ci-dessus, ou corrigez la lecture des lignes invalides.</p>
+                @endif
                 @if (($outcomes['undecided'] ?? 0) > 0)
                     <p class="hint">Tranchez d'abord les lignes « à trancher » : aucune n'est rapprochée à votre place.</p>
                 @endif

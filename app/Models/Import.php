@@ -408,7 +408,8 @@ class Import extends Model
 
             $rows = $this->rows()->get(self::LIGHT);
             $invalid = $rows->filter(fn (ImportRow $row) => $row->classification === RowMatch::Invalid)->count();
-            if ($invalid === $rows->count()) {
+            // A statement without any line (an OFX file that only gives a balance) has nothing invalid: as before.
+            if ($invalid > 0 && $invalid === $rows->count()) {
                 throw new DomainException('Aucune ligne de ce relevé ne peut être importée : il n’y a rien à confirmer.');
             }
             if ($invalid > 0 && ! $withoutInvalid) {
@@ -472,12 +473,14 @@ class Import extends Model
 
     /**
      * A mark of what the preview shows — the lines as read, compared and decided. The screen keeps
-     * it and gives it back to confirm(): confirming what was not shown is refused.
+     * it and gives it back to confirm(): confirming what was not shown is refused. Each reading of
+     * the file writes its lines anew, under new identifiers: read again, even to the same lines,
+     * the draft has another mark.
      */
     public function state(): string
     {
         $mark = DB::selectOne(
-            "select md5(coalesce(string_agg(concat_ws('|', position, coalesce(booked_on::text, '-'), coalesce(amount_cents::text, '-'), label, classification, candidates::text, coalesce(decision, '-'), coalesce(transaction_id::text, '-')), ';' order by position), '')) as mark from import_rows where import_id = ?",
+            "select md5(coalesce(string_agg(concat_ws('|', id, position, coalesce(booked_on::text, '-'), coalesce(amount_cents::text, '-'), label, classification, candidates::text, coalesce(decision, '-'), coalesce(transaction_id::text, '-')), ';' order by position), '')) as mark from import_rows where import_id = ?",
             [$this->id],
         );
 

@@ -1311,17 +1311,51 @@ class ImportEngineTest extends TestCase
         $this->assertSame(['draft', 0, true], $written());
         $import->decide(1, null);
 
+        // Accepted, then the file read again elsewhere — with the very same settings, to the very same lines: another
+        // reading is another preview, and what was accepted on the earlier one does not hold for it.
+        $earlier = $import->state();
+        $import->read($this->profile());
+        $this->assertSame(['invalid' => 1, 'new' => 2], $this->classes($import));
+        $this->assertNotSame($earlier, $import->state());
+        $this->assertStringContainsString('a changé depuis l’affichage de cette page', (string) $this->refusalMessage(fn () => $import->confirm($earlier, true)));
+        $this->assertSame(['draft', 0, true], $written());
+
+        // Accepted, then the register changes what a line is compared with: nothing is written, the preview is to be seen again.
+        $earlier = $import->state();
+        $this->manual(-70000, '2026-02-02', 'PRLV LOYER FEVRIER');
+        $this->assertStringContainsString('le registre de ce compte a changé', (string) $this->refusalMessage(fn () => $import->confirm($earlier, true)));
+        $this->assertSame(['draft', 1, true], $written());
+        $this->assertSame(['invalid' => 1, 'new' => 1, 'probable' => 1], $this->classes($import));
+        // The earlier acceptance is not one for the preview as it is now.
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm($earlier, true)));
+
         // Accepted on the preview as it is: the valid lines are written, at once; the invalid one is kept as what it is.
         $import->confirm($import->state(), true);
-        $this->assertSame(['created' => 2, 'invalid' => 1], $this->outcomes($import));
+        // The rent, entered by hand meanwhile, is found again and not created twice; the salary is created.
+        $this->assertSame(['created' => 1, 'invalid' => 1, 'matched' => 1], $this->outcomes($import));
         $this->assertSame([['2026-02-02', -70000, 'PRLV LOYER FEVRIER'], ['2026-02-06', 250000, 'VIR SALAIRE EXEMPLE SA']], $this->register());
         // 1 000,00 - 700,00 + 2 500,00 = 2 800,00.
         $this->assertSame(280000, $this->balance());
         $unread = DB::table('import_rows')->where('position', 3)->first();
         $this->assertSame([null, null, 'Montant illisible.'], [$unread->amount_cents, $unread->transaction_id, $unread->error]);
 
-        // Cancelling it is as before: its two operations go, the invalid line never was one.
+        // Cancelling it is as before: the operation it created goes, the invalid line never was one; the line entered by hand stays.
         $import->fresh()->cancel();
+        // 1 000,00 - 700,00 = 300,00.
+        $this->assertSame([[['2026-02-02', -70000, 'PRLV LOYER FEVRIER']], 30000], [$this->register(), $this->balance()]);
+    }
+
+    public function test_a_statement_without_any_line_is_confirmed_as_before(): void
+    {
+        // An OFX file that gives a balance and no operation: nothing is invalid in it, nothing is asked.
+        $ofx = "OFXHEADER:100\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\n</BANKTRANLIST>\n"
+            ."<LEDGERBAL><BALAMT>1000.00<DTASOF>20260228</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n";
+        $import = Import::start($this->courant, 'releve-vide.ofx', $ofx);
+        $this->assertSame([], $this->classes($import));
+
+        $import->confirm($import->state());
+        $stored = DB::table('imports')->first();
+        $this->assertSame(['confirmed', 100000, '2026-02-28'], [$stored->status, $stored->statement_balance_cents, $stored->statement_balance_on]);
         $this->assertSame([[], 100000], [$this->register(), $this->balance()]);
     }
 
@@ -1646,6 +1680,20 @@ class ImportEngineTest extends TestCase
         // Alice confirms: the two lines stop counting. She could as well have said it is not a transfer.
         Transfer::query()->findOrFail($transfers[0]->id)->confirm();
         $this->assertSame(['income' => 251200 + 9180, 'expense' => -92120, 'funds_in' => 0, 'funds_out' => 0, 'adjustments' => 0], $this->flows());
+    }
+
+    /**
+     * @return string|null the message of what the attempt threw
+     */
+    private function refusalMessage(callable $attempt): ?string
+    {
+        try {
+            $attempt();
+        } catch (\Throwable $refusal) {
+            return $refusal->getMessage();
+        }
+
+        return null;
     }
 
     /**
