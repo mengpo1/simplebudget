@@ -78,9 +78,12 @@ class ImportPagesTest extends TestCase
         $page = $this->page($this->alice, $draft()->id)->assertSee('Étape 2 sur 4')
             ->assertSet('settings.delimiter', ';')->assertSet('settings.date_column', 'Date')->assertSet('settings.label_column', 'Libellé')
             ->assertSet('settings.amount_column', 'Montant')->assertSet('settings.date_format', 'd/m/Y')->assertSet('settings.decimal_separator', ',')
+            // The space of "2 500,00" is proposed too (IMPORT-01): it is no longer for the user to find out.
+            ->assertSet('settings.thousands_separator', ' ')
             ->assertSee('PRLV LOYER FEVRIER');
-        // A wrong setting is said, and nothing is read.
-        $page->set('settings.date_format', 'Y-m-d')->set('settings.thousands_separator', ' ')->call('preview')->assertHasNoErrors()->assertSee('Étape 3 sur 4')->assertSee('Ligne invalide');
+        // A wrong setting is said, and nothing is read: the four lines are announced as not importable, with their reason.
+        $page->set('settings.date_format', 'Y-m-d')->call('preview')->assertHasNoErrors()->assertSee('Étape 3 sur 4')->assertSee('Ligne invalide')
+            ->assertSee('4 ligne(s) sur 4 ne peuvent pas être importées')->assertSee('4 ligne(s) — Date illisible.');
         $this->assertSame(4, DB::table('import_rows')->whereNotNull('error')->count());
         $page->call('remap')->assertSee('Étape 2 sur 4')->set('settings.decimal_separator', '')->call('preview')->assertHasErrors('settings');
 
@@ -110,7 +113,7 @@ class ImportPagesTest extends TestCase
         $this->assertNull($draft()->source);
 
         // The history shows it, and the profile reads the next statement of the same bank without any setting.
-        Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('releve-fevrier.csv')->assertSee('3 créée(s), 0 déjà présente(s), 1 écartée(s)');
+        Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('releve-fevrier.csv')->assertSee('3 créée(s), 0 déjà présente(s), 1 ignorée(s), 0 invalide(s)');
         $this->send($this->alice, $this->courant, 'releve-fevrier-bis.csv', self::CSV);
         $profileId = (string) DB::table('import_profiles')->value('id');
         $next = $this->page($this->alice, $draft('releve-fevrier-bis.csv')->id)->set('profileId', $profileId)->assertSet('settings.date_format', 'd/m/Y')->assertSet('profileName', 'Banque Exemple')
@@ -347,7 +350,10 @@ class ImportPagesTest extends TestCase
         // The line is shown as the file gives it, to be checked and entered by hand.
         $page->assertSee('Dans le fichier : 03/02/2026 · ANNULATION FRAIS · -12,00');
         $page->call('decide', 2, 'create')->assertHasErrors('import');   // not importable by a click: checked and entered by hand
-        $page->call('confirm')->assertHasNoErrors();
+        // Importing the two other lines without it is stated by the user (IMPORT-01), never assumed.
+        $page->assertSee('1 ligne(s) sur 3 ne peuvent pas être importées')->call('confirm')->assertHasErrors('import');
+        $this->assertSame(0, DB::table('transactions')->count());
+        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors();
         $this->assertSame([-70000, 250000], DB::table('transactions')->orderBy('amount_cents')->pluck('amount_cents')->all());
         // 1 000,00 - 700,00 + 2 500,00 = 2 800,00: the reversal of 12,00 is neither an expense nor an income.
         $this->assertSame(280000, $this->courant->balanceOn(CarbonImmutable::parse('2026-12-31')));

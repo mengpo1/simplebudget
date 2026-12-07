@@ -375,10 +375,16 @@ class Import extends Model
      * two imports into one account follow each other, and the second is compared with what the
      * first wrote. If the register changed since the preview, or if one of its lines is by now dated
      * after today (AD-022), nothing is written: the preview is refreshed and the user looks at it again.
+     *
+     * A statement with lines that cannot be imported is confirmed only when the user accepts, on the
+     * preview shown ($seen), to import it without them; one that has no valid line at all is refused.
      */
-    public function confirm(?string $seen = null): void
+    public function confirm(?string $seen = null, bool $withoutInvalid = false): void
     {
-        $stale = DB::transaction(function () use ($seen) {
+        if ($withoutInvalid && $seen === null) {
+            throw new LogicException('Importing without the invalid lines is accepted on a preview that was shown.');
+        }
+        $stale = DB::transaction(function () use ($seen, $withoutInvalid) {
             $account = Account::query()->whereKey($this->account_id)->lockForUpdate()->first();
             if ($account === null) {
                 throw new DomainException('Cet import n’existe pas, ou n’est plus un brouillon.');
@@ -400,8 +406,17 @@ class Import extends Model
                 return true;
             }
 
+            $rows = $this->rows()->get(self::LIGHT);
+            $invalid = $rows->filter(fn (ImportRow $row) => $row->classification === RowMatch::Invalid)->count();
+            if ($invalid === $rows->count()) {
+                throw new DomainException('Aucune ligne de ce relevé ne peut être importée : il n’y a rien à confirmer.');
+            }
+            if ($invalid > 0 && ! $withoutInvalid) {
+                throw new DomainException($invalid.' ligne(s) de ce relevé ne peuvent pas être importées : acceptez explicitement l’import sans elles, ou corrigez d’abord leur lecture.');
+            }
+
             $plan = $tied = $new = [];
-            foreach ($this->rows()->get(self::LIGHT) as $index => $row) {
+            foreach ($rows as $index => $row) {
                 $outcome = $row->planned();
                 if ($outcome === null) {
                     throw new DomainException('Des lignes restent à trancher : rapprochez-les, créez-les ou ignorez-les.');

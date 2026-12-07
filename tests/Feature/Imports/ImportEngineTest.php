@@ -1274,11 +1274,80 @@ class ImportEngineTest extends TestCase
         $this->assertSame([2, 3], DB::table('import_rows')->whereNotNull('error')->orderBy('position')->pluck('position')->all());
         $this->assertSame(0, DB::table('import_rows')->whereNotNull('error')->where(fn ($row) => $row->whereNotNull('amount_cents')->orWhereNotNull('booked_on'))->count(), 'No half-read value is kept.');
         $this->assertThrows(fn () => $import->decide(2, 'create'), DomainException::class);
-        $import->confirm();
+        // Importing without them is a choice the user states (IMPORT-01): until then nothing is written.
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm()));
+        $this->assertSame(0, DB::table('transactions')->count());
+        $import->confirm($import->state(), withoutInvalid: true);
 
         $this->assertSame(['created' => 2, 'invalid' => 2], $this->outcomes($import));
         $this->assertSame([['2026-02-02', -70000, 'PRLV LOYER FEVRIER'], ['2026-02-04', 0, 'MONTANT NUL']], $this->register());
         $this->assertSame(30000, $this->balance());
+    }
+
+    public function test_a_statement_with_invalid_lines_is_confirmed_only_when_importing_without_them_is_accepted_on_its_preview(): void
+    {
+        // The third amount has three decimals: it cannot be read, and is never rounded.
+        $import = $this->preview([
+            ['02/02/2026', 'PRLV LOYER FEVRIER', '-700,00'],
+            ['06/02/2026', 'VIR SALAIRE EXEMPLE SA', '2 500,00'],
+            ['10/02/2026', 'CB LIBRAIRIE MARTIN', '-23,505'],
+        ]);
+        $this->assertSame(['invalid' => 1, 'new' => 2], $this->classes($import));
+        $written = fn (): array => [$import->fresh()->status, DB::table('transactions')->count(), $import->fresh()->source !== null];
+
+        // Not accepted, with or without the mark of the preview: nothing is written.
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm()));
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm($import->state())));
+        // Accepted without saying on which preview: a mistake of the caller, not a way round.
+        $this->assertSame(\LogicException::class, $this->refusal(fn () => $import->confirm(null, true)));
+        // Accepted on a preview that is not the one of the draft: refused like any stale confirmation.
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm(md5('une autre prévisualisation'), true)));
+        $this->assertSame(['draft', 0, true], $written());
+
+        // Accepted on an earlier preview, the draft having changed since: refused too.
+        $earlier = $import->state();
+        $import->decide(1, 'skip');
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm($earlier, true)));
+        $this->assertSame(['draft', 0, true], $written());
+        $import->decide(1, null);
+
+        // Accepted on the preview as it is: the valid lines are written, at once; the invalid one is kept as what it is.
+        $import->confirm($import->state(), true);
+        $this->assertSame(['created' => 2, 'invalid' => 1], $this->outcomes($import));
+        $this->assertSame([['2026-02-02', -70000, 'PRLV LOYER FEVRIER'], ['2026-02-06', 250000, 'VIR SALAIRE EXEMPLE SA']], $this->register());
+        // 1 000,00 - 700,00 + 2 500,00 = 2 800,00.
+        $this->assertSame(280000, $this->balance());
+        $unread = DB::table('import_rows')->where('position', 3)->first();
+        $this->assertSame([null, null, 'Montant illisible.'], [$unread->amount_cents, $unread->transaction_id, $unread->error]);
+
+        // Cancelling it is as before: its two operations go, the invalid line never was one.
+        $import->fresh()->cancel();
+        $this->assertSame([[], 100000], [$this->register(), $this->balance()]);
+    }
+
+    public function test_a_statement_without_any_valid_line_is_never_confirmed(): void
+    {
+        // A dot where the profile says a comma, and a day that does not exist.
+        $import = $this->preview([['02/02/2026', 'PRLV LOYER FEVRIER', '-700.00'], ['31/02/2026', 'JOUR INEXISTANT', '-1,00']]);
+        $this->assertSame(['invalid' => 2], $this->classes($import));
+
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm()));
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm($import->state(), true)));
+        // Still a draft, with its file: it can be read otherwise, or abandoned.
+        $this->assertSame(['draft', 0], [$import->fresh()->status, DB::table('transactions')->count()]);
+        $this->assertNotNull($import->fresh()->source);
+        $this->assertSame(100000, $this->balance());
+    }
+
+    public function test_accepting_to_import_without_invalid_lines_changes_nothing_for_a_statement_that_has_none(): void
+    {
+        $import = $this->preview(self::FEBRUARY);
+        $import->confirm($import->state(), true);
+
+        $this->assertSame(['created' => 9], $this->outcomes($import));
+        // 1 000,00 + 2 512,00 - 921,20 = 2 590,80.
+        $this->assertSame(100000 + self::FEBRUARY_INCOME + self::FEBRUARY_EXPENSE, $this->balance());
+        $this->assertSame(259080, $this->balance());
     }
 
     public function test_a_preview_that_is_no_longer_true_is_not_confirmed(): void

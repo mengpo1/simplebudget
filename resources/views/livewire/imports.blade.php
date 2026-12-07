@@ -76,7 +76,7 @@
                         <td>{{ $import->account->name }}</td>
                         <td>{{ $import->filename }} <span class="hint">({{ strtoupper($import->format) }}{{ $import->profile_name ? ', profil « '.$import->profile_name.' »' : '' }})</span></td>
                         <td>{{ $import->user->name }}</td>
-                        <td>{{ $import->created_count }} créée(s), {{ $import->matched_count }} déjà présente(s), {{ $import->left_out_count }} écartée(s)</td>
+                        <td>{{ $import->created_count }} créée(s), {{ $import->matched_count }} déjà présente(s), {{ $import->skipped_count }} ignorée(s), {{ $import->invalid_count }} invalide(s)</td>
                         <td>{{ $import->isConfirmed() ? 'Confirmé' : 'Annulé le '.$import->cancelled_at?->format('d/m/Y') }}</td>
                         <td><a href="{{ route('imports.show', ['id' => $import->id]) }}">Détail</a></td>
                     </tr>

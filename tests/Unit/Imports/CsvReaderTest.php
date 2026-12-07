@@ -833,6 +833,42 @@ class CsvReaderTest extends TestCase
 
     // --- Sample ---------------------------------------------------------------------------------
 
+    public function test_a_thin_space_between_thousands_is_the_space_a_profile_declares_and_nothing_else(): void
+    {
+        // The four spaces a bank writes: plain, no-break, narrow no-break, thin.
+        $content = "Date;Libellé;Montant\n"
+            ."13/02/2026;PLAIN;2 790,00\n13/02/2026;NO-BREAK;2\u{00A0}790,00\n13/02/2026;NARROW;2\u{202F}790,00\n13/02/2026;THIN;2\u{2009}790,00\n"
+            ."14/02/2026;TWO GROUPS;-1\u{2009}234\u{2009}567,89\n15/02/2026;AROUND;\u{2009}-12,50\u{2009}€\n";
+
+        $lines = self::lines($content, ['thousands_separator' => ' ']);
+        $this->assertSame([279000, 279000, 279000, 279000, -123456789, -1250], array_map(fn (StatementLine $line) => $line->amountCents, $lines));
+        $this->assertSame([null, null, null, null, null, null], array_map(fn (StatementLine $line) => $line->error, $lines));
+        // What the file says is kept as it is.
+        $this->assertSame("2\u{2009}790,00", $lines[3]->raw['Montant']);
+
+        // Not declared, or another separator declared: the grouped amounts are refused, never read another way.
+        foreach (['', '.', "'"] as $thousands) {
+            $lines = self::lines($content, ['thousands_separator' => $thousands]);
+            $this->assertSame([null, null, null, null, null, -1250], array_map(fn (StatementLine $line) => $line->amountCents, $lines), "séparateur « {$thousands} »");
+            $this->assertSame(array_fill(0, 5, 'Montant illisible.'), array_map(fn (StatementLine $line) => $line->error, array_slice($lines, 0, 5)));
+        }
+
+        // In the debit and credit columns too.
+        $two = "Date;Libellé;Débit;Crédit\n13/02/2026;LOYER;1\u{2009}900,00;\n27/02/2026;SALAIRE;;2\u{2009}790,00\n";
+        $settings = ['amount_column' => null, 'debit_column' => 'Débit', 'credit_column' => 'Crédit', 'debit_sign' => 'positive'];
+        $this->assertSame([-190000, 279000], array_map(fn (StatementLine $line) => $line->amountCents, self::lines($two, $settings + ['thousands_separator' => ' '])));
+        $this->assertSame([null, null], array_map(fn (StatementLine $line) => $line->amountCents, self::lines($two, $settings)));
+    }
+
+    public function test_the_shared_amount_reader_is_as_it_was_for_the_thin_space(): void
+    {
+        // cents() also reads the schedule of a loan, which this lot leaves unchanged: the thin space is
+        // turned into a plain one by the reader of statements, before cents() is called.
+        $this->assertNull(CsvReader::cents("2\u{2009}790,00", ',', ' '));
+        $this->assertSame(279000, CsvReader::cents(CsvReader::spaces("2\u{2009}790,00"), ',', ' '));
+        $this->assertSame('2 790,00', CsvReader::spaces(" 2\u{00A0}790,00\u{202F}"));
+    }
+
     public function test_the_sample_gives_the_columns_and_the_first_lines_as_they_are(): void
     {
         $content = "Préambule\nDate;Libellé;Montant\n\n05/01/2026; UN ;-1,00\n06/01/2026;DEUX;abc\n07/01/2026;TROIS;-3,00\n";

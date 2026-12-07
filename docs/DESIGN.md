@@ -176,8 +176,10 @@ ni réglage, ni moyen de s'y soustraire.
 - **Reprise des réglages** (Q3, ajout 8) : à la lecture d'un CSV, les réglages du dernier import que la
   personne a confirmé sur ce compte sont déjà en place, tous modifiables. La reprise se limite aux imports de
   la personne elle-même (test négatif : les réglages d'un autre membre ne sont jamais repris).
-- Lignes invalides et séparateur de milliers : limite connue (`FINANCE.md` §5), objet d'une correction ciblée
-  proposée à part (`ROADMAP.md`).
+- Lignes invalides et séparateur de milliers : traités par la correction ciblée IMPORT-01 (AD-031 ;
+  `FINANCE.md`, R-14 et R-16) — avertissement, motifs, accès aux lignes, retour aux réglages, acceptation
+  explicite d'un import partiel. UX-06 conserve ces éléments, leurs textes et leurs règles ; seule leur
+  présentation change.
 
 ### 4.5 Écrans de suivi et d'organisation (UX-07)
 
@@ -438,4 +440,4 @@ Fenêtre de 390 × 844 px, au toucher.
 - **Série claire des graphiques** : `#84B9F3` a un contraste de 2,06:1 sur blanc, sous le seuil de 3:1 des
   éléments graphiques. Les deux bleus actuels sont conservés tels que validés ; chaque graphique est doublé
   de son tableau. À réexaminer à la passe d'accessibilité de UX-08.
-- **Séparateur de milliers à l'import** : `FINANCE.md` §5.
+- **Séparateur de milliers à l'import** : traité par IMPORT-01 (AD-031) ; limites restantes dans `FINANCE.md` §5.

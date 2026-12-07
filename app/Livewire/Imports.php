@@ -141,7 +141,9 @@ class Imports extends Component
                 ->withCount([
                     'rows as created_count' => fn ($rows) => $rows->where('outcome', 'created'),
                     'rows as matched_count' => fn ($rows) => $rows->whereIn('outcome', ['matched', 'duplicate']),
-                    'rows as left_out_count' => fn ($rows) => $rows->whereIn('outcome', ['skipped', 'invalid']),
+                    // Told apart: left out by choice is a decision, invalid is a line the import could not take.
+                    'rows as skipped_count' => fn ($rows) => $rows->where('outcome', 'skipped'),
+                    'rows as invalid_count' => fn ($rows) => $rows->where('outcome', 'invalid'),
                 ])
                 ->orderByDesc('confirmed_at')->orderBy('id')->paginate(20),
         ]);

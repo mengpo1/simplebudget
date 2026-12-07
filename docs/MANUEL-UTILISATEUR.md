@@ -128,8 +128,10 @@ Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérat
    les colonnes et les montants. Les valeurs proposées viennent du fichier : contrôlez-les sur le tableau
    « Début du fichier, lu ainsi », puis « Prévisualiser ».
 3. **Prévisualisation.** Rien n'est encore écrit. Chaque ligne est comparée au registre et peut être
-   décidée une à une. « Confirmer l'import » écrit tout, ou rien.
-4. **Rapport.** Ce qui a été créé, reconnu déjà présent ou écarté ; à relire dans « Historique », « Détail ».
+   décidée une à une. Un avertissement annonce les lignes qui ne peuvent pas être importées. « Confirmer
+   l'import » écrit tout, ou rien.
+4. **Rapport.** Ce qui a été créé, reconnu déjà présent, ignoré par choix ou laissé de côté comme invalide ;
+   à relire dans « Historique », « Détail ».
 
 - **Profil de colonnes.** À l'étape 2, vous désignez les colonnes « Date de l'opération », « Libellé » et,
   au besoin, « Référence bancaire », le « Format des dates », puis les montants : « Une colonne, avec un
@@ -156,17 +158,31 @@ Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérat
   identifiant unique par opération, jamais répété » : dans le doute, laissez « Une référence quelconque ».
   Avec deux colonnes, l'« Écriture des débits » se déclare et n'est jamais devinée. Le solde indiqué par
   un relevé est comparé au solde calculé, sans rien ajuster (section 7).
-- **Montants de mille euros ou plus.** À l'étape 2, le « Séparateur de milliers » n'est pas proposé d'après
-  le fichier : sans profil enregistré, il est réglé d'avance sur « Aucun (1234) ». Si votre banque écrit
-  « 2 790,00 », choisissez « Espace (1 234) », ou le séparateur qu'elle emploie, et enregistrez ces réglages
-  comme profil : choisi au relevé suivant, il les reprendra. Sinon chaque montant de mille euros ou plus devient
-  une « Ligne invalide », au motif « Montant illisible », et n'est pas importé — un salaire, un loyer, un gros
-  virement —, et l'import se confirme quand même. Avant « Confirmer l'import », lisez donc « Lignes
-  invalides » dans le résumé de la prévisualisation. S'il n'est pas à zéro, cherchez ces lignes dans la
-  liste : si leur motif est « Montant illisible », « Modifier la lecture du fichier » ramène à l'étape 2, où
-  vous corrigez le réglage. Après un import confirmé, un solde qui ne correspond pas à celui de la banque et
-  des montants élevés absents du registre sont le signe de ce réglage : annulez l'import (« Historique »,
-  « Détail ») et refaites-le.
+- **Séparateur de milliers.** À l'étape 2, le « Séparateur décimal » et le « Séparateur de milliers » sont
+  proposés d'après tous les montants du fichier : « Espace (1 234) » si votre banque écrit « 2 790,00 »,
+  « Aucun (1234) » si aucun montant n'en porte. L'espace peut être ordinaire, insécable ou fine. Vérifiez-les
+  sur le tableau « Début du fichier, lu ainsi ». Quand les montants ne permettent pas de trancher — « 1.234 »
+  peut valoir mille deux cent trente-quatre euros, ou un euro et des millièmes —, le champ affiche
+  « Choisir… » et « Prévisualiser » attend votre choix : rien n'est supposé à votre place. Un profil
+  enregistré s'applique tel que vous l'avez enregistré ; si les montants du fichier montrent un autre
+  séparateur, un message le signale sous les réglages, sans rien modifier.
+- **Lignes qui ne peuvent pas être importées.** Si une date ou un montant ne se lit pas, la prévisualisation
+  l'annonce dans un encadré : le nombre de lignes concernées, leurs motifs (« Montant illisible », « Date
+  illisible », « Datée dans le futur »…), « Voir ces lignes » et, pour un CSV, « Modifier la lecture du
+  fichier », qui ramène à l'étape 2 avec vos réglages. Ces lignes ne sont ni des lignes ignorées par choix,
+  ni des doublons ; les totaux et la période affichés ne les comptent pas. Un motif « Montant illisible »
+  sur les montants de mille euros ou plus vient presque toujours du séparateur de milliers ; « Date
+  illisible » sur toutes les lignes, du format des dates. Corrigez le réglage et prévisualisez de nouveau.
+- **Importer sans les lignes invalides.** Si elles ne peuvent pas être lues — une ligne abîmée, une
+  opération datée après aujourd'hui —, cochez « J'importe ce relevé sans ses … ligne(s) invalide(s) » :
+  « Confirmer l'import » n'est disponible qu'ensuite. La case n'est jamais cochée d'avance, et elle se décoche
+  dès que la prévisualisation change (une ligne décidée, le fichier relu). Les lignes valides sont alors
+  importées ; les autres restent à saisir à la main après vérification, et le rapport comme l'historique
+  rappellent leur nombre : « … créée(s), … déjà présente(s), … ignorée(s), … invalide(s) ». Un relevé dont
+  aucune ligne ne se lit ne se confirme pas : modifiez sa lecture, ou abandonnez-le.
+- **Après un import.** Un solde qui ne correspond pas à celui de la banque et des montants absents du
+  registre : ouvrez « Historique », « Détail » ; si des lignes y sont dites invalides, annulez l'import et
+  refaites-le avec les bons réglages, ou saisissez ces lignes à la main.
 
 ## 5. Catégorisation
 

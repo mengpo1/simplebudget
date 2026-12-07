@@ -22,6 +22,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -37,6 +38,9 @@ class ImportPage extends Component
     use WithPagination;
 
     private const PER_PAGE = 50;
+
+    /** "No thousands separator" as a field of the form: an empty field means "not chosen yet", never "none". */
+    private const NO_THOUSANDS = 'none';
 
     public string $importId = '';
 
@@ -62,6 +66,13 @@ class ImportPage extends Component
     /** The mark of the preview last shown (App\Models\Import::state()), given back when confirming. */
     public string $seen = '';
 
+    /** Ticked on the preview shown, and for it only: the statement is imported without its invalid lines. */
+    public bool $withoutInvalid = false;
+
+    /** The thousands separator the amounts of the file show, as a field of the form; '' when they do not say. */
+    #[Locked]
+    public string $fileThousands = '';
+
     public ?string $notice = null;
 
     public function mount(string $id): void
@@ -71,7 +82,7 @@ class ImportPage extends Component
 
         if ($import->isDraft() && $import->format === 'csv' && $import->previewed_at === null) {
             $this->mapping = true;
-            $this->settings = $this->formOf(CsvSniffer::suggest($import->content()));
+            $this->settings = $this->formOf($this->suggested($import->content()));
         }
     }
 
@@ -82,7 +93,7 @@ class ImportPage extends Component
         $profile = ctype_digit($this->profileId) ? ImportProfile::query()->find((int) $this->profileId) : null;
         if ($profile === null) {
             $this->profileId = '';
-            $this->settings = $this->formOf(CsvSniffer::suggest($this->draft()->content()));
+            $this->settings = $this->formOf($this->suggested($this->draft()->content()));
             $this->profileName = '';
 
             return;
@@ -112,7 +123,10 @@ class ImportPage extends Component
         abort_unless($import->format === 'csv', 404);
         $this->begin();
         $this->mapping = true;
-        $this->settings = $this->formOf($import->settings ?? CsvSniffer::suggest($import->content()));
+        $this->withoutInvalid = false;
+        // The settings of the last reading are kept as they are; what the file shows is said next to them.
+        $suggested = $this->suggested($import->content());
+        $this->settings = $this->formOf($import->settings ?? $suggested);
         $this->profileName = (string) $import->profile_name;
     }
 
@@ -127,6 +141,13 @@ class ImportPage extends Component
             'settings.*' => ['nullable', 'string', 'max:255'],
             'profileName' => [Rule::requiredIf($this->saveProfile), 'nullable', 'string', 'max:80'],
         ], ['profileName.required' => 'Donnez un nom au profil à enregistrer.']);
+        // Reading the file again is another preview: what was accepted on the earlier one is forgotten.
+        $this->withoutInvalid = false;
+        if (($this->settings['thousands_separator'] ?? '') === '') {
+            $this->addError('settings', 'Indiquez le séparateur de milliers de ce fichier, ou « Aucun » si cette banque n’en écrit pas.');
+
+            return;
+        }
 
         try {
             $profile = CsvProfile::fromArray($this->settingsFromForm());
@@ -170,6 +191,7 @@ class ImportPage extends Component
     public function decide(mixed $position = null, mixed $choice = null): void
     {
         $this->begin();
+        $this->withoutInvalid = false;
         try {
             // Whatever the browser sends: a line number of this statement and a text, or a refusal.
             if (! is_int($position) || $position < 1 || $position > CsvReader::MAX_LINES || ! is_string($choice)) {
@@ -188,12 +210,13 @@ class ImportPage extends Component
         $this->begin();
         try {
             // Confirmed already (a second click, another window): said, not answered by "not found".
-            Import::findOrNotFound($this->importId)->confirm($this->seen);
+            Import::findOrNotFound($this->importId)->confirm($this->seen, $this->withoutInvalid);
         } catch (DomainException $refusal) {
             $this->addError('import', $refusal->getMessage());
 
             return;
         }
+        $this->withoutInvalid = false;
         $this->show = '';
         $this->resetPage();
         $this->notice = 'Import confirmé.';
@@ -248,7 +271,10 @@ class ImportPage extends Component
             }
         } else {
             $data['summary'] = $this->summary($import);
-            $this->seen = $import->isDraft() ? $import->state() : '';
+            // Importing without the invalid lines is accepted for one preview: another one shown, it is asked again.
+            $state = $import->isDraft() ? $import->state() : '';
+            $this->withoutInvalid = $this->withoutInvalid && $state !== '' && hash_equals($state, $this->seen);
+            $this->seen = $state;
             $data['rows'] = $import->rows()
                 ->when(RowMatch::tryFrom($this->show) !== null, fn ($rows) => $rows->where('classification', $this->show))
                 ->paginate(self::PER_PAGE);
@@ -281,7 +307,7 @@ class ImportPage extends Component
     private function summary(Import $import): array
     {
         // Plain rows, a few columns: a statement may hold thousands of lines, and this runs at every display.
-        $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'from' => null, 'to' => null, 'sign_mismatches' => 0];
+        $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'from' => null, 'to' => null, 'sign_mismatches' => 0, 'reasons' => []];
         foreach ($import->rows()->toBase()->reorder()->get(['booked_on', 'amount_cents', 'error', 'classification', 'decision', 'outcome']) as $row) {
             $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision)->value ?? 'undecided';
             $summary['lines']++;
@@ -289,6 +315,9 @@ class ImportPage extends Component
             $summary['outcomes'][$outcome] = ($summary['outcomes'][$outcome] ?? 0) + 1;
             if ($row->error !== null) {
                 $summary['sign_mismatches'] += str_contains($row->error, CsvReader::DEBIT_SIGN_MISMATCH) ? 1 : 0;
+                // The day of a line dated after today is written in its reason: left out here, so that these lines count together.
+                $reason = (string) preg_replace('/ \(\d{2}\/\d{2}\/\d{4}\)/', '', $row->error);
+                $summary['reasons'][$reason] = ($summary['reasons'][$reason] ?? 0) + 1;
 
                 continue;
             }
@@ -302,6 +331,7 @@ class ImportPage extends Component
         }
         $summary['from'] = $summary['from'] === null ? null : CarbonImmutable::parse($summary['from']);
         $summary['to'] = $summary['to'] === null ? null : CarbonImmutable::parse($summary['to']);
+        arsort($summary['reasons']);
 
         return $summary;
     }
@@ -330,6 +360,22 @@ class ImportPage extends Component
     }
 
     /**
+     * What the file suggests (App\Imports\CsvSniffer), the separators of its amounts included. The
+     * thousands separator its amounts show is kept apart too: it is said next to that field when the
+     * settings of a profile, or of an earlier reading, state another one — never put in their place.
+     *
+     * @return array<string, mixed> some keys of App\Imports\CsvProfile::toArray()
+     */
+    private function suggested(string $content): array
+    {
+        $found = CsvSniffer::suggest($content);
+        $found = CsvSniffer::separators($content, $found) + $found;
+        $this->fileThousands = $this->formOf($found)['thousands_separator'];
+
+        return $found;
+    }
+
+    /**
      * @param  array<string, mixed>  $settings  as App\Imports\CsvProfile::toArray(), possibly partial
      * @return array<string, mixed> every field of the form, as text
      */
@@ -342,7 +388,12 @@ class ImportPage extends Component
             'skip_lines' => (string) ($settings['skip_lines'] ?? 0),
             'date_format' => (string) ($settings['date_format'] ?? ''),
             'decimal_separator' => (string) ($settings['decimal_separator'] ?? ''),
-            'thousands_separator' => (string) ($settings['thousands_separator'] ?? ''),
+            // Never assumed: without a proposal the field stays empty, and the user chooses.
+            'thousands_separator' => match ($settings['thousands_separator'] ?? null) {
+                null => '',
+                '' => self::NO_THOUSANDS,
+                default => (string) $settings['thousands_separator'],
+            },
             'date_column' => (string) ($settings['date_column'] ?? ''),
             'label_column' => (string) (($settings['label_columns'] ?? [])[0] ?? ''),
             'label_column_2' => (string) (($settings['label_columns'] ?? [])[1] ?? ''),
@@ -372,7 +423,7 @@ class ImportPage extends Component
             'skip_lines' => ctype_digit($text('skip_lines')) ? min((int) $text('skip_lines'), 1000) : 0,
             'date_format' => $text('date_format'),
             'decimal_separator' => $text('decimal_separator'),
-            'thousands_separator' => $text('thousands_separator'),
+            'thousands_separator' => $text('thousands_separator') === self::NO_THOUSANDS ? '' : $text('thousands_separator'),
             'date_column' => $text('date_column'),
             'label_columns' => array_values(array_filter([$text('label_column'), $text('label_column_2')], fn (string $column) => $column !== '')),
             'amount_column' => $two ? null : $text('amount_column'),
