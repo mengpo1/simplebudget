@@ -172,6 +172,7 @@ construction de l'image Docker sont exécutées par la CI GitHub.
 | [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md) | Exigences |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Décisions validées et décisions d'architecture |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Stratégie, pile technique, modèle |
+| [docs/DESIGN.md](docs/DESIGN.md) | Refonte de l'interface : structure, design system, maquettes, critères de réception |
 | [docs/FINANCE.md](docs/FINANCE.md) | Invariants et règles financières |
 | [docs/UPSTREAM.md](docs/UPSTREAM.md) | Projets de référence et réutilisation |
 | [docs/SECURITY.md](docs/SECURITY.md) | Menaces, protections et limites |

@@ -216,3 +216,64 @@ Les choix qui en découlent sont consignés en AD-026.
 | Image officielle `postgres:16` | Contient `pg_dump`, `pg_restore`, `gpg` et `sha256sum` ; l'image applicative ne contient aucun client PostgreSQL | Aucun outil ajouté à l'image applicative, aucun service de sauvegarde |
 | GnuPG (`gpg --encrypt --recipient-file`) | Chiffrement à clé publique sans trousseau ni base de confiance ; présent sur l'hôte de développement (2.4) et dans l'image PostgreSQL | Retenu : seule la clé publique est sur le serveur. `age` (plus simple, mais à installer partout) écarté |
 | Fortify (double authentification) | Secret TOTP et codes de secours chiffrés avec `APP_KEY` ; mots de passe hachés, indépendants de la clé | `APP_KEY` est un secret de restauration, conservé hors des sauvegardes |
+
+## 12. Ergonomie et design (UX-00)
+
+Étude faite pendant l'audit UX-00 (décembre 2026), en lecture seule. Les choix qui en découlent sont dans
+`DESIGN.md` et AD-030. Hors les pictogrammes cités en fin de section, rien n'est repris dans le dépôt.
+
+**Firefly III et Actual Budget.** Code aux commits épinglés (§1) et démonstrations publiques, observées à
+1440 × 900, 820 × 1180 et 390 × 844 sans rien y modifier. Aucun code ni élément graphique n'est repris.
+
+| Mesure à 1440 × 900 | Firefly III | Actual Budget |
+|---|---|---|
+| Opérations visibles au premier écran de la liste | 3 | 24 |
+| Hauteur d'une ligne d'opération | 52 px | 32 px |
+| Colonnes de la liste | 11 | 8 |
+| Liens du menu | 27, sur deux niveaux | 4, plus les comptes |
+| Largeur de la page dans une fenêtre de 390 px | 776 px, déborde | 390 px |
+
+- **Repris comme principes** : la liste d'abord, les graphiques après ; lignes d'une seule hauteur, montants
+  à droite en chiffres tabulaires ; catégorie modifiable depuis la ligne et compteur permanent des opérations
+  non catégorisées ; un seul menu d'actions sur la sélection ; filtres actifs en pastilles, retirables un par
+  un, portés par l'adresse ; aperçu d'import ligne à ligne ; sur téléphone, une liste groupée par date, sans
+  défilement horizontal ; vraies tables, lien d'évitement, zoom libre.
+- **Adaptés** : comptes dans le menu, sans les soldes ; barre de navigation basse sur téléphone, avec les
+  mêmes liens, placés par la feuille de style ; annulation ciblée, juste après une action groupée ou un import.
+- **Écartés ou reportés** : menu découpé selon le vocabulaire comptable ; refonte « aérée » qui réduit le
+  nombre de lignes visibles ; camemberts multiples ; tableau de bord de quatre écrans de haut ; assistant
+  d'import en six écrans sans aperçu du résultat ; langage de requête à la place de filtres ; table
+  d'ordinateur servie telle quelle au téléphone ; moteur de règles, tant que l'apprentissage par libellé
+  suffit ; filtres enregistrés (les filtres sont dans l'adresse : les favoris du navigateur suffisent) ;
+  total de la sélection et tableau croisé des catégories par mois, reportés par le porteur (AD-030).
+- Tout ce qui est repris se réalise avec Blade et Livewire seuls. Limite de l'étude : les retours
+  d'utilisateurs des deux projets n'ont été lus qu'à travers des résumés.
+
+**UI UX Pro Max** (skill de design pour assistants). Employé hors dépôt (AD-030, Q7) : rien n'est installé
+dans le dépôt ni dans le harnais, et aucun de ses fichiers, tables ou scripts n'y est copié.
+
+| Point | Constat (vérifié) |
+|---|---|
+| Dépôt | `nextlevelbuilder/ui-ux-pro-max-skill` sur GitHub, public ; cloné en lecture seule hors du dépôt, envoi vers l'amont désactivé |
+| Version et commit | 2.15.0 (`skill.json`, `plugin.json`) ; commit `10c940056cce709c05df020b40e7113d62b3a30e` du 2026-12-06, 136 commits après l'étiquette `v2.15.0` |
+| Licence | MIT, © 2024 Next Level Builder ; compatible avec AGPL-3.0-or-later ; la mention de copyright suivrait toute copie |
+| Contenu | Skill étudié : 92 fichiers, 4,1 Mo, relevés pendant l'audit (le périmètre exact de ce décompte n'a pas été conservé ; au commit épinglé, le dépôt entier compte 787 fichiers, dont 89 sous `.claude/skills/ui-ux-pro-max/`) : une consigne de 243 lignes en anglais, des tables CSV (styles, palettes, typographies, graphiques, règles d'ergonomie, conseils par pile technique dont Laravel) et six scripts Python |
+| Scripts | Bibliothèque standard de Python uniquement ; ni accès réseau, ni sous-processus ; ils n'écrivent un fichier que sur option explicite, dans le dossier indiqué ; leurs 280 tests unitaires passent sous Python 3.13 |
+| Non exécuté | L'installateur npm `ui-ux-pro-max-cli` (2.5.0) |
+
+| Retenu, après tri | Écarté, et pourquoi |
+|---|---|
+| Le gabarit « menu latéral, tableau filtrable, panneau de détail » d'une application de gestion | Sa première proposition, fond sombre translucide et polices manuscrites : illisible pour des tableaux de montants |
+| Le style sobre de type suisse et ses règles d'accessibilité : contraste de 4,5:1, focus visible, cibles tactiles de 44 px, mouvement réduit | L'import de polices depuis Google Fonts : bloqué par la politique de sécurité de contenu et contraire à l'auto-hébergement |
+| Des valeurs de ses palettes « finances personnelles » et « banque » claire, après recalcul des contrastes | Son vert d'accent `#059669` pour du texte : 3,8:1 sur blanc ; remplacé par `#047857` (5,5:1) |
+| Ses règles de graphiques : colonnes ou courbe pour une évolution, barres triées pour comparer, pas de camembert, jamais la couleur seule | Les animations par bibliothèque JavaScript : dépendance nouvelle sans besoin |
+| Sa liste de contrôle d'ergonomie : lien d'évitement, hiérarchie des titres, états vides, résumé d'erreurs | Le conseil « Vite et Tailwind » : une chaîne de construction que le projet n'a pas et dont il n'a pas besoin |
+
+Ses recommandations se trient : une partie contredit les contraintes du projet. Les jetons et les règles de
+`DESIGN.md` §5 ont été écrits pour le projet. Pour refaire l'étude, cloner le dépôt à ce commit, hors du dépôt
+du projet ; le copier dans `.claude/skills/` n'est pas retenu (`ROADMAP.md`, « Reporté volontairement »).
+
+**Lucide** (pictogrammes). Vingt-neuf pictogrammes du paquet npm `lucide-static` 1.88.0 sont copiés sans
+modification dans les maquettes (`docs/design/maquettes/`), en SVG dans les pages ; aucune dépendance n'est
+installée. Licence ISC, © 2026 Lucide Icons and Contributors ; quinze d'entre eux dérivent du projet Feather,
+licence MIT, © 2013-present Cole Bemis. Provenance, empreinte du paquet et fichiers : `THIRD_PARTY_NOTICES.md`.

@@ -22,21 +22,28 @@ synchronisation bancaire.
 **La feuille de route principale est achevée** (2026-12-04) : ses neuf lots, du LOT-00 au LOT-08, sont
 terminés, validés par le porteur et fusionnés dans `main`.
 
-### Phase en cours : installation et validation utilisateur de la version `1.0.0-rc.1`
+### Phase en cours : validation utilisateur de la version `1.0.0-rc.1` et refonte de l'interface
 
-Aucun lot n'est en cours. Le dernier, le LOT-08, a été validé définitivement par le porteur le 2026-12-04,
-avec les décisions AD-026 à AD-029 : commit final `96dfbee`, PR nº 9 fusionnée dans `main`, commit de fusion
-`5eb3afc`. Le projet passe à l'installation et à la validation par l'utilisateur de la version candidate
-`1.0.0-rc.1` (fichier `VERSION`). À l'ouverture de cette phase :
+Le dernier lot de la feuille de route principale, le LOT-08, a été validé définitivement par le porteur le
+2026-12-04, avec les décisions AD-026 à AD-029 : commit final `96dfbee`, PR nº 9 fusionnée dans `main`, commit
+de fusion `5eb3afc`. Le projet est alors passé à l'installation et à la validation par l'utilisateur de la
+version candidate `1.0.0-rc.1` (fichier `VERSION`).
 
-- aucun développement supplémentaire n'est demandé ; la suite attend un mandat du porteur ;
+Le porteur a ensuite mandaté une refonte de l'interface, par lots (« Refonte de l'interface », plus bas).
+L'audit UX-00 est clos et validé définitivement le 2026-12-07 (AD-030). **Le lot suivant est le UX-01**,
+mandaté le même jour : il commence après la fusion de la clôture documentaire de UX-00. Pendant cette phase :
+
+- seuls les lots mandatés sont développés, une branche et une PR par lot ; UX-02 attend la validation de
+  UX-01 par le porteur ;
+- aucune intervention sur l'installation de production ;
 - les lots bancaires ne sont pas engagés : leur état, plus bas, est inchangé ;
 - aucune étiquette, release ni image n'est publiée ; le passage de `1.0.0-rc.1` à `1.0.0` reste une décision
   du porteur ;
-- le harnais et la CI ne sont pas modifiés ;
-- les limites résiduelles documentées sont conservées (`FINANCE.md` §5, `SECURITY.md` §3, et ci-dessous) ;
-- rien n'a encore été éprouvé sur une installation réelle ni sur des relevés réels : c'est l'objet de cette
-  phase.
+- le harnais et la CI ne sont pas modifiés, hors le contrôle ciblé autorisé pour UX-01 (AD-030, Q6) ;
+- les limites résiduelles documentées sont conservées (`FINANCE.md` §5, `SECURITY.md` §3, `DESIGN.md` §9, et
+  ci-dessous) ;
+- l'audit et les maquettes n'ont employé que des données synthétiques et une installation d'essai isolée ;
+  aucun résultat d'essai sur une installation réelle ou sur des relevés réels n'est consigné dans ce dépôt.
 
 ### Dernier lot terminé : LOT-08
 
@@ -145,6 +152,34 @@ consultés — en particulier le job `static-analysis` (PHPStan/Larastan), qui n
 l'environnement cloud — et une erreur est corrigée avant de poursuivre : les erreurs d'analyse statique ne
 s'accumulent pas d'un commit à l'autre, et aucun contrôle n'est désactivé ni contourné pour les faire taire.
 
+## Refonte de l'interface (lots UX)
+
+Mandat du porteur ; arbitrages définitifs du 2026-12-07 (AD-030). Référence commune des lots : `DESIGN.md`
+(structure, principes des écrans, design system, maquettes, critères de réception, vérification, limites).
+Chaque lot livre des écrans utilisables et laisse l'application entièrement fonctionnelle. Aucun ne modifie
+une règle financière, le modèle de données, une migration, une permission ou une adresse. L'ordre suit la
+fréquence d'usage : navigation, registre et catégorisation avant l'accueil.
+
+| Lot | Contenu | Fini quand | Statut |
+|---|---|---|---|
+| UX-00 | Audit de l'interface de la `1.0.0-rc.1` sur une installation isolée et un jeu synthétique (25 écrans à trois tailles, douze tâches mesurées, accessibilité) ; étude de l'ergonomie de Firefly III et d'Actual Budget et du skill UI UX Pro Max, hors dépôt (`UPSTREAM.md` §12) ; design system ; maquettes ; feuille de route ; objectifs mesurables. Aucune ligne de code applicatif modifiée. | Arbitrages rendus et consignés : `DESIGN.md`, `design/`, AD-030. | terminé — validé définitivement par le porteur le 2026-12-07 |
+| UX-01 | Fondations : design system CSS commun (feuille de style à jetons) ; nouvelle structure générale de l'application (menu latéral, barre du bas sur tablette et téléphone) ; navigation responsive regroupée ; composants Blade de base (bouton, carte, champ, tableau, pastille, message) ; accessibilité, focus et navigation au clavier ; pages d'erreur en français ; messages de résultat visibles à proximité des actions ; contrôle ciblé du harnais (AD-030, Q6). Avec la navigation viennent deux lectures nouvelles, chacune avec son test négatif : la liste « Mes comptes » (noms seuls) et le compteur d'opérations à catégoriser du menu. « Virements » garde un accès visible tant que son onglet n'existe pas (UX-02). Toutes les routes, les permissions et les fonctionnalités sont préservées ; le contenu métier du registre, de l'accueil et des autres écrans n'est pas encore refondu. | Tous les écrans s'affichent dans la nouvelle structure aux trois tailles, sans défilement horizontal, et les contrôles automatiques d'accessibilité ne signalent plus de défaut de structure. Résultats, captures, mesures avant et après et limites sont présentés au porteur. | à faire — mandaté le 2026-12-07, après la fusion de la clôture de UX-00 |
+| UX-02 | Registre des opérations : lignes sur une seule hauteur ; saisie repliée derrière un bouton, avec un champ de catégorie ; nombre d'opérations en tête (nouveaux totaux reportés) ; recherche, période et filtres en pastilles ; menu d'actions par ligne ; barre de sélection ; détail de ligne avec le libellé bancaire complet ; liste sur deux lignes sur téléphone ; onglets (toutes, à catégoriser, virements à confirmer, charges fixes, datées dans le futur). | Retrouver une opération par son libellé ou son montant demande une saisie et aucun défilement. | à faire — après validation de UX-01 |
+| UX-03 | Catégorisation : catégorie modifiable depuis la ligne, avec recherche ; file « À catégoriser » regroupée par libellé ; écran des catégories réorganisé. R-18 conservée intégralement : conséquences annoncées avant la validation, résultat affiché sur place. | Classer une opération demande deux gestes, et un mois d'opérations non classées se traite libellé par libellé. | à faire |
+| UX-04 | Accueil : cinq indicateurs prioritaires en tête, leurs écarts pour une période terminée, liste « À traiter », graphique des douze mois à deux séries, catégories classées, comptes, bande de suivis. Définitions derrière une aide, mentions obligatoires toujours visibles ; noms, définitions et liens des indicateurs inchangés (DF-021, R-20). | La réponse à « où en suis-je ce mois-ci ? » tient dans le premier écran, y compris sur téléphone. | à faire |
+| UX-05 | Analyses et comparaisons : bascule mois ou année ; choix de la période comparée et du mode « à date égale » par boutons ; tableau des écarts en euros et en pourcentage, trié par écart ; lien de chaque montant vers ses opérations. R-21 inchangée (AD-030, Q8). | Comparer un mois au précédent ou à l'an passé se fait sans calcul mental ni changement d'écran. | à faire |
+| UX-06 | Imports : parcours en étapes visibles (fichier, colonnes, vérification, rapport) ; résumé chiffré avant confirmation ; lignes douteuses isolées, une décision par ligne ; derniers réglages du compte repris ; reprise d'un import interrompu depuis l'accueil. Le moteur d'import n'est pas modifié. Reprend l'avertissement sur les lignes invalides si la correction ciblée proposée à part (« Reporté volontairement ») n'a pas été faite avant. | Un relevé habituel s'importe sans lire d'aide, et rien n'est enregistré avant la confirmation. | à faire |
+| UX-07 | Écrans de suivi et d'organisation — charges et abonnements, alertes, santé, crédits, patrimoine, foyer, comptes, exports, sécurité, administration : mêmes composants, formulaires repliés, densité réduite, ce qui attend une décision en tête de chaque écran. | Plus aucun écran n'utilise l'ancienne feuille de style. | à faire |
+| UX-08 | Finitions et validation : passe complète d'accessibilité (WCAG 2.2, niveau AA) ; vérification sur téléphone et tablette réels ; textes et états vides ; mise à jour des manuels ; essais par les utilisateurs ; nouvelle mesure des tâches de l'audit ; décision sur l'entrée des essais en navigateur dans le dépôt et la CI. | Les tâches mesurées sont refaites, et chaque objectif chiffré est dit atteint ou manqué. | à faire |
+
+Règles communes aux lots UX (`DESIGN.md` §1 et §8) : une branche, une PR et une revue indépendante
+proportionnée par lot ; `make ci` puis les trois jobs de la CI GitHub après chaque push ; aucun force-push,
+aucune fusion par l'assistant ; les tests qui vérifient un texte affiché sont mis à jour avec l'écran, jamais
+affaiblis, et les attendus financiers ne bougent pas ; toute lecture de données financières à un endroit
+nouveau arrive avec son test négatif de confidentialité ; les écrans sont vérifiés à 1440 × 900, 820 × 1180
+et 390 × 844, et mesurés avant et après sur le même jeu synthétique. Les critères de réception sont les
+objectifs mesurables de `DESIGN.md` §7 : tout écart est signalé explicitement.
+
 ## Lots bancaires (hors chemin critique)
 
 | Lot | Contenu | Statut | Notes |
@@ -163,7 +198,7 @@ synchronisation bancaire exige une décision du porteur.
 | Élément | Lot prévu | Raison |
 |---|---|---|
 | `make test-finance`, `make test-import`, `make test-security` | selon le besoin | `make test` suffit tant que la suite s'exécute en quelques secondes. |
-| Playwright dans le dépôt et la CI (parcours critiques) | selon le besoin | Les parcours des LOT-02 et LOT-03 ont été vérifiés dans un navigateur par un script hors dépôt (au LOT-03, il a révélé un conflit de nom avec une fonction de Livewire que les tests côté serveur ne voient pas) ; les tests Livewire couvrent les mêmes actions côté serveur. Une suite intégrée demanderait Node et un job de CI de plus. |
+| Playwright dans le dépôt et la CI (parcours critiques) | décision à UX-08 | Les parcours des LOT-02 et LOT-03 ont été vérifiés dans un navigateur par un script hors dépôt (au LOT-03, il a révélé un conflit de nom avec une fonction de Livewire que les tests côté serveur ne voient pas) ; les tests Livewire couvrent les mêmes actions côté serveur. Une suite intégrée demanderait Node et un job de CI de plus. Pendant la refonte de l'interface, les essais en navigateur restent des scripts hors dépôt, rejoués et rapportés à chaque lot ; leur entrée dans le dépôt et la CI se décide en UX-08 (AD-030, Q6). |
 | Rapprochement d'une dépense de santé privée avec un remboursement reçu sur un compte joint | selon le besoin | Reporté par le porteur (AD-022) : l'imputation privée d'un remboursement commun serait révélée par le contrôle du montant encore disponible. |
 | Quotes-parts individuelles de propriété des biens, comptes et dettes communs | selon le besoin | Reporté par le porteur (AD-024, C) : le patrimoine se lit en privé, en commun ou en accessible ; la clé de répartition des dépenses ne dit rien de la propriété. |
 | Dépense commune payée depuis un compte privé | selon le besoin | Reporté par le porteur (AD-024, D6) : aucune transaction privée n'est partagée, ni d'office ni volontairement ; seules les lignes des comptes joints se répartissent. |
@@ -177,5 +212,15 @@ synchronisation bancaire exige une décision du porteur.
 | Index des paiements des charges récurrentes ; réglage `jit = off` de PostgreSQL | non retenus | Écartés par le porteur à la clôture du LOT-08 (AD-028, 8). Mesurés et non appliqués : l'index accélère la page des charges au-delà de 30 000 opérations mais allonge le changement de foyer ; `jit = off` accélère les pages profondes du registre (AD-027, 12). |
 | Corrections des faux positifs du garde du harnais | reporté par le porteur | Reportées à la clôture du LOT-08 (AD-028, 10) : la règle qui protège le dossier des données réelles refuse quelques commandes inoffensives (texte contenant une mention entre crochets suivie d'astérisques, ou le nom de la règle). Aucun refus n'a été contourné ; le harnais n'est pas modifié. |
 | Alerte en cas d'échec d'une sauvegarde, purge des bases remplacées par une restauration | selon le besoin | À la charge de l'hôte et de l'administrateur du serveur (manuel administrateur §9, §10) ; aucun service n'est ajouté. |
-| Essais sur une installation réelle et sur des relevés réels | phase ouverte par le porteur le 2026-12-04 | Objet de la phase d'installation et de validation utilisateur de la `1.0.0-rc.1`, ouverte après la fusion du LOT-08. Rien n'a encore été éprouvé hors données synthétiques et installations d'essai : la version reste candidate. |
+| Essais sur une installation réelle et sur des relevés réels | phase ouverte par le porteur le 2026-12-04 | Objet de la phase d'installation et de validation utilisateur de la `1.0.0-rc.1`, ouverte après la fusion du LOT-08. Aucun résultat d'essai sur une installation réelle ou sur des relevés réels n'est consigné dans ce dépôt : la version reste candidate. |
+| Correction ciblée de l'import : lignes invalides et séparateur de milliers | mandat séparé, à valider par le porteur | Demandée à part par le porteur le 2026-12-07 : réalisable indépendamment de UX-06 ; le moteur d'import n'est pas modifié à ce stade. À proposer : un avertissement visible, les motifs des rejets, un retour simple aux réglages et une confirmation explicite d'un import partiel. Rien n'est développé tant que le mandat n'est pas validé. Constat : `FINANCE.md` §5. |
+| Proposition du séparateur de milliers par le détecteur de l'import | décision séparée du porteur | Le détecteur propose l'encodage, le délimiteur, les colonnes, le format de date et le séparateur décimal, pas le séparateur de milliers. Le lui faire proposer modifie le moteur d'import et ses tests ; cela reste dans l'esprit de R-14 (une proposition ne s'applique qu'après validation) mais demande l'accord du porteur et une revue des imports. |
+| Éléments montrés par les maquettes hors des neuf ajouts validés | à arbitrer par le porteur avant le lot concerné | Moyenne mensuelle et mois le plus dépensier, plus forte hausse et plus forte baisse, catégorie proposée à l'import, montant des opérations à catégoriser et ancienneté des remboursements sur l'accueil, nombre d'opérations à l'appui d'une suggestion, somme par libellé de la file, compteur « Santé » du menu : non validés, non réalisés sans arbitrage (`DESIGN.md` §6). De même, la lecture du bouton « Classer les N » est à confirmer avant UX-03 (`DESIGN.md` §4.2). |
+| Tableau annuel des catégories, mois par mois | après UX-08, selon le besoin | Reporté par le porteur (AD-030, Q3, ajout 6) : un agrégat nouveau, douze fois plus large que la répartition actuelle, à présenter autrement sur téléphone ; aucun retour d'usage ne le demande encore. |
+| Totaux du registre et de la sélection | selon le besoin | Reportés par le porteur (AD-030, Q3, ajout 9) : seul le nombre d'opérations trouvées remonte en tête de liste. Un total serait un chiffre nouveau, dont la définition reste à valider. |
+| Thème sombre | après UX-08, selon le besoin | Reporté par le porteur (AD-030, Q4) : les jetons du design system le rendent possible ; il double la vérification de chaque écran. |
+| Comparaison « à date égale » par défaut pour une période en cours | non retenue | Le porteur conserve R-21 (AD-030, Q8, option A) : périodes entières par défaut, « à date égale » à un geste. La proposer par défaut modifierait R-21, AD-020, une valeur par défaut, des tests et le manuel ; possible plus tard, sur retours d'usage. |
+| Skill UI UX Pro Max dans le dépôt ou dans le harnais | non retenu | Employé hors dépôt, à une version épinglée (AD-030, Q7 ; `UPSTREAM.md` §12) : aucun skill n'est ajouté (`CLAUDE.md`, « pas de nouveau skill sans difficulté réelle »). |
+| Contrôle des textes affirmés absents étendu aux autres formes d'affirmation | selon le besoin | Le contrôle autorisé pour UX-01 (AD-030, Q6) lit les `assertDontSee` ; il ne lit ni `assertStringNotContainsString` ni les fonctions d'appui du projet. Extension non proposée pour l'instant. |
+| Renvoi vers `docs/DESIGN.md` dans la liste « Où trouver quoi » de `CLAUDE.md` | à autoriser par le porteur | Une ligne à ajouter aux instructions permanentes pour que chaque session trouve la référence des lots UX. Non faite dans la clôture documentaire de UX-00 : les instructions permanentes ne sont pas modifiées sans accord. |
 | Nix Flakes | non prévu | Aucun bénéfice concret identifié à ce stade. |

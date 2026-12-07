@@ -156,6 +156,17 @@ Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérat
   identifiant unique par opération, jamais répété » : dans le doute, laissez « Une référence quelconque ».
   Avec deux colonnes, l'« Écriture des débits » se déclare et n'est jamais devinée. Le solde indiqué par
   un relevé est comparé au solde calculé, sans rien ajuster (section 7).
+- **Montants de mille euros ou plus.** À l'étape 2, le « Séparateur de milliers » n'est pas proposé d'après
+  le fichier : sans profil enregistré, il est réglé d'avance sur « Aucun (1234) ». Si votre banque écrit
+  « 2 790,00 », choisissez « Espace (1 234) », ou le séparateur qu'elle emploie, et enregistrez ces réglages
+  comme profil : choisi au relevé suivant, il les reprendra. Sinon chaque montant de mille euros ou plus devient
+  une « Ligne invalide », au motif « Montant illisible », et n'est pas importé — un salaire, un loyer, un gros
+  virement —, et l'import se confirme quand même. Avant « Confirmer l'import », lisez donc « Lignes
+  invalides » dans le résumé de la prévisualisation. S'il n'est pas à zéro, cherchez ces lignes dans la
+  liste : si leur motif est « Montant illisible », « Modifier la lecture du fichier » ramène à l'étape 2, où
+  vous corrigez le réglage. Après un import confirmé, un solde qui ne correspond pas à celui de la banque et
+  des montants élevés absents du registre sont le signe de ce réglage : annulez l'import (« Historique »,
+  « Détail ») et refaites-le.
 
 ## 5. Catégorisation
 
