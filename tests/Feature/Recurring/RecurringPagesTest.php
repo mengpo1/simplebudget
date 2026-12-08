@@ -301,7 +301,7 @@ class RecurringPagesTest extends TestCase
             ->assertSeeInOrder(['Nouvelle récurrence détectée', '« Electra Energie » revient à une fréquence mensuelle : 4 paiements de suite, le dernier de '.$this->euros('70,90').' le 12/06/2026. Montants variables.'])
             ->assertSeeInOrder(['Abonnement potentiel', 'Compte commun', '« Bailleur Exemple » revient à une fréquence mensuelle'])
             ->assertSee('Inhabituel ne veut pas dire anormal')
-            ->assertDontSee('Salle Zen')->assertDontSee('fraude avérée');
+            ->assertDontSee('Salle Zen')->assertDontSee('fraude avérée'); // harness:absent-on-purpose an unusual payment is never worded as a proven fraud
         $unusual = Alert::query()->where('type', 'unusual_payment')->sole();
         // Each alert leads to the lines it is about.
         $page->assertSeeHtml('/transactions?compte='.$this->checking->id.'&amp;libelle=HYPER%20DU%20CENTRE&amp;du=2026-06-13&amp;au=2026-06-13');

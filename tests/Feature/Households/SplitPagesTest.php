@@ -97,7 +97,7 @@ class SplitPagesTest extends SplitCase
             ->assertSeeInOrder(['Historique des clés', '01/02/2026', 'Alice Martin '.$this->percent('50,00'), 'Alice Martin', '15/06/2026', 'En vigueur'])
             // The total is none of the three indicators, and says so; nothing says who owes what to whom.
             ->assertSee('Ce n\'est ni le solde des flux, ni les liquidités disponibles, ni le reste à vivre.', false)
-            ->assertDontSee('doit à')->assertDontSee('Ope')->assertDontSee($this->euros('77,77'));
+            ->assertDontSee('doit à')->assertDontSee('Ope')->assertDontSee($this->euros('77,77')); // harness:absent-on-purpose a share of the common expenses is never worded as a debt between members
 
         // Bob reads the same common figures, and his own private expenses and total: 77,77 and 141,47.
         $this->foyer($this->bob)

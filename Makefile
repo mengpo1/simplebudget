@@ -24,10 +24,11 @@ lint: ## Code style (Pint), static analysis (PHPStan/Larastan when installed) an
 	@if command -v shellcheck >/dev/null; then shellcheck harness/hooks/* harness/scripts/*.sh docker/*.sh docker/postgres/*.sh; \
 		else echo "lint: shellcheck absent — NON EXÉCUTÉ (syntaxe seule vérifiée)"; fi
 
-check: lint ## Static controls: lint, harness structure, secrets, disabled or weakened tests
+check: lint ## Static controls: lint, harness structure, secrets, disabled or weakened tests, absence assertions that can no longer fail
 	@$(PYTHON) harness/scripts/check_harness.py
 	@$(PYTHON) harness/scripts/scan_secrets.py --all
 	@$(PYTHON) harness/scripts/check_tests.py
+	@$(PYTHON) harness/scripts/check_absent_texts.py
 
 test-harness: ## Self-tests of the harness protections
 	@$(PYTHON) -m unittest discover -s harness/tests -p '$(TESTS)'

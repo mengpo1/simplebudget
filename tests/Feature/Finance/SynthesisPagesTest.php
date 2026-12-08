@@ -293,7 +293,7 @@ class SynthesisPagesTest extends TestCase
             ->assertSee('Décembre 2025 : '.$this->euros('0,00').' (données incomplètes)')
             ->assertSee('Janvier 2026 : '.$this->euros('0,00'))
             ->assertDontSee('Janvier 2026 : '.$this->euros('0,00').' (')
-            ->assertDontSee('Mars 2025 :')
+            ->assertDontSee('Mars 2025 :') // harness:absent-on-purpose a month's name is computed, never written in a view: the twelve months shown here start in April 2025
             ->assertSee('Montant partiel : mois non terminé, ou antérieur aux premières données')
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=expense&amp;categorie='.$this->common('food')->id)
             ->assertSeeHtml('/transactions?du=2026-03-01&amp;au=2026-03-31&amp;type=expense&amp;categorie=none')
@@ -504,7 +504,7 @@ class SynthesisPagesTest extends TestCase
             ->assertSeeInOrder(['Reste à vivre après charges fixes', $this->euros('1 250,00'), '1 charge(s) fixe(s) payée(s)', $this->euros('700,00')])
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=funds_in')
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=funds_out')
-            ->assertDontSee('Autres catégories');
+            ->assertDontSee('Autres catégories'); // harness:absent-on-purpose every category keeps its own row: none is ever gathered under such a name
         $totals = Analysis::totals(Period::month(2026, 2));
 
         // The register, asked through the links of the page, lists the lines of each figure and no other.
