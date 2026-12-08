@@ -2,13 +2,13 @@
 @use('App\Finance\Money')
 {{--
     Amounts side by side, one row each, largest first: name, bar, amount, share.
-    $rows: list of [name, amount in cents, href]. Shares are parts of what is above zero: a row below
+    $label: the name of the table. $rows: list of [name, amount in cents, href]. Shares are parts of what is above zero: a row below
     zero — a category that got more back than it spent — has no bar and no share, and the others add up to 100 %.
     Every figure is printed beside its bar, so nothing is read from the bar alone.
 --}}
 @php($largest = max([1, ...array_map(fn (array $row) => $row['amount'], $rows)]))
 @php($whole = array_sum(array_map(fn (array $row) => max(0, $row['amount']), $rows)))
-<table class="ranked">
+<x-table class="ranked" :label="$label">
     <thead>
         <tr><th>{{ $heading }}</th><th aria-hidden="true"></th><th class="amount">Montant</th><th class="amount">Part</th></tr>
     </thead>
@@ -24,4 +24,4 @@
             </tr>
         @endforeach
     </tbody>
-</table>
+</x-table>

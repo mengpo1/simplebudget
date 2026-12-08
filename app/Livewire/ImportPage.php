@@ -23,6 +23,7 @@ use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
+use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -33,6 +34,7 @@ use Livewire\WithPagination;
  * Every rule is in App\Models\Import: this screen only shows and asks.
  */
 #[Layout('components.layout')]
+#[Title('Import d’un relevé')]
 class ImportPage extends Component
 {
     use WithPagination;

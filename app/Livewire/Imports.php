@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -25,6 +26,7 @@ use Livewire\WithPagination;
  * finish and the history of the imports of the accounts the reader sees.
  */
 #[Layout('components.layout')]
+#[Title('Importer')]
 class Imports extends Component
 {
     use WithFileUploads, WithPagination;

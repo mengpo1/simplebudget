@@ -48,7 +48,7 @@ use Livewire\WithPagination;
  * of it is shown on any other line — never on a line of a private account.
  */
 #[Layout('components.layout')]
-#[Title('Transactions')]
+#[Title('Opérations')]
 class Transactions extends Component
 {
     use EntersShares, ParsesAmounts, WithPagination;

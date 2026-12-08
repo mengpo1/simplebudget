@@ -1,7 +1,7 @@
 @props(['entries'])
 
 {{-- Lines of the journal of sensitive administrative actions (App\Models\AdminAction), for the person concerned. Read-only. --}}
-<table>
+<x-table label="Actions de l'administration sur votre compte">
     <thead>
         <tr>
             <th>Date</th>
@@ -20,4 +20,4 @@
             </tr>
         @endforeach
     </tbody>
-</table>
+</x-table>

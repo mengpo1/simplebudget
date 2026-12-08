@@ -5,13 +5,8 @@
         @csrf
         <p>Cette action est sensible : saisissez de nouveau votre mot de passe pour continuer.</p>
 
-        <label for="password">Mot de passe</label>
-        <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
+        <x-field label="Mot de passe" name="password" type="password" autocomplete="current-password" required autofocus />
 
-        @error('password')
-            <p class="error" role="alert">{{ $message }}</p>
-        @enderror
-
-        <button type="submit">Confirmer</button>
+        <x-button type="submit">Confirmer</x-button>
     </form>
 </x-layout>

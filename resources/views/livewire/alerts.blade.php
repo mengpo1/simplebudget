@@ -4,10 +4,7 @@
 <div>
     <h1>Alertes</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
-    @error('alerts') <p class="error" role="alert">{{ $message }}</p> @enderror
+    <x-result :message="$notice" :error="$errors->first('alerts')" />
 
     <p class="hint">
         Ce que la détection a relevé dans vos opérations et vous propose de vérifier : chaque alerte est une question, jamais une certitude,
@@ -28,7 +25,7 @@
         @if ($alerts->isEmpty())
             <p class="hint">{{ $this->state === 'all' ? 'Aucune alerte.' : 'Aucune alerte à traiter.' }}</p>
         @else
-            <table class="plain">
+            <x-table class="plain" label="Alertes">
                 <thead>
                     <tr><th>Date</th><th>Nature</th><th>Explication</th><th class="amount">Montant</th><th>État</th><th>Actions</th></tr>
                 </thead>
@@ -81,7 +78,7 @@
                         </tr>
                     @endforeach
                 </tbody>
-            </table>
+            </x-table>
         @endif
     </section>
 </div>

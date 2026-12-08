@@ -23,6 +23,9 @@ use Livewire\Livewire;
  */
 class HealthPagesTest extends HealthCase
 {
+    /** A table in its frame: the frame scrolls, carries the name of the table and is reached from the keyboard. */
+    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table class="plain">/';
+
     private const DOCTOR = 'CARTE DOCTEUR MARTIN';
 
     private const PHARMACY = 'CARTE PHARMACIE DU PARC';
@@ -44,7 +47,7 @@ class HealthPagesTest extends HealthCase
 
         $this->actingAs($this->alice)->get('/sante')->assertOk()
             ->assertSee('<title>Santé et remboursements — SimpleBudget</title>', false)
-            ->assertSee('href="'.route('health').'" class="current"', false);
+            ->assertSee('href="'.route('health').'" aria-current="page"', false);
 
         // 145,00 paid, nothing refunded yet. The refund waits: the doctor is the only expense paid before it.
         $page = $this->page($this->alice)
@@ -469,12 +472,12 @@ class HealthPagesTest extends HealthCase
 
     public function test_wide_tables_scroll_inside_their_frame_and_never_widen_the_page(): void
     {
-        // An expense with its detail open and a refund that waits: the two wide tables of the page, each in a frame that
-        // scrolls; the refunds of the expense that is open are a table inside the first.
+        // An expense with its detail open and a refund that waits: the two wide tables of the page and, inside the first,
+        // the refunds of the expense that is open — each in a frame that scrolls.
         $doctor = $this->line($this->courant, '2026-03-03', -10000, self::DOCTOR);
         Reimbursement::attach($doctor, $this->received('2026-03-17', 7000), 5000);
         $html = (string) $this->actingAs($this->alice)->get('/sante?detail='.$doctor->id)->assertOk()->getContent();
-        $this->assertSame([3, 2, 2], [substr_count($html, '<table'), substr_count($html, '<div class="scroll"><table class="plain">'), substr_count($html, '</table></div>')]);
+        $this->assertSame([3, 3, 3], [substr_count($html, '<table'), preg_match_all(self::FRAME, $html), preg_match_all('/<\/table>\s*<\/div>/', $html)]);
         $this->assertStringContainsString('.scroll { overflow-x: auto; }', (string) file_get_contents(public_path('css/app.css')));
     }
 

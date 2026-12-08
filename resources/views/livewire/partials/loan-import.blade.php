@@ -111,7 +111,7 @@
         @foreach ($read['warnings'] as $warning)
             <p class="notice" role="status">Incohérence signalée : {{ $warning }}</p>
         @endforeach
-        <div class="scroll"><table class="plain">
+        <x-table class="plain" label="Prévisualisation de l’échéancier lu">
             <thead>
                 <tr>
                     <th>Ligne</th><th>Date</th><th class="amount">Capital</th><th class="amount">Intérêts</th><th class="amount">Assurance</th><th class="amount">Frais</th>
@@ -137,7 +137,7 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table></div>
+        </x-table>
         <button type="button" wire:click="confirmImport" @disabled($read['blocking'] > 0)
             wire:confirm="Remplacer l'échéancier de ce crédit par celui du fichier ? Aucune opération n'est créée.">Confirmer : remplacer l'échéancier</button>
         <button type="button" class="secondary" wire:click="remap">Modifier la lecture</button>

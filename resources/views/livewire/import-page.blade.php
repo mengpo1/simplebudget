@@ -11,10 +11,7 @@
         · <a href="{{ route('imports') }}">Tous les imports</a>
     </p>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
-    @error('import') <p class="error" role="alert">{{ $message }}</p> @enderror
+    <x-result :message="$notice" :error="$errors->first('import')" />
 
     @if ($import->isDraft() && $mapping)
         {{-- Step 2: how to read the CSV file --}}
@@ -72,7 +69,7 @@
 
             @if ($sample)
                 <h3>Début du fichier, lu ainsi</h3>
-                <table>
+                <x-table label="Début du fichier, lu ainsi">
                     <thead>
                         <tr>@foreach ($sample['columns'] as $column)<th>{{ $column }}</th>@endforeach</tr>
                     </thead>
@@ -81,7 +78,7 @@
                             <tr>@foreach ($cells as $cell)<td>{{ $cell }}</td>@endforeach</tr>
                         @endforeach
                     </tbody>
-                </table>
+                </x-table>
 
                 @php($columnOptions = $sample['columns'])
                 <h3>Colonnes</h3>
@@ -275,7 +272,7 @@
                 </div>
             @endif
 
-            <table class="summary">
+            <x-table class="summary" label="Rapport de l’import">
                 <tbody>
                     <tr><th>Lignes du fichier</th><td class="amount">{{ $summary['lines'] }}</td>
                         <th>Période couverte</th><td>{{ $summary['from'] ? 'du '.$summary['from']->format('d/m/Y').' au '.$summary['to']->format('d/m/Y') : '—' }}</td></tr>
@@ -290,7 +287,7 @@
                     <tr><th>Supprimées précédemment</th><td class="amount">{{ $classes[RowMatch::Deleted->value] ?? 0 }}</td>
                         <th>Lignes invalides</th><td class="amount">{{ $classes[RowMatch::Invalid->value] ?? 0 }}</td></tr>
                 </tbody>
-            </table>
+            </x-table>
 
             <p>
                 <strong>{{ $import->isDraft() ? 'En confirmant' : 'Résultat' }} :</strong>
@@ -389,7 +386,7 @@
             </div>
         </div>
 
-        <table>
+        <x-table label="Lignes du relevé">
             <thead>
                 <tr><th>Nº</th><th>Date</th><th>Libellé du relevé</th><th class="amount">Montant</th><th>Comparaison avec le registre</th><th>{{ $import->isDraft() ? 'Décision' : 'Résultat' }}</th></tr>
             </thead>
@@ -452,7 +449,7 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table>
+        </x-table>
         @include('livewire.partials.pages', ['pages' => $rows, 'what' => 'ligne(s)'])
     @endif
 </div>

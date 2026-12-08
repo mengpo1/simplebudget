@@ -129,7 +129,7 @@ class SynthesisPagesTest extends TestCase
     {
         $this->actingAs($this->alice)->get('/')
             ->assertOk()
-            ->assertSee('Tableau de bord')
+            ->assertSee('<h1>Accueil</h1>', false)
             ->assertSee('Mars 2026')
             ->assertSee('Période incomplète')
             ->assertSee('La période n’est pas terminée : elle va jusqu’au 31/03/2026.')
@@ -474,7 +474,7 @@ class SynthesisPagesTest extends TestCase
 
         foreach ([$this->alice, $this->bob] as $reader) {
             // Whole numbers to the cent; no share, no change and no bar is made up from what cannot be computed exactly.
-            $this->actingAs($reader)->get('/')->assertOk()->assertSee('Tableau de bord')->assertSee('999'."\u{202F}".'999'."\u{202F}".'999');
+            $this->actingAs($reader)->get('/')->assertOk()->assertSee('<h1>Accueil</h1>', false)->assertSee('999'."\u{202F}".'999'."\u{202F}".'999');
             $this->actingAs($reader)->get('/?periode=last-month')->assertOk()->assertSee('Février 2026');
             $this->actingAs($reader)->get('/analyses')->assertOk()->assertSee('Mars 2026 comparé à février 2026');
             $this->actingAs($reader)->get('/analyses?par=year')->assertOk()->assertSee('2026 comparé à 2025');

@@ -18,6 +18,9 @@ use Livewire\Livewire;
  */
 class LoanPagesTest extends LoanCase
 {
+    /** A table in its frame: the frame scrolls, carries the name of the table and is reached from the keyboard. */
+    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table class="plain">/';
+
     /** The fields of the form of the loan of LoanCase, as a person types them. */
     private const TYPED = [
         'form.name' => 'Prêt auto', 'form.lender' => 'Banque Exemple', 'form.principal' => '10 000,00', 'form.rate' => '5', 'form.instalments' => '12',
@@ -26,7 +29,7 @@ class LoanPagesTest extends LoanCase
 
     public function test_a_loan_is_entered_from_the_page_and_its_schedule_shown_as_an_estimate(): void
     {
-        $this->get('/credits')->assertOk()->assertSee('<a href="'.route('loans').'" class="current">Crédits</a>', false)
+        $this->get('/credits')->assertOk()->assertSee('<a href="'.route('loans').'" aria-current="page"', false)
             ->assertSee('Aucun crédit n\'est suivi sur les comptes que vous voyez.', false)
             // What is worked out, and what is not, is said before anything is entered.
             ->assertSee('Seuls les prêts amortissables à taux fixe et à échéances constantes sont calculés ici')
@@ -362,16 +365,16 @@ class LoanPagesTest extends LoanCase
         // A loan open: the list of loans, the figures and the thirteen columns of the schedule, each in a frame that scrolls.
         $loan = $this->loan();
         $html = (string) $this->get('/credits?detail='.$loan->id)->assertOk()->getContent();
-        $this->assertSame([3, 3], [substr_count($html, '<div class="scroll"><table class="plain">'), substr_count($html, '</table></div>')]);
+        $this->assertSame([3, 3], [preg_match_all(self::FRAME, $html), preg_match_all('/<\/table>\s*<\/div>/', $html)]);
         $this->assertSame(3, substr_count($html, '<table'));
-        // The lines to choose from for an instalment are a table inside the schedule: it scrolls with it.
+        // The lines to choose from for an instalment are a table inside the schedule, in a frame of its own.
         $this->line($this->courant, '2026-02-05', -85607);
         $chosen = $this->page($this->alice, ['detail' => $loan->id])->call('choose', $this->instalment($loan, 1)->id)->html();
-        $this->assertSame([4, 3], [substr_count($chosen, '<table'), substr_count($chosen, '<div class="scroll"><table class="plain">')]);
+        $this->assertSame([4, 4], [substr_count($chosen, '<table'), preg_match_all(self::FRAME, $chosen)]);
         // The observations of what is left to repay, once one is entered, are a table of their own, in a frame of its own.
         $loan->addObservation(CarbonImmutable::parse('2026-03-31'), 760000);
         $observed = (string) $this->get('/credits?detail='.$loan->id)->assertOk()->getContent();
-        $this->assertSame([4, 4, 4], [substr_count($observed, '<table'), substr_count($observed, '<div class="scroll"><table class="plain">'), substr_count($observed, '</table></div>')]);
+        $this->assertSame([4, 4, 4], [substr_count($observed, '<table'), preg_match_all(self::FRAME, $observed), preg_match_all('/<\/table>\s*<\/div>/', $observed)]);
         // The one rule that makes such a frame scroll, without any script.
         $this->assertStringContainsString('.scroll { overflow-x: auto; }', (string) file_get_contents(public_path('css/app.css')));
     }

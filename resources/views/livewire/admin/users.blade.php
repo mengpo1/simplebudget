@@ -7,16 +7,16 @@
     </p>
 
     @if ($temporaryPassword)
-        <p class="notice" role="status">
+        <x-message type="success">
             Mot de passe provisoire de <strong>{{ $temporaryPasswordFor }}</strong> : <code>{{ $temporaryPassword }}</code><br>
             Transmettez-le de façon sûre : il ne sera plus affiché, et la personne devra le remplacer à sa première connexion.
-        </p>
+        </x-message>
     @endif
     @error('users')
-        <p class="error" role="alert">{{ $message }}</p>
+        <x-message type="error">{{ $message }}</x-message>
     @enderror
 
-    <table>
+    <x-table label="Utilisateurs">
         <thead>
             <tr>
                 <th>Identifiant</th>
@@ -49,9 +49,9 @@
                     </td>
                     <td>{{ $user->is_admin ? 'Administrateur' : 'Utilisateur' }}</td>
                     <td>
-                        {{ $user->isDisabled() ? 'Désactivé' : 'Actif' }}
-                        @if ($user->two_factor_confirmed_at) · 2FA @endif
-                        @if ($user->password_change_required) · mot de passe provisoire @endif
+                        <x-badge :type="$user->isDisabled() ? 'warning' : 'success'">{{ $user->isDisabled() ? 'Désactivé' : 'Actif' }}</x-badge>
+                        @if ($user->two_factor_confirmed_at) <x-badge>2FA</x-badge> @endif
+                        @if ($user->password_change_required) <x-badge type="warning">mot de passe provisoire</x-badge> @endif
                     </td>
                     <td class="actions">
                         <button type="button" class="link" wire:click="resetPassword({{ $user->id }})" wire:confirm="Réinitialiser le mot de passe de {{ $user->username }} ?">Nouveau mot de passe</button>
@@ -68,7 +68,7 @@
                 </tr>
             @endforeach
         </tbody>
-    </table>
+    </x-table>
 
     <section class="card">
         <h2>Créer un utilisateur</h2>

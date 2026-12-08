@@ -80,8 +80,8 @@ class SplitPagesTest extends SplitCase
         $byHand = e(route('transactions', ['repartition' => 'corrected', 'du' => '2026-01-01', 'au' => '2026-12-31']));
 
         $this->actingAs($this->alice)->get('/foyer?periode=this-year')->assertOk()
-            ->assertSee('<a href="'.route('household').'" class="current">Foyer</a>', false)
-            ->assertSeeInOrder(['>Patrimoine</a>', '>Foyer</a>', '>Alertes'], false)
+            ->assertSee('<a href="'.route('household').'" aria-current="page"', false)
+            ->assertSeeInOrder(['Patrimoine</a>', 'Comptes</a>', 'Catégories</a>', 'Foyer</a>'], false)
             ->assertSeeInOrder(['<h1>Foyer</h1>', 'ni un virement ni une dette', '<h2>Foyer Martin</h2>', 'Membres : Alice Martin, Bob Martin, Chloé Martin.'], false)
             ->assertSeeInOrder(['Depuis le 01/02/2026', 'Alice Martin '.$this->percent('50,00').', Bob Martin '.$this->percent('30,00').', Chloé Martin '.$this->percent('20,00'), 'Décidée par Alice Martin le 15/06/2026'])
             ->assertSeeInOrder([

@@ -24,6 +24,9 @@ use Livewire\Livewire;
  */
 class WealthPagesTest extends WealthCase
 {
+    /** A table in its frame: the frame scrolls, carries the name of the table and is reached from the keyboard. */
+    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table class="plain">/';
+
     /** What the page says of a date it does not show. */
     private const REFUSED = "Cette date n'est pas un jour passé ou d'aujourd'hui : le patrimoine est montré à aujourd'hui.";
 
@@ -51,7 +54,8 @@ class WealthPagesTest extends WealthCase
     {
         $labels = ['Soldes bancaires (comptes courants et épargne, soldes positifs)', 'Valeur des autres actifs', 'Patrimoine brut', 'dont découverts', 'dont crédits', 'Dettes', 'Patrimoine net'];
 
-        return [['', "Au {$first}", 'Au 15/06/2026', 'Variation'], ...array_map(fn (string $label, array $line) => [$label, ...$line], $labels, $cells)];
+        // The first column has a name too, for whoever does not see that it lists what is compared.
+        return [['Élément', "Au {$first}", 'Au 15/06/2026', 'Variation'], ...array_map(fn (string $label, array $line) => [$label, ...$line], $labels, $cells)];
     }
 
     /**
@@ -97,8 +101,8 @@ class WealthPagesTest extends WealthCase
         [$register, $stored] = [$this->register(), $this->stored()];
 
         $this->get('/patrimoine')->assertOk()
-            ->assertSee('<a href="'.route('wealth').'" class="current">Patrimoine</a>', false)
-            ->assertSeeInOrder(['>Crédits</a>', '>Patrimoine</a>', '>Alertes'], false)
+            ->assertSee('<a href="'.route('wealth').'" aria-current="page"', false)
+            ->assertSeeInOrder(['Crédits</a>', 'Patrimoine</a>', 'Comptes</a>'], false)
             ->assertSeeInOrder(['<h1>Patrimoine</h1>', 'Patrimoine au 15/06/2026', $this->euros('272 906,79'), $this->euros('11 096,60'), $this->euros('261 810,19')], false);
 
         // Everything Alice sees, the perimeter shown unless another is asked for: 2 131,79 + 5 175,00 + 10 600,00 + 255 000,00
@@ -169,7 +173,7 @@ class WealthPagesTest extends WealthCase
         // Every table is in a frame that scrolls, and never widens the page. With an asset open they are eleven: what is
         // owned, what is owed, the assets, the valuations, the comparison, the months, the years, and four for the savings.
         $wide = (string) $this->get('/patrimoine?actif='.$this->pea->id)->assertOk()->assertSee('PEA exemple — valorisations')->getContent();
-        $this->assertSame([11, 11, 11], [substr_count($wide, '<table'), substr_count($wide, '<div class="scroll"><table class="plain">'), substr_count($wide, '</table></div>')]);
+        $this->assertSame([11, 11, 11], [substr_count($wide, '<table'), preg_match_all(self::FRAME, $wide), preg_match_all('/<\/table>\s*<\/div>/', $wide)]);
 
         // Reading writes nothing: neither a line, nor an asset, nor a valuation.
         $this->assertSame([$register, $stored], [$this->register(), $this->stored()]);
