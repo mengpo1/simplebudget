@@ -2,7 +2,8 @@
 
 SimpleBudget sert à comprendre vos finances personnelles réelles : ce qui est entré sur vos comptes, ce qui
 en est sorti, ce que vous possédez et ce que vous devez. Il enregistre ce qui s'est passé, jamais ce qui est
-prévu. Ce manuel suit l'ordre du menu. L'installation, les sauvegardes et la création des utilisateurs
+prévu. Ce manuel va de la première connexion aux exports ; « Se repérer dans l'application », après le
+sommaire, dit où trouver chaque écran. L'installation, les sauvegardes et la création des utilisateurs
 relèvent du [manuel administrateur](MANUEL-ADMINISTRATEUR.md).
 
 Les montants sont en euros et se saisissent comme « 1 234,56 » ou « 12.50 » : un montant illisible est
@@ -17,7 +18,7 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 5. [Catégorisation](#5-catégorisation)
 6. [Virements entre comptes](#6-virements-entre-comptes)
 7. [Rapprochement bancaire](#7-rapprochement-bancaire)
-8. [Tableau de bord et les trois indicateurs](#8-tableau-de-bord-et-les-trois-indicateurs)
+8. [Accueil et les trois indicateurs](#8-accueil-et-les-trois-indicateurs)
 9. [Analyses](#9-analyses)
 10. [Charges fixes, abonnements et alertes](#10-charges-fixes-abonnements-et-alertes)
 11. [Remboursements de santé](#11-remboursements-de-santé)
@@ -28,10 +29,30 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 16. [Valeurs inconnues, partielles et estimées](#16-valeurs-inconnues-partielles-et-estimées)
 17. [Ce que SimpleBudget ne fait pas](#17-ce-que-simplebudget-ne-fait-pas)
 
+## Se repérer dans l'application
+
+- **Sur un écran large** (à partir de 1 024 px), le menu est à gauche : « Accueil », « Opérations »,
+  « Importer », « Analyses » ; sous « Suivis », « Charges et abonnements », « Santé », « Crédits »,
+  « Patrimoine » ; sous « Organisation », « Comptes », « Catégories », « Foyer ». « Virements » est rangé
+  sous « Opérations ». Sous le menu, « Mes comptes » donne le nom de vos comptes en service : chaque nom
+  ouvre les opérations du compte.
+- **Sur tablette et téléphone**, une barre en bas de l'écran porte « Accueil », « Opérations », le bouton
+  « + » pour saisir une opération, « Analyses » et « Plus », qui ouvre le reste du menu.
+- **En haut de l'écran** : la recherche d'une opération par son libellé (absente sur téléphone ; l'écran
+  des opérations a la sienne), la cloche des alertes avec le nombre d'alertes à traiter, et le menu à votre
+  nom — « Exports », « Sécurité », « Administration » pour un administrateur, « Se déconnecter ». Sur
+  tablette et téléphone, ces liens sont à la fin de « Plus ».
+- Le nombre affiché à côté d'« Opérations » est celui de vos opérations à catégoriser.
+- Le résultat d'une action s'affiche en haut de la fenêtre, où que vous soyez dans la page ; sa croix le
+  ferme.
+- Un tableau plus large que l'écran défile dans son cadre, sans déplacer la page.
+- Au clavier, le premier arrêt de tabulation de chaque page est « Aller au contenu ».
+
 ## 1. Connexion et sécurité du compte
 
 Il n'y a pas d'inscription : un administrateur crée votre compte et vous remet un identifiant et un mot de
-passe provisoire. Les réglages décrits ici se trouvent dans le menu « Sécurité ».
+passe provisoire. Les réglages décrits ici se trouvent dans « Sécurité », dans le menu à
+votre nom.
 
 - **Se connecter.** Saisissez « Identifiant » et « Mot de passe », puis « Se connecter ». Les essais sont
   limités à cinq par minute.
@@ -61,7 +82,7 @@ passe provisoire. Les réglages décrits ici se trouvent dans le menu « Sécuri
   pourrait se connecter à votre place. Vous le découvrez, car votre mot de passe ne fonctionne plus et
   l'action est signée dans votre journal.
 - **Journal des actions qui vous concernent.** Chaque action de l'administration sur votre compte est
-  consignée avec son auteur. Elle s'affiche en tête du tableau de bord (« Actions récentes vous
+  consignée avec son auteur. Elle s'affiche en tête de l'accueil (« Actions récentes vous
   concernant ») pendant trente jours après son premier affichage, puis reste dans « Sécurité », bloc
   « Actions de l'administration sur votre compte ». Vous seul la lisez ; le journal ne peut être ni modifié
   ni effacé depuis l'application. L'arrivée d'un nouveau membre dans votre foyer y figure aussi.
@@ -84,7 +105,7 @@ Menu « Comptes ». Un compte représente un compte bancaire réel : il porte se
   le solde est affiché « inconnu », jamais zéro : complétez-le par « Modifier ».
   Seules les opérations ont un historique : un changement de nom ou de solde initial d'un compte n'est
   pas conservé.
-- **Comptes « disponibles ».** Leurs soldes forment les liquidités disponibles du tableau de bord
+- **Comptes « disponibles ».** Leurs soldes forment les liquidités disponibles de l'accueil
   (section 8). À la création, un compte courant en fait partie, un compte d'épargne non. Pour changer :
   « Modifier », case « Compter son solde dans les liquidités disponibles ».
 - **Archivage.** « Archiver » : le compte quitte les listes de l'accueil et ne reçoit plus d'opération
@@ -93,7 +114,7 @@ Menu « Comptes ». Un compte représente un compte bancaire réel : il porte se
 
 ## 3. Saisie et correction des opérations
 
-Menu « Transactions » : c'est le registre, la liste de toutes les opérations des comptes que vous voyez.
+Menu « Opérations » : c'est le registre, la liste de toutes les opérations des comptes que vous voyez.
 
 - **Saisie rapide.** Bloc « Nouvelle opération » : « Type » (« Dépense », « Revenu » ou « Virement »),
   « Date », « Compte », « Montant », « Libellé », puis « Ajouter ». Le montant se saisit sans signe : le
@@ -116,7 +137,7 @@ Menu « Transactions » : c'est le registre, la liste de toutes les opérations 
 
 ## 4. Import de relevés CSV et OFX
 
-Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérations d'un relevé bancaire.
+Menu « Importer ». Un import ajoute au registre, en quatre étapes, les opérations d'un relevé bancaire.
 
 > **Formats bancaires non validés.** Les formats des banques réelles n'ont pas encore été validés par des
 > essais réels : les essais ont porté sur des fichiers synthétiques, et aucune banque n'est déclarée
@@ -198,7 +219,7 @@ Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérat
 
 ## 5. Catégorisation
 
-Menu « Catégories » pour gérer la liste ; le classement des opérations se fait dans « Transactions ».
+Menu « Catégories » pour gérer la liste ; le classement des opérations se fait dans « Opérations ».
 
 - **Catégories et sous-catégories.** Deux niveaux, pas plus ; chaque catégorie est de « Dépenses » ou de
   « Revenus ». Une opération porte une seule catégorie, ou aucune : elle est alors « Non catégorisée ».
@@ -227,7 +248,7 @@ Menu « Catégories » pour gérer la liste ; le classement des opérations se f
 
 Un virement n'est ni un revenu ni une dépense : il relie une sortie d'un compte à une entrée sur un autre.
 
-- **Saisir un virement.** Dans « Transactions », type « Virement », avec « Depuis le compte » et « Vers le
+- **Saisir un virement.** Dans « Opérations », type « Virement », avec « Depuis le compte » et « Vers le
   compte ». Les deux lignes sont créées ensemble.
 - **Relier deux opérations déjà présentes.** « Modifier » l'une d'elles, lien « La rattacher à un
   virement ». La page « Virements » liste « Son autre moitié est peut-être » : choisissez « C'est le même
@@ -257,14 +278,14 @@ Le rapprochement vérifie que le solde calculé par SimpleBudget est bien celui 
 - **Sans écart**, le compte est rapproché à cette date.
 - **Avec un écart**, cherchez d'abord l'opération manquante, en trop ou mal saisie. S'il reste inexpliqué,
   saisissez un « Motif de l'ajustement », puis « Enregistrer un ajustement de … ».
-- **L'ajustement** est une ligne à part, ni revenu ni dépense, datée du jour comparé. Le tableau de bord la
+- **L'ajustement** est une ligne à part, ni revenu ni dépense, datée du jour comparé. L'accueil la
   compte dans la tuile « Ajustements ». Elle ne se modifie pas : supprimez-la et refaites le rapprochement.
 - **Pièges.** La comparaison n'est possible qu'après la date du solde initial, jamais pour un jour à
   venir. Un ajustement masque une erreur sans la corriger : gardez-le pour les écarts vraiment inexpliqués.
 
-## 8. Tableau de bord et les trois indicateurs
+## 8. Accueil et les trois indicateurs
 
-Le tableau de bord est la page d'accueil. Choisissez la « Période » (du « Mois en cours » à la « Période
+L'accueil est la première page après la connexion. Choisissez la « Période » (du « Mois en cours » à la « Période
 personnalisée ») et cochez les « Comptes » à prendre en compte ; aucun coché, tous vos comptes le sont.
 
 La première rangée donne les totaux de la période : « Revenus encaissés », « Dépenses effectuées »
@@ -343,18 +364,18 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   « À confirmer ». Tant que vous n'avez rien décidé, ils ne comptent nulle part.
 - **Confirmation ou refus.** « Charge fixe » (ses paiements comptent dans le reste à vivre), « Abonnement »,
   « Les deux » ou « Simple récurrence ». « Refuser » écarte la proposition, qui ne reviendra plus.
-- **Suivi à la main.** Pour une dépense non détectée : « Transactions », lien « Suivre » sur une ligne.
+- **Suivi à la main.** Pour une dépense non détectée : « Opérations », lien « Suivre » sur une ligne.
 - **Ensuite.** « Paiements » montre les paiements et les variations de montant ; « Corriger » change le
   nom, la fréquence ou la nature ; « Arrêter le suivi » conserve l'historique. L'état « incertain »
   signale qu'aucun paiement n'est venu depuis plus longtemps qu'attendu : rien ne dit qu'elle est résiliée.
-- **Marque « charge fixe ».** Une opération isolée se marque dans « Transactions » : « Charge fixe », ou
+- **Marque « charge fixe ».** Une opération isolée se marque dans « Opérations » : « Charge fixe », ou
   « Marquer charges fixes » pour les lignes cochées. Ce que vous dites d'une ligne l'emporte sur la
   récurrence qui la porte. Aucune dépense n'est une charge fixe d'office, ni par sa catégorie, ni parce
   qu'elle se répète.
 - **Dépense exceptionnelle.** « Exceptionnelle », ou « Marquer exceptionnelles » pour les lignes cochées.
   Elle reste comptée dans vos dépenses ; elle est seulement montrée à part, dans la tuile « Dépenses
   exceptionnelles » et la ligne « dont dépenses exceptionnelles » des analyses.
-- **Alertes.** Menu « Alertes » : nouvelle récurrence, abonnement potentiel, hausse de tarif potentielle,
+- **Alertes.** La cloche, en haut de l'écran : nouvelle récurrence, abonnement potentiel, hausse de tarif potentielle,
   dépense inhabituelle, hausse inhabituelle d'une catégorie. Chacune donne ses chiffres et le lien « Voir
   les opérations concernées ». Vous répondez, par exemple « Inhabituelle, en effet », « Rien
   d'inhabituel », « Dépense exceptionnelle », ou simplement « Vu ».
@@ -416,7 +437,7 @@ d'assurance et de frais de chaque échéance.
   après la dernière échéance échue, payée ou non. « D'après les paiements » : le capital emprunté moins
   celui des échéances payées, ou réputées payées avant le suivi. « Dernier constat » : le montant donné par
   le prêteur à une date. « Retenu » : le dernier constat, diminué du capital des échéances payées depuis ;
-  sans constat, la valeur d'après les paiements. Le tableau de bord et le patrimoine reprennent le retenu.
+  sans constat, la valeur d'après les paiements. L'accueil et le patrimoine reprennent le retenu.
 - **Constat du prêteur.** Bloc « Constats du capital restant dû » : « Date du constat », « Capital restant
   dû à la fin de ce jour », puis « Ajouter le constat ». Recopiez un relevé, un tableau d'amortissement à
   jour ou une attestation : c'est le moyen le plus sûr d'obtenir un chiffre exact.
@@ -463,15 +484,15 @@ foyer au plus.
   totalisent exactement 100 % ; un membre peut avoir 0 %. Tout membre peut définir une clé. Si elle change
   la répartition d'opérations existantes, l'écran en montre les conséquences avant « Confirmer et
   enregistrer la clé ». Une clé est remplacée, jamais effacée : voir « Historique des clés ».
-- **Répartition corrigée d'une dépense.** Dans « Transactions », sur une dépense d'un compte joint :
+- **Répartition corrigée d'une dépense.** Dans « Opérations », sur une dépense d'un compte joint :
   « Corriger la répartition », puis « Enregistrer la répartition ». Elle remplace la clé pour cette
   opération seulement ; « Revenir à la clé » la retire.
 - **Lecture.** « Dépenses communes sur une période » donne « Mes dépenses privées » (vous seul lisez ce
   chiffre), « Dépenses communes entières », « Ma quote-part des dépenses communes », « Total individuel
   des dépenses réparties » et « Dépenses communes non réparties », puis la part de chaque membre.
 - **Ce qu'une répartition n'est pas.** Ni un virement, ni une dette. Aucune opération n'est créée, aucun
-  solde ne change, et personne ne doit rien à personne du fait de ce calcul. Les trois indicateurs du
-  tableau de bord n'en tiennent aucun compte.
+  solde ne change, et personne ne doit rien à personne du fait de ce calcul. Les trois indicateurs de
+  l'accueil n'en tiennent aucun compte.
 - **Arrivée d'un membre.** Elle passe par l'administrateur. La personne voit tout l'historique des comptes
   joints, et rien de privé des autres. Les membres en sont avertis par leur journal (section 1).
 - **Départ d'un membre.** La personne transmet d'abord les comptes joints dont elle est titulaire : sinon
@@ -486,10 +507,10 @@ foyer au plus.
 
 Un export vous remet un fichier de vos données, à ouvrir dans un tableur ou un autre programme.
 
-- **Depuis le registre.** En bas de « Transactions », bloc « Exporter » : « Exporter les opérations
+- **Depuis le registre.** En bas de « Opérations », bloc « Exporter » : « Exporter les opérations
   cochées », ou « Exporter toutes les opérations filtrées », toutes pages confondues. Chaque choix existe
   en « CSV », pour un tableur, et en « JSON ». Le fichier reprend ce que la page montre, dans le même ordre.
-- **Toutes vos données.** Menu « Exports », bouton « Télécharger toutes mes données financières (JSON) » :
+- **Toutes vos données.** « Exports », dans le menu à votre nom, bouton « Télécharger toutes mes données financières (JSON) » :
   comptes, catégories, opérations et leur historique, virements, remboursements de santé, charges
   récurrentes, alertes, crédits, actifs et clés de répartition. Le fichier contient exactement ce que les
   pages vous montrent : ni les comptes privés d'autrui, ni la ligne d'un virement que vous ne voyez pas.

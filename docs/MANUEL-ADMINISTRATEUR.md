@@ -554,7 +554,7 @@ dc up -d --build
    installation vide à côté de la vôtre — vos données ne seraient pas perdues, mais plus servies.
 7. **Contrôles de santé** : `dc ps` (les deux services « healthy »), `dc logs --tail 50 app` (migrations
    appliquées, pas d'erreur), `dc exec app php artisan migrate:status` (aucune migration « Pending »).
-8. **Données et permissions** : connectez-vous ; comparez les soldes des comptes et le tableau de bord à ce
+8. **Données et permissions** : connectez-vous ; comparez les soldes des comptes et l'accueil à ce
    qu'ils étaient ; vérifiez avec un second utilisateur qu'un compte privé reste invisible.
 
 **Retour arrière.** Une ancienne image **n'annule pas** les migrations : si la nouvelle version a modifié la
@@ -642,7 +642,7 @@ machine d'essai : des ordres de grandeur, pas des garanties.
 
 | Parcours | 30 000 opérations | 100 000 opérations |
 |---|---:|---:|
-| Pages de consultation (registre, tableau de bord, analyses, santé, crédits, patrimoine, foyer) | moins de 0,35 s | moins de 0,5 s |
+| Pages de consultation (registre, accueil, analyses, santé, crédits, patrimoine, foyer) | moins de 0,35 s | moins de 0,5 s |
 | Charges et abonnements | 0,2 s | 0,65 s |
 | Export du registre entier (18 000 puis 61 000 lignes visibles) | 2 s | 7 s |
 | Export complet des données d'une personne | 6 s | 19 s |

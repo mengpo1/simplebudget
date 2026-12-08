@@ -101,6 +101,11 @@ principales, pour décider d'installer :
   une restauration sont à supprimer à la main ; Portainer en mode Swarm ou Kubernetes n'a pas été essayé.
 - **Dépôt** : la protection de la branche `main` sur GitHub n'est pas configurée (réglage du dépôt, à la main
   du porteur).
+- **Navigateur** (depuis la refonte de l'interface, après la version candidate) : le panneau « Plus » de la
+  barre du bas et le menu de l'utilisateur reposent sur l'attribut `popover` — Chrome ou Edge 114, Safari 17,
+  Firefox 125, ou plus récents. Sur un navigateur plus ancien, ces deux menus ne s'ouvrent pas à la demande
+  (comportement non essayé). L'interface n'a été vérifiée que dans Chromium, sans téléphone réel ni lecteur
+  d'écran réel ([DESIGN.md](DESIGN.md) §9).
 
 ## Fonctionnalités reportées
 
