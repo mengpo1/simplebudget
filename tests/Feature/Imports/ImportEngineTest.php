@@ -22,6 +22,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Ramsey\Uuid\Uuid;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
@@ -1345,18 +1346,78 @@ class ImportEngineTest extends TestCase
         $this->assertSame([[['2026-02-02', -70000, 'PRLV LOYER FEVRIER']], 30000], [$this->register(), $this->balance()]);
     }
 
-    public function test_a_statement_without_any_line_is_confirmed_as_before(): void
+    /**
+     * An OFX statement of the account in euros: its operations, then what follows their list.
+     */
+    private static function ofx(string $operations, string $balance): string
+    {
+        return "OFXHEADER:100\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\n".$operations."</BANKTRANLIST>\n"
+            .$balance."</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n";
+    }
+
+    public function test_a_statement_without_any_line_is_confirmed_as_before_when_it_gives_a_dated_balance(): void
     {
         // An OFX file that gives a balance and no operation: nothing is invalid in it, nothing is asked.
-        $ofx = "OFXHEADER:100\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\n</BANKTRANLIST>\n"
-            ."<LEDGERBAL><BALAMT>1000.00<DTASOF>20260228</LEDGERBAL></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n";
-        $import = Import::start($this->courant, 'releve-vide.ofx', $ofx);
+        $import = Import::start($this->courant, 'releve-vide.ofx', self::ofx('', '<LEDGERBAL><BALAMT>1000.00<DTASOF>20260228</LEDGERBAL>'));
         $this->assertSame([], $this->classes($import));
 
         $import->confirm($import->state());
         $stored = DB::table('imports')->first();
         $this->assertSame(['confirmed', 100000, '2026-02-28'], [$stored->status, $stored->statement_balance_cents, $stored->statement_balance_on]);
         $this->assertSame([[], 100000], [$this->register(), $this->balance()]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function balancesThatCannotBeUsed(): array
+    {
+        return [
+            'no balance' => [''],
+            'an amount that cannot be read' => ['<LEDGERBAL><BALAMT>1,000.00<DTASOF>20260228</LEDGERBAL>'],
+            'three decimals' => ['<LEDGERBAL><BALAMT>1000.005<DTASOF>20260228</LEDGERBAL>'],
+            'no amount' => ['<LEDGERBAL><DTASOF>20260228</LEDGERBAL>'],
+            'no day' => ['<LEDGERBAL><BALAMT>1000.00</LEDGERBAL>'],
+            'a day that does not exist' => ['<LEDGERBAL><BALAMT>1000.00<DTASOF>20260231</LEDGERBAL>'],
+            'the available balance only' => ['<AVAILBAL><BALAMT>1000.00<DTASOF>20260228</AVAILBAL>'],
+        ];
+    }
+
+    #[DataProvider('balancesThatCannotBeUsed')]
+    public function test_a_statement_with_neither_a_line_nor_a_dated_balance_is_refused(string $balance): void
+    {
+        // Nothing to import and nothing to compare: refused when read, as a whole. No draft is kept, so nothing can be confirmed.
+        $attempt = fn () => Import::start($this->courant, 'releve-sans-rien.ofx', self::ofx('', $balance));
+        $this->assertSame(
+            [UnreadableStatement::class, 'Ce relevé ne contient ni opération ni solde daté : il n’y a rien à importer.'],
+            [$this->refusal($attempt), $this->refusalMessage($attempt)],
+        );
+        $this->assertSame([0, 0, 0], [DB::table('imports')->count(), DB::table('import_rows')->count(), DB::table('transactions')->count()]);
+
+        // The same balance is no reason to refuse a statement that has an operation: read and confirmed as before, without a balance.
+        $import = Import::start($this->courant, 'releve.ofx', self::ofx("<STMTTRN><DTPOSTED>20260210<TRNAMT>-12.00<FITID>OP-1<NAME>CB LIBRAIRIE MARTIN</STMTTRN>\n", $balance));
+        $this->assertSame(['new' => 1], $this->classes($import));
+        $import->confirm($import->state());
+        $stored = DB::table('imports')->first();
+        $this->assertSame(['confirmed', null, null], [$stored->status, $stored->statement_balance_cents, $stored->statement_balance_on]);
+        // 1 000,00 - 12,00 = 988,00.
+        $this->assertSame([[['2026-02-10', -1200, 'CB LIBRAIRIE MARTIN']], 98800], [$this->register(), $this->balance()]);
+    }
+
+    public function test_a_dated_balance_does_not_make_a_statement_without_any_valid_line_confirmable(): void
+    {
+        // One operation, whose amount cannot be read, and a balance with its day: every line is invalid, and the balance changes nothing to it.
+        $import = Import::start($this->courant, 'releve-illisible.ofx', self::ofx(
+            "<STMTTRN><DTPOSTED>20260210<TRNAMT>-12.005<FITID>OP-1<NAME>CB LIBRAIRIE MARTIN</STMTTRN>\n",
+            '<LEDGERBAL><BALAMT>1000.00<DTASOF>20260228</LEDGERBAL>',
+        ));
+        $this->assertSame(['invalid' => 1], $this->classes($import));
+        $this->assertSame(100000, $import->statement_balance_cents);
+
+        foreach ([fn () => $import->confirm(), fn () => $import->confirm($import->state()), fn () => $import->confirm($import->state(), true)] as $attempt) {
+            $this->assertSame('Aucune ligne de ce relevé ne peut être importée : il n’y a rien à confirmer.', $this->refusalMessage($attempt));
+        }
+        $this->assertSame(['draft', 0, 100000], [$import->fresh()->status, DB::table('transactions')->count(), $this->balance()]);
     }
 
     public function test_a_statement_without_any_valid_line_is_never_confirmed(): void

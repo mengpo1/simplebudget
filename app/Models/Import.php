@@ -249,6 +249,11 @@ class Import extends Model
                 $profile !== null => CsvReader::read($this->content(), $profile),
                 default => throw new LogicException('A CSV file is read with a profile.'),
             };
+            // A statement is at least one line, or a balance with its day: with neither, there is nothing
+            // to import and nothing to compare (AD-031). An OFX file with no operation comes to this.
+            if ($statement->lines === [] && ($statement->balanceCents === null || $statement->balanceOn === null)) {
+                throw new UnreadableStatement('Ce relevé ne contient ni opération ni solde daté : il n’y a rien à importer.');
+            }
             // Known before the lines are compared: whether their references may be trusted depends on it.
             $this->settings = $profile?->toArray();
             // A line dated after today is not an operation yet (AD-022): invalid, with its reason, like
@@ -408,7 +413,8 @@ class Import extends Model
 
             $rows = $this->rows()->get(self::LIGHT);
             $invalid = $rows->filter(fn (ImportRow $row) => $row->classification === RowMatch::Invalid)->count();
-            // A statement without any line (an OFX file that only gives a balance) has nothing invalid: as before.
+            // A statement without any line gives a dated balance, or read() refused it: nothing is invalid in it, and
+            // confirming it keeps that balance, to be compared with the register.
             if ($invalid > 0 && $invalid === $rows->count()) {
                 throw new DomainException('Aucune ligne de ce relevé ne peut être importée : il n’y a rien à confirmer.');
             }

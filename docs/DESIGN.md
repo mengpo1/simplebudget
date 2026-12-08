@@ -178,8 +178,9 @@ ni réglage, ni moyen de s'y soustraire.
   la personne elle-même (test négatif : les réglages d'un autre membre ne sont jamais repris).
 - Lignes invalides et séparateur de milliers : traités par la correction ciblée IMPORT-01 (AD-031 ;
   `FINANCE.md`, R-14 et R-16) — avertissement, motifs, accès aux lignes, retour aux réglages, acceptation
-  explicite d'un import partiel. UX-06 conserve ces éléments, leurs textes et leurs règles ; seule leur
-  présentation change.
+  explicite d'un import partiel, décompte des cinq résultats (créées, rapprochées, doublons certains,
+  ignorées, invalides). UX-06 conserve ces éléments, leurs textes et leurs règles ; seule leur présentation
+  change.
 
 ### 4.5 Écrans de suivi et d'organisation (UX-07)
 

@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Enums\RowOutcome;
 use App\Imports\UnreadableStatement;
 use App\Models\Account;
 use App\Models\Import;
@@ -138,13 +139,10 @@ class Imports extends Component
             'accounts' => Account::query()->active()->orderBy('name')->get(),
             'drafts' => Import::query()->withoutFile()->where('status', 'draft')->with('account')->orderBy('created_at')->get(),
             'history' => Import::query()->withoutFile()->where('status', '!=', 'draft')->with(['account', 'user'])
-                ->withCount([
-                    'rows as created_count' => fn ($rows) => $rows->where('outcome', 'created'),
-                    'rows as matched_count' => fn ($rows) => $rows->whereIn('outcome', ['matched', 'duplicate']),
-                    // Told apart: left out by choice is a decision, invalid is a line the import could not take.
-                    'rows as skipped_count' => fn ($rows) => $rows->where('outcome', 'skipped'),
-                    'rows as invalid_count' => fn ($rows) => $rows->where('outcome', 'invalid'),
-                ])
+                // One count for each result recorded with the lines, never two of them added together (AD-031).
+                ->withCount(collect(RowOutcome::cases())->mapWithKeys(fn (RowOutcome $outcome) => [
+                    "rows as {$outcome->value}_count" => fn ($rows) => $rows->where('outcome', $outcome->value),
+                ])->all())
                 ->orderByDesc('confirmed_at')->orderBy('id')->paginate(20),
         ]);
     }

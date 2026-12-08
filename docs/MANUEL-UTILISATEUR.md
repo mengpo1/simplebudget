@@ -130,8 +130,8 @@ Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérat
 3. **Prévisualisation.** Rien n'est encore écrit. Chaque ligne est comparée au registre et peut être
    décidée une à une. Un avertissement annonce les lignes qui ne peuvent pas être importées. « Confirmer
    l'import » écrit tout, ou rien.
-4. **Rapport.** Ce qui a été créé, reconnu déjà présent, ignoré par choix ou laissé de côté comme invalide ;
-   à relire dans « Historique », « Détail ».
+4. **Rapport.** Ce qui a été créé, rapproché d'une opération existante, reconnu comme doublon certain,
+   ignoré par choix ou laissé de côté comme invalide ; à relire dans « Historique », « Détail ».
 
 - **Profil de colonnes.** À l'étape 2, vous désignez les colonnes « Date de l'opération », « Libellé » et,
   au besoin, « Référence bancaire », le « Format des dates », puis les montants : « Une colonne, avec un
@@ -180,8 +180,18 @@ Menu « Imports ». Un import ajoute au registre, en quatre étapes, les opérat
   cochée d'avance, et elle se décoche dès que la prévisualisation change (une ligne décidée, le fichier relu,
   même dans une autre fenêtre). Les lignes valides sont alors
   importées ; les autres restent à saisir à la main après vérification, et le rapport comme l'historique
-  rappellent leur nombre : « … créée(s), … déjà présente(s), … ignorée(s), … invalide(s) ». Un relevé dont
-  aucune ligne ne se lit ne se confirme pas : modifiez sa lecture, ou abandonnez-le.
+  rappellent leur nombre. Un relevé dont aucune ligne ne se lit ne se confirme pas : modifiez sa lecture, ou
+  abandonnez-le.
+- **Résultat d'un import.** Le rapport (« Historique », « Détail ») et l'historique comptent à part cinq
+  résultats : « … créée(s), … rapprochée(s), … doublon(s) certain(s), … ignorée(s), … invalide(s) ».
+  « Créée » : une nouvelle opération du registre. « Rapprochée » : la ligne est rattachée à une opération qui
+  existait, laissée telle quelle. « Doublon certain » : même identifiant d'opération qu'une ligne déjà
+  importée, rien n'est créé. « Ignorée » : laissée de côté par votre choix, ou supprimée précédemment et non
+  recréée. « Invalide » : non importée, faute d'avoir pu être lue. La colonne « Résultat » du détail donne
+  celui de chaque ligne.
+- **Relevé sans opération.** Un fichier OFX qui ne contient aucune opération mais donne le solde du compte
+  avec sa date s'importe : rien n'est écrit dans le registre, et ce solde est comparé au solde calculé
+  (section 7). S'il ne donne ni opération ni solde daté, il est refusé dès l'envoi : il n'y a rien à importer.
 - **Après un import.** Un solde qui ne correspond pas à celui de la banque et des montants absents du
   registre : ouvrez « Historique », « Détail » ; si des lignes y sont dites invalides, annulez l'import et
   refaites-le avec les bons réglages, ou saisissez ces lignes à la main.

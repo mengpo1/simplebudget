@@ -198,15 +198,16 @@ class InvalidLinesTest extends TestCase
         $this->assertSame(-3856, $this->balance());
         $this->assertEquals(['created' => 38, 'invalid' => 2], DB::table('import_rows')->selectRaw('outcome, count(*) as lines')->groupBy('outcome')->pluck('lines', 'outcome')->all());
 
-        // The history keeps the three apart: one line left out by choice, one duplicate, two invalid lines.
+        // The history keeps them apart: one line created, one left out by choice, two invalid lines, and thirty-six
+        // matched — none is a certain duplicate: this statement has no column of operation identifiers.
         $again = $this->draft(name: 'releve-novembre-bis.csv');
         $second = $this->preview($again, 'none');
         // Thirty-eight lines are in the register already; lines 5 and 38 are invalid again.
         $this->assertEquals(['invalid' => 2, 'probable' => 38], $second->viewData('summary')['classes']);
         $second->call('decide', 1, 'create')->call('decide', 2, 'skip')->assertHasNoErrors()->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors();
         Livewire::actingAs($this->alice)->test(Imports::class)
-            ->assertSee('38 créée(s), 0 déjà présente(s), 0 ignorée(s), 2 invalide(s)')
-            ->assertSee('1 créée(s), 36 déjà présente(s), 1 ignorée(s), 2 invalide(s)');
+            ->assertSee('38 créée(s), 0 rapprochée(s), 0 doublon(s) certain(s), 0 ignorée(s), 2 invalide(s)')
+            ->assertSee('1 créée(s), 36 rapprochée(s), 0 doublon(s) certain(s), 1 ignorée(s), 2 invalide(s)');
         // -38,56 - 5,14 (line 1, created again by choice) = -43,70.
         $this->assertSame(-4370, $this->balance());
 
@@ -406,7 +407,7 @@ class InvalidLinesTest extends TestCase
         // Alice reads both: the report with its warning and its reasons, the history with its counts.
         $this->page($own)->assertSee('2 ligne(s) sur 40 n\'ont pas été importées')->assertSee('2 ligne(s) — Montant illisible.');
         Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('releve-novembre.csv')->assertSee('releve-joint.csv')
-            ->assertSee('38 créée(s), 0 déjà présente(s), 0 ignorée(s), 2 invalide(s)');
+            ->assertSee('38 créée(s), 0 rapprochée(s), 0 doublon(s) certain(s), 0 ignorée(s), 2 invalide(s)');
 
         // Bob, of the same household, reads the import of the joint account — and nothing of the one of Alice's own account.
         $this->page($shared, $this->bob)->assertSee('2 ligne(s) sur 40 n\'ont pas été importées')->assertSee('2 ligne(s) — Montant illisible.');

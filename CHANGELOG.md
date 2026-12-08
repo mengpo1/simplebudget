@@ -18,9 +18,13 @@ Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de vers
   L'espace fine entre les milliers est lue comme une espace.
 - **Lignes invalides** : la prévisualisation les annonce — nombre, motifs, accès direct, retour aux réglages
   de lecture — et dit que ses totaux ne les comptent pas. Importer un relevé sans elles demande une
-  acceptation explicite ; un relevé dont aucune ligne ne se lit ne se confirme pas. Le rapport et
-  l'historique distinguent les lignes ignorées par choix des lignes invalides. Auparavant, un relevé dont
-  les montants de mille euros ou plus n'étaient pas lus se confirmait sans avertissement.
+  acceptation explicite ; un relevé dont aucune ligne ne se lit ne se confirme pas. Auparavant, un relevé
+  dont les montants de mille euros ou plus n'étaient pas lus se confirmait sans avertissement.
+- **Résultat d'un import** : le rapport et l'historique comptent à part cinq résultats — créées,
+  rapprochées, doublons certains, ignorées, invalides —, au lieu de réunir les lignes ignorées et invalides
+  d'une part, les lignes rapprochées et les doublons certains d'autre part.
+- **Relevé OFX sans opération** : il s'importe comme avant s'il donne le solde du compte avec sa date ; s'il
+  ne donne ni opération ni solde daté, il est refusé dès l'envoi au lieu de devenir un import vide.
 
 ## 1.0.0-rc.1 — version candidate, non publiée
 

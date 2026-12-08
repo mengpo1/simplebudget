@@ -66,6 +66,18 @@ class ImportPagesTest extends TestCase
         return Livewire::actingAs($user)->test(ImportPage::class, ['id' => $id]);
     }
 
+    /**
+     * An OFX statement of the account in euros: its operations (day, amount, identifier, label), then what follows their list.
+     *
+     * @param  list<array{0: string, 1: string, 2: string, 3: string}>  $operations
+     */
+    private static function ofx(array $operations, string $balance = ''): string
+    {
+        $list = implode('', array_map(fn (array $operation) => "<STMTTRN><DTPOSTED>{$operation[0]}<TRNAMT>{$operation[1]}<FITID>{$operation[2]}<NAME>{$operation[3]}</STMTTRN>\n", $operations));
+
+        return "OFXHEADER:100\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\n".$list."</BANKTRANLIST>\n".$balance."</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n";
+    }
+
     public function test_a_csv_statement_goes_through_the_four_steps(): void
     {
         // Step 1: account and file. A single file leads straight to its next step.
@@ -113,7 +125,7 @@ class ImportPagesTest extends TestCase
         $this->assertNull($draft()->source);
 
         // The history shows it, and the profile reads the next statement of the same bank without any setting.
-        Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('releve-fevrier.csv')->assertSee('3 créée(s), 0 déjà présente(s), 1 ignorée(s), 0 invalide(s)');
+        Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('releve-fevrier.csv')->assertSee('3 créée(s), 0 rapprochée(s), 0 doublon(s) certain(s), 1 ignorée(s), 0 invalide(s)');
         $this->send($this->alice, $this->courant, 'releve-fevrier-bis.csv', self::CSV);
         $profileId = (string) DB::table('import_profiles')->value('id');
         $next = $this->page($this->alice, $draft('releve-fevrier-bis.csv')->id)->set('profileId', $profileId)->assertSet('settings.date_format', 'd/m/Y')->assertSet('profileName', 'Banque Exemple')
@@ -150,6 +162,103 @@ class ImportPagesTest extends TestCase
         $this->assertStringContainsString('Solde calculé aujourd\'hui à cette date : 2 193,88 €, soit un écart de <strong>-659,67 €</strong>', $html);
         $this->assertStringContainsString('Rien n\'est ajusté automatiquement', $html);
         $this->assertSame(100000, DB::table('accounts')->where('id', $this->courant->id)->value('opening_balance_cents'));
+    }
+
+    public function test_the_report_and_the_history_count_the_five_results_apart(): void
+    {
+        // A first statement: two operations, created.
+        $first = [['20260302', '-45.00', 'OP-01', 'PRLV ASSURANCE DEMO'], ['20260303', '-12.30', 'OP-02', 'CB BOULANGERIE DEMO']];
+        $this->actingAs($this->alice);
+        $earlier = Import::start($this->courant, 'releve-debut-mars.ofx', self::ofx($first));
+        $earlier->confirm($earlier->state());
+        // An operation entered by hand, that the bank dates the day after and words otherwise.
+        $byHand = Transaction::factory()->on($this->courant)->create(['amount_cents' => -6000, 'booked_on' => '2026-03-05', 'label' => 'Marché']);
+
+        // The second statement has fifteen lines, and a different number of them for each result:
+        //  - lines 1 and 2: the operations of the first statement, under the same identifiers — 2 certain duplicates;
+        //  - line 3: the operation entered by hand — 1 matched;
+        //  - lines 4 to 6: 3 created;
+        //  - lines 7 to 10: 4 left out by choice;
+        //  - lines 11 to 15: 5 invalid (three decimals are never read on a guess).
+        $second = [
+            ...$first,
+            ['20260306', '-60.00', 'OP-03', 'CB MARCHE DEMO'],
+            ['20260309', '-10.00', 'OP-04', 'CB LIBRAIRIE DEMO'], ['20260310', '-20.00', 'OP-05', 'CB PHARMACIE DEMO'], ['20260311', '50.00', 'OP-06', 'VIR RECU DEMO'],
+            ['20260312', '-1.11', 'OP-07', 'CB ECARTEE UN'], ['20260313', '-2.22', 'OP-08', 'CB ECARTEE DEUX'], ['20260314', '-3.33', 'OP-09', 'CB ECARTEE TROIS'], ['20260315', '-4.44', 'OP-10', 'CB ECARTEE QUATRE'],
+            ['20260316', '-9.991', 'OP-11', 'CB ILLISIBLE UN'], ['20260317', '-9.992', 'OP-12', 'CB ILLISIBLE DEUX'], ['20260318', '-9.993', 'OP-13', 'CB ILLISIBLE TROIS'],
+            ['20260319', '-9.994', 'OP-14', 'CB ILLISIBLE QUATRE'], ['20260320', '-9.995', 'OP-15', 'CB ILLISIBLE CINQ'],
+        ];
+        $this->send($this->alice, $this->courant, 'releve-mars.ofx', self::ofx($second))->assertHasNoErrors();
+        $id = DB::table('imports')->where('filename', 'releve-mars.ofx')->value('id');
+
+        // The comparison with the register is what it was: nothing here changes it.
+        $page = $this->page($this->alice, $id)->assertSee('Étape 3 sur 4');
+        $this->assertEquals(['certain' => 2, 'probable' => 1, 'new' => 7, 'invalid' => 5], $page->viewData('summary')['classes']);
+        foreach ([7, 8, 9, 10] as $position) {
+            $page->call('decide', $position, 'skip')->assertHasNoErrors();
+        }
+        // The preview announces the five results apart…
+        $text = fn (Testable $shown): string => (string) preg_replace('/\s+/u', ' ', strip_tags($shown->html()));
+        $this->assertStringContainsString('En confirmant : 3 transaction(s) à créer, 1 rapprochée(s) d\'une opération du registre, 2 doublon(s) certain(s), 4 ignorée(s), 5 invalide(s).', $text($page));
+        $page->assertDontSee('déjà présente(s)');
+
+        // …and so does the report, in its sentence and line by line.
+        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertDontSee('déjà présente(s)');
+        $this->assertStringContainsString('Résultat : 3 transaction(s) créée(s), 1 rapprochée(s) d\'une opération du registre, 2 doublon(s) certain(s), 4 ignorée(s), 5 invalide(s).', $text($page));
+        $this->assertEquals(['created' => 3, 'matched' => 1, 'duplicate' => 2, 'skipped' => 4, 'invalid' => 5], $page->viewData('summary')['outcomes']);
+        $this->assertSame(
+            ['Doublon certain', 'Doublon certain', 'Rapprochée', 'Créée', 'Créée', 'Créée', 'Ignorée', 'Ignorée', 'Ignorée', 'Ignorée', 'Invalide', 'Invalide', 'Invalide', 'Invalide', 'Invalide'],
+            collect($page->viewData('rows')->items())->map(fn ($row) => $row->outcome->label())->all(),
+        );
+        // These are the results recorded with each line when the import was confirmed, as they always were.
+        $this->assertSame(
+            ['duplicate', 'duplicate', 'matched', 'created', 'created', 'created', 'skipped', 'skipped', 'skipped', 'skipped', 'invalid', 'invalid', 'invalid', 'invalid', 'invalid'],
+            DB::table('import_rows')->where('import_id', $id)->orderBy('position')->pluck('outcome')->all(),
+        );
+        // The matched line is tied to the operation entered by hand, left as it was; duplicates, ignored and invalid lines create nothing.
+        $this->assertSame($byHand->id, DB::table('import_rows')->where('import_id', $id)->where('position', 3)->value('transaction_id'));
+        $this->assertSame(['Marché', -6000, '2026-03-05'], [$byHand->fresh()->label, $byHand->fresh()->amount_cents, $byHand->fresh()->booked_on->toDateString()]);
+        $this->assertSame(6, DB::table('transactions')->count());
+        // 1 000,00 - 45,00 - 12,30 - 60,00 - 10,00 - 20,00 + 50,00 = 902,70.
+        $this->assertSame(90270, $this->courant->balanceOn(CarbonImmutable::parse('2026-12-31')));
+
+        // The history gives the five counts of each import.
+        Livewire::actingAs($this->alice)->test(Imports::class)
+            ->assertSee('2 créée(s), 0 rapprochée(s), 0 doublon(s) certain(s), 0 ignorée(s), 0 invalide(s)')
+            ->assertSee('3 créée(s), 1 rapprochée(s), 2 doublon(s) certain(s), 4 ignorée(s), 5 invalide(s)')
+            ->assertDontSee('déjà présente(s)');
+        // Bob, of the same household, does not see this account: neither its imports nor any of their counts.
+        Livewire::actingAs($this->bob)->test(Imports::class)->assertSee('Aucun import pour l\'instant', false)
+            ->assertDontSee('releve-mars.ofx')->assertDontSee('doublon(s) certain(s)')->assertDontSee('rapprochée(s)');
+        $this->page($this->bob, $id)->assertNotFound();
+    }
+
+    public function test_a_statement_without_operation_is_taken_for_its_dated_balance_and_refused_without_one(): void
+    {
+        // Neither an operation nor a balance with its day: refused when received, with its reason. No draft, nothing to confirm.
+        foreach (['releve-sans-rien.ofx' => '', 'releve-solde-sans-jour.ofx' => '<LEDGERBAL><BALAMT>1250.00</LEDGERBAL>'] as $name => $balance) {
+            $this->send($this->alice, $this->courant, $name, self::ofx([], $balance))->assertHasErrors('files')
+                ->assertSee($name)->assertSee('ne contient ni opération ni solde daté')->assertSee('Aucun import pour l\'instant', false);
+        }
+        $this->assertSame([0, 0], [DB::table('imports')->count(), DB::table('transactions')->count()]);
+        $this->assertSame([], FileUploadConfiguration::storage()->allFiles());
+
+        // A balance with its day and no operation: previewed at once, nothing invalid in it, nothing asked.
+        $this->send($this->alice, $this->courant, 'releve-solde-seul.ofx', self::ofx([], '<LEDGERBAL><BALAMT>1250.00<DTASOF>20260228</LEDGERBAL>'))->assertHasNoErrors();
+        $import = DB::table('imports')->first();
+        $this->assertSame(['releve-solde-seul.ofx', 'draft', 125000, '2026-02-28'], [$import->filename, $import->status, $import->statement_balance_cents, $import->statement_balance_on]);
+        $page = $this->page($this->alice, $import->id)->assertSee('Étape 3 sur 4')->assertSee('Solde indiqué par le relevé au 28/02/2026')
+            ->assertDontSee('ne peuvent pas être importées')->assertDontSee('J\'importe ce relevé sans', false)->assertDontSee('rien à confirmer');
+        $page->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4');
+
+        // Confirmed, it holds no line and writes no operation: its balance is compared with the register, and nothing is adjusted.
+        // The register says 1 000,00 at the end of February (the opening balance); the statement says 1 250,00: a gap of 250,00.
+        $this->assertSame(['confirmed', 0, 0], [DB::table('imports')->value('status'), DB::table('import_rows')->count(), DB::table('transactions')->count()]);
+        $html = preg_replace('/[\x{00A0}\x{202F}]/u', ' ', $page->html());
+        $this->assertStringContainsString('Solde calculé aujourd\'hui à cette date : 1 000,00 €, soit un écart de <strong>250,00 €</strong>', $html);
+        $this->assertSame(100000, $this->courant->balanceOn(CarbonImmutable::parse('2026-12-31')));
+        Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('releve-solde-seul.ofx')
+            ->assertSee('0 créée(s), 0 rapprochée(s), 0 doublon(s) certain(s), 0 ignorée(s), 0 invalide(s)');
     }
 
     public function test_what_is_not_a_statement_or_not_for_this_account_is_refused(): void

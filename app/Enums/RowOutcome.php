@@ -3,7 +3,8 @@
 namespace App\Enums;
 
 /**
- * What the import did, or will do, with a line of the statement.
+ * What the import did, or will do, with a line of the statement: the five results that the report
+ * and the history of the imports count apart (AD-031).
  */
 enum RowOutcome: string
 {
@@ -18,7 +19,7 @@ enum RowOutcome: string
         return match ($this) {
             self::Created => 'Créée',
             self::Matched => 'Rapprochée',
-            self::Duplicate => 'Doublon ignoré',
+            self::Duplicate => 'Doublon certain',
             self::Skipped => 'Ignorée',
             self::Invalid => 'Invalide',
         };

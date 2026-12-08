@@ -295,7 +295,8 @@
             <p>
                 <strong>{{ $import->isDraft() ? 'En confirmant' : 'Résultat' }} :</strong>
                 {{ $outcomes[RowOutcome::Created->value] ?? 0 }} transaction(s) {{ $import->isDraft() ? 'à créer' : 'créée(s)' }},
-                {{ ($outcomes[RowOutcome::Matched->value] ?? 0) + ($outcomes[RowOutcome::Duplicate->value] ?? 0) }} déjà présente(s) dans le registre,
+                {{ $outcomes[RowOutcome::Matched->value] ?? 0 }} rapprochée(s) d'une opération du registre,
+                {{ $outcomes[RowOutcome::Duplicate->value] ?? 0 }} doublon(s) certain(s),
                 {{ $outcomes[RowOutcome::Skipped->value] ?? 0 }} ignorée(s),
                 {{ $outcomes[RowOutcome::Invalid->value] ?? 0 }} invalide(s)@if (($outcomes['undecided'] ?? 0) > 0), <strong>{{ $outcomes['undecided'] }} à trancher</strong>@endif.
             </p>
