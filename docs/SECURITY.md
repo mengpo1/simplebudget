@@ -446,9 +446,11 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   s'afficher sur la page testée ni que la donnée appartient au même test ; un texte court est presque toujours
   retrouvé. Il ne vérifie pas les arguments calculés (appel, propriété, variable reçue en paramètre) et ne lit
   ni `assertStringNotContainsString` ni les fonctions d'appui du projet ; PHP et Blade sont lus comme du texte,
-  sans être exécutés : un texte qui ne figure que dans un commentaire d'une vue est tenu pour présent. Aucun
-  autotest ne vérifie que `make check` appelle ce contrôle. Les tests de confidentialité gardent leurs
-  vérifications positives et négatives.
+  sans être exécutés : un texte qui ne figure que dans un commentaire HTML ou dans la valeur d'un attribut
+  d'une vue est tenu pour présent (un commentaire Blade ou PHP ne compte pas). Une dérogation vaut pour sa
+  ligne, pas pour un texte nommé : si le texte dérogé réapparaît pendant qu'un autre texte de la même ligne
+  disparaît, la ligne garde un seul texte introuvable et passe. Aucun autotest ne vérifie que `make check`
+  appelle ce contrôle. Les tests de confidentialité gardent leurs vérifications positives et négatives.
 - Les agents de revue conservent l'outil Bash pour exécuter les tests ; leur lecture seule porte sur les outils
   d'édition.
 - Réseau pendant les tests applicatifs : le client HTTP de Laravel refuse toute requête non simulée

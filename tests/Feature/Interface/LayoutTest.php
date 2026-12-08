@@ -255,21 +255,16 @@ class LayoutTest extends TestCase
         $this->assertSame('Opérations 2 à catégoriser', $this->said($this->one($page, self::BAR.'/a[2]')));
     }
 
-    public function test_the_address_of_the_stylesheet_changes_when_the_stylesheet_does(): void
+    public function test_the_address_of_the_stylesheet_carries_the_date_of_the_file(): void
     {
         $address = fn () => $this->one($this->page($this->member, '/'), '//link[@rel="stylesheet"]')->getAttribute('href');
-        $file = public_path('css/app.css');
-        $written = filemtime($file);
 
-        try {
-            $this->assertStringEndsWith('/css/app.css?v='.$written, $address());
-            touch($file, $written + 60);
-            clearstatcache();
-            $this->assertStringEndsWith('/css/app.css?v='.($written + 60), $address());
-        } finally {
-            touch($file, $written);
-            clearstatcache();
-        }
+        // A new file is a new address: a browser never dresses the pages of a version with the styles of another.
+        $this->assertStringEndsWith('/css/app.css?v='.filemtime(public_path('css/app.css')), $address());
+
+        // A damaged installation, without the file: the pages are still served — error pages among them.
+        $this->app->usePublicPath(sys_get_temp_dir().'/simplebudget-no-public-folder');
+        $this->assertStringEndsWith('/css/app.css?v=0', $address());
     }
 
     public function test_the_sign_in_page_carries_no_navigation(): void
@@ -332,7 +327,8 @@ class LayoutTest extends TestCase
 
         $region = $this->one($page, '//main//div[@class="result"]');
         $this->assertSame(['alert', 'status'], array_map(fn ($zone) => $zone->getAttribute('role'), iterator_to_array($page->query('./div', $region))));
-        $this->assertSame('', $this->said($region));
+        // Empty before anything happens: no word, and no frame of a message waiting for its words either.
+        $this->assertSame(['', 0], [$this->said($region), $page->query('./div/*', $region)->length]);
 
         // A temporary password is more than a sentence: it waits in the zone that does not interrupt, and no
         // button closes it — shown once, it leaves with the next action.
@@ -347,8 +343,8 @@ class LayoutTest extends TestCase
         // What the administration refuses interrupts, and the password shown before it is gone.
         $refused = $this->read($reset->call('disable', $admin->id)->assertHasErrors('users')->html());
         $refusal = $this->one($refused, '//div[@class="result"]/div[@role="alert"]/p[@class="msg error"]');
-        $this->assertNotSame('', $this->said($refusal));
-        $this->assertSame('', $this->said($this->one($refused, '//div[@class="result"]/div[@role="status"]')));
+        $this->assertSame('Vous ne pouvez pas désactiver votre propre compte.', $this->said($refusal));
+        $this->assertSame(['', 0], [$this->said($status = $this->one($refused, '//div[@class="result"]/div[@role="status"]')), $refused->query('./*', $status)->length]);
     }
 
     public function test_a_refusal_of_the_page_interrupts_in_the_same_region(): void

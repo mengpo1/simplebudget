@@ -13,6 +13,9 @@
         'two-factor-authentication-disabled' => 'Double authentification désactivée.',
         'recovery-codes-generated' => 'Nouveaux codes de secours générés.',
     ];
+    // The address of the stylesheet changes with the file: a browser never dresses the pages of a version with the
+    // styles of another. Without the file the page is still served: an error page must never depend on it.
+    $stylesheetDate = is_file($stylesheet = public_path('css/app.css')) ? filemtime($stylesheet) : 0;
 @endphp
 <!DOCTYPE html>
 <html lang="fr">
@@ -21,8 +24,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'SimpleBudget' }} — SimpleBudget</title>
-    {{-- The address changes with the file: a browser never dresses the pages of a version with the styles of another. --}}
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ $stylesheetDate }}">
 </head>
 <body>
     @if ($framed)
