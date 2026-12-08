@@ -20,7 +20,7 @@ final readonly class CsvProfile
 
     public const DECIMAL_SEPARATORS = [',', '.'];
 
-    /** Empty string: no thousands separator. A space also stands for the non-breaking spaces. */
+    /** Empty string: no thousands separator. A space also stands for the no-break spaces and, in a statement, for the thin one. */
     public const THOUSANDS_SEPARATORS = ['', ' ', '.', ',', "'"];
 
     /** How a bank writes money out in its debit column: "12,00" or "-12,00". Stated, never deduced from the file. */

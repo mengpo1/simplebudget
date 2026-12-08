@@ -6,6 +6,26 @@ jour et les limites connues de la version courante sont dans
 [docs/NOTES-DE-VERSION.md](docs/NOTES-DE-VERSION.md). Les numéros suivent le
 [versionnage sémantique](https://semver.org/lang/fr/).
 
+## Depuis la version candidate — non publié
+
+Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de version n'est pas modifié.
+
+### Corrigé (IMPORT-01)
+
+- **Séparateur de milliers d'un relevé CSV** : il est proposé d'après tous les montants du fichier quand ils
+  ne laissent aucun doute, et demandé sinon ; il n'est plus réglé d'avance sur « Aucun ». Les profils
+  enregistrés s'appliquent tels quels : un écart avec le fichier est signalé, jamais corrigé d'office.
+  L'espace fine entre les milliers est lue comme une espace.
+- **Lignes invalides** : la prévisualisation les annonce — nombre, motifs, accès direct, retour aux réglages
+  de lecture — et dit que ses totaux ne les comptent pas. Importer un relevé sans elles demande une
+  acceptation explicite ; un relevé dont aucune ligne ne se lit ne se confirme pas. Auparavant, un relevé
+  dont les montants de mille euros ou plus n'étaient pas lus se confirmait sans avertissement.
+- **Résultat d'un import** : le rapport et l'historique comptent à part cinq résultats — créées,
+  rapprochées, doublons certains, ignorées, invalides —, au lieu de réunir les lignes ignorées et invalides
+  d'une part, les lignes rapprochées et les doublons certains d'autre part.
+- **Relevé OFX sans opération** : il s'importe comme avant s'il donne le solde du compte avec sa date ; s'il
+  ne donne ni opération ni solde daté, il est refusé dès l'envoi au lieu de devenir un import vide.
+
 ## 1.0.0-rc.1 — version candidate, non publiée
 
 Première version proposée comme stable, validée comme version candidate par le porteur le 2026-12-04. Elle

@@ -234,6 +234,118 @@ class CsvSnifferTest extends TestCase
         $this->assertArrayNotHasKey('decimal_separator', $suggested);
     }
 
+    // --- Separators of the amounts, over the whole file (IMPORT-01) ------------------------------
+
+    /**
+     * @return array<string, array{list<string>, array{string, string}|null}> amounts, then decimal and thousands separators
+     */
+    public static function amountSeparators(): array
+    {
+        return [
+            'plain space thousands' => [['1 234,56', '-7,00'], [',', ' ']],
+            'no-break space thousands' => [["1\u{00A0}234,56", '-7,00'], [',', ' ']],
+            'narrow no-break space thousands' => [["1\u{202F}234,56", '-7,00'], [',', ' ']],
+            'thin space thousands' => [["1\u{2009}234,56", '-7,00'], [',', ' ']],
+            'two groups of thousands' => [['1 234 567,89', '5,00'], [',', ' ']],
+            'dot thousands' => [['1.234,56', '-7,00'], [',', '.']],
+            'dot thousands on whole euros, comma decimals elsewhere' => [['1.234', '5,5'], [',', '.']],
+            'comma thousands' => [['1,234.56', '-7.00'], ['.', ',']],
+            'apostrophe thousands' => [["1'234.56", '-7.00'], ['.', "'"]],
+            'thousands written without a separator' => [['1234,56', '-7,00'], [',', '']],
+            'no amount reaches a thousand' => [['-12,50', '3,20'], [',', '']],
+            'a sign written after the amount' => [['1 234,56-', '7,00'], [',', ' ']],
+            'a typographic minus sign' => [["\u{2212}1 234,56", '7,00'], [',', ' ']],
+            'a plus sign' => [['+1 234,56', '-7,00'], [',', ' ']],
+            'amounts followed by the euro sign' => [['1 234,56 €', '-7,00 €'], [',', ' ']],
+            'a cell that says zero without decimals' => [['0', '1 234,56'], [',', ' ']],
+            'a dot and three digits: thousands or decimals' => [['1.234', '5.678'], null],
+            'a comma and three digits: thousands or decimals' => [['1,234', '5,678'], null],
+            'whole euros only: no decimal separator is written' => [['1 234', '50'], null],
+            'two thousands separators in one file' => [['1 234,56', '1.234,56'], null],
+            'both separators as decimals' => [['12,50', '3.20'], null],
+            'a group that is not of three digits' => [['12 34,56', '7,00'], null],
+            'not amounts' => [['douze', 'trois'], null],
+        ];
+    }
+
+    /**
+     * @param  list<string>  $amounts
+     * @param  array{string, string}|null  $expected
+     */
+    #[DataProvider('amountSeparators')]
+    public function test_the_separators_of_the_amounts_are_suggested_only_when_a_single_pair_reads_every_amount(array $amounts, ?array $expected): void
+    {
+        $content = "Date\tLibellé\tMontant\n".implode('', array_map(fn (string $amount) => "13/02/2026\tACHAT\t{$amount}\n", $amounts));
+        $suggested = CsvSniffer::suggest($content);
+        $this->assertSame('Montant', $suggested['amount_column'] ?? null);
+
+        $this->assertSame(
+            $expected === null ? [] : ['decimal_separator' => $expected[0], 'thousands_separator' => $expected[1]],
+            CsvSniffer::separators($content, $suggested),
+        );
+    }
+
+    public function test_a_thousands_separator_written_after_the_first_lines_is_found_in_the_whole_file(): void
+    {
+        // Sixty amounts under a thousand, then one written with a space: the first lines alone would say "none".
+        $content = "Date;Libellé;Montant\n".str_repeat("13/02/2026;ACHAT;-12,50\n", 60)."27/02/2026;SALAIRE;2 790,00\n";
+
+        $this->assertSame(['decimal_separator' => ',', 'thousands_separator' => ' '], CsvSniffer::separators($content, CsvSniffer::suggest($content)));
+        // And an amount that no single pair reads, wherever it is, leaves the question to the user.
+        $this->assertSame([], CsvSniffer::separators($content."28/02/2026;ACHAT;1.234,56\n", CsvSniffer::suggest($content)));
+    }
+
+    public function test_the_separators_are_read_in_the_debit_and_credit_columns_of_the_forty_line_fixture(): void
+    {
+        $content = (string) file_get_contents(self::FIXTURES.'debit-credit-space-thousands.csv');
+        $suggested = CsvSniffer::suggest($content);
+        $this->assertSame(['Débit', 'Crédit'], [$suggested['debit_column'] ?? null, $suggested['credit_column'] ?? null]);
+
+        // Read by hand in the file: comma decimals everywhere; a space in line 5 (debit 1 900,00) and in line 38 (credit 2 790,00).
+        $this->assertSame(['decimal_separator' => ',', 'thousands_separator' => ' '], CsvSniffer::separators($content, $suggested));
+    }
+
+    public function test_the_comma_between_thousands_of_a_comma_delimited_file_is_read_inside_its_quotes(): void
+    {
+        // An English export: columns delimited by commas, the amount with its own comma kept between quotes.
+        $content = "Date,Label,Amount\n13/02/2026,PURCHASE,\"1,234.56\"\n14/02/2026,PURCHASE,-7.00\n";
+        $suggested = CsvSniffer::suggest($content);
+        $this->assertSame([',', 'Amount'], [$suggested['delimiter'] ?? null, $suggested['amount_column'] ?? null]);
+
+        $this->assertSame(['decimal_separator' => '.', 'thousands_separator' => ','], CsvSniffer::separators($content, $suggested));
+    }
+
+    public function test_the_no_break_space_of_a_windows_1252_file_is_the_space_between_thousands(): void
+    {
+        // In Windows-1252 the byte A0 is the no-break space and E9 is "é": this content is not valid UTF-8.
+        $content = "Date;Libell\xE9;Montant\r\n13/02/2026;SALAIRE;2\xA0790,00\r\n14/02/2026;ACHAT;-7,00\r\n";
+        $suggested = CsvSniffer::suggest($content);
+        $this->assertSame(['Windows-1252', 'Montant'], [$suggested['encoding'], $suggested['amount_column'] ?? null]);
+
+        $this->assertSame(['decimal_separator' => ',', 'thousands_separator' => ' '], CsvSniffer::separators($content, $suggested));
+    }
+
+    public function test_no_separator_is_suggested_when_the_columns_of_amounts_are_not_known(): void
+    {
+        // No header line: the columns have no name to recognise.
+        $headerless = "13/02/2026;ACHAT;1 234,56\n14/02/2026;ACHAT;-7,00\n";
+        $this->assertSame([], CsvSniffer::separators($headerless, CsvSniffer::suggest($headerless)));
+        // A content that cannot be cut into columns at all.
+        $this->assertSame([], CsvSniffer::separators('', CsvSniffer::suggest('')));
+        // Two columns bear the name of an amount: none is chosen, so nothing is deduced from them.
+        $twice = "Date;Libellé;Montant;Montant net\n13/02/2026;ACHAT;1 234,56;1 234,56\n14/02/2026;ACHAT;-7,00;-7,00\n";
+        $this->assertSame([], CsvSniffer::separators($twice, CsvSniffer::suggest($twice)));
+    }
+
+    public function test_the_first_suggestion_says_nothing_of_the_thousands_separator(): void
+    {
+        // suggest() is also what the schedule of a loan is laid out with: it is as it was.
+        $content = "Date;Libellé;Montant\n13/02/2026;SALAIRE;2 790,00\n14/02/2026;ACHAT;-7,00\n";
+
+        $this->assertSame(',', CsvSniffer::suggest($content)['decimal_separator'] ?? null);
+        $this->assertArrayNotHasKey('thousands_separator', CsvSniffer::suggest($content));
+    }
+
     // --- Unreadable contents --------------------------------------------------------------------
 
     public function test_it_suggests_nothing_more_than_an_encoding_for_a_content_it_cannot_read(): void

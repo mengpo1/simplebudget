@@ -249,6 +249,11 @@ class Import extends Model
                 $profile !== null => CsvReader::read($this->content(), $profile),
                 default => throw new LogicException('A CSV file is read with a profile.'),
             };
+            // A statement is at least one line, or a balance with its day: with neither, there is nothing
+            // to import and nothing to compare (AD-031). An OFX file with no operation comes to this.
+            if ($statement->lines === [] && ($statement->balanceCents === null || $statement->balanceOn === null)) {
+                throw new UnreadableStatement('Ce relevé ne contient ni opération ni solde daté : il n’y a rien à importer.');
+            }
             // Known before the lines are compared: whether their references may be trusted depends on it.
             $this->settings = $profile?->toArray();
             // A line dated after today is not an operation yet (AD-022): invalid, with its reason, like
@@ -375,10 +380,16 @@ class Import extends Model
      * two imports into one account follow each other, and the second is compared with what the
      * first wrote. If the register changed since the preview, or if one of its lines is by now dated
      * after today (AD-022), nothing is written: the preview is refreshed and the user looks at it again.
+     *
+     * A statement with lines that cannot be imported is confirmed only when the user accepts, on the
+     * preview shown ($seen), to import it without them; one that has no valid line at all is refused.
      */
-    public function confirm(?string $seen = null): void
+    public function confirm(?string $seen = null, bool $withoutInvalid = false): void
     {
-        $stale = DB::transaction(function () use ($seen) {
+        if ($withoutInvalid && $seen === null) {
+            throw new LogicException('Importing without the invalid lines is accepted on a preview that was shown.');
+        }
+        $stale = DB::transaction(function () use ($seen, $withoutInvalid) {
             $account = Account::query()->whereKey($this->account_id)->lockForUpdate()->first();
             if ($account === null) {
                 throw new DomainException('Cet import n’existe pas, ou n’est plus un brouillon.');
@@ -400,8 +411,19 @@ class Import extends Model
                 return true;
             }
 
+            $rows = $this->rows()->get(self::LIGHT);
+            $invalid = $rows->filter(fn (ImportRow $row) => $row->classification === RowMatch::Invalid)->count();
+            // A statement without any line gives a dated balance, or read() refused it: nothing is invalid in it, and
+            // confirming it keeps that balance, to be compared with the register.
+            if ($invalid > 0 && $invalid === $rows->count()) {
+                throw new DomainException('Aucune ligne de ce relevé ne peut être importée : il n’y a rien à confirmer.');
+            }
+            if ($invalid > 0 && ! $withoutInvalid) {
+                throw new DomainException($invalid.' ligne(s) de ce relevé ne peuvent pas être importées : acceptez explicitement l’import sans elles, ou corrigez d’abord leur lecture.');
+            }
+
             $plan = $tied = $new = [];
-            foreach ($this->rows()->get(self::LIGHT) as $index => $row) {
+            foreach ($rows as $index => $row) {
                 $outcome = $row->planned();
                 if ($outcome === null) {
                     throw new DomainException('Des lignes restent à trancher : rapprochez-les, créez-les ou ignorez-les.');
@@ -457,12 +479,14 @@ class Import extends Model
 
     /**
      * A mark of what the preview shows — the lines as read, compared and decided. The screen keeps
-     * it and gives it back to confirm(): confirming what was not shown is refused.
+     * it and gives it back to confirm(): confirming what was not shown is refused. Each reading of
+     * the file writes its lines anew, under new identifiers: read again, even to the same lines,
+     * the draft has another mark.
      */
     public function state(): string
     {
         $mark = DB::selectOne(
-            "select md5(coalesce(string_agg(concat_ws('|', position, coalesce(booked_on::text, '-'), coalesce(amount_cents::text, '-'), label, classification, candidates::text, coalesce(decision, '-'), coalesce(transaction_id::text, '-')), ';' order by position), '')) as mark from import_rows where import_id = ?",
+            "select md5(coalesce(string_agg(concat_ws('|', id, position, coalesce(booked_on::text, '-'), coalesce(amount_cents::text, '-'), label, classification, candidates::text, coalesce(decision, '-'), coalesce(transaction_id::text, '-')), ';' order by position), '')) as mark from import_rows where import_id = ?",
             [$this->id],
         );
 

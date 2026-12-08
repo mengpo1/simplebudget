@@ -82,9 +82,10 @@ principales, pour décider d'installer :
   administrateur applicatif qui la chronomètre peut en déduire un ordre de grandeur. Réduite dans cette
   version, pas supprimée.
 - **Imports** : un compte par fichier ; formats QIF, QFX, XLSX et CAMT non lus ; aucun profil de banque prêt
-  à l'emploi. Le séparateur de milliers d'un CSV n'est pas proposé d'après le fichier : si la banque en écrit
-  un et qu'il n'est pas réglé, les montants de mille euros ou plus sont écartés comme lignes invalides, et
-  l'import se confirme quand même (manuel utilisateur §4).
+  à l'emploi. Le séparateur de milliers d'un CSV est proposé d'après les montants du fichier, ou demandé
+  quand ils ne permettent pas de trancher. Une ligne dont la date ou le montant ne se lit pas n'est jamais
+  importée : elle est annoncée avant la confirmation, un import sans elle demande une acceptation explicite,
+  et elle reste à saisir à la main (manuel utilisateur §4).
 - **Calculs** : seuls les prêts à taux fixe et à échéances constantes sont calculés ; les seuils de détection
   des charges récurrentes et des dépenses inhabituelles sont fixes ; une période postérieure aux dernières
   données d'un compte n'est pas signalée comme incomplète.

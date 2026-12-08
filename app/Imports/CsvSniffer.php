@@ -135,6 +135,53 @@ final class CsvSniffer
     }
 
     /**
+     * The separators of the amounts of a statement, when a single pair reads every amount of the file:
+     * the decimal separator and the thousands separator ('' when no amount is written with one).
+     * Unlike suggest(), which looks at the first lines, every amount of the file is read — a group of
+     * thousands is often on a few lines only — and the spaces a bank may write count as the plain one.
+     * Empty when the columns of amounts are not known, or when the amounts leave a doubt ("1,234"
+     * alone, two ways of writing in one file): the user then chooses.
+     *
+     * @param  array<string, mixed>  $suggested  what suggest() gave for this content
+     * @return array{decimal_separator: string, thousands_separator: string}|array{}
+     */
+    public static function separators(string $content, array $suggested): array
+    {
+        $columns = array_filter([$suggested['amount_column'] ?? null, $suggested['debit_column'] ?? null, $suggested['credit_column'] ?? null], is_string(...));
+        if ($columns === [] || ! isset($suggested['delimiter'])) {
+            return [];
+        }
+        try {
+            $table = CsvReader::sample($content, (string) $suggested['delimiter'], (string) $suggested['encoding'], true, (int) $suggested['skip_lines'], CsvReader::MAX_LINES);
+        } catch (UnreadableStatement) {
+            return [];
+        }
+        $amounts = [];
+        foreach ($columns as $column) {
+            $rank = array_search($column, $table['columns'], true);
+            if ($rank === false) {
+                return [];
+            }
+            foreach ($table['rows'] as $cells) {
+                $amount = CsvReader::spaces($cells[$rank] ?? '');
+                if ($amount !== '') {
+                    $amounts[] = $amount;
+                }
+            }
+        }
+
+        $found = [];
+        foreach (CsvProfile::DECIMAL_SEPARATORS as $decimal) {
+            $thousands = self::thousands($amounts, $decimal);
+            if ($thousands !== null) {
+                $found[] = ['decimal_separator' => $decimal, 'thousands_separator' => $thousands];
+            }
+        }
+
+        return count($found) === 1 ? $found[0] : [];
+    }
+
+    /**
      * Whether every amount can be read with this decimal separator and one same thousands separator,
      * the decimal separator being actually written in one of them at least.
      *
@@ -142,15 +189,28 @@ final class CsvSniffer
      */
     private static function reads(array $amounts, string $decimal): bool
     {
+        return self::thousands($amounts, $decimal) !== null;
+    }
+
+    /**
+     * The thousands separator with which every amount is read, given the decimal separator — the
+     * decimal separator being actually written in one amount at least. None ('') comes first: a
+     * separator is named only when an amount is written with it, and then no other reads that amount.
+     * Null when no separator reads them all.
+     *
+     * @param  list<string>  $amounts
+     */
+    private static function thousands(array $amounts, string $decimal): ?string
+    {
         if (! str_contains(implode('', $amounts), $decimal)) {
-            return false;
+            return null;
         }
         foreach (CsvProfile::THOUSANDS_SEPARATORS as $thousands) {
             if ($thousands !== $decimal && collect($amounts)->every(fn (string $amount): bool => CsvReader::cents($amount, $decimal, $thousands) !== null)) {
-                return true;
+                return $thousands;
             }
         }
 
-        return false;
+        return null;
     }
 }

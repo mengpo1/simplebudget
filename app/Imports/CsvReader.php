@@ -32,6 +32,9 @@ final class CsvReader
 
     private const MAX_TEXT_LENGTH = 255;
 
+    /** The spaces a bank may write inside an amount besides the plain one: no-break, narrow no-break, thin. */
+    private const SPACES = ["\u{00A0}", "\u{202F}", "\u{2009}"];
+
     public static function read(string $content, CsvProfile $profile): Statement
     {
         $table = self::table($content, $profile->delimiter, $profile->encoding, $profile->hasHeader, $profile->skipLines, self::MAX_LINES + 1);
@@ -183,6 +186,16 @@ final class CsvReader
     }
 
     /**
+     * The amount of a statement with every space a bank writes turned into the plain one, trimmed:
+     * "space" in a profile stands for all of them (R-14). Nothing else is changed: the text is then
+     * read strictly by cents(). The schedule of a loan is not read through here.
+     */
+    public static function spaces(string $text): string
+    {
+        return trim(str_replace(self::SPACES, ' ', $text));
+    }
+
+    /**
      * A label as every reader gives it: spaces of any kind collapsed, trimmed, 255 characters at most.
      */
     public static function label(string $text): string
@@ -327,7 +340,7 @@ final class CsvReader
     {
         // Null: the cell is empty. False: it is not an amount.
         $read = function (?string $column) use ($cell, $profile): int|false|null {
-            $text = trim(str_replace(["\u{00A0}", "\u{202F}"], ' ', $cell($column)));
+            $text = self::spaces($cell($column));
 
             return $text === '' ? null : (self::cents($text, $profile->decimalSeparator, $profile->thousandsSeparator) ?? false);
         };

@@ -22,6 +22,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Ramsey\Uuid\Uuid;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
@@ -1274,11 +1275,174 @@ class ImportEngineTest extends TestCase
         $this->assertSame([2, 3], DB::table('import_rows')->whereNotNull('error')->orderBy('position')->pluck('position')->all());
         $this->assertSame(0, DB::table('import_rows')->whereNotNull('error')->where(fn ($row) => $row->whereNotNull('amount_cents')->orWhereNotNull('booked_on'))->count(), 'No half-read value is kept.');
         $this->assertThrows(fn () => $import->decide(2, 'create'), DomainException::class);
-        $import->confirm();
+        // Importing without them is a choice the user states (IMPORT-01): until then nothing is written.
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm()));
+        $this->assertSame(0, DB::table('transactions')->count());
+        $import->confirm($import->state(), withoutInvalid: true);
 
         $this->assertSame(['created' => 2, 'invalid' => 2], $this->outcomes($import));
         $this->assertSame([['2026-02-02', -70000, 'PRLV LOYER FEVRIER'], ['2026-02-04', 0, 'MONTANT NUL']], $this->register());
         $this->assertSame(30000, $this->balance());
+    }
+
+    public function test_a_statement_with_invalid_lines_is_confirmed_only_when_importing_without_them_is_accepted_on_its_preview(): void
+    {
+        // The third amount has three decimals: it cannot be read, and is never rounded.
+        $import = $this->preview([
+            ['02/02/2026', 'PRLV LOYER FEVRIER', '-700,00'],
+            ['06/02/2026', 'VIR SALAIRE EXEMPLE SA', '2 500,00'],
+            ['10/02/2026', 'CB LIBRAIRIE MARTIN', '-23,505'],
+        ]);
+        $this->assertSame(['invalid' => 1, 'new' => 2], $this->classes($import));
+        $written = fn (): array => [$import->fresh()->status, DB::table('transactions')->count(), $import->fresh()->source !== null];
+
+        // Not accepted, with or without the mark of the preview: nothing is written.
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm()));
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm($import->state())));
+        // Accepted without saying on which preview: a mistake of the caller, not a way round.
+        $this->assertSame(\LogicException::class, $this->refusal(fn () => $import->confirm(null, true)));
+        // Accepted on a preview that is not the one of the draft: refused like any stale confirmation.
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm(md5('une autre prévisualisation'), true)));
+        $this->assertSame(['draft', 0, true], $written());
+
+        // Accepted on an earlier preview, the draft having changed since: refused too.
+        $earlier = $import->state();
+        $import->decide(1, 'skip');
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm($earlier, true)));
+        $this->assertSame(['draft', 0, true], $written());
+        $import->decide(1, null);
+
+        // Accepted, then the file read again elsewhere — with the very same settings, to the very same lines: another
+        // reading is another preview, and what was accepted on the earlier one does not hold for it.
+        $earlier = $import->state();
+        $import->read($this->profile());
+        $this->assertSame(['invalid' => 1, 'new' => 2], $this->classes($import));
+        $this->assertNotSame($earlier, $import->state());
+        $this->assertStringContainsString('a changé depuis l’affichage de cette page', (string) $this->refusalMessage(fn () => $import->confirm($earlier, true)));
+        $this->assertSame(['draft', 0, true], $written());
+
+        // Accepted, then the register changes what a line is compared with: nothing is written, the preview is to be seen again.
+        $earlier = $import->state();
+        $this->manual(-70000, '2026-02-02', 'PRLV LOYER FEVRIER');
+        $this->assertStringContainsString('le registre de ce compte a changé', (string) $this->refusalMessage(fn () => $import->confirm($earlier, true)));
+        $this->assertSame(['draft', 1, true], $written());
+        $this->assertSame(['invalid' => 1, 'new' => 1, 'probable' => 1], $this->classes($import));
+        // The earlier acceptance is not one for the preview as it is now.
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm($earlier, true)));
+
+        // Accepted on the preview as it is: the valid lines are written, at once; the invalid one is kept as what it is.
+        $import->confirm($import->state(), true);
+        // The rent, entered by hand meanwhile, is found again and not created twice; the salary is created.
+        $this->assertSame(['created' => 1, 'invalid' => 1, 'matched' => 1], $this->outcomes($import));
+        $this->assertSame([['2026-02-02', -70000, 'PRLV LOYER FEVRIER'], ['2026-02-06', 250000, 'VIR SALAIRE EXEMPLE SA']], $this->register());
+        // 1 000,00 - 700,00 + 2 500,00 = 2 800,00.
+        $this->assertSame(280000, $this->balance());
+        $unread = DB::table('import_rows')->where('position', 3)->first();
+        $this->assertSame([null, null, 'Montant illisible.'], [$unread->amount_cents, $unread->transaction_id, $unread->error]);
+
+        // Cancelling it is as before: the operation it created goes, the invalid line never was one; the line entered by hand stays.
+        $import->fresh()->cancel();
+        // 1 000,00 - 700,00 = 300,00.
+        $this->assertSame([[['2026-02-02', -70000, 'PRLV LOYER FEVRIER']], 30000], [$this->register(), $this->balance()]);
+    }
+
+    /**
+     * An OFX statement of the account in euros: its operations, then what follows their list.
+     */
+    private static function ofx(string $operations, string $balance): string
+    {
+        return "OFXHEADER:100\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\n".$operations."</BANKTRANLIST>\n"
+            .$balance."</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n";
+    }
+
+    public function test_a_statement_without_any_line_is_confirmed_as_before_when_it_gives_a_dated_balance(): void
+    {
+        // An OFX file that gives a balance and no operation: nothing is invalid in it, nothing is asked.
+        $import = Import::start($this->courant, 'releve-vide.ofx', self::ofx('', '<LEDGERBAL><BALAMT>1000.00<DTASOF>20260228</LEDGERBAL>'));
+        $this->assertSame([], $this->classes($import));
+
+        $import->confirm($import->state());
+        $stored = DB::table('imports')->first();
+        $this->assertSame(['confirmed', 100000, '2026-02-28'], [$stored->status, $stored->statement_balance_cents, $stored->statement_balance_on]);
+        $this->assertSame([[], 100000], [$this->register(), $this->balance()]);
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function balancesThatCannotBeUsed(): array
+    {
+        return [
+            'no balance' => [''],
+            'an amount that cannot be read' => ['<LEDGERBAL><BALAMT>1,000.00<DTASOF>20260228</LEDGERBAL>'],
+            'three decimals' => ['<LEDGERBAL><BALAMT>1000.005<DTASOF>20260228</LEDGERBAL>'],
+            'no amount' => ['<LEDGERBAL><DTASOF>20260228</LEDGERBAL>'],
+            'no day' => ['<LEDGERBAL><BALAMT>1000.00</LEDGERBAL>'],
+            'a day that does not exist' => ['<LEDGERBAL><BALAMT>1000.00<DTASOF>20260231</LEDGERBAL>'],
+            'the available balance only' => ['<AVAILBAL><BALAMT>1000.00<DTASOF>20260228</AVAILBAL>'],
+        ];
+    }
+
+    #[DataProvider('balancesThatCannotBeUsed')]
+    public function test_a_statement_with_neither_a_line_nor_a_dated_balance_is_refused(string $balance): void
+    {
+        // Nothing to import and nothing to compare: refused when read, as a whole. No draft is kept, so nothing can be confirmed.
+        $attempt = fn () => Import::start($this->courant, 'releve-sans-rien.ofx', self::ofx('', $balance));
+        $this->assertSame(
+            [UnreadableStatement::class, 'Ce relevé ne contient ni opération ni solde daté : il n’y a rien à importer.'],
+            [$this->refusal($attempt), $this->refusalMessage($attempt)],
+        );
+        $this->assertSame([0, 0, 0], [DB::table('imports')->count(), DB::table('import_rows')->count(), DB::table('transactions')->count()]);
+
+        // The same balance is no reason to refuse a statement that has an operation: read and confirmed as before, without a balance.
+        $import = Import::start($this->courant, 'releve.ofx', self::ofx("<STMTTRN><DTPOSTED>20260210<TRNAMT>-12.00<FITID>OP-1<NAME>CB LIBRAIRIE MARTIN</STMTTRN>\n", $balance));
+        $this->assertSame(['new' => 1], $this->classes($import));
+        $import->confirm($import->state());
+        $stored = DB::table('imports')->first();
+        $this->assertSame(['confirmed', null, null], [$stored->status, $stored->statement_balance_cents, $stored->statement_balance_on]);
+        // 1 000,00 - 12,00 = 988,00.
+        $this->assertSame([[['2026-02-10', -1200, 'CB LIBRAIRIE MARTIN']], 98800], [$this->register(), $this->balance()]);
+    }
+
+    public function test_a_dated_balance_does_not_make_a_statement_without_any_valid_line_confirmable(): void
+    {
+        // One operation, whose amount cannot be read, and a balance with its day: every line is invalid, and the balance changes nothing to it.
+        $import = Import::start($this->courant, 'releve-illisible.ofx', self::ofx(
+            "<STMTTRN><DTPOSTED>20260210<TRNAMT>-12.005<FITID>OP-1<NAME>CB LIBRAIRIE MARTIN</STMTTRN>\n",
+            '<LEDGERBAL><BALAMT>1000.00<DTASOF>20260228</LEDGERBAL>',
+        ));
+        $this->assertSame(['invalid' => 1], $this->classes($import));
+        $this->assertSame(100000, $import->statement_balance_cents);
+
+        foreach ([fn () => $import->confirm(), fn () => $import->confirm($import->state()), fn () => $import->confirm($import->state(), true)] as $attempt) {
+            $this->assertSame('Aucune ligne de ce relevé ne peut être importée : il n’y a rien à confirmer.', $this->refusalMessage($attempt));
+        }
+        $this->assertSame(['draft', 0, 100000], [$import->fresh()->status, DB::table('transactions')->count(), $this->balance()]);
+    }
+
+    public function test_a_statement_without_any_valid_line_is_never_confirmed(): void
+    {
+        // A dot where the profile says a comma, and a day that does not exist.
+        $import = $this->preview([['02/02/2026', 'PRLV LOYER FEVRIER', '-700.00'], ['31/02/2026', 'JOUR INEXISTANT', '-1,00']]);
+        $this->assertSame(['invalid' => 2], $this->classes($import));
+
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm()));
+        $this->assertSame(DomainException::class, $this->refusal(fn () => $import->confirm($import->state(), true)));
+        // Still a draft, with its file: it can be read otherwise, or abandoned.
+        $this->assertSame(['draft', 0], [$import->fresh()->status, DB::table('transactions')->count()]);
+        $this->assertNotNull($import->fresh()->source);
+        $this->assertSame(100000, $this->balance());
+    }
+
+    public function test_accepting_to_import_without_invalid_lines_changes_nothing_for_a_statement_that_has_none(): void
+    {
+        $import = $this->preview(self::FEBRUARY);
+        $import->confirm($import->state(), true);
+
+        $this->assertSame(['created' => 9], $this->outcomes($import));
+        // 1 000,00 + 2 512,00 - 921,20 = 2 590,80.
+        $this->assertSame(100000 + self::FEBRUARY_INCOME + self::FEBRUARY_EXPENSE, $this->balance());
+        $this->assertSame(259080, $this->balance());
     }
 
     public function test_a_preview_that_is_no_longer_true_is_not_confirmed(): void
@@ -1577,6 +1741,20 @@ class ImportEngineTest extends TestCase
         // Alice confirms: the two lines stop counting. She could as well have said it is not a transfer.
         Transfer::query()->findOrFail($transfers[0]->id)->confirm();
         $this->assertSame(['income' => 251200 + 9180, 'expense' => -92120, 'funds_in' => 0, 'funds_out' => 0, 'adjustments' => 0], $this->flows());
+    }
+
+    /**
+     * @return string|null the message of what the attempt threw
+     */
+    private function refusalMessage(callable $attempt): ?string
+    {
+        try {
+            $attempt();
+        } catch (\Throwable $refusal) {
+            return $refusal->getMessage();
+        }
+
+        return null;
     }
 
     /**

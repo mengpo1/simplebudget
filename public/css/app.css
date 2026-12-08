@@ -44,6 +44,10 @@ td.actions button { margin-right: 0.9rem; }
 .notice { background: #e8f1fb; border: 1px solid #b9d3f0; border-radius: 6px; padding: 0.6rem 0.8rem; }
 div.notice { margin: 0.75rem 0; }
 div.notice ul { margin: 0.4rem 0 0; }
+/* What needs a decision before going on: lines of a statement that will not be imported. */
+.notice.warning { background: #fff4e0; border-color: #d99a2b; border-left-width: 6px; }
+.notice.warning p { margin: 0 0 0.4rem; }
+.notice.warning button { margin-top: 0.4rem; }
 .error { color: var(--danger); margin: 0.4rem 0 0; }
 .hint { color: var(--muted); font-size: 0.9rem; }
 .qr svg { max-width: 12rem; height: auto; }

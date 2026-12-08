@@ -718,8 +718,14 @@ class FutureDatedLinesTest extends TestCase
         $page->call('decide', 3, 'create')->assertHasErrors('import');
         $this->assertSame(0, DB::table('transactions')->count());
 
-        // Confirmed: the two other lines are written, and the report keeps the two invalid lines with their reason.
-        $page->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('2 transaction(s) créée(s)')->assertSee('2 écartée(s)')
+        // They are announced with their reason, counted together, and the statement is not confirmed without saying so (AD-031).
+        $page->assertSee('2 ligne(s) sur 4 ne peuvent pas être importées')->assertSee('2 ligne(s) — Datée dans le futur : une opération n’est importée qu’à partir de son jour.');
+        $page->call('confirm')->assertHasErrors('import');
+        $this->assertSame(0, DB::table('transactions')->count());
+
+        // Accepted on this preview: the two other lines are written, and the report keeps the two invalid lines with their reason.
+        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('2 transaction(s) créée(s)')
+            ->assertSee('0 ignorée(s)')->assertSee('2 invalide(s)')
             ->assertSee('Invalide')->assertSee('Datée dans le futur (16/06/2026)')->assertSee('Datée dans le futur (30/06/2026)');
         $this->assertSame([[1, 'new', '2026-06-12', -2350, 'created'], [2, 'new', '2026-06-15', -120, 'created'], [3, 'invalid', null, null, 'invalid'], [4, 'invalid', null, null, 'invalid']], $this->rows($import));
         $this->assertSame([['2026-06-12', -2350], ['2026-06-15', -120]], DB::table('transactions')->orderBy('booked_on')->get()->map(fn (object $line) => [$line->booked_on, $line->amount_cents])->all());
@@ -735,7 +741,9 @@ class FutureDatedLinesTest extends TestCase
             ['30/06/2026', 'VIR SALAIRE EXEMPLE SA', '2 500,00'],
         ]);
         $this->assertSame(['probable', 'probable', 'new', 'invalid'], array_column($this->rows($again), 1));
-        $again->confirm($again->state());
+        $this->assertStringContainsString('acceptez explicitement l’import sans elles', $this->refusal(fn () => $again->confirm($again->state())));
+        $this->assertSame(2, DB::table('transactions')->count());
+        $again->confirm($again->state(), withoutInvalid: true);
         // 975,30 - 61,37 = 913,93.
         $this->assertSame([3, 91393], [DB::table('transactions')->count(), $this->courant->balanceOn()]);
     }
@@ -751,8 +759,11 @@ class FutureDatedLinesTest extends TestCase
         $this->assertSame([0, 'draft'], [DB::table('transactions')->count(), DB::table('imports')->where('id', $import->id)->value('status')]);
         $this->assertSame([[1, 'new', '2026-06-12', -2350, null], [2, 'invalid', null, null, null]], $this->rows($import));
         $this->assertSame('Datée dans le futur (15/06/2026) : une opération n’est importée qu’à partir de son jour.', DB::table('import_rows')->where('import_id', $import->id)->where('position', 2)->value('error'));
-        // Looked at again and confirmed: the other line is written, alone.
-        $import->confirm($import->state());
+        // Looked at again: the statement now has a line that cannot be imported, and is confirmed only without it, accepted (AD-031).
+        $this->assertStringContainsString('acceptez explicitement l’import sans elles', $this->refusal(fn () => $import->confirm($import->state())));
+        $this->assertSame(0, DB::table('transactions')->count());
+        // Accepted: the other line is written, alone.
+        $import->confirm($import->state(), withoutInvalid: true);
         $this->assertSame([['2026-06-12', -2350]], DB::table('transactions')->get()->map(fn (object $line) => [$line->booked_on, $line->amount_cents])->all());
 
         // A preview older than the rule: a draft that still holds, as valid, a line dated after today.
@@ -762,7 +773,10 @@ class FutureDatedLinesTest extends TestCase
         $page = Livewire::actingAs($this->alice)->test(ImportPage::class, ['id' => $old->id])->assertSee('Étape 3 sur 4')->assertDontSee('Datée dans le futur');
         $page->call('confirm')->assertHasErrors('import')->assertSee('Étape 3 sur 4')->assertSee('Datée dans le futur (20/06/2026)');
         $this->assertSame(1, DB::table('transactions')->count());
-        $page->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('1 transaction(s) créée(s)');
+        // The preview is shown again with its invalid line: confirming it is asked again, and needs the acceptance.
+        $page->assertSet('withoutInvalid', false)->call('confirm')->assertHasErrors('import');
+        $this->assertSame(1, DB::table('transactions')->count());
+        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('1 transaction(s) créée(s)');
         $this->assertSame([[1, 'new', '2026-06-13', -410, 'created'], [2, 'invalid', null, null, 'invalid']], $this->rows($old));
 
         // Whatever was confirmed, no line of the register is dated after today.

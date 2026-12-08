@@ -194,17 +194,26 @@
                             <option value=".">Point (12.50)</option>
                         </select>
                     </div>
+                    @php($thousandsOptions = [\App\Livewire\ImportPage::NO_THOUSANDS => 'Aucun (1234)', ' ' => 'Espace (1 234)', '.' => 'Point (1.234)', ',' => 'Virgule (1,234)', "'" => "Apostrophe (1'234)"])
                     <div>
                         <label for="thousands-separator">Séparateur de milliers</label>
-                        <select id="thousands-separator" wire:model="settings.thousands_separator">
-                            <option value="">Aucun (1234)</option>
-                            <option value=" ">Espace (1 234)</option>
-                            <option value=".">Point (1.234)</option>
-                            <option value=",">Virgule (1,234)</option>
-                            <option value="'">Apostrophe (1'234)</option>
+                        <select id="thousands-separator" wire:model.live="settings.thousands_separator" required>
+                            <option value="">Choisir…</option>
+                            @foreach ($thousandsOptions as $value => $shown)<option value="{{ $value }}">{{ $shown }}</option>@endforeach
                         </select>
                     </div>
                 </div>
+                {{-- Never chosen in the user's place: proposed when the amounts of the file leave no doubt, asked otherwise.
+                     A separator the file is written with is told when the setting is another one; a file that writes none
+                     says nothing against a setting. --}}
+                @php($chosenThousands = $settings['thousands_separator'] ?? '')
+                @if (isset($thousandsOptions[$fileThousands]) && $fileThousands !== $chosenThousands)
+                    <p class="notice" role="status">D'après les montants de ce fichier, le séparateur de milliers est
+                        « {{ $thousandsOptions[$fileThousands] }} »@if ($chosenThousands !== ''), et non celui indiqué ci-dessus. Vérifiez ce réglage : il n'est pas modifié à votre place.@else. Indiquez-le ci-dessus : il n'est pas choisi à votre place.@endif</p>
+                @elseif ($chosenThousands === '')
+                    <p class="hint">Les montants de ce fichier ne suffisent pas à proposer le séparateur de milliers : indiquez-le
+                        (« Aucun » si cette banque écrit 1234,56 sans rien entre les milliers).</p>
+                @endif
 
                 <h3>Profil</h3>
                 <label class="inline"><input type="checkbox" wire:model.live="saveProfile"> Enregistrer ces réglages comme profil, pour les prochains relevés de cette banque</label>
@@ -225,6 +234,7 @@
     @else
         @php($classes = $summary['classes'])
         @php($outcomes = $summary['outcomes'])
+        @php($invalid = $classes[RowMatch::Invalid->value] ?? 0)
         <div class="card">
             @if ($import->isDraft())
                 <h2>Étape 3 sur 4 — Prévisualisation</h2>
@@ -242,14 +252,37 @@
                 </p>
             @endif
 
+            @if ($invalid > 0)
+                {{-- Never mixed with the lines left out by choice or with the duplicates: these could not be read, or not imported yet. --}}
+                <div class="notice warning">
+                    <p @if ($import->isDraft()) role="alert" @endif><strong>{{ $invalid }} ligne(s) sur {{ $summary['lines'] }} {{ $import->isDraft() ? 'ne peuvent pas être importées' : 'n\'ont pas été importées' }} :
+                        {{ $import->isDraft() ? 'elles ne seront pas écrites dans le registre.' : 'elles ne sont pas dans le registre.' }}</strong>
+                        Ce ne sont ni des lignes ignorées par choix, ni des doublons. Les totaux et la période ci-dessous ne les comptent pas.</p>
+                    <ul>
+                        @foreach ($summary['reasons'] as $reason => $count)
+                            <li>{{ $count }} ligne(s) — {{ $reason }}</li>
+                        @endforeach
+                    </ul>
+                    @if ($import->isDraft() && $import->format === 'csv')
+                        <p>Une date ou un montant illisible vient souvent d'un réglage de lecture : format des dates, séparateur décimal, séparateur de milliers.</p>
+                    @endif
+                    <div class="actions">
+                        <button type="button" class="secondary" wire:click="$set('show', '{{ RowMatch::Invalid->value }}')">Voir ces lignes</button>
+                        @if ($import->isDraft() && $import->format === 'csv')
+                            <button type="button" wire:click="remap">Modifier la lecture du fichier</button>
+                        @endif
+                    </div>
+                </div>
+            @endif
+
             <table class="summary">
                 <tbody>
                     <tr><th>Lignes du fichier</th><td class="amount">{{ $summary['lines'] }}</td>
                         <th>Période couverte</th><td>{{ $summary['from'] ? 'du '.$summary['from']->format('d/m/Y').' au '.$summary['to']->format('d/m/Y') : '—' }}</td></tr>
                     <tr><th>Nouvelles transactions</th><td class="amount">{{ $classes[RowMatch::New->value] ?? 0 }}</td>
-                        <th>Total des entrées du fichier</th><td class="amount">{{ Money::format($summary['in']) }}</td></tr>
+                        <th>Total des entrées du fichier{{ $invalid > 0 ? ', hors lignes invalides' : '' }}</th><td class="amount">{{ Money::format($summary['in']) }}</td></tr>
                     <tr><th>Doublons certains (identifiant d'opération)</th><td class="amount">{{ $classes[RowMatch::Certain->value] ?? 0 }}</td>
-                        <th>Total des sorties du fichier</th><td class="amount">{{ Money::format($summary['out']) }}</td></tr>
+                        <th>Total des sorties du fichier{{ $invalid > 0 ? ', hors lignes invalides' : '' }}</th><td class="amount">{{ Money::format($summary['out']) }}</td></tr>
                     <tr><th>Correspondances probables</th><td class="amount">{{ $classes[RowMatch::Probable->value] ?? 0 }}</td>
                         <th>{{ $import->isDraft() ? 'Entrées qui seront créées' : 'Entrées créées' }}</th><td class="amount">{{ Money::format($summary['created_in']) }}</td></tr>
                     <tr><th>Correspondances ambiguës, à trancher</th><td class="amount">{{ $classes[RowMatch::Ambiguous->value] ?? 0 }}</td>
@@ -262,8 +295,10 @@
             <p>
                 <strong>{{ $import->isDraft() ? 'En confirmant' : 'Résultat' }} :</strong>
                 {{ $outcomes[RowOutcome::Created->value] ?? 0 }} transaction(s) {{ $import->isDraft() ? 'à créer' : 'créée(s)' }},
-                {{ ($outcomes[RowOutcome::Matched->value] ?? 0) + ($outcomes[RowOutcome::Duplicate->value] ?? 0) }} déjà présente(s) dans le registre,
-                {{ ($outcomes[RowOutcome::Skipped->value] ?? 0) + ($outcomes[RowOutcome::Invalid->value] ?? 0) }} écartée(s)@if (($outcomes['undecided'] ?? 0) > 0), <strong>{{ $outcomes['undecided'] }} à trancher</strong>@endif.
+                {{ $outcomes[RowOutcome::Matched->value] ?? 0 }} rapprochée(s) d'une opération du registre,
+                {{ $outcomes[RowOutcome::Duplicate->value] ?? 0 }} doublon(s) certain(s),
+                {{ $outcomes[RowOutcome::Skipped->value] ?? 0 }} ignorée(s),
+                {{ $outcomes[RowOutcome::Invalid->value] ?? 0 }} invalide(s)@if (($outcomes['undecided'] ?? 0) > 0), <strong>{{ $outcomes['undecided'] }} à trancher</strong>@endif.
             </p>
 
             @if ($import->statement_balance_on !== null)
@@ -294,13 +329,24 @@
             @endif
 
             @if ($import->isDraft())
+                @if ($invalid > 0 && $invalid < $summary['lines'])
+                    {{-- Asked for the preview shown, never ticked beforehand: the component forgets it as soon as the draft changes. --}}
+                    <label class="inline"><input type="checkbox" wire:model.live="withoutInvalid">
+                        J'importe ce relevé sans ses {{ $invalid }} ligne(s) invalide(s) : je sais qu'elles ne seront pas dans le registre.</label>
+                @elseif ($invalid > 0)
+                    <p class="error" role="alert">Aucune ligne de ce relevé ne peut être importée : il n'y a rien à confirmer.
+                        {{ $import->format === 'csv' ? 'Modifiez la lecture du fichier, ou abandonnez cet import.' : 'Abandonnez cet import.' }}</p>
+                @endif
                 <div class="actions">
-                    <button type="button" wire:click="confirm" wire:loading.attr="disabled" wire:target="confirm" @disabled(($outcomes['undecided'] ?? 0) > 0)>Confirmer l'import</button>
+                    <button type="button" wire:click="confirm" wire:loading.attr="disabled" wire:target="confirm" @disabled(($outcomes['undecided'] ?? 0) > 0 || ($invalid > 0 && ! $withoutInvalid))>Confirmer l'import</button>
                     @if ($import->format === 'csv')
                         <button type="button" class="secondary" wire:click="remap">Modifier la lecture du fichier</button>
                     @endif
                     <button type="button" class="secondary" wire:click="abandon" wire:confirm="Abandonner cet import ? Son fichier sera effacé.">Abandonner</button>
                 </div>
+                @if ($invalid > 0 && $invalid < $summary['lines'] && ! $withoutInvalid)
+                    <p class="hint">Pour confirmer, cochez d'abord la case ci-dessus, ou corrigez la lecture des lignes invalides.</p>
+                @endif
                 @if (($outcomes['undecided'] ?? 0) > 0)
                     <p class="hint">Tranchez d'abord les lignes « à trancher » : aucune n'est rapprochée à votre place.</p>
                 @endif
