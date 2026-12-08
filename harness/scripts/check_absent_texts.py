@@ -24,7 +24,8 @@ An argument that mixes literals and computed values ('Label '.$amount) is judged
 carries a word; the worst verdict is kept.
 Exit 0 = no X, 1 = at least one X or a waiver without object, 2 = usage error.
 Waiver, per line: a comment `harness:absent-on-purpose <reason>` on the line of the assertion, for a wording
-that must never appear and exists nowhere on purpose. A waiver on a line without any X is itself a failure.
+that must never appear and exists nowhere on purpose. A waiver on a line without any X is itself a failure,
+and so is a waived line that carries more than one X: a waiver covers a single text.
 Limits: a safety net, never a proof of privacy. L only says the text exists somewhere in the sources, not on
 the page under test; D and P do not say the datum or the other assertion belongs to the same test; V is not
 checked at all; other ways of asserting an absence (assertStringNotContainsString, project helpers) are not
@@ -260,8 +261,9 @@ def read_tests(root):
         masked = file.masked
         newlines = [found.start() for found in re.finditer("\n", src)]
         if name.startswith("tests/"):
+            # A waiver is a comment (masked by spaces): the same words in a string literal waive nothing.
             waivers.update({f"{name}:{bisect.bisect_left(newlines, found.start()) + 1}": found.group(1)
-                            for found in WAIVER.finditer(src)})
+                            for found in WAIVER.finditer(src) if masked[found.start()] == " "})
         spans = []      # (from, to, asserts an absence) for the arguments of every assertion
         for call in CALL.finditer(masked):
             method, opening = call.group(1), call.end() - 1
@@ -457,6 +459,8 @@ def main(argv):
             assertion.reason = "dérogation : " + waivers[assertion.place]
     failures = [a for a in assertions if a.cls == "X" and a.place not in waivers]
     unused = sorted(set(waivers) - {a.place for a in assertions if a.cls == "X"})
+    # One waiver, one text: a second text gone missing on a waived line is a finding of its own.
+    crowded = sorted(place for place in waivers if sum(a.cls == "X" and a.place == place for a in assertions) > 1)
     if "--dump" in argv:
         for a in assertions:
             print("\t".join((a.cls, a.reason, a.place, a.method, a.source, a.text)))
@@ -466,7 +470,11 @@ def main(argv):
     for place in unused:    # a waiver that waives nothing is refused: it would hide the next real finding
         print(f"check_absent_texts: ÉCHEC {place}: dérogation sans objet (aucun texte introuvable sur cette ligne)",
               file=sys.stderr)
-    if failures or unused:
+    for place in crowded:
+        print(f"check_absent_texts: ÉCHEC {place}: une dérogation ne couvre qu'un seul texte introuvable, et cette "
+              "ligne en porte plusieurs : l'un d'eux a peut-être cessé d'exister sans qu'on le veuille",
+              file=sys.stderr)
+    if failures or unused or crowded:
         print("check_absent_texts: corriger l'assertion pour qu'elle cherche le texte réellement affiché, ou, pour "
               "une formulation qui ne doit jamais exister, la motiver sur sa ligne par un commentaire "
               "`harness:absent-on-purpose <raison>`", file=sys.stderr)

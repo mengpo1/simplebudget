@@ -200,6 +200,23 @@ class CheckAbsentTextsTest(RepoTestCase):
         self.assertIn("PrivacyTest.php:7: assertDontSee « Solde du compte »", result.stderr)
         self.assertIn("PrivacyTest.php:6: dérogation sans objet", result.stderr)
 
+    def test_a_waiver_covers_a_single_absent_text(self):
+        # The waived wording shares its line with a privacy assertion: the day the private datum is renamed in
+        # the test, that second assertion can no longer fail either, and the waiver must not cover it.
+        renamed = CLEAN_VIEW.replace("Solde du compte", "Solde courant")
+        waived = CLEAN_TEST.replace("'Livret secret');", "'Livret secret'); // harness:absent-on-purpose retired wording")
+        both = waived.replace("['name' => 'Livret secret']", "['name' => 'Livret A']")
+        result = self.check(self.clean(view=renamed, test=both))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("PrivacyTest.php:7: une dérogation ne couvre qu'un seul texte introuvable", result.stderr)
+
+    def test_the_marker_in_a_string_waives_nothing(self):
+        renamed = CLEAN_VIEW.replace("Solde du compte", "Solde courant")
+        quoted = CLEAN_TEST.replace("'Livret secret');", "'Livret secret'); $note = 'harness:absent-on-purpose retired wording';")
+        result = self.check(self.clean(view=renamed, test=quoted))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("PrivacyTest.php:7: assertDontSee « Solde du compte »", result.stderr)
+
     def test_a_waiver_without_object_or_without_reason_fails(self):
         unused = CLEAN_TEST.replace("'Livret secret');", "'Livret secret'); // harness:absent-on-purpose nothing is missing here")
         result = self.check(self.clean(test=unused))
