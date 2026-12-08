@@ -1,9 +1,8 @@
-@props(['variant' => 'primary', 'href' => null, 'type' => 'button'])
-{{-- An action: « primary » for the one a screen is there for, « secondary » for the others, « danger » for what
-     removes. With an address it is a link that looks the same: a link goes somewhere, a button does something. --}}
-@php($look = $variant === 'primary' ? [] : [$variant])
+@props(['href' => null, 'type' => 'button'])
+{{-- An action. With an address it is a link that looks the same: a link goes somewhere, a button does something.
+     The classes of the stylesheet (« secondary », « danger ») are given as for any button. --}}
 @if ($href)
-    <a href="{{ $href }}" {{ $attributes->class(['btn', ...$look]) }}>{{ $slot }}</a>
+    <a href="{{ $href }}" {{ $attributes->class(['btn']) }}>{{ $slot }}</a>
 @else
-    <button type="{{ $type }}" {{ $look ? $attributes->class($look) : $attributes }}>{{ $slot }}</button>
+    <button type="{{ $type }}" {{ $attributes }}>{{ $slot }}</button>
 @endif

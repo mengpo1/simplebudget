@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Interface;
 
+use App\Livewire\Admin\Users;
 use App\Livewire\Categories;
 use App\Models\Account;
 use App\Models\Transaction;
@@ -254,6 +255,23 @@ class LayoutTest extends TestCase
         $this->assertSame('Opérations 2 à catégoriser', $this->said($this->one($page, self::BAR.'/a[2]')));
     }
 
+    public function test_the_address_of_the_stylesheet_changes_when_the_stylesheet_does(): void
+    {
+        $address = fn () => $this->one($this->page($this->member, '/'), '//link[@rel="stylesheet"]')->getAttribute('href');
+        $file = public_path('css/app.css');
+        $written = filemtime($file);
+
+        try {
+            $this->assertStringEndsWith('/css/app.css?v='.$written, $address());
+            touch($file, $written + 60);
+            clearstatcache();
+            $this->assertStringEndsWith('/css/app.css?v='.($written + 60), $address());
+        } finally {
+            touch($file, $written);
+            clearstatcache();
+        }
+    }
+
     public function test_the_sign_in_page_carries_no_navigation(): void
     {
         $page = $this->read((string) $this->get('/login')->assertOk()->getContent());
@@ -275,10 +293,15 @@ class LayoutTest extends TestCase
     #[DataProvider('pagesWithActions')]
     public function test_a_page_with_actions_has_one_region_for_their_result_before_anything_happens(string $address): void
     {
-        $region = $this->one($this->page($this->member, $address), '//main//div[@class="result"]');
+        $page = $this->page($this->member, $address);
+        $region = $this->one($page, '//main//div[@class="result"]');
 
-        // There from the start, and empty: what comes into a region that was already there is announced.
-        $this->assertSame(['status', ''], [$region->getAttribute('role'), $this->said($region)]);
+        // Two zones, there from the start and empty: what comes into a zone that was already there is announced.
+        // One interrupts, the other waits; neither is inside the other, which would say a refusal twice.
+        $zones = $page->query('./div', $region);
+        $this->assertSame(['alert', 'status'], array_map(fn ($zone) => $zone->getAttribute('role'), iterator_to_array($zones)));
+        $this->assertSame(['', false], [$this->said($region), $region->hasAttribute('role')]);
+        $this->assertSame(0, $page->query('.//*[@role]//*[@role]', $region)->length);
     }
 
     public function test_the_result_of_an_action_is_said_in_that_region_and_goes_when_closed(): void
@@ -288,17 +311,44 @@ class LayoutTest extends TestCase
             ->call('add')->assertHasNoErrors();
 
         $shown = $this->read($page->html());
-        $message = $this->one($shown, '//div[@class="result"][@role="status"]/p[@class="msg success"]');
-        $this->assertSame('Catégorie privée « Jardinage » créée.', $this->said($this->one($shown, '//div[@class="result"]/p/span')));
+        $message = $this->one($shown, '//div[@class="result"]/div[@role="status"]/p[@class="msg success"]');
+        $this->assertSame('Catégorie privée « Jardinage » créée.', $this->said($this->one($shown, '//div[@class="result"]/div[@role="status"]/p/span')));
+        $this->assertSame('', $this->said($this->one($shown, '//div[@class="result"]/div[@role="alert"]')));
         // Said by a pictogram and by words, and closed by a button that has a name.
-        $this->assertSame(2, $shown->query('//div[@class="result"]/p//*[local-name()="svg"][@aria-hidden="true"]')->length);
-        $close = $this->one($shown, '//div[@class="result"]/p/button');
+        $this->assertSame(2, $shown->query('//div[@class="result"]//p//*[local-name()="svg"][@aria-hidden="true"]')->length);
+        $close = $this->one($shown, '//div[@class="result"]//p/button');
         $this->assertSame(['button', 'Fermer ce message', "\$set('notice', '')"], [$close->getAttribute('type'), $this->said($close), $close->getAttribute('wire:click')]);
         $this->assertSame($message, $close->parentNode);
 
         // What the button asks for: the message goes, the region stays.
         $closed = $this->read($page->set('notice', '')->html());
-        $this->assertSame('', $this->said($this->one($closed, '//div[@class="result"][@role="status"]')));
+        $this->assertSame('', $this->said($this->one($closed, '//div[@class="result"]/div[@role="status"]')));
+    }
+
+    public function test_the_administration_says_its_results_in_the_same_region(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $page = $this->page($admin, '/administration/utilisateurs');
+
+        $region = $this->one($page, '//main//div[@class="result"]');
+        $this->assertSame(['alert', 'status'], array_map(fn ($zone) => $zone->getAttribute('role'), iterator_to_array($page->query('./div', $region))));
+        $this->assertSame('', $this->said($region));
+
+        // A temporary password is more than a sentence: it waits in the zone that does not interrupt, and no
+        // button closes it — shown once, it leaves with the next action.
+        $reset = Livewire::actingAs($admin)->test(Users::class)->call('resetPassword', $this->member->id);
+        $shown = $this->read($reset->html());
+        $message = $this->one($shown, '//div[@class="result"]/div[@role="status"]/div[@class="msg success"]');
+        $this->assertSame($reset->get('temporaryPassword'), $this->said($this->one($shown, '//div[@class="result"]/div[@role="status"]//code')));
+        $this->assertStringContainsString('Mot de passe provisoire de '.$this->member->username, $this->said($message));
+        $this->assertSame(0, $shown->query('.//button', $message)->length);
+        $this->assertSame('', $this->said($this->one($shown, '//div[@class="result"]/div[@role="alert"]')));
+
+        // What the administration refuses interrupts, and the password shown before it is gone.
+        $refused = $this->read($reset->call('disable', $admin->id)->assertHasErrors('users')->html());
+        $refusal = $this->one($refused, '//div[@class="result"]/div[@role="alert"]/p[@class="msg error"]');
+        $this->assertNotSame('', $this->said($refusal));
+        $this->assertSame('', $this->said($this->one($refused, '//div[@class="result"]/div[@role="status"]')));
     }
 
     public function test_a_refusal_of_the_page_interrupts_in_the_same_region(): void
@@ -306,8 +356,10 @@ class LayoutTest extends TestCase
         $html = $this->blade('<x-result message="Fait." error="Impossible." />');
 
         $page = $this->read((string) $html);
-        $refusal = $this->one($page, '//div[@class="result"]/p[@role="alert"]');
+        $refusal = $this->one($page, '//div[@class="result"]/div[@role="alert"]/p');
         $this->assertSame(['msg error', 'Impossible.'], [$refusal->getAttribute('class'), $this->said($refusal)]);
-        $this->assertSame('Fait.', $this->said($this->one($page, '//div[@class="result"]/p[@class="msg success"]/span')));
+        $this->assertSame('Fait.', $this->said($this->one($page, '//div[@class="result"]/div[@role="status"]/p[@class="msg success"]/span')));
+        // The refusal is not inside the zone that waits: it would be said twice.
+        $this->assertSame(0, $page->query('//*[@role="status"]//*[@role="alert"] | //*[@role="alert"]//*[@role="status"]')->length);
     }
 }

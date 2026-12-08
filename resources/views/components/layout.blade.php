@@ -21,7 +21,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ $title ?? 'SimpleBudget' }} — SimpleBudget</title>
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
+    {{-- The address changes with the file: a browser never dresses the pages of a version with the styles of another. --}}
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ filemtime(public_path('css/app.css')) }}">
 </head>
 <body>
     @if ($framed)
@@ -104,7 +105,7 @@
 
                 <main class="page" id="contenu" tabindex="-1">
                     @if (session('status'))
-                        <x-message type="success">{{ $statusMessages[session('status')] ?? session('status') }}</x-message>
+                        <x-message>{{ $statusMessages[session('status')] ?? session('status') }}</x-message>
                     @endif
 
                     {{ $slot }}
@@ -125,7 +126,7 @@
     @else
         <main class="page narrow" id="contenu">
             @if (session('status'))
-                <x-message type="success">{{ $statusMessages[session('status')] ?? session('status') }}</x-message>
+                <x-message>{{ $statusMessages[session('status')] ?? session('status') }}</x-message>
             @endif
 
             {{ $slot }}

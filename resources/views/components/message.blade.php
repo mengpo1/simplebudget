@@ -1,8 +1,6 @@
-@props(['type' => 'info'])
-{{-- A message: its pictogram and its words say what it is, never its colour alone. An error or a warning
-     interrupts (alert); the rest is announced when the reader is free (status). --}}
-@php($urgent = in_array($type, ['error', 'warning'], true))
-<div {{ $attributes->class(['msg', $type]) }} role="{{ $urgent ? 'alert' : 'status' }}">
-    <x-icon :name="['success' => 'check', 'warning' => 'triangle-alert', 'error' => 'triangle-alert'][$type] ?? 'info'" />
+{{-- What the form of the previous page has done, said on the page that follows: a pictogram and words say it,
+     never a colour alone, and it is announced when the reader is free. --}}
+<div {{ $attributes->class(['msg', 'success']) }} role="status">
+    <x-icon name="check" />
     <div>{{ $slot }}</div>
 </div>

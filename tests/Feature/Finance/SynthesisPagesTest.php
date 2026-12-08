@@ -139,8 +139,8 @@ class SynthesisPagesTest extends TestCase
             ->assertSee('Compte commun ('.$this->euros('160,00').'), Courant Alice ('.$this->euros('3 503,75').')', false)
             ->assertSeeInOrder(['Logement', $this->euros('700,00'), '96,5', 'Non catégorisé', $this->euros('25,75'), '3,5'])
             ->assertSee('1 opération(s) sans catégorie')
-            // The accounts of the reader, as before.
-            ->assertSee('Mes comptes')->assertSee('Livret Alice')
+            // The accounts of the reader, as before — in the page itself, after the menu, which names them too.
+            ->assertSeeInOrder(['<main', 'Mes comptes'], false)->assertSeeInOrder(['<main', 'Livret Alice'], false)
             ->assertDontSee('Courant Bob')->assertDontSee('555,55');
     }
 

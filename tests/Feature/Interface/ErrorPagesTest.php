@@ -6,6 +6,7 @@ use App\Models\Account;
 use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -93,6 +94,10 @@ class ErrorPagesTest extends TestCase
         Transaction::factory()->on(Account::factory()->ownedBy($member)->create(['name' => 'Courant Alice']))->create();
         $this->actingAs($member)->get('/exports')->assertOk()->assertSee('Navigation principale')->assertSee('Courant Alice')->assertSee('Alice Martin');
 
+        // Signed in the way a browser is: by the session alone, nobody read yet. Asking who is there is a query.
+        Auth::forgetGuards();
+        session()->put(Auth::guard('web')->getName(), $member->id);
+
         DB::enableQueryLog();
         $page = view('errors.503', ['exception' => new HttpException(503)])->render();
 
@@ -101,5 +106,10 @@ class ErrorPagesTest extends TestCase
         foreach (['<nav', '<aside', '<header', 'Navigation principale', 'Courant Alice', 'Alice Martin'] as $absent) {
             $this->assertStringNotContainsString($absent, $page);
         }
+
+        // The control: the same question asked here is seen by this test, so the page did not ask it.
+        $this->assertTrue(Auth::check());
+        $this->assertCount(1, DB::getQueryLog());
+        $this->assertStringContainsString('"users"', DB::getQueryLog()[0]['query']);
     }
 }

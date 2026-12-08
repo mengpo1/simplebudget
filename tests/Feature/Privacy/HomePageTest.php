@@ -29,20 +29,22 @@ class HomePageTest extends TestCase
         Account::factory()->ownedBy($alice)->opening(null, null)->create(['name' => 'Ancien compte']);
         Transaction::factory()->on($alicePrivate)->create(['amount_cents' => -3456, 'booked_on' => '2026-01-02']);
 
+        // What is hers is looked for in the page itself, after the menu: « Mes comptes » says the names of her
+        // accounts too, and must not be what answers. What is not hers is looked for everywhere.
         $this->actingAs($alice)->get('/')
             ->assertOk()
-            ->assertSee('Courant Alice')
+            ->assertSeeInOrder(['<main', 'Courant Alice'], false)
             ->assertSee("1\u{202F}200,00")              // 1 234,56 - 34,56
-            ->assertSee('Compte commun')
-            ->assertSee('Ancien compte')
+            ->assertSeeInOrder(['<main', 'Compte commun'], false)
+            ->assertSeeInOrder(['<main', 'Ancien compte'], false)
             ->assertSee('inconnu')                       // no opening balance: unknown, not 0,00
             ->assertDontSee('Livret secret de Bob')
             ->assertDontSee("9\u{202F}876,54");
 
         $this->actingAs($bob)->get('/')
             ->assertOk()
-            ->assertSee('Livret secret de Bob')
-            ->assertSee('Compte commun')
+            ->assertSeeInOrder(['<main', 'Livret secret de Bob'], false)
+            ->assertSeeInOrder(['<main', 'Compte commun'], false)
             ->assertSee('titulaire : Alice Martin')
             ->assertDontSee('Courant Alice')
             ->assertDontSee('Ancien compte');

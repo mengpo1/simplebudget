@@ -82,7 +82,7 @@
                 @if ($rows === [])
                     <p class="hint">
                         Aucune dépense classée en Santé sur cette période. Une dépense apparaît ici dès qu'elle est classée en Santé dans les
-                        <a href="{{ route('transactions') }}">transactions</a>.
+                        <a href="{{ route('transactions') }}">opérations</a>.
                     </p>
                 @else
                     <x-table class="plain" label="Dépenses de santé">
@@ -196,7 +196,7 @@
                                                     <p class="hint">
                                                         @if ($choices === [])
                                                             Aucun remboursement disponible pour cette dépense. Une somme reçue se propose ici quand son libellé désigne l'assurance maladie
-                                                            ou une mutuelle, ou une fois classée en Santé dans les <a href="{{ route('transactions') }}">transactions</a>.
+                                                            ou une mutuelle, ou une fois classée en Santé dans les <a href="{{ route('transactions') }}">opérations</a>.
                                                         @else
                                                             Le montant proposé est le plus petit de ce qui reste du remboursement et de la dépense. Pour un remboursement déjà
                                                             imputé à cette dépense, le montant saisi remplace l'ancien.
@@ -237,7 +237,7 @@
                     Une proposition n'est jamais appliquée seule : c'est vous qui dites qu'une somme reçue est un remboursement, en la rattachant.
                 </p>
                 @if ($refunds === [])
-                    <p class="hint">Aucun remboursement n'attend. Une somme reçue d'un autre organisme apparaît ici une fois classée en Santé dans les <a href="{{ route('transactions') }}">transactions</a>.</p>
+                    <p class="hint">Aucun remboursement n'attend. Une somme reçue d'un autre organisme apparaît ici une fois classée en Santé dans les <a href="{{ route('transactions') }}">opérations</a>.</p>
                 @else
                     <x-table class="plain" label="Remboursements à rattacher">
                         <thead>

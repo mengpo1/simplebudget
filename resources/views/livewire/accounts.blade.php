@@ -136,7 +136,7 @@
                 </select>
 
                 <label class="inline"><input type="checkbox" wire:model="edit.available"> Compter son solde dans les liquidités disponibles</label>
-                <p class="hint">À décocher pour l'épargne ou l'argent mis de côté : son solde reste affiché, mais n'entre pas dans les liquidités disponibles du tableau de bord.</p>
+                <p class="hint">À décocher pour l'épargne ou l'argent mis de côté : son solde reste affiché, mais n'entre pas dans les liquidités disponibles de l'accueil.</p>
 
                 <div class="row">
                     <div>

@@ -2,7 +2,7 @@
     <h1>Exports</h1>
 
     <x-card title="Opérations du registre">
-        <p>Les opérations s'exportent depuis les <a href="{{ route('transactions') }}">transactions</a>, au format CSV (tableur) ou JSON :
+        <p>Les opérations s'exportent depuis l'écran des <a href="{{ route('transactions') }}">opérations</a>, au format CSV (tableur) ou JSON :
             celles que vous avez cochées, ou toutes celles que listent les filtres en cours, toutes pages confondues.</p>
     </x-card>
 

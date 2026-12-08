@@ -3,7 +3,7 @@
 <div>
     <h1>Virements</h1>
     <p class="hint">Un virement entre deux comptes n'est ni un revenu ni une dépense. Il relie deux lignes du registre : une sortie d'un compte, une entrée sur l'autre.
-        Pour en saisir un nouveau, utilisez le type « Virement » des <a href="{{ route('transactions') }}">transactions</a>.</p>
+        Pour en saisir un nouveau, utilisez le type « Virement » des <a href="{{ route('transactions') }}">opérations</a>.</p>
 
     <x-result :message="$notice" :error="$errors->first('transfers')" />
 

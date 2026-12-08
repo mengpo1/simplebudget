@@ -14,12 +14,12 @@
   --info-soft: #E8F1FB;
   --series: #257DE0; --series-soft: #84B9F3; --series-hover: #1B64BE; --grid: #E7E7E7; --axis: #C2C2C2;
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --fs-xs: 0.75rem; --fs-sm: 0.8125rem; --fs-md: 0.9375rem; --fs-lg: 1.125rem; --fs-xl: 1.375rem; --fs-2xl: 1.75rem;
+  --fs-xs: 0.75rem; --fs-sm: 0.8125rem; --fs-md: 0.9375rem; --fs-lg: 1.125rem; --fs-xl: 1.375rem;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px;
   --r1: 6px; --r2: 10px; --r-pill: 999px;
   --shadow: 0 8px 24px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.08);
   --side: 264px; --top: 60px; --tabbar: 60px;
-  /* A control is 40 px high; a target inside a dense row may be smaller, never under 24 px (section 7). */
+  /* A control is 40 px high, 44 px under 1 024 px; what is smaller is said in DESIGN.md (sections 5.2 and 10.1). */
   --target: 40px;
 }
 
@@ -99,8 +99,8 @@ button, .btn { display: inline-flex; align-items: center; justify-content: cente
 button:hover, .btn:hover { background: var(--primary-hover); border-color: var(--primary-hover); color: var(--on-primary); }
 button.secondary, .btn.secondary { border-color: var(--line-strong); background: var(--surface); color: var(--ink); }
 button.secondary:hover, .btn.secondary:hover { border-color: var(--line-strong); background: var(--surface-2); color: var(--ink); }
-button.danger, .btn.danger { border-color: var(--negative); background: var(--negative); }
-button.danger:hover, .btn.danger:hover { border-color: #991B1B; background: #991B1B; }
+button.danger { border-color: var(--negative); background: var(--negative); }
+button.danger:hover { border-color: #991B1B; background: #991B1B; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 button.link { display: inline; min-height: 24px; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--primary); font: inherit; text-align: left; text-decoration: underline; text-underline-offset: 2px; }
 button.link:hover { background: none; color: var(--primary-hover); }
@@ -123,8 +123,7 @@ td.actions button { margin-right: var(--s3); }
 .hint { color: var(--muted); font-size: var(--fs-sm); }
 .error { margin: var(--s1) 0 0; color: var(--negative); font-weight: 500; }
 .unknown { color: var(--muted); font-style: italic; }
-.amount, .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.amount { text-align: right; }
+.amount { font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 .qr svg { max-width: 12rem; height: auto; }
 .codes { columns: 2; list-style: none; padding: 0; }
 
@@ -133,6 +132,7 @@ td.actions button { margin-right: var(--s3); }
 table { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); }
 th, td { padding: 9px var(--s3); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-size: var(--fs-sm); }
 th { background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+thead th { vertical-align: middle; }
 tbody tr:last-child td { border-bottom: 0; }
 th.amount, td.amount { text-align: right; }
 table.summary th { width: 30%; }
@@ -151,8 +151,6 @@ div.notice ul, section.notice ul { margin: var(--s2) 0 0; }
 .msg p { margin: 0; }
 .msg.success { border-color: #B7E0CC; background: var(--positive-soft); }
 .msg.success > svg { color: var(--positive); }
-.msg.warning { border-color: #F5D98A; background: var(--warning-soft); }
-.msg.warning > svg { color: var(--warning); }
 .msg.error { border-color: #F1B5B1; background: var(--negative-soft); }
 .msg.error > svg { color: var(--negative); }
 .msg .icon-btn { width: 28px; height: 28px; margin: -3px -6px -3px 0; }
@@ -161,11 +159,8 @@ div.notice ul, section.notice ul { margin: var(--s2) 0 0; }
 .result { position: sticky; top: calc(var(--top) + var(--s2)); z-index: 15; }
 .result .msg { box-shadow: var(--shadow); }
 .badge { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; white-space: nowrap; }
-.badge svg { width: 12px; height: 12px; }
-.badge.info { border-color: #C5DAF3; background: var(--info-soft); color: #1E3A8A; }
 .badge.success { border-color: #B7E0CC; background: var(--positive-soft); color: var(--positive); }
 .badge.warning { border-color: #F5D98A; background: var(--warning-soft); color: var(--warning); }
-.badge.error { border-color: #F1B5B1; background: var(--negative-soft); color: var(--negative); }
 
 /* Indicators */
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--s3); margin: var(--s3) 0 var(--s5); }
@@ -210,6 +205,10 @@ svg.chart a:focus { outline: none; }
   .narrow-only { display: none !important; }
   /* The menu is a panel to open only below this width: here it is a column of the page, always shown. */
   .side { display: flex; }
+  /* Opened below this width and still open when the window widens (a tablet turned): the open panel leaves the
+     flow of the page, so the content keeps its column and the panel stands where the column is. */
+  .main { grid-column: 2; }
+  .side:popover-open { position: fixed; inset: 0 auto 0 0; width: var(--side); }
 }
 @media (max-width: 1023px) {
   :root { --top: 56px; --target: 44px; }

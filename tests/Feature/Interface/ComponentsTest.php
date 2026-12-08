@@ -29,13 +29,13 @@ class ComponentsTest extends TestCase
     public function test_a_button_does_something_and_a_link_that_looks_like_one_goes_somewhere(): void
     {
         $this->assertSame('<button type="button">Ajouter</button>', $this->rendered('<x-button>Ajouter</x-button>'));
-        $this->assertSame('<button type="submit" class="secondary">Filtrer</button>', $this->rendered('<x-button type="submit" variant="secondary">Filtrer</x-button>'));
+        $this->assertSame('<button type="submit" class="secondary">Filtrer</button>', $this->rendered('<x-button type="submit" class="secondary">Filtrer</x-button>'));
         $this->assertSame(
             '<button type="button" class="danger" wire:click="remove">Supprimer</button>',
-            $this->rendered('<x-button variant="danger" wire:click="remove">Supprimer</x-button>'),
+            $this->rendered('<x-button class="danger" wire:click="remove">Supprimer</x-button>'),
         );
         $this->assertSame('<a href="/comptes" class="btn">Créer un compte</a>', $this->rendered('<x-button href="/comptes">Créer un compte</x-button>'));
-        $this->assertSame('<a href="/" class="btn secondary">Annuler</a>', $this->rendered('<x-button href="/" variant="secondary">Annuler</x-button>'));
+        $this->assertSame('<a href="/" class="btn secondary">Annuler</a>', $this->rendered('<x-button href="/" class="secondary">Annuler</x-button>'));
     }
 
     public function test_a_card_frames_a_part_of_the_page_under_its_heading(): void
@@ -44,24 +44,26 @@ class ComponentsTest extends TestCase
         $this->assertSame('<section class="card wide" id="aide"><p>Texte.</p></section>', $this->rendered('<x-card class="wide" id="aide"><p>Texte.</p></x-card>'));
     }
 
-    public function test_a_field_is_read_with_its_label_its_help_and_what_was_refused(): void
+    public function test_a_field_is_read_with_its_label_and_what_was_refused(): void
     {
         $this->assertSame(
             '<div class="field"><label for="username">Identifiant</label><input id="username" name="username" type="text" autocomplete="username" required="required"></div>',
             $this->rendered('<x-field label="Identifiant" name="username" autocomplete="username" required />'),
         );
-        // The help is tied to the field, and so is the refusal — which the field itself announces. What was
-        // refused reaches every view the way the session middleware gives it: shared, not handed to one view.
+        // The refusal is tied to the field, which announces it. What was refused reaches every view the way the
+        // session middleware gives it: shared, not handed to one view.
         View::share('errors', (new ViewErrorBag)->put('default', new MessageBag(['code' => ['Ce code n’est pas valide.']])));
         $this->assertSame(
-            '<div class="field"><label for="code-2fa">Code</label>'
-            .'<input id="code-2fa" name="code" type="text" aria-describedby="code-2fa-aide code-2fa-erreur" aria-invalid="true" inputmode="numeric">'
-            .'<p class="hint" id="code-2fa-aide">Six chiffres.</p><p class="error" id="code-2fa-erreur" role="alert">Ce code n’est pas valide.</p></div>',
-            $this->rendered('<x-field label="Code" name="code" id="code-2fa" hint="Six chiffres." inputmode="numeric" />'),
+            '<div class="field"><label for="code">Code</label>'
+            .'<input id="code" name="code" type="text" aria-describedby="code-erreur" aria-invalid="true" inputmode="numeric">'
+            .'<p class="error" id="code-erreur" role="alert">Ce code n’est pas valide.</p></div>',
+            $this->rendered('<x-field label="Code" name="code" inputmode="numeric" />'),
         );
         // A refusal given by the page takes the place of the one found under the name of the field; none is none.
         $this->assertStringContainsString('role="alert">Mot de passe actuel incorrect.</p>', $this->rendered('<x-field label="Mot de passe" name="password" type="password" error="Mot de passe actuel incorrect." />'));
-        $this->assertStringNotContainsString('aria-invalid', $this->rendered('<x-field label="Code" name="code" error="" />'));
+        $none = $this->rendered('<x-field label="Code" name="code" error="" />');
+        $this->assertStringNotContainsString('aria-invalid', $none);
+        $this->assertStringNotContainsString('aria-describedby', $none);
         // What was typed is written as text, whatever it is.
         $this->assertStringContainsString('value="&lt;b&gt;&quot;"', $this->rendered('<x-field label="Nom" name="name" :value="$typed" />', ['typed' => '<b>"']));
     }
@@ -94,15 +96,9 @@ class ComponentsTest extends TestCase
         $this->assertSame('<span class="badge warning">Désactivé</span>', $this->rendered('<x-badge type="warning">Désactivé</x-badge>'));
     }
 
-    public function test_a_message_says_what_it_is_by_a_pictogram_and_interrupts_only_for_what_went_wrong(): void
+    public function test_a_message_says_what_was_done_by_a_pictogram_and_by_words_without_interrupting(): void
     {
-        foreach (['info' => 'status', 'success' => 'status', 'warning' => 'alert', 'error' => 'alert'] as $type => $role) {
-            $this->assertSame(
-                '<div class="msg '.$type.'" role="'.$role.'">[svg]<div>Texte du message.</div></div>',
-                $this->rendered('<x-message type="'.$type.'">Texte du message.</x-message>'),
-            );
-        }
-        $this->assertSame('<div class="msg info" role="status">[svg]<div>Par défaut.</div></div>', $this->rendered('<x-message>Par défaut.</x-message>'));
+        $this->assertSame('<div class="msg success" role="status">[svg]<div>Mot de passe modifié.</div></div>', $this->rendered('<x-message>Mot de passe modifié.</x-message>'));
     }
 
     public function test_a_pictogram_is_never_read_and_never_stands_for_a_name_that_does_not_exist(): void

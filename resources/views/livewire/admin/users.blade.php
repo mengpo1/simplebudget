@@ -6,15 +6,13 @@
         chacune de ces actions est consignée sous votre nom et signalée à la personne concernée, qui seule la consulte.
     </p>
 
-    @if ($temporaryPassword)
-        <x-message type="success">
+    {{-- No button closes the temporary password: shown once, it leaves with the next action, never by a slip. --}}
+    <x-result :error="$errors->first('users')">
+        @if ($temporaryPassword)
             Mot de passe provisoire de <strong>{{ $temporaryPasswordFor }}</strong> : <code>{{ $temporaryPassword }}</code><br>
             Transmettez-le de façon sûre : il ne sera plus affiché, et la personne devra le remplacer à sa première connexion.
-        </x-message>
-    @endif
-    @error('users')
-        <x-message type="error">{{ $message }}</x-message>
-    @enderror
+        @endif
+    </x-result>
 
     <x-table label="Utilisateurs">
         <thead>
