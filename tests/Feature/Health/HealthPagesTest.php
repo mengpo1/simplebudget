@@ -478,7 +478,7 @@ class HealthPagesTest extends HealthCase
         Reimbursement::attach($doctor, $this->received('2026-03-17', 7000), 5000);
         $html = (string) $this->actingAs($this->alice)->get('/sante?detail='.$doctor->id)->assertOk()->getContent();
         $this->assertSame([3, 3, 3], [substr_count($html, '<table'), preg_match_all(self::FRAME, $html), preg_match_all('/<\/table>\s*<\/div>/', $html)]);
-        $this->assertStringContainsString('.scroll { overflow-x: auto; }', (string) file_get_contents(public_path('css/app.css')));
+        $this->assertStringContainsString('.scroll { position: relative; overflow-x: auto; }', (string) file_get_contents(public_path('css/app.css')));
     }
 
     public function test_the_home_page_shows_what_is_left_to_pay_for_health(): void

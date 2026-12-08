@@ -376,7 +376,7 @@ class LoanPagesTest extends LoanCase
         $observed = (string) $this->get('/credits?detail='.$loan->id)->assertOk()->getContent();
         $this->assertSame([4, 4, 4], [substr_count($observed, '<table'), preg_match_all(self::FRAME, $observed), preg_match_all('/<\/table>\s*<\/div>/', $observed)]);
         // The one rule that makes such a frame scroll, without any script.
-        $this->assertStringContainsString('.scroll { overflow-x: auto; }', (string) file_get_contents(public_path('css/app.css')));
+        $this->assertStringContainsString('.scroll { position: relative; overflow-x: auto; }', (string) file_get_contents(public_path('css/app.css')));
     }
 
     public function test_the_home_page_sums_up_what_is_left_to_repay_of_the_loans_that_run(): void
