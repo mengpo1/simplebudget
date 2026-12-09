@@ -118,7 +118,7 @@ td > .card { margin: var(--s1) 0; }
 .row > button { flex: 0 0 auto; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); }
 td.actions { display: table-cell; }
-td.actions button { margin-right: var(--s3); }
+td.actions button, td.actions a { margin-right: var(--s3); }
 .pages { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s4); color: var(--muted); font-size: var(--fs-sm); }
 .hint { color: var(--muted); font-size: var(--fs-sm); }
 .error { margin: var(--s1) 0 0; color: var(--negative); font-weight: 500; }
@@ -282,8 +282,9 @@ svg.chart a:focus { outline: none; }
   .labelled > * > tr > td:nth-child(13)::before { content: var(--c13); }
   .labelled > * > tr > td:empty { display: none; }
   td select { max-width: 100%; }
-  .labelled > * > tr:has(> [colspan]) > td { padding-left: var(--s3); }
-  .labelled > * > tr:has(> [colspan]) > td::before { content: none; }
+  /* A cell written across the columns and the actions of a row say what they are: they take the whole width. */
+  .labelled > * > tr:has(> [colspan]) > td, .labelled > * > tr > td.actions { padding-left: var(--s3); }
+  .labelled > * > tr:has(> [colspan]) > td::before, .labelled > * > tr > td.actions::before { content: none; }
   /* The report of an import pairs each figure with its name on the same line. */
   table.summary tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s3); }
 }
