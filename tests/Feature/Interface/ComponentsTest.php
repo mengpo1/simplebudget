@@ -71,15 +71,61 @@ class ComponentsTest extends TestCase
     public function test_a_table_keeps_its_name_and_scrolls_in_a_frame_the_keyboard_reaches(): void
     {
         $this->assertSame(
-            '<div class="scroll" role="region" aria-label="Utilisateurs du foyer" tabindex="0"><table class="plain">'
+            '<div class="scroll" role="region" aria-label="Utilisateurs du foyer" tabindex="0"><table style="--c1: &quot;Nom&quot;" class="labelled plain">'
             .'<caption class="sr">Utilisateurs du foyer</caption><thead><tr><th>Nom</th></tr></thead></table></div>',
             $this->rendered('<x-table label="Utilisateurs du foyer" class="plain"><thead><tr><th>Nom</th></tr></thead></x-table>'),
         );
     }
 
+    public function test_a_table_hands_the_heading_of_each_column_to_the_narrow_screen_that_piles_its_rows(): void
+    {
+        // As the table writes them: tags left out, spaces gathered. A column without a heading is given none, and the
+        // following ones keep their rank.
+        $table = $this->rendered('<x-table label="Opérations"><thead><tr><th><button type="button">Date ▼</button></th><th></th>'
+            .'<th class="amount">Solde   aujourd\'hui</th><th><span class="sr">Actions</span></th></tr></thead><tbody><tr><td>01/02/2026</td></tr></tbody></x-table>');
+
+        $this->assertStringContainsString('<table style="--c1: &quot;Date ▼&quot;; --c3: &quot;Solde aujourd&#039;hui&quot;; --c4: &quot;Actions&quot;" class="labelled">', $table);
+        // No cell is rewritten.
+        $this->assertStringContainsString('<tbody><tr><td>01/02/2026</td></tr></tbody>', $table);
+    }
+
+    public function test_a_heading_writes_nothing_but_its_text_in_the_style_of_its_table(): void
+    {
+        // A heading can carry a name that was typed: a quote or a backslash in it stays inside the text.
+        $table = $this->rendered('<x-table label="Totaux"><thead><tr><th>{{ $name }}</th></tr></thead></x-table>', ['name' => 'a"; color: red; --x: "\\']);
+
+        $this->assertStringContainsString('<table style="--c1: &quot;a\\&quot;; color: red; --x: \\&quot;\\\\&quot;" class="labelled">', $table);
+    }
+
+    public function test_a_table_without_a_row_of_headings_hands_none_over(): void
+    {
+        // Not even those of a table written inside one of its cells.
+        $table = $this->rendered('<x-table label="Rapport"><tbody><tr><th>Lignes</th><td>40</td></tr><tr><td>'
+            .'<x-table label="Détail"><thead><tr><th>Date</th></tr></thead></x-table></td></tr></tbody></x-table>');
+
+        $this->assertStringStartsWith('<div class="scroll" role="region" aria-label="Rapport" tabindex="0"><table><caption class="sr">Rapport</caption>', $table);
+        $this->assertStringContainsString('<table style="--c1: &quot;Date&quot;" class="labelled"><caption class="sr">Détail</caption>', $table);
+    }
+
+    public function test_every_table_of_the_application_has_the_headings_a_narrow_screen_writes(): void
+    {
+        // Without a row of headings, the rows of a table would be piled with no name on their values. One table has
+        // none: the report of an import, where each figure sits beside its name in the same row.
+        $without = [];
+        foreach (File::allFiles(resource_path('views')) as $view) {
+            preg_match_all('/<x-table\b(?:[^>"]|"[^"]*")*>(?!\s*<thead>)/u', $view->getContents(), $found);
+            foreach ($found[0] as $tag) {
+                $without[] = $view->getRelativePathname().' '.$tag;
+            }
+        }
+
+        $this->assertSame(['livewire/import-page.blade.php <x-table class="summary" label="Rapport de l’import">'], $without);
+    }
+
     public function test_every_table_of_the_application_goes_through_that_component(): void
     {
-        // A table written by hand would have no frame: on a narrow screen it would widen the page or lose its columns.
+        // A table written by hand would have no frame and no heading handed over: on a narrow screen it would widen the
+        // page or pile its rows without a name on their values.
         $bare = [];
         foreach (File::allFiles(resource_path('views')) as $view) {
             if ($view->getRelativePathname() !== 'components/table.blade.php' && str_contains($view->getContents(), '<table')) {
@@ -99,6 +145,18 @@ class ComponentsTest extends TestCase
     public function test_a_message_says_what_was_done_by_a_pictogram_and_by_words_without_interrupting(): void
     {
         $this->assertSame('<div class="msg success" role="status">[svg]<div>Mot de passe modifié.</div></div>', $this->rendered('<x-message>Mot de passe modifié.</x-message>'));
+    }
+
+    public function test_a_message_of_another_kind_keeps_its_pictogram_and_says_itself_how_it_is_announced(): void
+    {
+        // What the page points out, what must be read before going on, what cannot be done: none is announced as
+        // a success would be; each takes the role it is given, or leaves it to one of its sentences.
+        $this->assertSame('<div class="msg info" role="status">[svg]<div>Le séparateur est une espace.</div></div>', $this->rendered('<x-message type="info" role="status">Le séparateur est une espace.</x-message>'));
+        $this->assertSame('<div class="msg warning">[svg]<div><p role="alert">Deux lignes illisibles.</p></div></div>', $this->rendered('<x-message type="warning"><p role="alert">Deux lignes illisibles.</p></x-message>'));
+        $this->assertSame('<div class="msg error" role="alert">[svg]<div>Rien à confirmer.</div></div>', $this->rendered('<x-message type="error" role="alert">Rien à confirmer.</x-message>'));
+        // The pictogram of each kind is drawn: a kind outside the four is a mistake of the page, said as one.
+        $this->expectExceptionMessageMatches('/Undefined array key "no-such-kind"/');
+        $this->blade('<x-message type="no-such-kind">Texte</x-message>');
     }
 
     public function test_a_pictogram_is_never_read_and_never_stands_for_a_name_that_does_not_exist(): void

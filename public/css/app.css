@@ -127,24 +127,20 @@ td.actions button { margin-right: var(--s3); }
 .qr svg { max-width: 12rem; height: auto; }
 .codes { columns: 2; list-style: none; padding: 0; }
 
-/* Tables keep their columns and their headings at every width: one that is wider than its frame scrolls
-   inside it — the page itself never does. */
+/* Tables: from 720 px a table keeps its columns, and one that is wider than its frame scrolls inside it — the
+   page itself never does. Below, each row is a pile (section 6). */
 table { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); }
 th, td { padding: 9px var(--s3); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-size: var(--fs-sm); }
 th { background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 thead th { vertical-align: middle; }
 tbody tr:last-child td { border-bottom: 0; }
 th.amount, td.amount { text-align: right; }
-table.summary th { width: 30%; }
 .scroll { position: relative; overflow-x: auto; }
 
 /* Messages: a pictogram and words, never a colour alone. */
 .notice { padding: var(--s3) var(--s4); border: 1px solid #C5DAF3; border-radius: var(--r2); background: var(--info-soft); }
 div.notice, section.notice { margin: var(--s3) 0; }
 div.notice ul, section.notice ul { margin: var(--s2) 0 0; }
-.notice.warning { border-color: #D9A441; border-left-width: 6px; background: var(--warning-soft); }
-.notice.warning p { margin: 0 0 var(--s2); }
-.notice.warning button { margin-top: var(--s2); }
 .msg { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 var(--s4); padding: var(--s3) var(--s4); border: 1px solid #C5DAF3; border-radius: var(--r2); background: var(--info-soft); color: var(--ink); }
 .msg > svg { margin-top: 1px; color: var(--primary); }
 .msg > div, .msg > span { flex: 1; min-width: 0; }
@@ -153,6 +149,11 @@ div.notice ul, section.notice ul { margin: var(--s2) 0 0; }
 .msg.success > svg { color: var(--positive); }
 .msg.error { border-color: #F1B5B1; background: var(--negative-soft); }
 .msg.error > svg { color: var(--negative); }
+/* A warning is the one message with a thick edge: it is read before going on. */
+.msg.warning { border-color: #D9A441; border-left-width: 6px; background: var(--warning-soft); }
+.msg.warning > svg { color: var(--warning); }
+.msg > div > * + * { margin-top: var(--s2); }
+.msg ul { margin-bottom: 0; }
 .msg .icon-btn { width: 28px; height: 28px; margin: -3px -6px -3px 0; }
 .msg .icon-btn svg { width: 16px; height: 16px; }
 /* The result of an action stays in the window, under the header, wherever in the page the action was taken. */
@@ -177,14 +178,12 @@ fieldset.perimeter .hint { flex-basis: 100%; margin: 0; }
 
 /* Charts: thin marks in one hue, hairline grid, every figure also printed in a table. */
 td.bars { width: 30%; vertical-align: middle; }
-table.ranked td:first-child, table.plain td:first-child { min-width: 12rem; }
 .bar { height: 12px; min-width: 1px; border-radius: 0 4px 4px 0; background: var(--series); }
 .bar.soft { background: var(--series-soft); }
 .bar.empty { min-width: 0; }
 .bar + .bar { margin-top: 2px; }
 table.ranked, table.plain { border: 0; }
 table.ranked th, table.plain th { background: none; }
-tr.sub td:first-child { padding-left: var(--s6); }
 tr.sub td { color: var(--ink-2); }
 .legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); margin: var(--s1) 0 var(--s2); color: var(--muted); font-size: var(--fs-xs); }
 .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--series); vertical-align: -1px; }
@@ -254,9 +253,44 @@ svg.chart a:focus { outline: none; }
   .top .search { display: none; }
   .card { padding: var(--s3) var(--s4); }
   .codes { columns: 1; }
-  th, td { min-width: 5.5rem; }
-  th:first-child, td:first-child { min-width: 8rem; }
-  td.bars { min-width: 6rem; }
+
+  /* A table is a pile here: one block a row, and each cell after the heading of its column, which x-table hands
+     over as --c1, --c2… (a row with a cell across several columns is left as it is written). Nothing scrolls
+     sideways, and no amount is read without its name. */
+  table, tbody, tfoot, tr, th, td, td.actions { display: block; }
+  thead { display: none; }
+  tr { padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
+  tbody:last-child > tr:last-child, tfoot > tr:last-child { border-bottom: 0; }
+  th, td { padding: 3px var(--s3); border: 0; }
+  tbody th { background: none; color: var(--ink); font-size: var(--fs-sm); }
+  td.bars { width: auto; }
+  .labelled { --c1: none; --c2: none; --c3: none; --c4: none; --c5: none; --c6: none; --c7: none; --c8: none; --c9: none; --c10: none; --c11: none; --c12: none; --c13: none; }
+  .labelled > * > tr > td { display: flow-root; padding-left: calc(8.5rem + var(--s3)); white-space: normal; }
+  .labelled > * > tr > td::before { float: left; width: 8rem; margin-left: -8.5rem; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; text-align: left; white-space: normal; }
+  .labelled > * > tr > td:nth-child(1)::before { content: var(--c1); }
+  .labelled > * > tr > td:nth-child(2)::before { content: var(--c2); }
+  .labelled > * > tr > td:nth-child(3)::before { content: var(--c3); }
+  .labelled > * > tr > td:nth-child(4)::before { content: var(--c4); }
+  .labelled > * > tr > td:nth-child(5)::before { content: var(--c5); }
+  .labelled > * > tr > td:nth-child(6)::before { content: var(--c6); }
+  .labelled > * > tr > td:nth-child(7)::before { content: var(--c7); }
+  .labelled > * > tr > td:nth-child(8)::before { content: var(--c8); }
+  .labelled > * > tr > td:nth-child(9)::before { content: var(--c9); }
+  .labelled > * > tr > td:nth-child(10)::before { content: var(--c10); }
+  .labelled > * > tr > td:nth-child(11)::before { content: var(--c11); }
+  .labelled > * > tr > td:nth-child(12)::before { content: var(--c12); }
+  .labelled > * > tr > td:nth-child(13)::before { content: var(--c13); }
+  .labelled > * > tr > td:empty { display: none; }
+  td select { max-width: 100%; }
+  .labelled > * > tr:has(> [colspan]) > td { padding-left: var(--s3); }
+  .labelled > * > tr:has(> [colspan]) > td::before { content: none; }
+  /* The report of an import pairs each figure with its name on the same line. */
+  table.summary tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s3); }
+}
+@media (min-width: 720px) {
+  table.summary th { width: 30%; }
+  table.ranked td:first-child, table.plain td:first-child { min-width: 12rem; }
+  tr.sub td:first-child { padding-left: var(--s6); }
 }
 @media (prefers-reduced-motion: no-preference) {
   button, .btn, .nav a, .menu a, .icon-btn, .tabbar a { transition: background-color 120ms ease; }

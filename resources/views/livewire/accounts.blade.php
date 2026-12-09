@@ -204,6 +204,9 @@
             <label class="inline"><input type="checkbox" wire:model.live="showArchived"> Afficher les {{ $archived->count() }} compte(s) archivé(s)</label>
             @if ($showArchived)
                 <x-table label="Comptes archivés">
+                    <thead>
+                        <tr><th>Compte</th><th>Type</th><th>Partage</th><th class="amount">Solde aujourd'hui</th><th>Actions</th></tr>
+                    </thead>
                     <tbody>
                         @foreach ($archived as $account)
                             @php($balance = $account->balanceOn())

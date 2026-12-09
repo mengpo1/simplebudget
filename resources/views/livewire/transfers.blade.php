@@ -17,6 +17,9 @@
             @else
                 <h3>Son autre moitié est peut-être</h3>
                 <x-table label="Opérations qui peuvent être l’autre moitié">
+                    <thead>
+                        <tr><th>Date</th><th>Libellé</th><th>Compte</th><th class="amount">Montant</th><th><span class="sr">Actions</span></th></tr>
+                    </thead>
                     <tbody>
                         @foreach ($candidates as $candidate)
                             <tr wire:key="candidate-{{ $candidate->id }}">

@@ -1,8 +1,21 @@
 @props(['label'])
-{{-- A table that keeps its columns and their headings at every width: when it is wider than its frame, the frame
-     scrolls and never the page. The frame carries the name of the table and is reached from the keyboard. --}}
+{{-- A table that never makes the page scroll sideways and never leaves a value without the heading of its column.
+     From 720 px it keeps its columns: wider than its frame, it scrolls inside it, and the frame carries its name and is
+     reached from the keyboard. Below, the stylesheet turns each row into a pile and writes before each cell the
+     heading of its column: the headings are read here, in the table as it is written, and handed over as --c1, --c2…
+     No cell is rewritten. --}}
+@php
+    // Its own row of headings opens the table: the one of a table written inside a cell is not taken for it.
+    preg_match('/^<thead\b.*?<\/thead>/s', ltrim($slot), $head);
+    preg_match_all('/<th\b[^>]*>(.*?)<\/th>/s', $head[0] ?? '', $cells);
+    $headings = collect($cells[1])
+        ->map(fn ($cell) => trim(preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($cell), ENT_QUOTES | ENT_HTML5))))
+        ->map(fn ($text, $index) => $text === '' ? null : '--c'.($index + 1).': "'.addcslashes($text, '"\\').'"')
+        ->filter()
+        ->implode('; ');
+@endphp
 <div class="scroll" role="region" aria-label="{{ $label }}" tabindex="0">
-    <table {{ $attributes }}>
+    <table {{ $headings === '' ? $attributes : $attributes->class('labelled')->merge(['style' => $headings]) }}>
         <caption class="sr">{{ $label }}</caption>
         {{ $slot }}
     </table>

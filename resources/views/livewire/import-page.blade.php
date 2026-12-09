@@ -205,8 +205,8 @@
                      says nothing against a setting. --}}
                 @php($chosenThousands = $settings['thousands_separator'] ?? '')
                 @if (isset($thousandsOptions[$fileThousands]) && $fileThousands !== $chosenThousands)
-                    <p class="notice" role="status">D'après les montants de ce fichier, le séparateur de milliers est
-                        « {{ $thousandsOptions[$fileThousands] }} »@if ($chosenThousands !== ''), et non celui indiqué ci-dessus. Vérifiez ce réglage : il n'est pas modifié à votre place.@else. Indiquez-le ci-dessus : il n'est pas choisi à votre place.@endif</p>
+                    <x-message type="info" role="status">D'après les montants de ce fichier, le séparateur de milliers est
+                        « {{ $thousandsOptions[$fileThousands] }} »@if ($chosenThousands !== ''), et non celui indiqué ci-dessus. Vérifiez ce réglage : il n'est pas modifié à votre place.@else. Indiquez-le ci-dessus : il n'est pas choisi à votre place.@endif</x-message>
                 @elseif ($chosenThousands === '')
                     <p class="hint">Les montants de ce fichier ne suffisent pas à proposer le séparateur de milliers : indiquez-le
                         (« Aucun » si cette banque écrit 1234,56 sans rien entre les milliers).</p>
@@ -251,7 +251,7 @@
 
             @if ($invalid > 0)
                 {{-- Never mixed with the lines left out by choice or with the duplicates: these could not be read, or not imported yet. --}}
-                <div class="notice warning">
+                <x-message type="warning">
                     <p @if ($import->isDraft()) role="alert" @endif><strong>{{ $invalid }} ligne(s) sur {{ $summary['lines'] }} {{ $import->isDraft() ? 'ne peuvent pas être importées' : 'n\'ont pas été importées' }} :
                         {{ $import->isDraft() ? 'elles ne seront pas écrites dans le registre.' : 'elles ne sont pas dans le registre.' }}</strong>
                         Ce ne sont ni des lignes ignorées par choix, ni des doublons. Les totaux et la période ci-dessous ne les comptent pas.</p>
@@ -269,7 +269,7 @@
                             <button type="button" wire:click="remap">Modifier la lecture du fichier</button>
                         @endif
                     </div>
-                </div>
+                </x-message>
             @endif
 
             <x-table class="summary" label="Rapport de l’import">
@@ -331,8 +331,8 @@
                     <label class="inline"><input type="checkbox" wire:model.live="withoutInvalid">
                         J'importe ce relevé sans ses {{ $invalid }} ligne(s) invalide(s) : je sais qu'elles ne seront pas dans le registre.</label>
                 @elseif ($invalid > 0)
-                    <p class="error" role="alert">Aucune ligne de ce relevé ne peut être importée : il n'y a rien à confirmer.
-                        {{ $import->format === 'csv' ? 'Modifiez la lecture du fichier, ou abandonnez cet import.' : 'Abandonnez cet import.' }}</p>
+                    <x-message type="error" role="alert">Aucune ligne de ce relevé ne peut être importée : il n'y a rien à confirmer.
+                        {{ $import->format === 'csv' ? 'Modifiez la lecture du fichier, ou abandonnez cet import.' : 'Abandonnez cet import.' }}</x-message>
                 @endif
                 <div class="actions">
                     <button type="button" wire:click="confirm" wire:loading.attr="disabled" wire:target="confirm" @disabled(($outcomes['undecided'] ?? 0) > 0 || ($invalid > 0 && ! $withoutInvalid))>Confirmer l'import</button>

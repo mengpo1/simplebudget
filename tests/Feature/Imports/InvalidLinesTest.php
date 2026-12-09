@@ -10,6 +10,8 @@ use App\Models\Household;
 use App\Models\Import;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
@@ -273,6 +275,47 @@ class InvalidLinesTest extends TestCase
         // The file is still there to be read otherwise.
         $page->call('remap')->set('settings.date_format', 'd/m/Y')->call('preview')->assertHasNoErrors()->assertDontSee('ne peuvent pas être importées');
         $this->assertSame(['new' => 40], $page->viewData('summary')['classes']);
+    }
+
+    public function test_the_messages_of_an_import_are_said_by_a_pictogram_and_by_words(): void
+    {
+        // UX-01: what IMPORT-01 announces is written with the messages of the design system (DESIGN.md §5.3) — the
+        // same words and the same announcements, and a pictogram that says the state besides the colour.
+        $page = $this->page($this->draft())->set('settings.debit_sign', 'positive');
+
+        // No line can be read: a refusal, which interrupts, where the box to tick would have been.
+        $page->set('settings.date_format', 'Y-m-d')->call('preview')->assertHasNoErrors();
+        $this->assertSame(1, $this->found($page, '//div[@class="msg error"][@role="alert"][svg]/div[contains(., "Aucune ligne de ce relevé ne peut être importée")]'));
+
+        // The separator the file shows against the one stated: pointed out, announced without interrupting.
+        $page->call('remap')->set('settings.date_format', 'd/m/Y')->set('settings.thousands_separator', 'none');
+        $this->assertSame(1, $this->found($page, '//div[@class="msg info"][@role="status"][svg]/div[contains(., "et non celui indiqué ci-dessus")]'));
+
+        // Two lines cannot be imported: a warning with its reasons and its two ways out; its first sentence
+        // interrupts as long as nothing is written.
+        $page->call('preview')->assertHasNoErrors();
+        $warning = '//div[@class="msg warning"][not(@role)][svg]/div';
+        $this->assertSame(1, $this->found($page, $warning.'[p[1][@role="alert"]/strong[contains(., "2 ligne(s) sur 40 ne peuvent pas être importées")]]'
+            .'[ul/li[contains(., "Montant illisible")]][.//button[contains(., "Voir ces lignes")]][.//button[contains(., "Modifier la lecture du fichier")]]'));
+        // Nothing else interrupts on that page.
+        $this->assertSame(1, $this->found($page, '//*[@role="alert"][normalize-space() != ""]'));
+
+        // Accepted and confirmed: the report keeps the warning, which interrupts no more.
+        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4');
+        $this->assertSame(1, $this->found($page, $warning.'[p[1][not(@role)]/strong[contains(., "2 ligne(s) sur 40 n\'ont pas été importées")]]'
+            .'[ul/li[contains(., "Montant illisible")]][.//button[contains(., "Voir ces lignes")]]'));
+    }
+
+    /** How many elements of the page as it is shown answer to a path. */
+    private function found(Testable $page, string $path): int
+    {
+        // libxml knows nothing of the elements of HTML 5: what it says of them says nothing of the page.
+        libxml_use_internal_errors(true);
+        $document = new DOMDocument;
+        $document->loadHTML('<?xml encoding="UTF-8">'.$page->html());
+        libxml_clear_errors();
+
+        return (new DOMXPath($document))->query($path)->length;
     }
 
     public function test_separators_that_the_amounts_leave_in_doubt_are_asked_never_assumed(): void
