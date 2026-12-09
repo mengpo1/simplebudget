@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Interface;
 
+use App\Imports\CsvReader;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\MessageBag;
 use Illuminate\Support\ViewErrorBag;
+use ReflectionClassConstant;
 use Tests\TestCase;
 
 /**
@@ -71,7 +73,7 @@ class ComponentsTest extends TestCase
     public function test_a_table_keeps_its_name_and_scrolls_in_a_frame_the_keyboard_reaches(): void
     {
         $this->assertSame(
-            '<div class="scroll" role="region" aria-label="Utilisateurs du foyer" tabindex="0"><table style="--c1: &quot;Nom&quot;" class="labelled plain">'
+            '<div class="scroll" role="region" aria-label="Utilisateurs du foyer" tabindex="0"><table style="--c1: &quot;Nom&quot;;" class="labelled plain">'
             .'<caption class="sr">Utilisateurs du foyer</caption><thead><tr><th>Nom</th></tr></thead></table></div>',
             $this->rendered('<x-table label="Utilisateurs du foyer" class="plain"><thead><tr><th>Nom</th></tr></thead></x-table>'),
         );
@@ -79,12 +81,12 @@ class ComponentsTest extends TestCase
 
     public function test_a_table_hands_the_heading_of_each_column_to_the_narrow_screen_that_piles_its_rows(): void
     {
-        // As the table writes them: tags left out, spaces gathered. A column without a heading is given none, and the
-        // following ones keep their rank.
+        // As the table writes them: tags left out, spaces gathered. A column without a heading says it has none: the
+        // following ones keep their rank, and a table inside a cell never borrows the heading of the table around it.
         $table = $this->rendered('<x-table label="Opérations"><thead><tr><th><button type="button">Date ▼</button></th><th></th>'
             .'<th class="amount">Solde   aujourd\'hui</th><th><span class="sr">Actions</span></th></tr></thead><tbody><tr><td>01/02/2026</td></tr></tbody></x-table>');
 
-        $this->assertStringContainsString('<table style="--c1: &quot;Date ▼&quot;; --c3: &quot;Solde aujourd&#039;hui&quot;; --c4: &quot;Actions&quot;" class="labelled">', $table);
+        $this->assertStringContainsString('<table style="--c1: &quot;Date ▼&quot;; --c2: none; --c3: &quot;Solde aujourd&#039;hui&quot;; --c4: &quot;Actions&quot;;" class="labelled">', $table);
         // No cell is rewritten.
         $this->assertStringContainsString('<tbody><tr><td>01/02/2026</td></tr></tbody>', $table);
     }
@@ -94,7 +96,7 @@ class ComponentsTest extends TestCase
         // A heading can carry a name that was typed: a quote or a backslash in it stays inside the text.
         $table = $this->rendered('<x-table label="Totaux"><thead><tr><th>{{ $name }}</th></tr></thead></x-table>', ['name' => 'a"; color: red; --x: "\\']);
 
-        $this->assertStringContainsString('<table style="--c1: &quot;a\\&quot;; color: red; --x: \\&quot;\\\\&quot;" class="labelled">', $table);
+        $this->assertStringContainsString('<table style="--c1: &quot;a\\&quot;; color: red; --x: \\&quot;\\\\&quot;;" class="labelled">', $table);
     }
 
     public function test_a_table_without_a_row_of_headings_hands_none_over(): void
@@ -104,7 +106,7 @@ class ComponentsTest extends TestCase
             .'<x-table label="Détail"><thead><tr><th>Date</th></tr></thead></x-table></td></tr></tbody></x-table>');
 
         $this->assertStringStartsWith('<div class="scroll" role="region" aria-label="Rapport" tabindex="0"><table><caption class="sr">Rapport</caption>', $table);
-        $this->assertStringContainsString('<table style="--c1: &quot;Date&quot;" class="labelled"><caption class="sr">Détail</caption>', $table);
+        $this->assertStringContainsString('<table style="--c1: &quot;Date&quot;;" class="labelled"><caption class="sr">Détail</caption>', $table);
     }
 
     public function test_every_table_of_the_application_has_the_headings_a_narrow_screen_writes(): void
@@ -120,6 +122,36 @@ class ComponentsTest extends TestCase
         }
 
         $this->assertSame(['livewire/import-page.blade.php <x-table class="summary" label="Rapport de l’import">'], $without);
+    }
+
+    public function test_the_headings_of_every_table_are_one_row_of_plain_cells(): void
+    {
+        // The component numbers the headings as it meets them: a second row, or a heading across several columns,
+        // would put a wrong name before the values of a piled row.
+        $misread = [];
+        foreach (File::allFiles(resource_path('views')) as $view) {
+            preg_match_all('/<x-table\b(?:[^>"]|"[^"]*")*>\s*<thead>(.*?)<\/thead>/su', $view->getContents(), $found);
+            foreach ($found[1] as $headings) {
+                if (substr_count($headings, '<tr') !== 1 || str_contains($headings, 'colspan')) {
+                    $misread[] = $view->getRelativePathname().' '.trim($headings);
+                }
+            }
+        }
+
+        $this->assertSame([], $misread);
+    }
+
+    public function test_the_stylesheet_writes_a_heading_before_every_column_a_table_can_have(): void
+    {
+        // The widest table is the beginning of an imported file, shown as it is read: as many columns as the reader
+        // accepts. The widest of the others has thirteen.
+        $columns = (new ReflectionClassConstant(CsvReader::class, 'MAX_COLUMNS'))->getValue();
+        $styles = (string) file_get_contents(public_path('css/app.css'));
+
+        $this->assertGreaterThanOrEqual(13, $columns);
+        foreach (range(1, $columns) as $column) {
+            $this->assertStringContainsString(".labelled > * > tr > td:nth-child({$column})::before { content: var(--c{$column}); }", $styles);
+        }
     }
 
     public function test_every_table_of_the_application_goes_through_that_component(): void

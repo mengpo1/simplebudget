@@ -257,16 +257,19 @@ svg.chart a:focus { outline: none; }
   /* A table is a pile here: one block a row, and each cell after the heading of its column, which x-table hands
      over as --c1, --c2… (a row with a cell across several columns is left as it is written). Nothing scrolls
      sideways, and no amount is read without its name. */
-  table, tbody, tfoot, tr, th, td, td.actions { display: block; }
+  table, tbody, tr, th, td { display: block; }
   thead { display: none; }
   tr { padding: var(--s2) 0; border-bottom: 1px solid var(--line); }
-  tbody:last-child > tr:last-child, tfoot > tr:last-child { border-bottom: 0; }
+  tbody:last-child > tr:last-child { border-bottom: 0; }
+  tr.sub { padding-left: var(--s4); }
+  /* A row whose cell spans the rows that follow stays with them. */
+  tr:has(> [rowspan]) { border-bottom: 0; }
   th, td { padding: 3px var(--s3); border: 0; }
   tbody th { background: none; color: var(--ink); font-size: var(--fs-sm); }
   td.bars { width: auto; }
-  .labelled { --c1: none; --c2: none; --c3: none; --c4: none; --c5: none; --c6: none; --c7: none; --c8: none; --c9: none; --c10: none; --c11: none; --c12: none; --c13: none; }
   .labelled > * > tr > td { display: flow-root; padding-left: calc(8.5rem + var(--s3)); white-space: normal; }
   .labelled > * > tr > td::before { float: left; width: 8rem; margin-left: -8.5rem; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; text-align: left; white-space: normal; }
+  /* As many columns as a table can have: the widest is the beginning of an imported file, of fifty at most. */
   .labelled > * > tr > td:nth-child(1)::before { content: var(--c1); }
   .labelled > * > tr > td:nth-child(2)::before { content: var(--c2); }
   .labelled > * > tr > td:nth-child(3)::before { content: var(--c3); }
@@ -280,6 +283,43 @@ svg.chart a:focus { outline: none; }
   .labelled > * > tr > td:nth-child(11)::before { content: var(--c11); }
   .labelled > * > tr > td:nth-child(12)::before { content: var(--c12); }
   .labelled > * > tr > td:nth-child(13)::before { content: var(--c13); }
+  .labelled > * > tr > td:nth-child(14)::before { content: var(--c14); }
+  .labelled > * > tr > td:nth-child(15)::before { content: var(--c15); }
+  .labelled > * > tr > td:nth-child(16)::before { content: var(--c16); }
+  .labelled > * > tr > td:nth-child(17)::before { content: var(--c17); }
+  .labelled > * > tr > td:nth-child(18)::before { content: var(--c18); }
+  .labelled > * > tr > td:nth-child(19)::before { content: var(--c19); }
+  .labelled > * > tr > td:nth-child(20)::before { content: var(--c20); }
+  .labelled > * > tr > td:nth-child(21)::before { content: var(--c21); }
+  .labelled > * > tr > td:nth-child(22)::before { content: var(--c22); }
+  .labelled > * > tr > td:nth-child(23)::before { content: var(--c23); }
+  .labelled > * > tr > td:nth-child(24)::before { content: var(--c24); }
+  .labelled > * > tr > td:nth-child(25)::before { content: var(--c25); }
+  .labelled > * > tr > td:nth-child(26)::before { content: var(--c26); }
+  .labelled > * > tr > td:nth-child(27)::before { content: var(--c27); }
+  .labelled > * > tr > td:nth-child(28)::before { content: var(--c28); }
+  .labelled > * > tr > td:nth-child(29)::before { content: var(--c29); }
+  .labelled > * > tr > td:nth-child(30)::before { content: var(--c30); }
+  .labelled > * > tr > td:nth-child(31)::before { content: var(--c31); }
+  .labelled > * > tr > td:nth-child(32)::before { content: var(--c32); }
+  .labelled > * > tr > td:nth-child(33)::before { content: var(--c33); }
+  .labelled > * > tr > td:nth-child(34)::before { content: var(--c34); }
+  .labelled > * > tr > td:nth-child(35)::before { content: var(--c35); }
+  .labelled > * > tr > td:nth-child(36)::before { content: var(--c36); }
+  .labelled > * > tr > td:nth-child(37)::before { content: var(--c37); }
+  .labelled > * > tr > td:nth-child(38)::before { content: var(--c38); }
+  .labelled > * > tr > td:nth-child(39)::before { content: var(--c39); }
+  .labelled > * > tr > td:nth-child(40)::before { content: var(--c40); }
+  .labelled > * > tr > td:nth-child(41)::before { content: var(--c41); }
+  .labelled > * > tr > td:nth-child(42)::before { content: var(--c42); }
+  .labelled > * > tr > td:nth-child(43)::before { content: var(--c43); }
+  .labelled > * > tr > td:nth-child(44)::before { content: var(--c44); }
+  .labelled > * > tr > td:nth-child(45)::before { content: var(--c45); }
+  .labelled > * > tr > td:nth-child(46)::before { content: var(--c46); }
+  .labelled > * > tr > td:nth-child(47)::before { content: var(--c47); }
+  .labelled > * > tr > td:nth-child(48)::before { content: var(--c48); }
+  .labelled > * > tr > td:nth-child(49)::before { content: var(--c49); }
+  .labelled > * > tr > td:nth-child(50)::before { content: var(--c50); }
   .labelled > * > tr > td:empty { display: none; }
   td select { max-width: 100%; }
   /* A cell written across the columns and the actions of a row say what they are: they take the whole width. */
