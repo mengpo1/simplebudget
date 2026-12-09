@@ -25,7 +25,7 @@ use Livewire\Livewire;
 class WealthPagesTest extends WealthCase
 {
     /** A table in its frame: the frame scrolls, carries the name of the table and is reached from the keyboard. */
-    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table class="plain">/';
+    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table style="--c1: [^"]+" class="labelled plain">/';
 
     /** What the page says of a date it does not show. */
     private const REFUSED = "Cette date n'est pas un jour passé ou d'aujourd'hui : le patrimoine est montré à aujourd'hui.";

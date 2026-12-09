@@ -24,7 +24,7 @@ use Livewire\Livewire;
 class HealthPagesTest extends HealthCase
 {
     /** A table in its frame: the frame scrolls, carries the name of the table and is reached from the keyboard. */
-    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table class="plain">/';
+    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table style="--c1: [^"]+" class="labelled plain">/';
 
     private const DOCTOR = 'CARTE DOCTEUR MARTIN';
 

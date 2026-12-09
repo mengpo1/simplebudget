@@ -19,7 +19,7 @@ use Livewire\Livewire;
 class LoanPagesTest extends LoanCase
 {
     /** A table in its frame: the frame scrolls, carries the name of the table and is reached from the keyboard. */
-    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table class="plain">/';
+    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table style="--c1: [^"]+" class="labelled plain">/';
 
     /** The fields of the form of the loan of LoanCase, as a person types them. */
     private const TYPED = [
