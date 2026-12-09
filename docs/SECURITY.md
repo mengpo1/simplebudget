@@ -416,8 +416,10 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - journaux : bornés dans `compose.production.yaml` seulement ; `compose.yaml` (développement, CI) garde le
     comportement de Docker, sans rotation ;
   - en-têtes de sécurité : posés par l'application, donc absents des fichiers que le serveur web sert
-    lui-même (feuille de style, `robots.txt`) ; la politique garde `style-src 'unsafe-inline'`, que Livewire
-    et les graphiques exigent ; pas de `Strict-Transport-Security` sans réglage du proxy ;
+    lui-même (feuille de style, `robots.txt`) ; la politique garde `style-src 'unsafe-inline'`, que Livewire,
+    les graphiques et, depuis UX-01, les en-têtes de colonne écrits devant les cellules sur téléphone exigent
+    (`x-table` ; un en-tête n'y écrit que son texte, AD-032) ; pas de `Strict-Transport-Security` sans réglage
+    du proxy ;
   - image : `COPY . .` embarque tout ce que `.dockerignore` n'écarte pas — un fichier déposé à la racine du
     dépôt part dans l'image ;
   - restauration : les secrets de double authentification sont chiffrés avec la clé d'application. Une base

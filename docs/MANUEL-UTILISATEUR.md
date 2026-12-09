@@ -45,7 +45,8 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 - Le nombre affiché à côté d'« Opérations » est celui de vos opérations à catégoriser.
 - Le résultat d'une action s'affiche en haut de la fenêtre, où que vous soyez dans la page ; sa croix le
   ferme.
-- Un tableau plus large que l'écran défile dans son cadre, sans déplacer la page.
+- Un tableau plus large que l'écran défile dans son cadre, sans déplacer la page. Sur téléphone, chaque
+  ligne d'un tableau est écrite en pile : chaque valeur suit le nom de sa colonne.
 - Au clavier, le premier arrêt de tabulation de chaque page est « Aller au contenu ».
 
 ## 1. Connexion et sécurité du compte

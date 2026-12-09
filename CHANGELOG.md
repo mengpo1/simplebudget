@@ -25,8 +25,13 @@ Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de vers
   leur libellé. Chacun ne montre que ce que la personne voit déjà.
 - **Le résultat d'une action reste dans la fenêtre**, où que l'on soit dans la page, au lieu d'être écrit
   tout en haut.
-- **Tableaux** : un tableau plus large que l'écran défile dans son cadre, avec ses en-têtes de colonnes ;
-  la page ne défile plus de côté. Sur téléphone, les tableaux ne sont plus empilés sans libellés.
+- **Tableaux** : sur tablette et ordinateur, un tableau plus large que l'écran défile dans son cadre, avec
+  ses en-têtes de colonnes ; la page ne défile plus de côté. Sur téléphone, chaque ligne est écrite en pile
+  et chaque valeur suit le nom de sa colonne : aucun montant n'est à chercher en faisant glisser le tableau,
+  aucun ne se lit sans son libellé.
+- **Import d'un relevé** : l'avertissement des lignes qui ne peuvent pas être importées, le message sur le
+  séparateur de milliers et le refus d'un relevé sans rien à confirmer gardent leurs mots et leur place, et
+  portent un pictogramme. Sur téléphone, le rapport d'un import écrit chaque chiffre à côté de son nom.
 - **Accessibilité** : lien « Aller au contenu » en premier arrêt de tabulation, un titre principal par
   page, focus visible partout, page courante annoncée, tableaux nommés, cibles tactiles agrandies.
 - **Pages d'erreur en français** (page introuvable, accès refusé, page expirée, trop de demandes, erreur du
