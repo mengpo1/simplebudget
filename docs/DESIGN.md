@@ -222,7 +222,8 @@ ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
   menus et à la barre de sélection.
 - **Cibles** : 40 px de haut au minimum. Sur téléphone, les actions principales et la barre du bas offrent
   une cible d'au moins 44 × 44 px.
-  *Précisé en UX-01 (AD-032, à valider par le porteur)* : sous 1 024 px, barre du bas, boutons et champs
+  *Précisé en UX-01 (AD-032 ; accepté provisoirement par le porteur le 2026-12-10, l'objectif ci-dessus
+  étant conservé)* : sous 1 024 px, barre du bas, boutons et champs
   mesurent 44 px, et les actions d'une ligne de tableau 40 px ; un lien de texte ou une case à cocher d'une
   ligne de tableau n'y descend jamais sous 24 px (seuil du critère 2.5.8 des WCAG 2.2). À partir de
   1 024 px, à la souris, boutons, champs et entrées du menu mesurent 40 px ou plus ; dans les lignes de
@@ -476,7 +477,7 @@ service. Le 2026-12-09, d'après le mandat du porteur : tableaux écrits en pile
 sous 720 px, messages d'IMPORT-01 dans le design system, contrôle de ce que les pages affichent avant et
 après le lot.
 
-**Choix du lot** (AD-032), soumis au porteur :
+**Choix du lot** (AD-032), validés par le porteur le 2026-12-10 avec six arbitrages de clôture :
 
 - *Un seul menu dans la page*, placé par la feuille de style : colonne sur un écran large, panneau `popover`
   ouvert par « Plus » en dessous. Il faut un navigateur de 2024 ou plus récent (Chrome 114, Safari 17,
@@ -517,7 +518,7 @@ toutes refaites le 2026-12-09, sur l'état final du lot.
 | Taille des cibles, téléphone, quinze écrans | 397 sur 404 sous 44 px (registre) | barre du bas 59 px ; boutons et champs 44 px ; actions de ligne 40 px ; 250 liens de tableau à 28 px et 66 cases à 24 px | 44 px, 40 px pour les autres | **écart** : liens de tableau et cases |
 | Tableaux lus en pile sans libellé de colonne | 47 | 0 : sous 720 px, les 46 tableaux à ligne d'en-têtes sont en pile avec le nom de leurs colonnes, et le rapport d'un import écrit chaque chiffre à côté de son nom | 0 | atteint |
 | Débordement horizontal de la page | 5 écrans entre 641 et 1 024 px | 0 sur quinze écrans, à dix-sept largeurs de 360 à 1 440 px, dont les sept de §7.4 | 0 aux sept largeurs | atteint |
-| Arrêts de tabulation avant le contenu | 17 | 1 par le lien d'évitement ; 21 ou 22 en tabulant sans l'activer | 1, le lien d'évitement | atteint, lecture à confirmer |
+| Arrêts de tabulation avant le contenu | 17 | 1 par le lien d'évitement ; 21 ou 22 en tabulant sans l'activer | 1, le lien d'évitement | atteint, lecture validée par le porteur (AD-032, A5) |
 | Pages par défaut signalées par axe-core | 8 sur 75 | 0 sur 75 | 0 | atteint |
 
 Autres constats, hors critères :
