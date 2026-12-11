@@ -445,7 +445,7 @@ class RecurringPagesTest extends TestCase
         $this->assertSame(-102589, $spent);
 
         // One line, then several at once; each change keeps its author.
-        $register->call('markExceptional', $big->id, true)->assertHasNoErrors()->assertSee('1 opération(s) marquée(s) dépense exceptionnelle.')->assertSee('· exceptionnelle');
+        $register->call('markExceptional', $big->id, true)->assertHasNoErrors()->assertSee('1 opération(s) marquée(s) dépense exceptionnelle.')->assertSeeHtml('<span class="badge">Exceptionnelle</span>');
         $register->set('selected', [$small->id, $this->paid['salary'][0]->id, $this->paid['rent'][3]->id])->call('markSelectedExceptional', true)
             ->assertSee('2 opération(s) marquée(s) dépense exceptionnelle. 1 laissée(s) : ce ne sont pas des dépenses.');
         $this->assertSame([true, true, true, false], [$big->refresh()->exceptional, $small->refresh()->exceptional, $this->paid['rent'][3]->refresh()->exceptional, $this->paid['salary'][0]->refresh()->exceptional]);
@@ -475,8 +475,10 @@ class RecurringPagesTest extends TestCase
         Livewire::actingAs($this->bob)->test(Transactions::class)->call('markExceptional', $big->id, true)->assertNotFound();
         Livewire::actingAs($this->bob)->test(Transactions::class)->set('selected', [$big->id])->call('markSelectedExceptional', true)->assertHasErrors('register');
         $this->assertFalse($big->refresh()->exceptional);
-        // Each expense of the register offers to be followed as a recurring one.
-        Livewire::actingAs($this->alice)->withQueryParams([])->test(Transactions::class)->assertSeeHtml('/charges?depuis='.$big->id)->assertDontSeeHtml('/charges?depuis='.$this->paid['salary'][0]->id);
+        // Each expense of the register offers, in its detail, to be followed as a recurring one; money received does not.
+        $register = Livewire::actingAs($this->alice)->withQueryParams([])->test(Transactions::class)->assertDontSeeHtml('/charges?depuis=');
+        $register->call('toggleDetail', $big->id)->assertSee('Libellé en entier')->assertSeeHtml('/charges?depuis='.$big->id);
+        $register->call('toggleDetail', $this->paid['salary'][0]->id)->assertSee('Libellé en entier')->assertDontSeeHtml('/charges?depuis=');
     }
 
     public function test_the_dashboard_sums_up_fixed_charges_subscriptions_alerts_and_exceptional_expenses(): void

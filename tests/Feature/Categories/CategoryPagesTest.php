@@ -167,8 +167,10 @@ class CategoryPagesTest extends TestCase
         $second = $this->line($this->courant, 'CARTE 09/02/26 LIBRAIRIE EXEMPLE');
         $books = $this->common('leisure.outings');
 
-        // The category the dictionary gave is shown as automatic; a line without category says so.
-        $page = $this->register($this->alice)->assertSee('Alimentation › Courses')->assertSee('auto')->assertSee('Non catégorisée');
+        // The category the dictionary gave is shown as automatic; a line without category says so, on the button that gives it one.
+        $page = $this->register($this->alice)->assertSee('Alimentation › Courses')->assertSeeHtml('<span class="hint wide-only">auto</span>');
+        $this->assertSame(2, substr_count($page->html(), '>À catégoriser</button>'));
+        $this->assertSame(1, substr_count($page->html(), '>Alimentation › Courses</button>'));
         // One line corrected in place: the other line of that label follows, and the page says so.
         $page->set('categorisingId', $first->id)->assertSee('Automatique')
             ->call('categorise', $first->id, $books->id)->assertHasNoErrors()

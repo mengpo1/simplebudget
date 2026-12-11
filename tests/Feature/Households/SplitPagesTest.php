@@ -171,7 +171,13 @@ class SplitPagesTest extends SplitCase
             $this->foyer($alone)->set(['defining' => true, 'proposed' => true, 'key.starts_on' => '2026-02-01'])->call('confirm', 'anything')->assertNotFound();
             // The home page offers them nothing of a household, and the register no filter of it.
             $this->page(Dashboard::class, $alone, ['periode' => 'this-year'])->assertDontSee('quote-part')->assertDontSee('non répartie');
-            $this->page(Transactions::class, $alone)->assertDontSee('filter-sharing')->assertDontSee('Corriger la répartition')->assertDontSee('non répartie')->assertDontSee('répartie :');
+            $register = $this->page(Transactions::class, $alone)->assertDontSee('filter-sharing')->assertDontSee('non répartie');
+            $this->assertSame([], $register->viewData('splits'));
+            // Nor does the detail of a line — Bob has one left — say or offer anything of a split.
+            if ($alone->is($this->bob)) {
+                $register->call('toggleDetail', $this->lines['bob']->id)->assertSeeInOrder(['Ope', 'Libellé en entier', 'Origine'])
+                    ->assertDontSee('Répartition entre les membres du foyer')->assertDontSee('Répartie :')->assertDontSee('Corriger la répartition');
+            }
         }
         $this->assertSame(2, DB::table('split_keys')->count());
 
@@ -325,20 +331,33 @@ class SplitPagesTest extends SplitCase
         [$a, $b, $c] = [$this->field($this->alice), $this->field($this->bob), $this->field($this->chloe)];
         $all = ['du' => '2026-01-01', 'tri' => 'date', 'sens' => 'asc'];
 
+        // On its row, the common expense that no key covers says so, and it alone; how each is split is in its detail.
         $page = $this->page(Transactions::class, $this->alice, $all)
-            ->assertSeeInOrder([
-                'Opa', '· non répartie',
-                'Opd',
-                'Opb', '· répartie : Alice Martin -'.$this->euros('6,17').', Bob Martin -'.$this->euros('3,70').', Chloé Martin -'.$this->euros('2,47'), '(clé du 01/02/2026)',
-                'Opc', '· répartie : Alice Martin '.$this->euros('0,00').', Bob Martin -'.$this->euros('60,00').', Chloé Martin '.$this->euros('0,00'), '(corrigée par Bob Martin le 15/06/2026)',
-            ]);
+            ->assertSeeInOrder(['Opa', '<span class="badge warning">non répartie</span>', 'Opd', 'Opb', 'Opc'], false);
+        $this->assertSame(1, substr_count($page->html(), 'non répartie</span>'));
+        $page->assertDontSee('Répartition entre les membres du foyer')->assertDontSee('Corriger la répartition')->assertDontSee('Revenir à la clé');
         // Only the three common expenses carry a split and its action: nothing on a line of a private account.
         [$split, $common] = [array_keys($page->viewData('splits')), [$this->lines['january']->id, $this->lines['march']->id, $this->lines['may']->id]];
         sort($split);
         sort($common);
         $this->assertSame($common, $split);
-        $this->assertSame(3, substr_count($page->html(), 'Corriger la répartition'));
-        $this->assertSame(1, substr_count($page->html(), 'Revenir à la clé'));
+        $page->call('toggleDetail', $this->lines['january']->id)
+            ->assertSeeInOrder(['Opa', 'Répartition entre les membres du foyer', 'Non répartie : aucune clé de répartition ne couvre sa date.', 'Corriger la répartition'])
+            ->assertDontSee('Revenir à la clé')
+            ->call('toggleDetail', $this->lines['march']->id)
+            ->assertSeeInOrder(['Opb', 'Répartition entre les membres du foyer', 'Répartie : Alice Martin -'.$this->euros('6,17').', Bob Martin -'.$this->euros('3,70').', Chloé Martin -'.$this->euros('2,47'), '(clé du 01/02/2026)', 'Corriger la répartition'])
+            ->assertDontSee('Revenir à la clé')
+            ->call('toggleDetail', $this->lines['may']->id)
+            ->assertSeeInOrder(['Opc', 'Répartition entre les membres du foyer', 'Répartie : Alice Martin '.$this->euros('0,00').', Bob Martin -'.$this->euros('60,00').', Chloé Martin '.$this->euros('0,00'), '(corrigée par Bob Martin le 15/06/2026)', 'Corriger la répartition', 'Revenir à la clé'])
+            ->call('toggleDetail', $this->lines['alice']->id)
+            ->assertSeeInOrder(['Opd', 'Libellé en entier', 'Origine'])
+            ->assertDontSee('Répartition entre les membres du foyer')->assertDontSee('Corriger la répartition')->assertDontSee('Revenir à la clé');
+        // One detail at a time: each of the three says its split once, and the corrected one alone offers to take it back.
+        foreach (['january' => 0, 'march' => 0, 'may' => 1] as $line => $reverts) {
+            $page->call('toggleDetail', $this->lines[$line]->id);
+            $this->assertSame(1, substr_count($page->html(), 'wire:click="startSplitting('));
+            $this->assertSame($reverts, substr_count($page->html(), 'wire:click="revertSplit('));
+        }
 
         // The form starts from the split the line has: the key of its day, here.
         $page->call('startSplitting', $this->lines['march']->id)
@@ -350,14 +369,17 @@ class SplitPagesTest extends SplitCase
             ->set("shares.{$c}", 'x')->call('saveSplit')->assertHasErrors(['split'])
             ->set("shares.{$c}", '50')->call('saveSplit')->assertHasNoErrors()->assertSet('splittingId', null)
             ->assertSee('Répartition corrigée pour cette opération : Alice Martin '.$this->percent('25,00').', Bob Martin '.$this->percent('25,00').', Chloé Martin '.$this->percent('50,00'))
-            ->assertSeeInOrder(['Opb', '· répartie : Alice Martin -'.$this->euros('3,09').', Bob Martin -'.$this->euros('3,08').', Chloé Martin -'.$this->euros('6,17'), '(corrigée par Alice Martin le 15/06/2026)']);
+            // The detail of the line, left open under it, says the new split.
+            ->assertSet('detailId', $this->lines['march']->id)
+            ->assertSeeInOrder(['Opb', 'Répartie : Alice Martin -'.$this->euros('3,09').', Bob Martin -'.$this->euros('3,08').', Chloé Martin -'.$this->euros('6,17'), '(corrigée par Alice Martin le 15/06/2026)']);
         $this->assertSame($this->abc(-309, -308, -617), $this->parts($this->bob, $this->lines['march']));
 
         // A line that no key covers takes a split by hand as well: the form then starts from equal shares.
         $this->page(Transactions::class, $this->chloe, $all)->call('startSplitting', $this->lines['january']->id)
             ->assertSet('shares', [$a => '33,34', $b => '33,33', $c => '33,33'])
             ->set('shares', [$a => '100', $b => '0', $c => '0'])->call('saveSplit')->assertHasNoErrors()
-            ->assertSeeInOrder(['Opa', '· répartie : Alice Martin -'.$this->euros('100,00'), '(corrigée par Chloé Martin le 15/06/2026)']);
+            ->assertSeeInOrder(['Opa', 'Répartie : Alice Martin -'.$this->euros('100,00'), '(corrigée par Chloé Martin le 15/06/2026)'])
+            ->assertDontSee('non répartie</span>', false);
 
         // Its history is shown with the form; taken back, the line follows its key again — or is unsplit again.
         $this->travelTo($this->day('2026-06-16 10:00'));
@@ -367,11 +389,11 @@ class SplitPagesTest extends SplitCase
             ->call('revertSplit', $this->lines['may']->id)->assertHasNoErrors()
             ->assertSee('L’opération suit de nouveau la clé de sa date')
             // 60,00 at 50 / 30 / 20: 30,00 / 18,00 / 12,00.
-            ->assertSeeInOrder(['Opc', '· répartie : Alice Martin -'.$this->euros('30,00').', Bob Martin -'.$this->euros('18,00').', Chloé Martin -'.$this->euros('12,00'), '(clé du 01/02/2026)'])
+            ->assertSeeInOrder(['Opc', 'Répartie : Alice Martin -'.$this->euros('30,00').', Bob Martin -'.$this->euros('18,00').', Chloé Martin -'.$this->euros('12,00'), '(clé du 01/02/2026)'])
             ->call('startSplitting', $this->lines['may']->id)
             ->assertSeeInOrder(['Répartitions corrigées de cette opération', 'Le 15/06/2026 par Bob Martin', 'retirée ou remplacée le 16/06/2026 par Bob Martin'])
             ->call('revertSplit', $this->lines['may']->id)->assertHasErrors(['register'])->assertSee('n’est pas corrigée')
-            ->call('revertSplit', $this->lines['january']->id)->assertHasNoErrors()->assertSeeInOrder(['Opa', '· non répartie']);
+            ->call('revertSplit', $this->lines['january']->id)->assertHasNoErrors()->assertSeeInOrder(['Opa', '<span class="badge warning">non répartie</span>'], false);
 
         // None of it wrote a line or a version.
         $this->assertSame($register, $this->register());

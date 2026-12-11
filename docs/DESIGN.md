@@ -255,11 +255,11 @@ Noms Lucide employés par les maquettes : `arrow-down`, `arrow-up`, `bell`, `cha
 `trending-up`, `triangle-alert`, `upload`, `users`, `x`. Un pictogramme ajouté dans un lot vient du même jeu,
 à la même version, et complète la ligne de `THIRD_PARTY_NOTICES.md`.
 
-Depuis UX-01, l'application en emploie vingt-cinq, tous dans le composant `<x-icon>` : vingt-deux de ceux des
-maquettes et trois ajoutés pour le menu — `arrow-left-right` (lien transitoire « Virements »), `settings`
-(« Administration ») et `log-out` (« Se déconnecter »). Les sept autres des maquettes (`arrow-down`,
-`arrow-up`, `chevron-left`, `chevron-right`, `ellipsis`, `funnel`, `pencil`) arrivent avec les écrans qui les
-emploient.
+Depuis UX-02, l'application en emploie vingt-neuf, tous dans le composant `<x-icon>` : vingt-six de ceux des
+maquettes et trois autres du même paquet — `settings` (« Administration »), `log-out` (« Se déconnecter ») et
+`list-checks` (« Sélectionner », sur téléphone). `arrow-left-right`, employé par UX-01 pour le lien transitoire
+« Virements », est retiré avec ce lien. Les trois autres des maquettes (`arrow-down`, `arrow-up`, `pencil`)
+arrivent avec les écrans qui les emploient.
 
 ## 6. Maquettes
 

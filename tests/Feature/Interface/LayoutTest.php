@@ -95,16 +95,18 @@ class LayoutTest extends TestCase
     }
 
     /**
-     * Every page a member opens: its address, its title, its main heading, what is marked as the current place.
+     * Every page a member opens: its address, its title, its main heading, what is marked as the current place —
+     * and, on the two pages that have them, the view of the register that is shown.
      *
-     * @return array<string, array{string, string, string, string}>
+     * @return array<string, array{0: string, 1: string, 2: string, 3: string, 4?: string}>
      */
     public static function pages(): array
     {
         return [
             'home' => ['/', 'Accueil', 'Accueil', 'Accueil'],
-            'register' => ['/transactions', 'Opérations', 'Opérations', 'Opérations'],
-            'transfers' => ['/virements', 'Virements', 'Virements', 'Virements'],
+            'register' => ['/transactions', 'Opérations', 'Opérations', 'Opérations', 'Toutes'],
+            // The page of the transfers is a view of the register (DESIGN.md §2): its place in the menu is « Opérations ».
+            'transfers' => ['/virements', 'Virements', 'Virements', 'Opérations', 'Virements à confirmer'],
             'imports' => ['/imports', 'Importer', 'Importer', 'Importer'],
             'analyses' => ['/analyses', 'Analyses', 'Analyses', 'Analyses'],
             'recurrences' => ['/charges', 'Charges et abonnements', 'Charges et abonnements', 'Charges et abonnements'],
@@ -121,7 +123,7 @@ class LayoutTest extends TestCase
     }
 
     #[DataProvider('pages')]
-    public function test_a_page_names_itself_and_is_read_in_the_same_frame(string $address, string $title, string $heading, string $current): void
+    public function test_a_page_names_itself_and_is_read_in_the_same_frame(string $address, string $title, string $heading, string $current, ?string $view = null): void
     {
         $page = $this->page($this->member, $address);
 
@@ -140,7 +142,7 @@ class LayoutTest extends TestCase
             $this->assertInstanceOf(DOMElement::class, $navigation);
             $navigations[] = $navigation->getAttribute('aria-label');
         }
-        $this->assertSame(['Navigation principale', 'Accès rapides'], $navigations);
+        $this->assertSame($view === null ? ['Navigation principale', 'Accès rapides'] : ['Navigation principale', 'Vues du registre', 'Accès rapides'], $navigations);
         $this->assertSame(1, $page->query('//header')->length);
         $this->assertSame(1, $page->query('//footer')->length);
         // The current place is said, not only coloured — and nothing else claims to be it.
@@ -150,7 +152,7 @@ class LayoutTest extends TestCase
             $this->assertSame('page', $place->getAttribute('aria-current'));
             $marked[$this->said($place)] = true;
         }
-        $this->assertSame([$current], array_keys($marked));
+        $this->assertSame($view === null ? [$current] : [$current, $view], array_keys($marked));
     }
 
     public function test_the_menu_has_eleven_entries_in_three_groups_and_keeps_transfers_within_reach(): void
@@ -158,7 +160,7 @@ class LayoutTest extends TestCase
         $page = $this->page($this->member, '/exports');
 
         $this->assertSame(
-            [['Accueil', '/'], ['Opérations', '/transactions'], ['Virements', '/virements'], ['Importer', '/imports'], ['Analyses', '/analyses']],
+            [['Accueil', '/'], ['Opérations', '/transactions'], ['Importer', '/imports'], ['Analyses', '/analyses']],
             $this->links($page, self::MENU.'/ul[1]//a'),
         );
         $this->assertSame('Suivis', $this->said($this->one($page, '//*[@id="nav-suivis"]')));
@@ -171,10 +173,19 @@ class LayoutTest extends TestCase
             [['Comptes', '/comptes'], ['Catégories', '/categories'], ['Foyer', '/foyer']],
             $this->links($page, self::MENU.'/ul[@aria-labelledby="nav-organisation"]//a'),
         );
-        // Transitional (DESIGN.md §2): « Virements » is no entry of its own. It stands under « Opérations », as a
-        // part of it, until the register has its tab; the eleven entries are the others.
-        $this->assertSame(['Virements'], array_column($this->links($page, self::MENU.'//a[@class="sub"]'), 0));
-        $this->assertSame(11, $page->query(self::MENU.'/ul//a[not(@class="sub")]')->length);
+        // The eleven entries and no other link: « Virements » is no entry (DESIGN.md §2). Its page keeps its address
+        // and is reached from the register, of which it is a view — the same tabs stand on both pages.
+        $this->assertSame(11, $page->query(self::MENU.'/ul//a')->length);
+        $this->assertNotContains('/virements', array_column($this->links($page, self::MENU.'//a'), 1));
+        foreach (['/transactions', '/virements'] as $address) {
+            $this->assertSame(
+                [['Toutes', '/transactions'], ['À catégoriser', '/transactions?categorie=none'], ['Virements à confirmer', '/virements'], ['Charges fixes', '/transactions?fixe=1'], ['Datées dans le futur', '/transactions?futur=1']],
+                array_map(
+                    fn (DOMElement $tab) => [$this->said($tab), $this->target($tab->getAttribute('href')).(($asked = parse_url($tab->getAttribute('href'), PHP_URL_QUERY)) ? '?'.$asked : '')],
+                    iterator_to_array($this->page($this->member, $address)->query('//main//nav[@aria-label="Vues du registre"]/a') ?: []),
+                ),
+            );
+        }
         // One menu at every width: below the width of the side column it is the panel the bottom bar opens.
         $this->assertTrue($this->one($page, '//aside[@id="menu"]')->hasAttribute('popover'));
     }
@@ -184,16 +195,22 @@ class LayoutTest extends TestCase
         $page = $this->page($this->member, '/exports');
 
         $this->assertSame(
-            [['Accueil', '/'], ['Opérations', '/transactions'], ['Saisir une opération', '/transactions#saisie'], ['Analyses', '/analyses']],
+            [['Accueil', '/'], ['Opérations', '/transactions'], ['Saisir une opération', '/transactions'], ['Analyses', '/analyses']],
             $this->links($page, self::BAR.'/a'),
         );
+        // « Saisir » asks the register for its entry form, by the address.
+        $this->assertSame('saisir=1', parse_url($this->one($page, self::BAR.'/a[@aria-label="Saisir une opération"]')->getAttribute('href'), PHP_URL_QUERY));
         $more = $this->one($page, self::BAR.'/button');
         $this->assertSame(['Plus', 'button', 'menu'], [$this->said($more), $more->getAttribute('type'), $more->getAttribute('popovertarget')]);
         // What the bar already gives is marked in the menu, for the panel not to say it twice.
         $this->assertSame(['Accueil', 'Opérations', 'Analyses'], array_column($this->links($page, self::MENU.'//li[@class="in-bar"]/a'), 0));
-        // « Saisir » leads to the entry form of the register, which is there once an account is.
+        // That address shows the entry form of the register, which is there once an account is — and folded away
+        // otherwise, behind the button of the head of the page.
         Account::factory()->ownedBy($this->member)->create();
-        $this->assertSame('form', $this->one($this->page($this->member, '/transactions'), '//*[@id="saisie"]')->nodeName);
+        $this->assertSame('form', $this->one($this->page($this->member, '/transactions?saisir=1'), '//*[@id="saisie"]')->nodeName);
+        $register = $this->page($this->member, '/transactions');
+        $this->assertSame(0, $register->query('//*[@id="saisie"]')->length);
+        $this->assertSame('Saisir', $this->said($this->one($register, '//main//div[contains(@class, "page-head")]//button')));
     }
 
     public function test_what_concerns_the_person_is_in_their_menu_and_administration_only_for_an_administrator(): void
@@ -235,7 +252,7 @@ class LayoutTest extends TestCase
         $this->assertSame(['GET', '/transactions'], [$form->getAttribute('method'), $this->target($form->getAttribute('action'))]);
         $field = $this->one($page, '//header//form[@role="search"]//input');
         $this->assertSame(['q', 'search'], [$field->getAttribute('name'), $field->getAttribute('type')]);
-        $this->assertSame('Rechercher une opération par son libellé', $this->said($this->one($page, '//label[@for="'.$field->getAttribute('id').'"]')));
+        $this->assertSame('Rechercher une opération par son libellé ou son montant', $this->said($this->one($page, '//label[@for="'.$field->getAttribute('id').'"]')));
         // What is typed there is the search of the register, which lists what matches and nothing else.
         $this->actingAs($this->member)->get('/transactions?q=Librairie')->assertOk()->assertSee('Librairie Martin')->assertDontSee('Garage Durand');
         // One search field on a screen: the register keeps its own.

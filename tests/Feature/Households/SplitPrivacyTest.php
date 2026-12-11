@@ -214,7 +214,24 @@ class SplitPrivacyTest extends SplitCase
             $this->assertSame([], Sharing::splits(Sharing::eligible()->whereKey([$this->lines['alice']->id, $this->lines['bob']->id])));
             $this->assertSame([$this->lines['may']->id], Sharing::corrected(Transaction::query())->pluck('id')->all());
             $this->assertSame([$this->lines['january']->id], Sharing::unassigned(Transaction::query())->pluck('id')->all());
-            $this->assertSame(1, substr_count($this->page(Transactions::class, $member, ['du' => '2026-01-01'])->html(), 'Revenir à la clé'));
+            // In the register, the corrected common expense alone offers — in its detail — to come back to its key;
+            // a private line says nothing of a split in its own, whatever rows were written for it.
+            $register = $this->page(Transactions::class, $member, ['du' => '2026-01-01']);
+            $common = [$this->lines['january']->id, $this->lines['march']->id, $this->lines['may']->id];
+            $split = array_keys($register->viewData('splits'));
+            sort($common);
+            sort($split);
+            $this->assertSame($common, $split);
+            $this->assertSame(1, substr_count($register->call('toggleDetail', $this->lines['may']->id)->assertSee('Répartition entre les membres du foyer')->html(), 'Revenir à la clé'));
+            foreach (['alice' => $this->alice, 'bob' => $this->bob] as $whose => $owner) {
+                if ($member->is($owner)) {
+                    $register->call('toggleDetail', $this->lines[$whose]->id)->assertSee('Libellé en entier')
+                        ->assertDontSee('Répartition entre les membres du foyer')->assertDontSee('Corriger la répartition')->assertDontSee('Revenir à la clé');
+                } else {
+                    // The detail of a line of somebody else is not found, like the line.
+                    $this->page(Transactions::class, $member, ['du' => '2026-01-01'])->call('toggleDetail', $this->lines[$whose]->id)->assertNotFound();
+                }
+            }
         }
         $this->assertSame($before, $after);
         // Chloé, who was given everything of both by those rows, reads neither of them: she does not see their lines.

@@ -1,14 +1,33 @@
 @use('App\Finance\Money')
 @use('App\Finance\RegisterFilter')
 
+@php
+    $categoryGroups = ['expense' => 'Dépenses', 'income' => 'Revenus'];
+    $filtersInForce = collect($chips)->reject(fn (array $chip) => $chip[0] === 'search')->count();
+    $found = number_format($lines->total(), 0, ',', "\u{202F}").' '.($lines->total() > 1 ? 'opérations' : 'opération');
+@endphp
 <div>
-    <h1>Opérations</h1>
+    <div class="page-head">
+        <h1>Opérations</h1>
+        {{-- Below 1 024 px the bottom bar leads to both: its « + », and « Importer » behind « Plus ». --}}
+        <div class="actions wide-only">
+            <x-button :href="route('imports')" class="secondary"><x-icon name="upload" />Importer</x-button>
+            @if ($inService->isNotEmpty() && $entering !== '1')
+                <button type="button" wire:click="$set('entering', '1')"><x-icon name="plus" />Saisir</button>
+            @endif
+        </div>
+    </div>
+
+    <x-register-tabs :current="match (true) { $this->category === 'none' => 'uncategorised', $this->fixed === '1' => 'fixed', $this->future === '1' => 'future', default => 'all' }" />
 
     <x-result :message="$notice" :error="$errors->first('register')" />
 
     @if ($inService->isEmpty())
         <p class="card">Pour saisir des opérations, <a href="{{ route('accounts') }}">créez d'abord un compte</a>.</p>
-    @else
+    @elseif ($entering === '1')
+        @php
+            $entryAccount = $inService->firstWhere('id', $entry['account'] ?? '');
+        @endphp
         <form wire:submit="add" class="card entry" id="saisie">
             <h2>Nouvelle opération</h2>
             <div class="row">
@@ -22,11 +41,12 @@
                 </div>
                 <div>
                     <label for="entry-on">Date</label>
-                    <input id="entry-on" type="date" wire:model="entry.on" required>
+                    <input id="entry-on" type="date" wire:model.live.blur="entry.on" required>
                 </div>
                 <div>
                     <label for="entry-account">{{ $entry['type'] === 'transfer' ? 'Depuis le compte' : 'Compte' }}</label>
-                    <select id="entry-account" wire:model="entry.account" required>
+                    {{-- The categories a line may take depend on its account (R-17): the list below follows this choice. --}}
+                    <select id="entry-account" wire:model.live="entry.account" required>
                         <option value="">Choisir…</option>
                         @foreach ($inService as $account)
                             <option value="{{ $account->id }}">{{ $account->name }}</option>
@@ -46,315 +66,415 @@
                 @endif
                 <div>
                     <label for="entry-amount">Montant</label>
-                    <input id="entry-amount" type="text" inputmode="decimal" wire:model="entry.amount" placeholder="12,50" required>
+                    <input id="entry-amount" type="text" inputmode="decimal" wire:model.live.blur="entry.amount" placeholder="12,50" required>
                 </div>
                 <div class="wide">
                     <label for="entry-label">Libellé</label>
-                    <input id="entry-label" type="text" wire:model="entry.label" maxlength="255" required>
+                    <input id="entry-label" type="text" wire:model.live.blur="entry.label" maxlength="255" required>
                 </div>
+                @if ($entry['type'] !== 'transfer')
+                    <div class="wide">
+                        <label for="entry-category">Catégorie (facultative)</label>
+                        <select id="entry-category" wire:model.live="entry.category" aria-describedby="entry-category-note">
+                            <option value="">Automatique, d'après le libellé</option>
+                            @foreach ($entry['type'] === 'income' ? array_reverse($categoryGroups, true) : $categoryGroups as $kind => $title)
+                                <optgroup label="{{ $title }}">
+                                    {{-- On a joint account, only what every member sees. --}}
+                                    @foreach (($choices[$kind] ?? collect())->filter(fn ($option) => $option->isCommon() || ! $entryAccount?->isJoint()) as $option)
+                                        <option value="{{ $option->id }}">{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</option>
+                                    @endforeach
+                                </optgroup>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
                 <button type="submit">Ajouter</button>
+                <button type="button" class="secondary" wire:click="$set('entering', '')">Fermer</button>
             </div>
-            @foreach (['entry.type', 'entry.on', 'entry.account', 'entry.to', 'entry.amount', 'entry.label'] as $field)
+            @if ($entry['type'] !== 'transfer')
+                {{-- What a category chosen here does to other lines is said before the entry is validated (R-18). --}}
+                <p class="hint" id="entry-category-note" role="status">
+                    @if (($entry['category'] ?? '') === '')
+                        Sans catégorie choisie, l'opération est classée automatiquement d'après son libellé, quand c'est possible.
+                    @else
+                        Une catégorie choisie ici est un choix fait à la main : les opérations de même libellé que personne n'a classées à la main la suivent.
+                        @if ($announced === null)
+                            Leur nombre s'affiche ici dès que le compte, le montant et le libellé sont saisis.
+                        @elseif ($announced === 0)
+                            <strong>Aucune autre opération ne la suivra.</strong>
+                        @else
+                            <strong>{{ $announced }} autre(s) opération(s) la suivront.</strong>
+                        @endif
+                    @endif
+                </p>
+            @endif
+            @foreach (['entry.type', 'entry.on', 'entry.account', 'entry.to', 'entry.amount', 'entry.label', 'entry.category'] as $field)
                 @error($field) <p class="error" role="alert">{{ $message }}</p> @enderror
             @endforeach
         </form>
     @endif
 
-    <section class="card filters">
-        <div class="row">
-            <div>
-                <label for="filter-account">Compte</label>
-                <select id="filter-account" wire:model.live="account">
-                    <option value="">Tous</option>
-                    @foreach ($accounts as $account)
-                        <option value="{{ $account->id }}">{{ $account->name }}{{ $account->isArchived() ? ' (archivé)' : '' }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label for="filter-type">Type</label>
-                <select id="filter-type" wire:model.live="type">
-                    <option value="">Toutes les opérations</option>
-                    <option value="expense">Dépenses</option>
-                    <option value="income">Revenus</option>
-                    <option value="transfer">Virements</option>
-                    <option value="funds_in">Entrées de fonds (virements venus d'ailleurs)</option>
-                    <option value="funds_out">Sorties de fonds (virements partis ailleurs)</option>
-                    <option value="adjustment">Ajustements</option>
-                    <option value="deleted">Opérations supprimées</option>
-                </select>
-            </div>
-            <div>
-                <label for="filter-category">Catégorie</label>
-                <select id="filter-category" wire:model.live="category">
-                    <option value="">Toutes</option>
-                    <option value="none">Non catégorisées</option>
-                    @foreach ($categories as $option)
-                        <option value="{{ $option->id }}">{{ $option->path() }}{{ $option->isArchived() ? ' (archivée)' : '' }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div>
-                <label for="filter-from">Du</label>
-                <input id="filter-from" type="date" wire:model.live="from">
-            </div>
-            <div>
-                <label for="filter-to">Au</label>
-                <input id="filter-to" type="date" wire:model.live="to">
-            </div>
-            <div>
-                <label for="filter-min">Montant min.</label>
-                <input id="filter-min" type="text" inputmode="decimal" wire:model.live.debounce.400ms="min">
-            </div>
-            <div>
-                <label for="filter-max">Montant max.</label>
-                <input id="filter-max" type="text" inputmode="decimal" wire:model.live.debounce.400ms="max">
-            </div>
-            <div class="wide">
-                <label for="filter-search">Recherche dans le libellé</label>
-                <input id="filter-search" type="search" wire:model.live.debounce.300ms="search">
-            </div>
-            <div>
-                <label for="filter-fixed">Charges fixes</label>
-                <select id="filter-fixed" wire:model.live="fixed">
-                    <option value="">Indifférent</option>
-                    <option value="1">Charges fixes</option>
-                </select>
-            </div>
-            <div>
-                <label for="filter-exceptional">Exceptionnelles</label>
-                <select id="filter-exceptional" wire:model.live="exceptional">
-                    <option value="">Indifférent</option>
-                    <option value="1">Dépenses exceptionnelles</option>
-                </select>
-            </div>
-            <div>
-                <label for="filter-future">Datées dans le futur</label>
-                <select id="filter-future" wire:model.live="future">
-                    <option value="">Indifférent</option>
-                    <option value="1">Datées dans le futur (non comptées)</option>
-                </select>
-            </div>
-            @if ($members->isNotEmpty())
-                <div>
-                    <label for="filter-sharing">Répartition</label>
-                    <select id="filter-sharing" wire:model.live="sharing">
-                        <option value="">Indifférent</option>
-                        <option value="none">Dépenses communes non réparties</option>
-                        <option value="corrected">Répartition corrigée</option>
-                    </select>
-                </div>
-            @endif
-            <button type="button" class="secondary" wire:click="clearFilters">Effacer les filtres</button>
-        </div>
-        @if ($this->label !== '')
-            <p class="hint">Seules les opérations du libellé « {{ $this->label }} » sont listées. <button type="button" class="link" wire:click="$set('label', '')">Voir tous les libellés</button></p>
-        @endif
-        @if ($this->future === '1')
-            <p class="hint">Seules les opérations datées après aujourd'hui sont listées. Elles sont conservées, mais ne comptent dans aucun solde, total ni analyse avant leur date :
-                les filtres qui listent ce qui est compté — dépenses, revenus, entrées et sorties de fonds, ajustements, catégorie, charges fixes, dépenses exceptionnelles — ne les listent pas.
-                <button type="button" class="link" wire:click="$set('future', '')">Voir toutes les opérations</button></p>
-        @endif
-        @if ($this->sharing !== '')
-            <p class="hint">
-                {{ $this->sharing === 'corrected'
-                    ? 'Seules les dépenses des comptes joints de votre foyer dont la répartition a été corrigée à la main sont listées.'
-                    : 'Seules les dépenses des comptes joints de votre foyer qu\'aucune clé de répartition ne couvre sont listées : elles ne sont dans la part de personne.' }}
-                <a href="{{ route('household') }}">Clés de répartition du foyer</a>
-                <button type="button" class="link" wire:click="$set('sharing', '')">Voir toutes les opérations</button>
-            </p>
-        @endif
-        @error('min') <p class="error" role="alert">Montant minimal : {{ $message }}</p> @enderror
-        @error('max') <p class="error" role="alert">Montant maximal : {{ $message }}</p> @enderror
-    </section>
-
-    @php($editingIsListed = $editing && $lines->contains('id', $editing->id))
-    @if ($editing && ! $editingIsListed)
+    @if ($editing && ! $lines->contains('id', $editing->id))
         @include('livewire.partials.transaction-edit')
     @endif
     @if ($splitting && ! $lines->contains('id', $splitting->id))
         @include('livewire.partials.transaction-split')
     @endif
 
-    @if ($lines->isEmpty())
-        <p class="card">Aucune opération ne correspond.</p>
-    @else
-        <section class="card bulk">
+    <section class="card register-card" aria-label="Liste des opérations">
+        <div class="toolbar">
+            <div class="search">
+                <label class="sr" for="filter-search">Rechercher une opération par son libellé ou son montant</label>
+                <x-icon name="search" />
+                <input id="filter-search" type="search" wire:model.live.debounce.300ms="search" placeholder="Libellé ou montant" maxlength="255">
+            </div>
+            <button type="button" class="secondary" popovertarget="filtres"><x-icon name="funnel" />Filtres @if ($filtersInForce > 0)<span class="count">{{ $filtersInForce }}<span class="sr"> en vigueur</span></span>@endif</button>
+            <div class="period" role="group" aria-label="Période">
+                @if ($month)
+                    <button type="button" class="icon-btn" wire:click="showMonth(-1)" aria-label="Mois précédent"><x-icon name="chevron-left" /></button>
+                    <strong>{{ $period }}</strong>
+                    <button type="button" class="icon-btn" wire:click="showMonth(1)" aria-label="Mois suivant"><x-icon name="chevron-right" /></button>
+                @else
+                    <span class="from-720">{{ $period ?? 'Toutes les dates' }}</span>
+                    <button type="button" class="secondary" wire:click="showMonth" aria-label="Afficher le mois : {{ $starting }}">{{ $starting }}</button>
+                @endif
+            </div>
+            {{-- Below 720 px the tick boxes are folded away: this shows them. --}}
+            @if ($lines->isNotEmpty())
+                @if ($selecting)
+                    <button type="button" class="secondary under-720" wire:click="tickPage">Tout cocher</button>
+                    <button type="button" class="secondary under-720" wire:click="cancelSelection">Annuler la sélection</button>
+                @else
+                    <button type="button" class="secondary under-720" wire:click="$set('selecting', true)" aria-label="Sélectionner des opérations" title="Sélectionner des opérations"><x-icon name="list-checks" /></button>
+                @endif
+            @endif
+            <p class="found" role="status">{{ $found }}</p>
+        </div>
+
+        {{-- The filters: a panel that the browser opens and closes by itself. What is chosen there applies at once. --}}
+        <div class="panel" id="filtres" popover role="dialog" aria-label="Filtres">
+            <div class="panel-head">
+                <h2>Filtres</h2>
+                <button type="button" class="icon-btn" popovertarget="filtres" popovertargetaction="hide" aria-label="Fermer les filtres"><x-icon name="x" /></button>
+            </div>
             <div class="row">
-                <button type="button" class="secondary" wire:click="tickPage">Tout cocher / décocher sur cette page</button>
-                <div class="wide">
-                    <label for="bulk-category">Catégorie des opérations cochées ({{ count($selected) }})</label>
-                    <select id="bulk-category" wire:model="bulkCategory">
-                        <option value="">Automatique (rendre le choix aux règles)</option>
-                        @foreach (['expense' => 'Dépenses', 'income' => 'Revenus'] as $kind => $title)
-                            <optgroup label="{{ $title }}">
-                                @foreach ($choices[$kind] ?? [] as $option)
-                                    <option value="{{ $option->id }}">{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</option>
-                                @endforeach
-                            </optgroup>
+                <div>
+                    <label for="filter-account">Compte</label>
+                    <select id="filter-account" wire:model.live="account">
+                        <option value="">Tous</option>
+                        @foreach ($accounts as $account)
+                            <option value="{{ $account->id }}">{{ $account->name }}{{ $account->isArchived() ? ' (archivé)' : '' }}</option>
                         @endforeach
                     </select>
                 </div>
-                <button type="button" wire:click="categoriseSelected">Appliquer aux cochées</button>
-                <button type="button" class="secondary" wire:click="markSelectedFixed(true)">Marquer charges fixes</button>
-                <button type="button" class="secondary" wire:click="markSelectedFixed(false)">Retirer la marque</button>
-                <button type="button" class="secondary" wire:click="markSelectedExceptional(true)">Marquer exceptionnelles</button>
-                <button type="button" class="secondary" wire:click="markSelectedExceptional(false)">Retirer « exceptionnelle »</button>
-                <button type="button" class="secondary" wire:click="recategorise" title="Applique de nouveau le dictionnaire et vos choix aux opérations que personne n'a classées à la main">Classer automatiquement</button>
+                <div>
+                    <label for="filter-type">Type</label>
+                    <select id="filter-type" wire:model.live="type">
+                        <option value="">Toutes les opérations</option>
+                        <option value="expense">Dépenses</option>
+                        <option value="income">Revenus</option>
+                        <option value="transfer">Virements</option>
+                        <option value="funds_in">Entrées de fonds (virements venus d'ailleurs)</option>
+                        <option value="funds_out">Sorties de fonds (virements partis ailleurs)</option>
+                        <option value="adjustment">Ajustements</option>
+                        <option value="deleted">Opérations supprimées</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="filter-category">Catégorie</label>
+                    <select id="filter-category" wire:model.live="category">
+                        <option value="">Toutes</option>
+                        <option value="none">Non catégorisées</option>
+                        @foreach ($categories as $option)
+                            <option value="{{ $option->id }}">{{ $option->path() }}{{ $option->isArchived() ? ' (archivée)' : '' }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div>
+                    <label for="filter-from">Du</label>
+                    <input id="filter-from" type="date" wire:model.live="from">
+                </div>
+                <div>
+                    <label for="filter-to">Au</label>
+                    <input id="filter-to" type="date" wire:model.live="to">
+                </div>
+                <div>
+                    <label for="filter-min">Montant min.</label>
+                    <input id="filter-min" type="text" inputmode="decimal" wire:model.live.debounce.400ms="min">
+                </div>
+                <div>
+                    <label for="filter-max">Montant max.</label>
+                    <input id="filter-max" type="text" inputmode="decimal" wire:model.live.debounce.400ms="max">
+                </div>
+                <div>
+                    <label for="filter-fixed">Charges fixes</label>
+                    <select id="filter-fixed" wire:model.live="fixed">
+                        <option value="">Indifférent</option>
+                        <option value="1">Charges fixes</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="filter-exceptional">Exceptionnelles</label>
+                    <select id="filter-exceptional" wire:model.live="exceptional">
+                        <option value="">Indifférent</option>
+                        <option value="1">Dépenses exceptionnelles</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="filter-future">Datées dans le futur</label>
+                    <select id="filter-future" wire:model.live="future">
+                        <option value="">Indifférent</option>
+                        <option value="1">Datées dans le futur (non comptées)</option>
+                    </select>
+                </div>
+                @if ($members->isNotEmpty())
+                    <div>
+                        <label for="filter-sharing">Répartition</label>
+                        <select id="filter-sharing" wire:model.live="sharing">
+                            <option value="">Indifférent</option>
+                            <option value="none">Dépenses communes non réparties</option>
+                            <option value="corrected">Répartition corrigée</option>
+                        </select>
+                    </div>
+                @endif
+                <div>
+                    <label for="filter-sort">Trier par</label>
+                    <select id="filter-sort" wire:model.live="sort">
+                        <option value="date">Date</option>
+                        <option value="label">Libellé</option>
+                        <option value="amount">Montant</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="filter-direction">Ordre</label>
+                    <select id="filter-direction" wire:model.live="direction">
+                        <option value="desc">Décroissant</option>
+                        <option value="asc">Croissant</option>
+                    </select>
+                </div>
             </div>
-            <p class="hint">Classer une opération classe aussi les autres opérations de même libellé que personne n'a classées à la main.
-                Un choix fait à la main n'est jamais remplacé.</p>
-        </section>
+            <div class="actions">
+                <button type="button" class="secondary" wire:click="clearFilters">Tout effacer</button>
+                <button type="button" popovertarget="filtres" popovertargetaction="hide">Voir : {{ $found }}</button>
+            </div>
+        </div>
 
-        <x-table class="register" label="Opérations">
-            <thead>
-                <tr>
-                    @foreach (['date' => 'Date', 'label' => 'Libellé'] as $column => $title)
-                        <th><button type="button" class="link" wire:click="sortBy('{{ $column }}')">{{ $title }}{{ $sort === $column ? ($direction === 'asc' ? ' ▲' : ' ▼') : '' }}</button></th>
-                    @endforeach
-                    <th>Compte</th>
-                    <th>Catégorie</th>
-                    <th>Nature</th>
-                    <th class="amount"><button type="button" class="link" wire:click="sortBy('amount')">Montant{{ $sort === 'amount' ? ($direction === 'asc' ? ' ▲' : ' ▼') : '' }}</button></th>
-                    <th>Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                @foreach ($lines as $line)
-                    @php($categorisable = ! $line->trashed() && in_array($line->nature()->value, ['income', 'expense', 'nil'], true))
-                    <tr wire:key="line-{{ $line->id }}">
-                        <td>
-                            @if (! $line->trashed())
-                                <input type="checkbox" wire:model="selected" value="{{ $line->id }}" aria-label="Cocher l'opération du {{ $line->booked_on->format('d/m/Y') }}, {{ $line->label }}">
-                            @endif
-                            {{ $line->booked_on->format('d/m/Y') }}
-                        </td>
-                        <td>{{ $line->label }}</td>
-                        <td>{{ $line->account->name }}</td>
-                        <td class="category">
-                            @if (! $categorisable)
-                                <span class="unknown">—</span>
-                            @elseif ($categorisingId === $line->id)
-                                <select wire:change="categorise('{{ $line->id }}', $event.target.value)" aria-label="Catégorie de l'opération {{ $line->label }}">
-                                    <option value="" @selected($line->category === null)>Automatique</option>
-                                    @foreach (['expense' => 'Dépenses', 'income' => 'Revenus'] as $kind => $title)
-                                        <optgroup label="{{ $title }}">
-                                            {{-- On a joint account, only what every member sees. --}}
-                                            @foreach (($choices[$kind] ?? collect())->filter(fn ($option) => $option->isCommon() || ! $line->account->isJoint()) as $option)
-                                                <option value="{{ $option->id }}" @selected($line->category_id === $option->id)>{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</option>
-                                            @endforeach
-                                        </optgroup>
-                                    @endforeach
-                                </select>
-                                <button type="button" class="link" wire:click="$set('categorisingId', null)">Fermer</button>
-                            @else
-                                <button type="button" class="link" wire:click="$set('categorisingId', '{{ $line->id }}')" title="{{ $line->category ? 'Catégorie '.$line->category_source->label() : 'Choisir une catégorie' }}">{{ $line->category?->path() ?? 'Non catégorisée' }}</button>
-                                @if ($line->category && $line->category_source->value !== 'manual') <span class="hint">auto</span> @endif
-                            @endif
-                        </td>
-                        <td>
-                            {{ $line->nature()->value === 'expense' && $line->amount_cents > 0 ? 'Remboursement' : $line->nature()->label() }}
-                            @if ($line->isFixedCharge()) <span class="hint">· charge fixe</span> @endif
-                            @if ($line->exceptional && $line->nature()->value === 'expense') <span class="hint">· exceptionnelle</span> @endif
-                            {{-- Kept and shown, but counted nowhere before its day (AD-022). --}}
-                            @if (! $line->trashed() && $line->isFutureDated()) <span class="hint">· datée dans le futur · non comptée avant le {{ $line->booked_on->format('d/m/Y') }}</span> @endif
-                            {{-- A common expense of the household of the reader: how it is split, or that it is not (AD-024). --}}
-                            @if (isset($splits[$line->id]))
-                                @php($split = $splits[$line->id])
-                                <span class="hint">
-                                    @if ($split['parts'] === null)
-                                        · non répartie
-                                    @else
-                                        · répartie : {{ collect($split['parts'])->map(fn (int $part, int $member) => ($people[$member] ?? 'Ancien membre').' '.Money::format($part))->implode(', ') }}
-                                        ({{ $split['correction'] !== null
-                                            ? 'corrigée par '.($split['correction']->author?->name ?? '—').' le '.$split['correction']->created_at->format('d/m/Y')
-                                            : 'clé du '.$split['key']?->starts_on->format('d/m/Y') }})
-                                    @endif
-                                </span>
-                            @endif
-                        </td>
-                        <td class="amount">{{ Money::format($line->amount_cents) }}</td>
-                        <td class="actions">
-                            @if ($line->trashed())
-                                <button type="button" class="link" wire:click="restore('{{ $line->id }}')">Restaurer</button>
-                            @else
-                                <button type="button" class="link" wire:click="startEditing('{{ $line->id }}')">{{ $line->nature()->value === 'adjustment' ? 'Historique' : 'Modifier' }}</button>
-                                @if ($line->nature()->value === 'expense' || $line->fixed_charge)
-                                    @php($marked = $line->isFixedCharge() || $line->fixed_charge === true)
-                                    <button type="button" class="link" wire:click="markFixed('{{ $line->id }}', {{ $marked ? 'false' : 'true' }})">{{ $marked ? 'N\'est plus une charge fixe' : 'Charge fixe' }}</button>
-                                @endif
-                                @if ($line->nature()->value === 'expense' && $line->amount_cents < 0)
-                                    <a href="{{ route('recurrences', ['depuis' => $line->id]) }}" title="Suivre les paiements de ce libellé comme charge fixe ou abonnement">Suivre</a>
-                                @endif
-                                @if ($line->nature()->value === 'expense' || $line->exceptional)
-                                    <button type="button" class="link" wire:click="markExceptional('{{ $line->id }}', {{ $line->exceptional ? 'false' : 'true' }})">{{ $line->exceptional ? 'N\'est plus exceptionnelle' : 'Exceptionnelle' }}</button>
-                                @endif
-                                @if (isset($splits[$line->id]))
-                                    <button type="button" class="link" wire:click="startSplitting('{{ $line->id }}')">Corriger la répartition</button>
-                                    @if ($splits[$line->id]['correction'] !== null)
-                                        <button type="button" class="link" wire:click="revertSplit('{{ $line->id }}')">Revenir à la clé</button>
-                                    @endif
-                                @endif
-                                @if (in_array($line->nature()->value, ['income', 'expense', 'adjustment', 'nil'], true))
-                                    <button type="button" class="link danger" wire:click="remove('{{ $line->id }}')" wire:confirm="Supprimer cette opération ? Elle pourra être restaurée.">Supprimer</button>
-                                @endif
-                            @endif
-                        </td>
+        @if ($chips !== [])
+            <div class="chips">
+                <span class="hint lead">Filtres actifs :</span>
+                @foreach ($chips as [$filter, $said])
+                    <button type="button" class="chip" wire:key="chip-{{ $filter }}" wire:click="clearFilter('{{ $filter }}')" aria-label="Retirer le filtre : {{ $said }}">{{ $said }}<x-icon name="x" /></button>
+                @endforeach
+                <button type="button" class="link" wire:click="clearFilters">Tout effacer</button>
+            </div>
+        @endif
+
+        @error('min') <p class="error note" role="alert">Montant minimal : {{ $message }}</p> @enderror
+        @error('max') <p class="error note" role="alert">Montant maximal : {{ $message }}</p> @enderror
+        @if ($this->label !== '')
+            <p class="hint note">Seules les opérations du libellé « {{ $this->label }} » sont listées.</p>
+        @endif
+        @if ($this->future === '1')
+            <p class="hint note">Seules les opérations datées après aujourd'hui sont listées. Elles sont conservées, mais ne comptent dans aucun solde, total ni analyse avant leur date :
+                les filtres qui listent ce qui est compté — dépenses, revenus, entrées et sorties de fonds, ajustements, catégorie, charges fixes, dépenses exceptionnelles — ne les listent pas.</p>
+        @endif
+        @if ($this->sharing !== '')
+            <p class="hint note">
+                {{ $this->sharing === 'corrected'
+                    ? 'Seules les dépenses des comptes joints de votre foyer dont la répartition a été corrigée à la main sont listées.'
+                    : 'Seules les dépenses des comptes joints de votre foyer qu\'aucune clé de répartition ne couvre sont listées : elles ne sont dans la part de personne.' }}
+                <a href="{{ route('household') }}">Clés de répartition du foyer</a>
+            </p>
+        @endif
+        @if ($errors->getBag('export')->has('ids'))
+            <p class="error note" role="alert">{{ $errors->getBag('export')->first('ids') }}</p>
+        @endif
+
+        @if ($lines->isEmpty())
+            <p class="note">Aucune opération ne correspond.</p>
+        @else
+            <x-table :class="$selecting ? 'register selecting' : 'register'" label="Opérations">
+                <thead>
+                    <tr>
+                        <th class="c"><button type="button" class="icon-btn" wire:click="tickPage" aria-label="Tout cocher ou décocher sur cette page"><x-icon name="list-checks" /></button></th>
+                        @foreach (['date' => 'Date', 'label' => 'Libellé'] as $column => $title)
+                            <th><button type="button" class="link" wire:click="sortBy('{{ $column }}')">{{ $title }}{{ $sort === $column ? ($direction === 'asc' ? ' ▲' : ' ▼') : '' }}</button></th>
+                        @endforeach
+                        <th>Catégorie</th>
+                        <th>Compte</th>
+                        <th class="amount"><button type="button" class="link" wire:click="sortBy('amount')">Montant{{ $sort === 'amount' ? ($direction === 'asc' ? ' ▲' : ' ▼') : '' }}</button></th>
+                        <th><span class="sr">Détail et actions</span></th>
                     </tr>
-                    @if ($editing && $editing->id === $line->id)
-                        <tr wire:key="edit-{{ $line->id }}">
-                            <td colspan="7">@include('livewire.partials.transaction-edit')</td>
+                </thead>
+                <tbody>
+                    @foreach ($lines as $line)
+                        @php
+                            $nature = $line->nature()->value;
+                            $natureSaid = $nature === 'expense' && $line->amount_cents > 0 ? 'Remboursement' : $line->nature()->label();
+                            $categorisable = ! $line->trashed() && in_array($nature, ['income', 'expense', 'nil'], true);
+                            $split = $splits[$line->id] ?? null;
+                            $open = ! $line->trashed() && ($detailId === $line->id || ($editing && $editing->id === $line->id) || ($splitting && $splitting->id === $line->id));
+                            $named = $line->booked_on->format('d/m/Y').', '.$line->label;
+                        @endphp
+                        <tr wire:key="line-{{ $line->id }}" @class(['open' => $open])>
+                            <td class="c">
+                                @if (! $line->trashed())
+                                    <label class="tick"><input type="checkbox" wire:model.live="selected" value="{{ $line->id }}" aria-label="Cocher l'opération du {{ $named }}"></label>
+                                @endif
+                            </td>
+                            <td class="date">{{ $line->booked_on->format('d/m/Y') }}</td>
+                            <td class="label">
+                                <div class="line">
+                                    <span class="text" title="{{ $line->label }}">{{ $line->label }}</span>
+                                    <span class="marks">
+                                        {{-- What the sign of the amount does not say: money received that counts as an expense given back, and the reverse (R-19). --}}
+                                        @if ($nature === 'expense' && $line->amount_cents > 0) <x-badge>Remboursement</x-badge> @endif
+                                        @if ($nature === 'income' && $line->amount_cents < 0) <x-badge>Revenu</x-badge> @endif
+                                        @if ($line->isFixedCharge()) <x-badge>Charge fixe</x-badge> @endif
+                                        @if ($line->exceptional && $nature === 'expense') <x-badge>Exceptionnelle</x-badge> @endif
+                                        {{-- Kept and shown, but counted nowhere before its day (AD-022): said on the line itself. --}}
+                                        @if (! $line->trashed() && $line->isFutureDated()) <x-badge type="warning" class="long">datée dans le futur · non comptée avant le {{ $line->booked_on->format('d/m/Y') }}</x-badge> @endif
+                                        {{-- A common expense of the household of the reader that no key covers (AD-024); how the others are split is in the detail. --}}
+                                        @if ($split !== null && $split['parts'] === null) <x-badge type="warning">non répartie</x-badge> @endif
+                                    </span>
+                                </div>
+                            </td>
+                            <td class="category">
+                                @if (! $categorisable)
+                                    <span class="nature">{{ $natureSaid }}</span>
+                                @elseif ($categorisingId === $line->id)
+                                    <select wire:change="categorise('{{ $line->id }}', $event.target.value)" aria-label="Catégorie de l'opération {{ $line->label }}">
+                                        <option value="" @selected($line->category === null)>Automatique</option>
+                                        @foreach ($categoryGroups as $kind => $title)
+                                            <optgroup label="{{ $title }}">
+                                                {{-- On a joint account, only what every member sees. --}}
+                                                @foreach (($choices[$kind] ?? collect())->filter(fn ($option) => $option->isCommon() || ! $line->account->isJoint()) as $option)
+                                                    <option value="{{ $option->id }}" @selected($line->category_id === $option->id)>{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</option>
+                                                @endforeach
+                                            </optgroup>
+                                        @endforeach
+                                    </select>
+                                    <button type="button" class="link" wire:click="$set('categorisingId', null)">Fermer</button>
+                                @else
+                                    {{-- From 720 px the category is the button that changes it; below, a word of the second line: it is changed in the detail. --}}
+                                    <span class="from-720">
+                                        <button type="button" @class(['cat', 'none' => $line->category === null]) wire:click="$set('categorisingId', '{{ $line->id }}')" title="{{ $line->category ? 'Catégorie '.$line->category_source->label().' : la changer' : 'Choisir une catégorie' }}">{{ $line->category?->path() ?? 'À catégoriser' }}</button>
+                                        @if ($line->category && $line->category_source->value !== 'manual') <span class="hint wide-only">auto</span> @endif
+                                    </span>
+                                    <span @class(['under-720', 'todo' => $line->category === null])>{{ $line->category?->name ?? 'À catégoriser' }}</span>
+                                @endif
+                            </td>
+                            <td class="account">{{ $line->account->name }}</td>
+                            <td @class(['amount', 'in' => $line->amount_cents > 0])>{{ Money::format($line->amount_cents) }}</td>
+                            <td class="more">
+                                @if ($line->trashed())
+                                    <button type="button" class="link" wire:click="restore('{{ $line->id }}')">Restaurer</button>
+                                @else
+                                    <button type="button" class="icon-btn" wire:click="toggleDetail('{{ $line->id }}')" aria-expanded="{{ $open ? 'true' : 'false' }}" aria-label="Détail et actions de l'opération du {{ $named }}"><x-icon name="ellipsis" /></button>
+                                @endif
+                            </td>
                         </tr>
-                    @endif
-                    @if ($splitting && $splitting->id === $line->id)
-                        <tr wire:key="split-{{ $line->id }}">
-                            <td colspan="7">@include('livewire.partials.transaction-split')</td>
-                        </tr>
-                    @endif
-                @endforeach
-            </tbody>
-        </x-table>
+                        @if ($open)
+                            <tr class="detail" wire:key="detail-{{ $line->id }}">
+                                <td colspan="7">
+                                    @if ($editing && $editing->id === $line->id)
+                                        @include('livewire.partials.transaction-edit')
+                                    @elseif ($splitting && $splitting->id === $line->id)
+                                        @include('livewire.partials.transaction-split')
+                                    @else
+                                        @include('livewire.partials.transaction-detail')
+                                    @endif
+                                </td>
+                            </tr>
+                        @endif
+                    @endforeach
+                </tbody>
+            </x-table>
 
-        <p class="pages">
-            {{ $lines->total() }} opération(s) · page {{ $lines->currentPage() }} sur {{ $lines->lastPage() }}
-            @if (! $lines->onFirstPage())
-                <button type="button" class="link" wire:click="previousPage">Page précédente</button>
-            @endif
-            @if ($lines->hasMorePages())
-                <button type="button" class="link" wire:click="nextPage">Page suivante</button>
-            @endif
-        </p>
+            <div class="foot">
+                <p>
+                    {{ $lines->firstItem() }} à {{ $lines->lastItem() }} sur {{ $lines->total() }} · page {{ $lines->currentPage() }} sur {{ $lines->lastPage() }}
+                </p>
+                <div class="pager">
+                    @if (! $lines->onFirstPage())
+                        <button type="button" class="secondary" wire:click="previousPage"><x-icon name="chevron-left" />Page précédente</button>
+                    @endif
+                    @if ($lines->hasMorePages())
+                        <button type="button" class="secondary" wire:click="nextPage">Page suivante<x-icon name="chevron-right" /></button>
+                    @endif
+                </div>
+            </div>
 
-        {{-- Plain forms, sent by the browser itself: the file is a direct download, never a Livewire answer. The filters are
-             those of the page; the ticked lines are read from the page as it stands, in one field (Alpine, as Livewire ships it).
-             Its script is the one that evaluates no text as code (config/livewire.php): only the list itself and its own
-             members are read here, no global object. --}}
-        <section class="card">
-            <h2>Exporter</h2>
-            @if ($errors->getBag('export')->has('ids'))
-                <p class="error" role="alert">{{ $errors->getBag('export')->first('ids') }}</p>
-            @endif
-            <form method="POST" action="{{ route('exports.transactions') }}" class="actions">
-                @csrf
-                @foreach (RegisterFilter::ADDRESS as $filter => $as)
-                    <input type="hidden" name="{{ $as }}" value="{{ $this->{$filter} }}">
+            <div class="tools">
+                <button type="button" class="secondary" popovertarget="exporter"><x-icon name="download" />Exporter</button>
+                <button type="button" class="secondary" wire:click="recategorise" title="Applique de nouveau le dictionnaire et vos choix aux opérations que personne n'a classées à la main">Classer automatiquement</button>
+                <p class="hint">Classer une opération classe aussi les autres opérations de même libellé que personne n'a classées à la main.
+                    Un choix fait à la main n'est jamais remplacé.</p>
+            </div>
+
+            {{-- Plain forms, sent by the browser itself: the file is a direct download, never a Livewire answer. The filters
+                 are those of the page; the ticked lines are those the page knows, written in one field. --}}
+            <div class="panel" id="exporter" popover role="dialog" aria-label="Exporter">
+                <div class="panel-head">
+                    <h2>Exporter</h2>
+                    <button type="button" class="icon-btn" popovertarget="exporter" popovertargetaction="hide" aria-label="Fermer l'export"><x-icon name="x" /></button>
+                </div>
+                <form method="POST" action="{{ route('exports.transactions') }}" class="actions">
+                    @csrf
+                    @foreach (RegisterFilter::ADDRESS as $filter => $as)
+                        <input type="hidden" name="{{ $as }}" value="{{ $this->{$filter} }}">
+                    @endforeach
+                    <span>Exporter toutes les opérations filtrées ({{ $lines->total() }}) :</span>
+                    <button type="submit" class="secondary" name="format" value="csv">CSV</button>
+                    <button type="submit" class="secondary" name="format" value="json">JSON</button>
+                </form>
+                <p class="hint">CSV pour un tableur, JSON pour un autre programme. Le fichier contient ce que cette page vous montre de ces opérations, dans le même ordre.
+                    Pour n'exporter que certaines opérations, cochez-les : la barre de sélection propose leur export.
+                    <a href="{{ route('exports') }}">Exporter toutes mes données</a></p>
+            </div>
+        @endif
+    </section>
+
+    @if (count($selected) > 0)
+        <section class="selection" aria-label="Actions sur la sélection">
+            <strong>{{ count($selected) }} sélectionnée(s)</strong>
+            <label class="sr" for="bulk-category">Catégorie à donner aux opérations sélectionnées</label>
+            <select id="bulk-category" wire:model="bulkCategory">
+                <option value="">Automatique (rendre le choix aux règles)</option>
+                @foreach ($categoryGroups as $kind => $title)
+                    <optgroup label="{{ $title }}">
+                        @foreach ($choices[$kind] ?? [] as $option)
+                            <option value="{{ $option->id }}">{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</option>
+                        @endforeach
+                    </optgroup>
                 @endforeach
-                <input type="hidden" name="ids" :value="$wire.selected.join(',')">
-                <span>Exporter les opérations cochées :</span>
-                <button type="submit" class="secondary" name="format" value="csv" :disabled="$wire.selected.length === 0">CSV</button>
-                <button type="submit" class="secondary" name="format" value="json" :disabled="$wire.selected.length === 0">JSON</button>
-            </form>
-            <form method="POST" action="{{ route('exports.transactions') }}" class="actions">
-                @csrf
-                @foreach (RegisterFilter::ADDRESS as $filter => $as)
-                    <input type="hidden" name="{{ $as }}" value="{{ $this->{$filter} }}">
-                @endforeach
-                <span>Exporter toutes les opérations filtrées ({{ $lines->total() }}) :</span>
-                <button type="submit" class="secondary" name="format" value="csv">CSV</button>
-                <button type="submit" class="secondary" name="format" value="json">JSON</button>
-            </form>
-            <p class="hint">CSV pour un tableur, JSON pour un autre programme. Le fichier contient ce que cette page vous montre de ces opérations, dans le même ordre.
-                <a href="{{ route('exports') }}">Exporter toutes mes données</a></p>
+            </select>
+            <button type="button" wire:click="categoriseSelected">Catégoriser</button>
+            <button type="button" class="secondary" popovertarget="selection-plus">Autres actions</button>
+            <button type="button" class="icon-btn" wire:click="cancelSelection" aria-label="Annuler la sélection"><x-icon name="x" /></button>
+
+            <div class="panel" id="selection-plus" popover role="dialog" aria-label="Autres actions sur la sélection">
+                <div class="panel-head">
+                    <h2>{{ count($selected) }} opération(s) sélectionnée(s)</h2>
+                    <button type="button" class="icon-btn" popovertarget="selection-plus" popovertargetaction="hide" aria-label="Fermer les autres actions"><x-icon name="x" /></button>
+                </div>
+                <div class="actions">
+                    <button type="button" class="secondary" wire:click="markSelectedFixed(true)">Marquer charges fixes</button>
+                    <button type="button" class="secondary" wire:click="markSelectedFixed(false)">Retirer la marque</button>
+                    <button type="button" class="secondary" wire:click="markSelectedExceptional(true)">Marquer exceptionnelles</button>
+                    <button type="button" class="secondary" wire:click="markSelectedExceptional(false)">Retirer « exceptionnelle »</button>
+                </div>
+                <form method="POST" action="{{ route('exports.transactions') }}" class="actions">
+                    @csrf
+                    @foreach (RegisterFilter::ADDRESS as $filter => $as)
+                        <input type="hidden" name="{{ $as }}" value="{{ $this->{$filter} }}">
+                    @endforeach
+                    <input type="hidden" name="ids" value="{{ implode(',', array_filter($selected, 'is_string')) }}">
+                    <span>Exporter les opérations cochées :</span>
+                    <button type="submit" class="secondary" name="format" value="csv">CSV</button>
+                    <button type="submit" class="secondary" name="format" value="json">JSON</button>
+                </form>
+            </div>
         </section>
     @endif
 </div>

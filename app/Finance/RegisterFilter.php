@@ -121,11 +121,11 @@ final class RegisterFilter
             $perimeter = Account::query()->whereKey(array_filter($ids, Str::isUuid(...)))->get();
             $this->applied['account'] = $wellFormed ? $perimeter->map(fn (Account $account) => $account->id)->sort()->values()->all() : [];
         }
-        if ($this->isDate($this->from)) {
+        if (self::isDate($this->from)) {
             $query->where('booked_on', '>=', $this->from);
             $this->applied['from'] = $this->from;
         }
-        if ($this->isDate($this->to)) {
+        if (self::isDate($this->to)) {
             $query->where('booked_on', '<=', $this->to);
             $this->applied['to'] = $this->to;
         }
@@ -200,7 +200,16 @@ final class RegisterFilter
             $this->applied['type'] = $this->type;
         }
         if (trim($this->search) !== '') {
-            $query->where('label', 'ilike', '%'.addcslashes(trim($this->search), '%_\\').'%');
+            // One field finds a line by its label or by its amount: a text that reads as an amount also
+            // matches the lines of exactly that amount, whichever way the money goes.
+            try {
+                $cents = abs(Money::parse($this->search));
+            } catch (InvalidArgumentException) {
+                $cents = null;
+            }
+            $query->where(fn (Builder $line) => $line
+                ->where('label', 'ilike', '%'.addcslashes(trim($this->search), '%_\\').'%')
+                ->when($cents !== null, fn (Builder $line) => $line->orWhereRaw('abs(amount_cents) = ?', [$cents])));
             $this->applied['search'] = trim($this->search);
         }
 
@@ -243,7 +252,8 @@ final class RegisterFilter
         return $query->orderBy('transactions.created_at', $direction)->orderBy('transactions.id');
     }
 
-    private function isDate(string $text): bool
+    /** Whether a text is a calendar day as the address of the register writes it. */
+    public static function isDate(string $text): bool
     {
         return preg_match('/^\d{4}-\d{2}-\d{2}$/', $text) === 1 && checkdate((int) substr($text, 5, 2), (int) substr($text, 8, 2), (int) substr($text, 0, 4));
     }

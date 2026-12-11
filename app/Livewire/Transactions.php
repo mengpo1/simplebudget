@@ -3,8 +3,10 @@
 namespace App\Livewire;
 
 use App\Categories\Categorizer;
+use App\Enums\RowOutcome;
 use App\Enums\TransactionKind;
 use App\Enums\TransactionNature;
+use App\Finance\Money;
 use App\Finance\RegisterFilter;
 use App\Households\Sharing;
 use App\Households\Split;
@@ -12,6 +14,8 @@ use App\Livewire\Concerns\EntersShares;
 use App\Livewire\Concerns\ParsesAmounts;
 use App\Models\Account;
 use App\Models\Category;
+use App\Models\Import;
+use App\Models\ImportRow;
 use App\Models\Transaction;
 use App\Models\TransactionSplit;
 use App\Models\Transfer;
@@ -22,10 +26,13 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -34,7 +41,10 @@ use Livewire\WithPagination;
 /**
  * The register: every line of the accounts the signed-in user may see, with quick entry, search,
  * sorting, filters and correction (docs/FINANCE.md R-10 to R-13), and the category of each line,
- * chosen line by line or for several lines at once (R-17, R-18).
+ * chosen line by line, for several lines at once, or when the line is entered (R-17, R-18).
+ *
+ * A line is one row; what it has more to say — its whole label, where it comes from, how it is
+ * split — and what can be done with it are in its detail, one line at a time (DESIGN.md §4.1).
  *
  * Every line and account is found through the visibility filter; what is not visible answers
  * "not found" and matches no filter. A line of a confirmed transfer shows the same thing and
@@ -110,8 +120,26 @@ class Transactions extends Component
     #[Url(as: 'sens')]
     public string $direction = 'desc';
 
-    /** @var array{type: string, on: string, account: string, to: string, amount: string, label: string} */
-    public array $entry = ['type' => 'expense', 'on' => '', 'account' => '', 'to' => '', 'amount' => '', 'label' => ''];
+    /** '1' while the entry form is shown: the address opens it, as the « + » of the bottom bar does */
+    #[Url(as: 'saisir')]
+    public string $entering = '';
+
+    /** @var array{type: string, on: string, account: string, to: string, amount: string, label: string, category?: string} category: '' leaves the choice to the rules */
+    public array $entry = ['type' => 'expense', 'on' => '', 'account' => '', 'to' => '', 'amount' => '', 'label' => '', 'category' => ''];
+
+    /** How many other lines the entry form last said would follow the category chosen in it (R-18); null when it had nothing to say. */
+    #[Locked]
+    public ?int $announced = null;
+
+    /** The entry that number was counted for — its account, its label, its category —, as countedFor() names it. */
+    #[Locked]
+    public ?string $announcedFor = null;
+
+    /** The line whose detail and actions are shown under it, one at a time. */
+    public ?string $detailId = null;
+
+    /** Whether the lines show their tick boxes below 720 px, where they are folded away. */
+    public bool $selecting = false;
 
     public ?string $editingId = null;
 
@@ -148,7 +176,8 @@ class Transactions extends Component
         }
         $this->entry['on'] = now()->toDateString();
         // The account filter may name several accounts (the perimeter of a synthesis): quick entry starts on one only.
-        $this->entry['account'] = Str::isUuid($this->account) ? $this->account : '';
+        // Without a filter it starts on the account of the last entry of this session, or on the only one in service.
+        $this->entry['account'] = Str::isUuid($this->account) ? $this->account : $this->usualAccount();
     }
 
     public function updated(string $property): void
@@ -172,6 +201,51 @@ class Transactions extends Component
     }
 
     /**
+     * The categories the entry form offers depend on its account (R-17): one chosen for the account
+     * before is not kept for the next.
+     */
+    public function updatedEntryAccount(): void
+    {
+        $this->entry['category'] = '';
+    }
+
+    /** Takes one filter away — the two bounds of the period together. */
+    public function clearFilter(string $filter): void
+    {
+        abort_unless($filter === 'period' || in_array($filter, self::FILTERS, true), 404);
+        $this->reset($filter === 'period' ? ['from', 'to'] : [$filter]);
+        $this->resetPage();
+    }
+
+    /**
+     * Month by month: from a whole calendar month, the one before or after; from anything else, the
+     * month the period starts in — the current one when there is no period.
+     */
+    public function showMonth(int $step = 0): void
+    {
+        [$shown, , $starting] = $this->period();
+        $month = $shown === null ? $starting : $shown->addMonthsNoOverflow($step <=> 0);
+        $this->from = $month->toDateString();
+        $this->to = $month->endOfMonth()->toDateString();
+        $this->resetPage();
+    }
+
+    /** Opens the detail of a line under it, or closes it. What was being corrected there is left. */
+    public function toggleDetail(string $id): void
+    {
+        $this->begin();
+        $this->detailId = $this->detailId === $id ? null : $this->line($id)->id;
+        $this->reset('editingId', 'edit', 'editMode', 'splittingId', 'shares', 'categorisingId');
+    }
+
+    /** Unticks every line, and folds the tick boxes away where they are folded. */
+    public function cancelSelection(): void
+    {
+        $this->selected = [];
+        $this->selecting = false;
+    }
+
+    /**
      * Quick entry of an expense, an income, or a transfer between two accounts.
      */
     public function add(): void
@@ -184,6 +258,7 @@ class Transactions extends Component
             'entry.to' => ['nullable', 'string'],
             'entry.amount' => ['required', 'string'],
             'entry.label' => ['required', 'string', 'max:255'],
+            'entry.category' => ['nullable', 'string'],
         ], ['entry.on.before_or_equal' => Transaction::NOT_AFTER_TODAY]);
         $amount = $this->unsignedCents('entry.amount', $this->entry['amount'], zeroAllowed: $this->entry['type'] !== 'transfer');
         $account = $this->recordable('entry.account', (string) $this->entry['account']);
@@ -194,19 +269,29 @@ class Transactions extends Component
             $this->attempt('entry.to', fn () => Transfer::between($account, $to, $amount, CarbonImmutable::parse($this->entry['on']), $label));
             $this->notice = "Virement de « {$account->name} » vers « {$to->name} » enregistré.";
         } else {
-            $line = new Transaction([
-                'amount_cents' => $this->entry['type'] === 'income' ? $amount : -$amount,
-                'booked_on' => $this->entry['on'],
-                'label' => $label,
-            ]);
-            $line->account_id = $account->id;
-            $line->save();
-            $this->notice = ($this->entry['type'] === 'income' ? 'Revenu enregistré' : 'Dépense enregistrée')." sur « {$account->name} ».";
+            $cents = $this->entry['type'] === 'income' ? $amount : -$amount;
+            $category = $this->chosen((string) ($this->entry['category'] ?? ''));
+            // A category chosen here is a choice made by hand: other lines of the same label follow it (R-18).
+            // How many is said before it is done: when the form has not said that number yet — the label
+            // was typed after the category, and sent with the validation —, it says it first.
+            $following = $category === null ? 0 : $this->followers($account, $cents, $this->entry['on'], $label, $category);
+            if ($following > 0 && ($following !== $this->announced || $this->countedFor($account, $label, $category) !== $this->announcedFor)) {
+                throw ValidationException::withMessages(['entry.category' => "{$following} autre(s) opération(s) de même libellé suivront cette catégorie. Validez de nouveau pour l’enregistrer."]);
+            }
+            $followed = 0;
+            $this->attempt('entry.category', function () use ($account, $cents, $label, $category, &$followed) {
+                $followed = $this->record($account, $cents, $this->entry['on'], $label, $category);
+            });
+            $this->notice = ($this->entry['type'] === 'income' ? 'Revenu enregistré' : 'Dépense enregistrée')." sur « {$account->name} »"
+                .($category === null ? '.' : ', classé'.($this->entry['type'] === 'income' ? '' : 'e')." en « {$category->path()} ».")
+                .($followed > 0 ? " {$followed} autre(s) opération(s) de même libellé ont suivi." : '');
         }
 
-        // Ready for the next line: same type, date and accounts.
+        // Ready for the next line: same type, date and accounts — in this form and, for the account, in this session.
+        session(['register.account' => $account->id]);
         $this->entry['amount'] = '';
         $this->entry['label'] = '';
+        $this->entry['category'] = '';
     }
 
     public function startEditing(string $id): void
@@ -216,6 +301,7 @@ class Transactions extends Component
         $transfer = $line->transfer;   // null for anyone but the author of the transfer
 
         $this->editingId = $line->id;
+        $this->detailId = $line->id;
         $this->editMode = match (true) {
             $transfer !== null && $transfer->isConfirmed() && $transfer->transactions()->count() === 2 => 'transfer',
             $line->kind === TransactionKind::Adjustment => 'fixed',
@@ -399,6 +485,7 @@ class Transactions extends Component
         $key = $split === null || $split['key'] === null || $split['key']->isClosing() ? null : $split['key']->byMember();
 
         $this->splittingId = $line->id;
+        $this->detailId = $line->id;
         $this->shares = $this->typedShares(Sharing::memberIds(), $split === null || $split['correction'] === null ? $key : $split['correction']->byMember());
     }
 
@@ -461,6 +548,10 @@ class Transactions extends Component
         }
 
         $categories = Category::query()->with('parent')->get()->sortBy(fn (Category $category) => mb_strtolower($category->path()))->values();
+        [$month, $period, $starting] = $this->period();
+        // The detail is the one of a line of this page: an identifier put there by the browser shows nothing.
+        $detail = $this->detailId === null ? null : $lines->firstWhere('id', $this->detailId);
+        $this->announce();
 
         // How the common expenses of the page are split, for a member of a household: nothing for anybody else, nor on any other line.
         $members = Sharing::members();
@@ -486,7 +577,209 @@ class Transactions extends Component
             'categories' => $categories,
             // What a line may take: on a joint account, the common categories only (R-17).
             'choices' => $categories->reject->isArchived()->groupBy(fn (Category $category) => $category->kind->value),
+            'chips' => $this->chips($accounts, $categories, $period),
+            'month' => $month,
+            'period' => $period,
+            'starting' => $this->monthName($starting),
+            'detail' => $detail,
+            'origin' => $detail === null ? [] : $this->origin($detail),
         ]);
+    }
+
+    /**
+     * Where a line comes from: the confirmed imports that created it or met it again, oldest first, each
+     * with what the bank called the line. Read like every import — only those of accounts the reader sees.
+     * A line no import created was entered in the application.
+     *
+     * @return list<array{created: bool, on: ?CarbonImmutable, file: string, label: string}>
+     */
+    private function origin(Transaction $line): array
+    {
+        $rows = ImportRow::query()->where('transaction_id', $line->id)->whereIn('outcome', [RowOutcome::Created, RowOutcome::Matched])
+            ->orderBy('id')->get(['id', 'import_id', 'outcome', 'label']);
+        $imports = Import::query()->withoutFile()->where('status', 'confirmed')->whereKey($rows->pluck('import_id')->unique()->all())->get()->keyBy('id');
+
+        return $rows->filter(fn (ImportRow $row) => $imports->has($row->import_id))->map(fn (ImportRow $row) => [
+            'created' => $row->outcome === RowOutcome::Created,
+            'on' => $imports[$row->import_id]->confirmed_at,
+            'file' => $imports[$row->import_id]->filename,
+            'label' => $row->label,
+        ])->values()->all();
+    }
+
+    /**
+     * The filters in force, each in a few words, for the chips that take them away one by one. A filter
+     * that names an account or a category the reader does not see says « inconnu », as for one that does
+     * not exist. What the register does not read as a filter — a date that is none — has no chip.
+     *
+     * @param  Collection<int, Account>  $accounts
+     * @param  Collection<int, Category>  $categories
+     * @return list<array{0: string, 1: string}> the name of each filter and what it says
+     */
+    private function chips(Collection $accounts, Collection $categories, ?string $period): array
+    {
+        $amount = function (string $text): string {
+            try {
+                return Money::format(abs(Money::parse($text)));
+            } catch (InvalidArgumentException) {
+                return trim($text);
+            }
+        };
+        $named = $accounts->whereIn('id', explode(',', $this->account))->pluck('name');
+        $category = $categories->firstWhere('id', $this->category);
+
+        return array_values(array_filter([
+            trim($this->search) === '' ? null : ['search', 'Recherche : '.trim($this->search)],
+            $period === null ? null : ['period', $period],
+            $this->account === '' ? null : ['account', match ($named->count()) {
+                0 => 'Compte inconnu',
+                1 => 'Compte : '.$named->first(),
+                default => $named->count().' comptes',
+            }],
+            match ($this->type) {
+                'expense' => ['type', 'Dépenses'],
+                'income' => ['type', 'Revenus'],
+                'transfer' => ['type', 'Virements'],
+                'funds_in' => ['type', 'Entrées de fonds'],
+                'funds_out' => ['type', 'Sorties de fonds'],
+                'adjustment' => ['type', 'Ajustements'],
+                'deleted' => ['type', 'Opérations supprimées'],
+                default => null,
+            },
+            match (true) {
+                $this->category === '' => null,
+                $this->category === 'none' => ['category', 'À catégoriser'],
+                default => ['category', $category === null ? 'Catégorie inconnue' : 'Catégorie : '.$category->path()],
+            },
+            trim($this->min) === '' ? null : ['min', 'Montant ≥ '.$amount($this->min)],
+            trim($this->max) === '' ? null : ['max', 'Montant ≤ '.$amount($this->max)],
+            $this->fixed === '1' ? ['fixed', 'Charges fixes'] : null,
+            $this->exceptional === '1' ? ['exceptional', 'Dépenses exceptionnelles'] : null,
+            $this->future === '1' ? ['future', 'Datées dans le futur'] : null,
+            match ($this->sharing) {
+                '' => null,
+                'none' => ['sharing', 'Dépenses communes non réparties'],
+                'corrected' => ['sharing', 'Répartition corrigée'],
+                default => ['sharing', 'Répartition inconnue'],
+            },
+            $this->label === '' ? null : ['label', 'Libellé : '.$this->label],
+        ]));
+    }
+
+    /**
+     * The period of the filters: the whole calendar month it is, when it is one; how it is said, when
+     * there is one; and the month shown first when going month by month from anything else — the one
+     * the period starts in, the current one without a period.
+     *
+     * @return array{0: ?CarbonImmutable, 1: ?string, 2: CarbonImmutable}
+     */
+    private function period(): array
+    {
+        $from = RegisterFilter::isDate($this->from) ? CarbonImmutable::parse($this->from) : null;
+        $to = RegisterFilter::isDate($this->to) ? CarbonImmutable::parse($this->to) : null;
+        $month = $from !== null && $to !== null && $from->day === 1 && $from->endOfMonth()->isSameDay($to) ? $from : null;
+
+        return [
+            $month,
+            match (true) {
+                $month !== null => $this->monthName($month),
+                $from !== null && $to !== null => 'Du '.$from->format('d/m/Y').' au '.$to->format('d/m/Y'),
+                $from !== null => 'Depuis le '.$from->format('d/m/Y'),
+                $to !== null => 'Jusqu’au '.$to->format('d/m/Y'),
+                default => null,
+            },
+            ($from ?? $to ?? CarbonImmutable::today())->startOfMonth(),
+        ];
+    }
+
+    private function monthName(CarbonImmutable $month): string
+    {
+        return Str::ucfirst($month->locale('fr')->isoFormat('MMMM YYYY'));
+    }
+
+    /** The account an entry most likely goes to: the one of the last entry of this session, or the only one in service. */
+    private function usualAccount(): string
+    {
+        $inService = Account::query()->active()->pluck('id');
+        $last = session('register.account');
+
+        return match (true) {
+            is_string($last) && $inService->contains($last) => $last,
+            $inService->count() === 1 => (string) $inService->first(),
+            default => '',
+        };
+    }
+
+    /**
+     * Writes the line of the entry form and, when a category was chosen for it, makes that choice — one
+     * made by hand, which the lines of the same label that nobody categorised by hand follow (R-18) —,
+     * all or nothing.
+     *
+     * @return int how many other lines followed
+     */
+    private function record(Account $account, int $cents, string $on, string $label, ?Category $category): int
+    {
+        return DB::transaction(function () use ($account, $cents, $on, $label, $category) {
+            $line = new Transaction(['amount_cents' => $cents, 'booked_on' => $on, 'label' => $label]);
+            $line->account_id = $account->id;
+            $line->save();
+
+            return $category === null ? 0 : $line->categorise($category);
+        });
+    }
+
+    /**
+     * How many other lines would follow the category chosen in the entry form. The entry is recorded as
+     * record() does it, the lines that followed are counted, and everything is undone: the rules that
+     * will run are the ones that count, so the number said is the number done, and nothing is written.
+     * Null when the rules refuse the entry.
+     */
+    private function followers(Account $account, int $cents, string $on, string $label, Category $category): ?int
+    {
+        DB::beginTransaction();
+        try {
+            return $this->record($account, $cents, $on, $label, $category);
+        } catch (DomainException) {
+            return null;
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    /**
+     * What the open entry form says of the category chosen in it: how many other lines would follow, and
+     * for which entry that was counted — or nothing while the entry cannot be recorded as it stands: no
+     * account, no amount, no label.
+     */
+    private function announce(): void
+    {
+        $this->announced = null;
+        $this->announcedFor = null;
+        $entry = array_map(fn (mixed $value) => is_string($value) ? $value : '', $this->entry);
+        if ($this->entering !== '1' || ! in_array($entry['type'] ?? '', ['expense', 'income'], true) || ! Str::isUuid($entry['category'] ?? '')
+            || ! Str::isUuid($entry['account'] ?? '') || trim($entry['label'] ?? '') === '' || mb_strlen($entry['label'] ?? '') > 255
+            || ! RegisterFilter::isDate($entry['on'] ?? '') || Transaction::isFutureDay($entry['on'])) {
+            return;
+        }
+        $account = Account::query()->active()->find($entry['account']);
+        $category = Category::query()->inService()->with('parent')->find($entry['category']);
+        try {
+            $amount = Money::parse($entry['amount'] ?? '');
+        } catch (InvalidArgumentException) {
+            return;
+        }
+        if ($account === null || $category === null || $amount < 0 || Gate::denies('update', $account)) {
+            return;
+        }
+
+        $this->announced = $this->followers($account, $entry['type'] === 'income' ? $amount : -$amount, $entry['on'], trim($entry['label']), $category);
+        $this->announcedFor = $this->countedFor($account, trim($entry['label']), $category);
+    }
+
+    /** What a number of followers was counted for: the account, the label and the category of an entry. */
+    private function countedFor(Account $account, string $label, Category $category): string
+    {
+        return hash('sha256', $account->id.'|'.$category->id.'|'.$label);
     }
 
     /**

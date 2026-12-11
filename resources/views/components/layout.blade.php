@@ -46,9 +46,7 @@
                 <nav class="nav" aria-label="Navigation principale">
                     <ul>
                         <li class="in-bar"><x-nav-link route="home" icon="house">Accueil</x-nav-link></li>
-                        <li class="in-bar"><x-nav-link route="transactions" icon="list">Opérations @if ($toCategorise > 0)<span class="count hot">{{ $toCategorise }}<span class="sr"> à catégoriser</span></span>@endif</x-nav-link></li>
-                        {{-- Transitional: « Virements » leaves the menu when the register gets its tab (UX-02). --}}
-                        <li><x-nav-link route="transfers" icon="arrow-left-right" class="sub">Virements</x-nav-link></li>
+                        <li class="in-bar"><x-nav-link route="transactions" icon="list" :within="['transfers']">Opérations @if ($toCategorise > 0)<span class="count hot">{{ $toCategorise }}<span class="sr"> à catégoriser</span></span>@endif</x-nav-link></li>
                         <li><x-nav-link route="imports" icon="upload" :within="['imports.show']">Importer</x-nav-link></li>
                         <li class="in-bar"><x-nav-link route="analyses" icon="chart-column">Analyses</x-nav-link></li>
                     </ul>
@@ -88,7 +86,7 @@
                     {{-- One search field on a screen: the register keeps its own, in its toolbar. --}}
                     @unless (request()->routeIs('transactions'))
                         <form class="search" role="search" method="GET" action="{{ route('transactions') }}">
-                            <label class="sr" for="recherche">Rechercher une opération par son libellé</label>
+                            <label class="sr" for="recherche">Rechercher une opération par son libellé ou son montant</label>
                             <x-icon name="search" />
                             <input id="recherche" name="q" type="search" placeholder="Rechercher une opération…" maxlength="255">
                         </form>
@@ -120,8 +118,8 @@
         {{-- Below the width of the side column: what is used every day, one action, and the rest behind « Plus ». --}}
         <nav class="tabbar" aria-label="Accès rapides">
             <x-nav-link route="home" icon="house">Accueil</x-nav-link>
-            <x-nav-link route="transactions" icon="list">Opérations @if ($toCategorise > 0)<span class="dot">{{ $toCategorise }}<span class="sr"> à catégoriser</span></span>@endif</x-nav-link>
-            <a class="add" href="{{ route('transactions') }}#saisie" aria-label="Saisir une opération"><span><x-icon name="plus" /></span></a>
+            <x-nav-link route="transactions" icon="list" :within="['transfers']">Opérations @if ($toCategorise > 0)<span class="dot">{{ $toCategorise }}<span class="sr"> à catégoriser</span></span>@endif</x-nav-link>
+            <a class="add" href="{{ route('transactions', ['saisir' => 1]) }}" aria-label="Saisir une opération"><span><x-icon name="plus" /></span></a>
             <x-nav-link route="analyses" icon="chart-column">Analyses</x-nav-link>
             <button type="button" popovertarget="menu"><x-icon name="menu" />Plus</button>
         </nav>
