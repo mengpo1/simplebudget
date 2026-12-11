@@ -971,7 +971,11 @@ class RegisterViewsTest extends TestCase
             ->set('entry.category', $groceries->id)->assertDontSee($refund)->assertDontSee($less);
         // The type changes and the category stays: money received under a category of expenses is a refund (R-19) —
         // said before the entry is validated, and by the message once it is.
+        // The list of the categories is rebuilt whole with the type, so that the browser keeps showing the category
+        // the form holds rather than the first of a list whose groups changed order.
+        $page->assertSeeHtml('wire:key="entry-category-expense"');
         $page->set('entry.type', 'income')->assertSet('entry.category', $groceries->id)->assertSee($refund)->assertDontSee($less)
+            ->assertSeeHtml('wire:key="entry-category-income"')->assertDontSeeHtml('wire:key="entry-category-expense"')
             ->call('add')->assertHasNoErrors()
             ->assertSee('Remboursement enregistré sur « Courant Alice », classé en « Alimentation › Courses ».')->assertDontSee('Revenu enregistré');
         // Left without a category, the next line of that label learns the one just chosen (R-18): typed as an income,

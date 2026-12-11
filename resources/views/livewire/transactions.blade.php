@@ -76,7 +76,8 @@
                 @if ($entry['type'] !== 'transfer')
                     <div class="wide">
                         <label for="entry-category">Catégorie (facultative)</label>
-                        <select id="entry-category" wire:model.live="entry.category" aria-describedby="entry-category-note">
+                        {{-- The groups change order with the type: a list rebuilt whole keeps showing the category the form holds. --}}
+                        <select id="entry-category" wire:key="entry-category-{{ $entry['type'] === 'income' ? 'income' : 'expense' }}" wire:model.live="entry.category" aria-describedby="entry-category-note">
                             <option value="">Automatique, d'après le libellé</option>
                             @foreach ($entry['type'] === 'income' ? array_reverse($categoryGroups, true) : $categoryGroups as $kind => $title)
                                 <optgroup label="{{ $title }}">
