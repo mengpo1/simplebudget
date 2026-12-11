@@ -40,8 +40,8 @@ UX-01 depuis `main` et confirmé son périmètre. **Le lot UX-01 est terminé** 
 2026-12-11 (PR nº 14, commit de fusion `eaca48d`), après une seconde maintenance de sécurité des dépendances
 verrouillées (PR nº 15, plus bas) ; les trois jobs de la CI réussissent sur `main` après la fusion. **Le
 porteur a mandaté le lot UX-02 le 2026-12-11, depuis ce commit : il est réalisé (AD-033, `DESIGN.md` §10.2),
-ses arbitrages de clôture sont rendus (Q1 à Q4) et ses corrections finales (C01 à C06) sont apportées dans la
-même PR, soumise à la vérification finale ; il n'est pas fusionné.** Pendant cette phase :
+ses arbitrages de clôture sont rendus (Q1 à Q4) et ses corrections finales sont apportées dans la même PR
+(C01 à C04 et C06 ; C05 est reportée à UX-03), soumise à la vérification finale ; il n'est pas fusionné.** Pendant cette phase :
 
 - seuls les lots mandatés sont développés, une branche et une PR par lot ;
 - aucune intervention sur l'installation de production ;
@@ -215,10 +215,10 @@ Clôture de UX-02 (AD-033, arbitrages du porteur du 2026-12-11) : l'annonce de R
 et distingue trois cas (Q1) ; les catégories de l'autre genre restent disponibles, avec un avertissement
 vérifié par le serveur (Q2) ; le compte habituel n'est retenu que pendant la session, et l'écart de six
 gestes est accepté (Q3) ; l'absence de note et les autres écarts documentés sont acceptés, sans que les
-objectifs de `DESIGN.md` §7 soient abandonnés (Q4). Six corrections sont apportées dans la même PR (C01 à
-C04, et la vérification de concurrence C06) ; la correction du message « ont suivi » de la catégorisation
-d'une ligne ou d'une sélection, défaut antérieur au lot, connu et accepté provisoirement, est **reportée
-explicitement à UX-03** (C05). UX-03 n'est pas commencé.
+objectifs de `DESIGN.md` §7 soient abandonnés (Q4). Des six corrections demandées, cinq sont apportées dans
+la même PR (C01 à C04, et la vérification de concurrence C06) ; la sixième, la correction du message « ont
+suivi » de la catégorisation d'une ligne ou d'une sélection, défaut antérieur au lot, connu et accepté
+provisoirement, est **reportée explicitement à UX-03** (C05). UX-03 n'est pas commencé.
 
 ## Lots bancaires (hors chemin critique)
 
@@ -263,5 +263,6 @@ synchronisation bancaire exige une décision du porteur.
 | Skill UI UX Pro Max dans le dépôt ou dans le harnais | non retenu | Employé hors dépôt, à une version épinglée (AD-030, Q7 ; `UPSTREAM.md` §12) : aucun skill n'est ajouté (`CLAUDE.md`, « pas de nouveau skill sans difficulté réelle »). |
 | Contrôle des textes affirmés absents étendu aux autres formes d'affirmation | selon le besoin | Le contrôle autorisé pour UX-01 (AD-030, Q6) lit les `assertDontSee` ; il ne lit ni `assertStringNotContainsString` ni les fonctions d'appui du projet. Extension non proposée pour l'instant. |
 | Renvoi vers `docs/DESIGN.md` dans la liste « Où trouver quoi » de `CLAUDE.md` | à autoriser par le porteur | Une ligne à ajouter aux instructions permanentes pour que chaque session trouve la référence des lots UX. Non faite dans la clôture documentaire de UX-00 : les instructions permanentes ne sont pas modifiées sans accord. |
-| Ordre des verrous de la catégorisation (R-18) entre deux membres | à arbitrer par le porteur | Antérieur à UX-02 et constaté pendant sa vérification de concurrence (C06, `DESIGN.md` §10.2) : deux membres qui choisissent à la main, au même instant, la catégorie de deux opérations de même libellé sur un compte joint peuvent s'attendre l'un l'autre — l'un tient sa ligne et attend le compte, l'autre l'inverse. PostgreSQL abandonne alors l'une des deux écritures, annulée en entier : rien n'est écrit à moitié, et la personne recommence. Le corriger demande de changer l'ordre dans lequel le moteur de catégorisation prend ses verrous, ce que les lots UX ne font pas ; la saisie avec catégorie de UX-02, elle, cède toujours la place (AD-033, 3). |
+| Ordre des verrous de la catégorisation (R-18) entre deux membres | à arbitrer par le porteur | Antérieur à UX-02 et constaté pendant sa vérification de concurrence (C06, `DESIGN.md` §10.2) : deux membres qui choisissent à la main, au même instant, la catégorie de deux opérations de même libellé sur un compte joint peuvent s'attendre l'un l'autre — l'un tient sa ligne et attend le compte, l'autre l'inverse. PostgreSQL abandonne alors l'une des deux écritures, annulée en entier : rien n'est écrit à moitié, et la personne recommence. Le corriger demande de changer l'ordre dans lequel le moteur de catégorisation prend ses verrous, ce que les lots UX ne font pas ; la saisie avec catégorie de UX-02, elle, cède la place dès qu'un verrou la fait attendre plus d'un quart de seconde (AD-033, 3 ; limite résiduelle dans `DESIGN.md` §10.2). |
+| Avertissement avant validation pour une opération saisie sans catégorie qui apprend une catégorie de l'autre genre | à arbitrer par le porteur | Constaté par la contre-revue des corrections finales de UX-02. L'arbitrage Q2 (AD-033) porte sur la catégorie *choisie* dans le formulaire : elle est annoncée avant validation et vérifiée par le serveur. Une opération saisie sans catégorie, que R-18 classe d'elle-même sous une catégorie de l'autre genre — de l'argent reçu dont le libellé a appris une catégorie de dépenses, par exemple —, est enregistrée sans avertissement préalable ; le message la nomme d'après sa nature réelle (« Remboursement enregistré »), sans nommer la catégorie apprise. L'annoncer demanderait de rejouer la catégorisation automatique avant chaque validation sans catégorie : une question nouvelle, non tranchée par le mandat. Rien n'en est fait. |
 | Nix Flakes | non prévu | Aucun bénéfice concret identifié à ce stade. |

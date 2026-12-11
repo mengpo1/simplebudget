@@ -614,8 +614,9 @@ essayé.
 
 Mandaté par le porteur le 2026-12-11, depuis `main` (`eaca48d`). Choix du lot : AD-033, pris en autonomie et
 soumis au porteur avec la PR du lot. Le porteur a rendu ses arbitrages le même jour (Q1 à Q4) et demandé six
-corrections (C01 à C06), apportées dans la même PR : « Arbitrages du porteur et corrections finales », plus
-bas. Le texte ci-dessous décrit le lot tel qu'il est après ces corrections.
+corrections (C01 à C06) : cinq sont apportées dans la même PR, la sixième (C05) est reportée par lui à
+UX-03 — « Arbitrages du porteur et corrections finales », plus bas. Le texte ci-dessous décrit le lot tel
+qu'il est après ces corrections.
 
 **Livré.** L'écran « Opérations » est redessiné d'après §4.1 : onglets (toutes, à catégoriser, virements à
 confirmer, charges fixes, datées dans le futur) ; saisie repliée derrière « Saisir », avec une catégorie
@@ -780,9 +781,9 @@ la validation (C01, C02) ; l'opération dont seule la provenance change, compté
 « suivront » (C04) ; le montant nul annoncé comme un remboursement (C03).
 
 **Arbitrages du porteur et corrections finales (2026-12-11).** Le porteur a validé Q1-A, Q2-B, Q3-A et Q4-A
-(AD-033) et demandé six corrections, apportées sur la branche du lot, sans nouvelle PR. Aucune règle
-financière, aucune migration, aucune dépendance ; ni le harnais ni la CI ne sont modifiés ; le moteur de
-catégorisation est celui de `main`, à l'identique.
+(AD-033) et demandé six corrections : cinq sont apportées sur la branche du lot, sans nouvelle PR, et la
+sixième (C05) est reportée à UX-03. Aucune règle financière, aucune migration, aucune dépendance ; ni le
+harnais ni la CI ne sont modifiés ; le moteur de catégorisation est celui de `main`, à l'identique.
 
 - *C01 — annonce qui ne vaut plus.* Le garde ne comparait l'annonce à ce qui est fait que lorsque la saisie
   changeait d'autres opérations : une annonce devenue fausse parce que plus rien ne changeait — opérations
@@ -791,7 +792,9 @@ catégorisation est celui de `main`, à l'identique.
   compris vers zéro : « Aucune autre opération ne changera, contrairement à ce qui était annoncé. Validez de
   nouveau pour l'enregistrer. » Quand rien n'a été annoncé et que rien ne change, l'opération est
   enregistrée du premier coup. Un virement saisi après une annonce faite pour une dépense est refusé une
-  fois, de la même façon.
+  fois, de la même façon. Ce qui a été annoncé n'est tenu pour dit que par une réponse de la page qui l'a
+  affiché : une validation refusée, ou une réponse fabriquée sans affichage, n'y écrit rien — deux
+  validations envoyées dans une même requête ne s'enregistrent pas l'une sur la foi de l'autre (test).
 - *C02 — avertissement de R-19 vérifié par le serveur.* Le composant retient, dans une propriété que le
   navigateur ne peut pas écrire, l'avertissement qu'il a rendu ; la validation le compare à la façon dont
   l'opération compterait. S'ils diffèrent, rien n'est écrit : l'avertissement est présenté — ou, quand celui
@@ -799,15 +802,90 @@ catégorisation est celui de `main`, à l'identique.
   saisie. » — et il faut valider de nouveau. Aucune case à cocher. Tests : type changé dans la même requête
   que la validation, dans les deux sens ; catégorie envoyée avec la validation ; avertissement périmé ;
   propriété verrouillée écrite par une requête fabriquée ; champs qui ne sont pas du texte ; formulaire fermé.
+  Vu en rejouant les parcours : quand le type changeait, la liste des catégories — dont les groupes changent
+  d'ordre — affichait « Automatique » alors que le formulaire gardait la catégorie choisie, et que
+  l'avertissement en parlait. La liste est reconstruite entière avec le type et montre la catégorie retenue
+  (test de sa clé ; parcours en navigateur).
 - *C03 — montant nul.* Une opération de montant nul n'affiche aucun avertissement de l'autre genre et n'en
   attend aucun ; le message d'enregistrement dit « Opération de montant nul enregistrée ». Tant que le
   montant n'est pas saisi, ou n'est pas lisible, l'avertissement est affiché : il vaut pour tout montant qui
   compte, et disparaît dès qu'un zéro est saisi.
 - *C04 — provenance.* Trois compteurs au lieu de deux, tirés de la même lecture avant et après ; une
-  opération absente avant — enregistrée entre-temps par un autre membre — n'est pas comptée. Le moteur de
-  catégorisation n'est pas touché.
+  opération absente avant — enregistrée entre-temps par un autre membre — n'est pas comptée. Le total des
+  trois compteurs est recoupé avec le nombre d'opérations que le moteur dit avoir changées : s'ils
+  diffèrent — une opération de même libellé enregistrée par quelqu'un d'autre pendant la validation même —,
+  rien n'est écrit : « Des opérations de même libellé ont changé pendant l'enregistrement : rien n'a été
+  enregistré. Validez de nouveau. » (test, sur deux connexions). Le moteur de catégorisation n'est pas touché.
 - *C05 — message « ont suivi » de la catégorisation d'une ligne ou d'une sélection.* Reporté explicitement à
   UX-03 par le porteur ; rien n'en est modifié, et UX-03 n'est pas commencé.
+- *C06 — concurrence et atomicité de l'annonce.* Le principe de l'essai annulé est conservé ; il est éprouvé
+  sur PostgreSQL 16 par deux processus, chacun avec sa connexion (`ConcurrentEntryAnnouncementTest`, neuf
+  tests), et par trois sondes hors dépôt, sur données synthétiques.
+  - *Annulation complète.* Après des annonces répétées, le nombre de lignes et l'empreinte de **chaque
+    table** de la base sont ceux d'avant — opérations, historiques des catégories, catégories, jour du
+    calcul des charges récurrentes, tout le reste —, lus par une autre connexion ; aucune transaction ne
+    reste ouverte. Seuls les compteurs internes de la base avancent.
+  - *Deux membres, changement entre l'annonce et la validation.* La validation refuse, dit ce que la saisie
+    fera désormais et demande de valider de nouveau ; rien n'est écrit par le refus (test).
+  - *Contention et interblocage.* Reproduits avant correction, dans les deux ordres d'attente : l'essai de
+    l'annonce et l'écriture d'un autre membre prennent la ligne et le compte dans des ordres opposés, et
+    PostgreSQL abandonnait l'une des deux transactions après une seconde environ — la page de la saisie,
+    ou **l'écriture réelle de l'autre membre**. L'enregistrement réel d'une saisie avec catégorie avait le
+    même défaut (sondes). Correction la plus simple qui suffise, sans nouveau mécanisme : les écritures du
+    formulaire faites avec une catégorie — l'essai de l'annonce et l'enregistrement — n'attendent aucun
+    verrou plus de 250 ms (`lock_timeout` posé pour leur seule transaction) et renoncent. L'annonce ne dit
+    alors rien d'autre que « S'il change d'autres opérations, ce sera dit à la validation, avant tout
+    enregistrement. » ; la validation n'écrit rien et répond « Quelqu'un d'autre modifie en ce moment ce
+    compte ou des opérations de même libellé : rien n'a été enregistré. Validez de nouveau. ». Dans les deux
+    ordres, l'écriture de l'autre membre aboutit (quatre tests). Seuls une attente dépassée et un
+    interblocage (états SQL 55P03 et 40P01) valent renoncement : toute autre erreur de la base reste une
+    erreur (test).
+  - *Limites.* Le quart de seconde borne l'attente du formulaire, pas le temps pendant lequel il tient un
+    verrou : si son essai tenait le compte plus de 0,75 s environ pendant qu'un autre membre l'attend,
+    PostgreSQL — dont la détection se déclenche à 1 s, son réglage par défaut — abandonnerait encore
+    l'écriture de l'autre membre ; la contre-revue l'a reproduit en retardant l'essai de 850 ms ; l'essai
+    mesuré dure 0,07 s pour un libellé de 273 opérations. Une saisie avec catégorie renonce dès qu'un
+    verrou la fait attendre plus de 250 ms — pendant un import sur le même compte, par exemple — : il faut
+    valider de nouveau. Le garde compare des nombres d'opérations par groupe, pas leur identité. Tant que
+    l'annonce n'a pas pu être dite, l'essai est rejoué à chaque réponse de la page.
+  - *Antérieur au lot, non modifié.* Deux membres qui choisissent à la main, au même instant, une catégorie
+    pour des opérations de même libellé — sans passer par le formulaire de saisie — s'interbloquent de la
+    même façon dans le moteur de catégorisation : l'un des deux reçoit une erreur après une seconde
+    environ, et rien n'est écrit à moitié (sonde hors dépôt, sur le code de `main`). Le corriger demande
+    de changer l'ordre des verrous du moteur, hors du mandat : proposé au porteur (`ROADMAP.md`, éléments
+    reportés).
+
+**Contre-revue des corrections finales.** Par un agent qui n'a pas écrit le code, en lecture seule, limitée
+aux corrections C01 à C06 : 19 mutations du code, une à la fois, sur une copie hors dépôt ; sondes hors
+dépôt sur la base de tests. Aucun constat bloquant ; aucune règle financière modifiée ; les compteurs de
+l'annonce exacts sur douze scènes ; les 23 écritures d'un montant nul conformes ; la portée du délai
+d'attente conforme (aucun avant la transaction, 250 ms pendant, aucun après). Aucun refus du garde pendant
+cette contre-revue. Constats, traités dans le lot sauf mention :
+
+- *majeur* — une validation refusée écrivait elle-même ce qui « avait été dit » : deux validations envoyées
+  dans une même requête, ou une validation sans affichage, enregistraient une saisie dont rien n'avait été
+  affiché. Seule une réponse affichée retient désormais ce qui a été dit (C01, C02) ;
+- *mineurs* — une opération enregistrée par un autre membre pendant la validation était reclassée sans
+  être comptée : recoupement (C04) ; l'enregistrement réel d'une saisie pouvait faire échouer l'écriture
+  d'un autre membre : il renonce comme l'annonce (C06) ; le renoncement était reconnu au texte de l'erreur
+  et non à son état SQL : corrigé (C06) ; le quart de seconde ne borne pas le temps pendant lequel le
+  formulaire tient un verrou : **non corrigé**, dit en limite (C06) ; la phrase affichée quand l'annonce
+  n'avait pas pu être dite promettait une annonce qui ne viendrait pas : récrite ;
+- *mutations* — 16 des 19 échouaient aux tests ; les survivantes sont traitées : deux par les tests
+  ajoutés, la troisième était une branche sans effet, retirée.
+
+**Parcours rejoués en navigateur après les corrections.** Huit parcours de saisie, aux trois tailles
+(téléphone, tablette, ordinateur), sur la base synthétique restaurée avant chaque taille : 24 parcours,
+aucun échec, aucune erreur de page, aucun débordement horizontal. La catégorie est prise par les autres
+opérations du libellé (« 7 autre(s)… prendront cette catégorie », puis « ont pris ») ; seule la provenance
+change (« 50… garderont leur catégorie : seule la provenance de leur classement changera ») ; un second
+choix à la main, différent (« 7… seront classées autrement ou redeviendront non catégorisées ») ; argent
+reçu sous une catégorie de dépenses (avertissement avant, « Remboursement enregistré » après) ; montant nul
+(avertissement retiré dès le zéro saisi, « Opération de montant nul enregistrée ») ; validation par Entrée
+avant que l'annonce ait pu être dite (refusée, annoncée, puis enregistrée à la seconde validation) ; type
+changé dans la même requête que la validation (refusée avec l'avertissement, puis « Remboursement
+enregistré ») ; liste des catégories qui montre la catégorie retenue quand le type change, et
+« Automatique » quand le compte change. L'état de refus a été regardé sur capture, téléphone et ordinateur.
 
 **Conformité au mandat initial.** Les douze exigences du mandat, avec ce qui les établit — un test du dépôt
 (`RegisterViewsTest`, sauf mention), une mesure du tableau ci-dessus, ou la comparaison ci-dessous :
@@ -904,17 +982,20 @@ Limite : les deux commandes de l'agent n'ont pas été comparées mot à mot par
 - *Annonce de R-18* : chaque saisie nouvelle rejoue l'enregistrement puis l'annule ; les compteurs internes
   de la base avancent sans qu'aucune ligne soit écrite, et l'essai prend, le temps de sa transaction, les
   verrous d'un enregistrement réel. L'interblocage avec l'écriture d'un autre membre sur le compte joint,
-  d'abord dit « possible en théorie », a été reproduit puis écarté (C06, plus bas) : l'annonce n'attend aucun
-  verrou plus d'un quart de seconde, renonce, et ne dit alors rien — la validation dit ce que la saisie fait
-  avant de l'enregistrer. Entre l'annonce et la validation, les opérations peuvent changer : la validation
-  le constate et l'annonce de nouveau. Les opérations privées d'un autre membre qui suivront plus tard un
+  d'abord dit « possible en théorie », a été reproduit, puis rendu improbable sans être exclu (C06, plus
+  haut) : l'annonce et la validation n'attendent aucun verrou plus d'un quart de seconde et renoncent —
+  l'annonce ne dit alors rien, la validation dit ce que la saisie fait avant de l'enregistrer. Il reste
+  possible si le formulaire tient un verrou plus de 0,75 s environ. Entre l'annonce et la validation, les
+  opérations peuvent changer : la validation le constate et l'annonce de nouveau. Les opérations privées d'un autre membre qui suivront plus tard un
   choix fait sur le compte joint ne sont pas annoncées — elles ne sont pas visibles, et rien n'en est dit
   (limite antérieure, `FINANCE.md` §5). Le libellé de l'annonce et le fait de proposer à la saisie les
   catégories de l'autre genre ont été arbitrés par le porteur (Q1, Q2).
 - *Avertissement sur une catégorie de l'autre genre* : il porte sur la catégorie choisie dans le formulaire.
   Une opération saisie sans catégorie, que les règles classent d'elles-mêmes sous une catégorie de l'autre
   genre, n'a pas d'avertissement avant la validation ; le message d'enregistrement la nomme d'après sa
-  nature réelle (test).
+  nature réelle (test), sans nommer la catégorie apprise. L'arbitrage Q2 porte sur la catégorie choisie :
+  étendre l'avertissement à la catégorie apprise est une question nouvelle, **à arbitrer par le porteur**
+  (`ROADMAP.md`, éléments reportés) ; rien n'en est fait dans ce lot.
 - *Message de la catégorisation d'une ligne* (« N autre(s) opération(s) ont suivi ») : antérieur au lot, il
   compte encore les opérations reclassées, qu'elles aient pris la catégorie ou non. Défaut connu et accepté
   provisoirement par le porteur, **reporté explicitement à UX-03** (C05), avec l'annonce de R-18 sur la
@@ -930,4 +1011,7 @@ Limite : les deux commandes de l'agent n'ont pas été comparées mot à mot par
 CI ne peut pas être exécutée hors de la CI : son premier passage sur ce lot est celui de la PR. Le texte du
 mandat UX-02 préparé hors du dépôt n'a pas été transmis : le lot est réalisé d'après `ROADMAP.md`, ce
 document et AD-030 à AD-032. La grille sur deux lignes du téléphone, la hauteur des lignes et la zone des
-cibles ne sont gardées par aucun test du dépôt : elles ne sont vérifiées qu'en navigateur.
+cibles ne sont gardées par aucun test du dépôt : elles ne sont vérifiées qu'en navigateur ; de même, la
+catégorie que la liste de la saisie montre après un changement de type n'est gardée dans le dépôt que par
+le test de la clé de cette liste. Les vérifications de concurrence (C06) supposent le réglage par défaut de
+PostgreSQL — détection d'un interblocage après une seconde — et laissent la limite dite plus haut.
