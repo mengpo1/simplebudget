@@ -3,6 +3,7 @@
 namespace Tests\Feature\Transactions;
 
 use App\Enums\CategoryKind;
+use App\Enums\TransactionNature;
 use App\Imports\CsvProfile;
 use App\Livewire\Transactions;
 use App\Livewire\Transfers;
@@ -598,14 +599,14 @@ class RegisterViewsTest extends TestCase
             ->assertSee('Sans catégorie choisie, l\'opération est classée automatiquement d\'après son libellé, quand c\'est possible.', false)
             ->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
             ->assertSee('Une catégorie choisie ici est un choix fait à la main')
-            ->assertSee('Ce qu\'il leur fera s\'affiche ici dès que le compte, le montant et le libellé sont saisis.', false)->assertDontSee('suivront cette catégorie')
+            ->assertSee('Ce qu\'il leur fera s\'affiche ici dès que le compte, le montant et le libellé sont saisis.', false)->assertDontSee('prendront cette catégorie')
             ->set('entry.amount', '8,40')->set('entry.label', 'Zorglub Exemple')
-            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>')->assertDontSee('Ce qu\'il leur fera s\'affiche ici', false);
+            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>')->assertDontSee('Ce qu\'il leur fera s\'affiche ici', false);
         // Saying it wrote nothing: not a line, not a category, not a version.
         $this->assertSame($before, $this->written());
 
         $page->call('add')->assertHasNoErrors()
-            ->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont suivi.')
+            ->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont pris cette catégorie.')
             ->assertSet('entry.category', '')->assertSet('entry.label', '');
         $entered = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('amount_cents', -840)->sole();
         $this->assertSame(['Courses', 'manual'], $this->stored($entered));
@@ -616,18 +617,18 @@ class RegisterViewsTest extends TestCase
         // Entered on the joint account, the same choice teaches the joint account: its line follows, and it alone —
         // the two private lines of Alice already follow, and the line of Bob is not hers to write nor to count.
         $page->set('entry.account', $this->joint->id)->set('entry.category', $groceries->id)->set('entry.amount', '3')->set('entry.label', 'Zorglub Exemple')
-            ->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>')
+            ->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>')
             ->call('add')->assertHasNoErrors()
-            ->assertSee('Dépense enregistrée sur « Compte joint », classée en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont suivi.');
+            ->assertSee('Dépense enregistrée sur « Compte joint », classée en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont pris cette catégorie.');
         $this->assertSame([['Courses', 'learned'], [null, null], [null, null]], [$this->stored($onJoint), $this->stored($received), $this->stored($ofBob)]);
 
         // A label nobody else carries: nothing follows, and the form says so before and after.
         $page->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)->set('entry.amount', '5')->set('entry.label', 'Krapotin Unique')
-            ->assertSeeHtml('<strong>Aucune autre opération ne la suivra.</strong>')
-            ->call('add')->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ».')->assertDontSee('ont suivi');
+            ->assertSeeHtml('<strong>Aucune autre opération ne changera.</strong>')
+            ->call('add')->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ».')->assertDontSee('ont pris cette catégorie');
         // Money received takes a category the same way, and the form says « revenu ».
         $page->set('entry.type', 'income')->set('entry.category', $this->common('work.salary')->id)->set('entry.amount', '1 500')->set('entry.label', 'Salaire Exemple')
-            ->assertSeeHtml('<strong>Aucune autre opération ne la suivra.</strong>')
+            ->assertSeeHtml('<strong>Aucune autre opération ne changera.</strong>')
             ->call('add')->assertHasNoErrors()->assertSee('Revenu enregistré sur « Courant Alice », classé en « Revenus d\'activité › Salaire ».');
         $this->assertSame(['Salaire', 'manual'], $this->stored(Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('amount_cents', 150000)->sole()));
         // Without a category, nothing changed: the rules classify the line, or leave it.
@@ -650,21 +651,21 @@ class RegisterViewsTest extends TestCase
         $this->line($this->alice, $this->livret, -200, 'Krapotin Exemple');
 
         $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
-            ->set('entry.amount', '8,40')->set('entry.label', 'Zorglub Exemple')->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>');
-        // What was announced is kept by the server: the browser cannot say for it that three were.
-        foreach (['announced' => [3, 0], 'announcedFor' => 'x'] as $kept => $forged) {
+            ->set('entry.amount', '8,40')->set('entry.label', 'Zorglub Exemple')->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>');
+        // What was announced is kept by the server: the browser cannot say for it that three were, nor that it warned of anything.
+        foreach (['announced' => [3, 0, 0], 'announcedFor' => 'x', 'warned' => 'refund'] as $kept => $forged) {
             $this->assertThrows(fn () => $page->set($kept, $forged), CannotUpdateLockedPropertyException::class);
         }
         // A third line of the label arrives meanwhile — another window, another member: three would follow, two were said.
         $late = $this->line($this->alice, $this->courant, -3000, 'Zorglub Exemple');
         $before = $this->written();
         $page->call('add')->assertHasErrors('entry.category')
-            ->assertSee('3 autre(s) opération(s) de même libellé suivront cette catégorie. Validez de nouveau pour l’enregistrer.')
-            ->assertSeeHtml('<strong>3 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>')
+            ->assertSee('3 autre(s) opération(s) de même libellé prendront cette catégorie. Validez de nouveau pour l’enregistrer.')
+            ->assertSeeHtml('<strong>3 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>')
             ->assertSet('entry.label', 'Zorglub Exemple')->assertSet('entry.amount', '8,40')->assertSet('entry.category', $groceries->id);
         // Refused, the entry wrote nothing; validated again, it is done as it was said.
         $this->assertSame($before, $this->written());
-        $page->call('add')->assertHasNoErrors()->assertSee('3 autre(s) opération(s) de même libellé ont suivi.');
+        $page->call('add')->assertHasNoErrors()->assertSee('3 autre(s) opération(s) de même libellé ont pris cette catégorie.');
         $this->assertSame(['Courses', 'learned'], $this->stored($late));
 
         // The same number said for another label is not this one said: a label typed and validated in one go — the
@@ -672,7 +673,7 @@ class RegisterViewsTest extends TestCase
         $this->line($this->alice, $this->courant, -10, 'Zorglub Autre');
         $this->line($this->alice, $this->courant, -20, 'Zorglub Autre');
         $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->livret->id)->set('entry.category', $groceries->id)
-            ->set('entry.amount', '1')->set('entry.label', 'Zorglub Autre')->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>');
+            ->set('entry.amount', '1')->set('entry.label', 'Zorglub Autre')->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>');
         // That is counted once for an entry, by recording it and undoing it: an answer of the page that changes nothing
         // of the entry — a refresh, a line ticked, a word searched — says it again without writing anything, even undone.
         $writes = [];
@@ -682,17 +683,17 @@ class RegisterViewsTest extends TestCase
             }
         });
         $page->call('$refresh')->set('selected', [$late->id])->set('search', 'Zorglub')->set('entry.amount', '2')
-            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>');
+            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>');
         $this->assertSame([], $writes);
         // Another entry is counted anew — its label, here: the lines of « Zorglub Exemple » all carry « Courses » already.
-        $page->set('entry.label', 'Zorglub Exemple')->assertSeeHtml('<strong>Aucune autre opération ne la suivra.</strong>');
+        $page->set('entry.label', 'Zorglub Exemple')->assertSeeHtml('<strong>Aucune autre opération ne changera.</strong>');
         $this->assertNotSame([], $writes);
         $page->set('entry.label', 'Zorglub Autre')->set('entry.amount', '1');
         $before = $this->written();
         $page->update(calls: [['method' => 'add', 'params' => [], 'path' => '']], updates: ['entry.label' => 'Krapotin Exemple']);
-        $page->assertHasErrors('entry.category')->assertSee('2 autre(s) opération(s) de même libellé suivront cette catégorie. Validez de nouveau pour l’enregistrer.');
+        $page->assertHasErrors('entry.category')->assertSee('2 autre(s) opération(s) de même libellé prendront cette catégorie. Validez de nouveau pour l’enregistrer.');
         $this->assertSame($before, $this->written());
-        $page->call('add')->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Livret Alice », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont suivi.');
+        $page->call('add')->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Livret Alice », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont pris cette catégorie.');
         $this->assertSame(1, DB::table('transactions')->where('label', 'Krapotin Exemple')->where('category_source', 'manual')->count());
         $this->assertSame(2, DB::table('transactions')->where('label', 'Krapotin Exemple')->where('category_source', 'learned')->count());
         // The lines of « Zorglub Autre » were announced, never chosen: they are as they were.
@@ -711,7 +712,7 @@ class RegisterViewsTest extends TestCase
         $page->set('entry.account', $this->joint->id)->assertDontSee('Projet secret (privée)');
         // Sent all the same, it is refused beside its field: no line, no follower, and nothing announced.
         $page->set('entry.category', $secret->id)->set('entry.amount', '10')->set('entry.label', 'Zorglub Exemple')
-            ->assertSee('Ce qu\'il leur fera s\'affiche ici', false)->assertDontSee('suivront cette catégorie')
+            ->assertSee('Ce qu\'il leur fera s\'affiche ici', false)->assertDontSee('prendront cette catégorie')
             ->call('add')->assertHasErrors('entry.category');
         $this->assertSame($before, $this->written());
         // Changing the account takes back a category chosen for the one before.
@@ -723,7 +724,7 @@ class RegisterViewsTest extends TestCase
         $archived->forceFill(['archived_at' => now()])->save();
         foreach ([$ofBob->id, '00000000-0000-4000-8000-000000000000', 'not-an-identifier', $archived->id] as $forged) {
             $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.amount', '10')->set('entry.label', 'Zorglub Exemple')
-                ->set('entry.category', $forged)->assertDontSee('suivront cette catégorie')->call('add')->assertNotFound();
+                ->set('entry.category', $forged)->assertDontSee('prendront cette catégorie')->call('add')->assertNotFound();
         }
         $this->assertSame($before, $this->written());
 
@@ -735,7 +736,7 @@ class RegisterViewsTest extends TestCase
             $this->register($this->bob, ['saisir' => '1'])->set('entry.account', $unseen)->set('entry.category', $this->common('food.groceries')->id)
                 ->set('entry.amount', '10')->set('entry.label', 'Zorglub Exemple')
                 ->assertSet('announced', null)->assertSet('announcedFor', null)->assertSee('Ce qu\'il leur fera s\'affiche ici', false)
-                ->assertDontSee('suivront cette catégorie')->assertDontSee('Aucune autre opération ne la suivra.')
+                ->assertDontSee('prendront cette catégorie')->assertDontSee('Aucune autre opération ne changera.')
                 ->call('add')->assertHasErrors('entry.account');
         }
         $this->assertSame($before, $this->written());
@@ -758,12 +759,12 @@ class RegisterViewsTest extends TestCase
         $before = $this->written();
         $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
             ->set('entry.amount', '8,40')->set('entry.label', 'Zorglub Exemple')
-            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé seront reclassées sans prendre cette catégorie.</strong>')
-            ->assertDontSee('suivront cette catégorie')->assertDontSee('Aucune autre opération ne la suivra.');
+            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées.</strong>')
+            ->assertDontSee('prendront cette catégorie')->assertDontSee('Aucune autre opération ne changera.');
         $this->assertSame($before, $this->written());
         $page->call('add')->assertHasNoErrors()
-            ->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont été reclassées sans prendre cette catégorie.')
-            ->assertDontSee('ont suivi');
+            ->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.')
+            ->assertDontSee('ont pris cette catégorie');
         $this->assertSame([['Restaurants et cafés', 'manual'], [null, null], [null, null]], [$this->stored($chosen), $this->stored($first), $this->stored($second)]);
 
         // On the joint account, by Bob. The line of the joint account follows the choice made there. His private line had
@@ -775,9 +776,9 @@ class RegisterViewsTest extends TestCase
         $this->assertSame([[null, null], ['Restaurants et cafés', 'learned']], [$this->stored($onJoint), $this->stored($bobLearnt)]);
         $this->register($this->bob, ['saisir' => '1'])->set('entry.account', $this->joint->id)->set('entry.category', $groceries->id)
             ->set('entry.amount', '8,40')->set('entry.label', 'Krapotin Exemple')
-            ->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé suivront cette catégorie. 1 autre(s) opération(s) de même libellé seront reclassées sans prendre cette catégorie.</strong>')
+            ->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé prendront cette catégorie. 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées.</strong>')
             ->call('add')->assertHasNoErrors()
-            ->assertSee('1 autre(s) opération(s) de même libellé ont suivi. 1 autre(s) opération(s) de même libellé ont été reclassées sans prendre cette catégorie.');
+            ->assertSee('1 autre(s) opération(s) de même libellé ont pris cette catégorie. 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
         $this->assertSame([['Courses', 'learned'], ['Restaurants et cafés', 'manual'], [null, null]], [$this->stored($onJoint), $this->stored($bobChosen), $this->stored($bobLearnt)]);
 
         // A nil amount teaches nothing (R-18): entered with a category, no line follows it. A line that had learnt a
@@ -788,10 +789,47 @@ class RegisterViewsTest extends TestCase
         $this->assertSame(['Restaurants et cafés', 'learned'], $this->stored($orphan));
         $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
             ->set('entry.amount', '0')->set('entry.label', 'Orphelin Exemple')
-            ->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé seront reclassées sans prendre cette catégorie.</strong>')
+            ->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées.</strong>')
             ->call('add')->assertHasNoErrors()
-            ->assertSee('Opération de montant nul enregistrée sur « Courant Alice », classée en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont été reclassées sans prendre cette catégorie.');
+            ->assertSee('Opération de montant nul enregistrée sur « Courant Alice », classée en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
         $this->assertSame([null, null], $this->stored($orphan));
+    }
+
+    public function test_a_line_that_keeps_its_category_is_not_said_to_take_it(): void
+    {
+        $groceries = $this->common('food.groceries');
+        $restaurants = $this->common('food.restaurants');
+        // Two lines the dictionary classified under « Courses »: entered without a category, as the rules name them.
+        $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id);
+        foreach (['23,50', '11,20'] as $amount) {
+            $page->set('entry.amount', $amount)->set('entry.label', 'CARTE 02/06/26 CARREFOUR CITY')->call('add')->assertHasNoErrors();
+        }
+        $byDictionary = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->whereIn('amount_cents', [-2350, -1120])->orderBy('amount_cents')->get();
+        $this->assertSame([['Courses', 'dictionary'], ['Courses', 'dictionary']], $byDictionary->map(fn (Transaction $line) => $this->stored($line))->all());
+
+        // The same category chosen by hand for that label: the two lines keep « Courses », and hold it from the choice
+        // from now on (R-18). No category changes: the form does not say that two lines take it, nor that none changes.
+        $before = $this->written();
+        $page->set('entry.category', $groceries->id)->set('entry.amount', '8,40')->set('entry.label', 'CARTE 02/06/26 CARREFOUR CITY')
+            ->assertSet('announced', [0, 0, 2])
+            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé garderont leur catégorie : seule la provenance de leur classement changera.</strong>')
+            ->assertDontSee('prendront cette catégorie')->assertDontSee('Aucune autre opération ne changera.');
+        $this->assertSame($before, $this->written());
+        $page->call('add')->assertHasNoErrors()
+            ->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont gardé leur catégorie : seule la provenance de leur classement a changé.')
+            ->assertDontSee('ont pris cette catégorie');
+        $this->assertSame([['Courses', 'learned'], ['Courses', 'learned']], $byDictionary->map(fn (Transaction $line) => $this->stored($line))->all());
+
+        // Another category chosen for the label: two different choices made by hand teach nothing, and where choices
+        // were made the dictionary no longer speaks (R-18). The two lines lose « Courses » and take nothing: that is a
+        // category that changes, and it is not said to be a provenance.
+        $page->set('entry.category', $restaurants->id)->set('entry.amount', '30')->set('entry.label', 'CARTE 02/06/26 CARREFOUR CITY')
+            ->assertSet('announced', [0, 2, 0])
+            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées.</strong>')
+            ->assertDontSee('garderont leur catégorie')
+            ->call('add')->assertHasNoErrors()
+            ->assertSee('2 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.')->assertDontSee('ont gardé leur catégorie');
+        $this->assertSame([[null, null], [null, null]], $byDictionary->map(fn (Transaction $line) => $this->stored($line))->all());
     }
 
     public function test_what_was_announced_is_announced_for_one_entry_and_no_other(): void
@@ -802,31 +840,71 @@ class RegisterViewsTest extends TestCase
         // An expense: the line of money spent would follow, and it alone — same label, same direction (R-18).
         $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
             ->set('entry.amount', '8,40')->set('entry.label', 'Krapotin Exemple')
-            ->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>');
-        // The type changed and the entry validated in one go: one line would follow still, but another one. It is said first.
+            ->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>');
+        // The type changed and the entry validated in one go: one line would take the category still, but another one —
+        // and money received under a category of expenses is a refund (R-19), which the form had not said. Both are said first.
         $before = $this->written();
         $page->update(calls: [['method' => 'add', 'params' => [], 'path' => '']], updates: ['entry.type' => 'income']);
-        $page->assertHasErrors('entry.category')->assertSee('1 autre(s) opération(s) de même libellé suivront cette catégorie. Validez de nouveau pour l’enregistrer.');
+        $page->assertHasErrors('entry.category')
+            ->assertSee('1 autre(s) opération(s) de même libellé prendront cette catégorie. Sous une catégorie de dépenses, de l’argent reçu compte comme un remboursement : il diminue les dépenses de cette catégorie, et n’est pas un revenu. Validez de nouveau pour l’enregistrer.');
         $this->assertSame($before, $this->written());
         $page->call('add')->assertHasNoErrors()
-            ->assertSee('Remboursement enregistré sur « Courant Alice », classé en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont suivi.');
+            ->assertSee('Remboursement enregistré sur « Courant Alice », classé en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont pris cette catégorie.');
         $this->assertSame([[null, null], ['Courses', 'learned']], [$this->stored($spent), $this->stored($received)]);
 
-        // The amount brought to nothing with the validation: a nil amount teaches nothing (R-18). One line was to follow,
-        // none does — nothing more is done than what was said, and the message says what was done.
+        // The amount brought to nothing with the validation: a nil amount teaches nothing (R-18). One line was to take
+        // the category, none does: what was said is no longer so, and that is said before anything is written.
+        $unchanged = 'Aucune autre opération ne changera, contrairement à ce qui était annoncé. Validez de nouveau pour l’enregistrer.';
         $waiting = $this->line($this->alice, $this->courant, -500, 'Zorglub Nul');
         $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
-            ->set('entry.amount', '5')->set('entry.label', 'Zorglub Nul')->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>');
+            ->set('entry.amount', '5')->set('entry.label', 'Zorglub Nul')->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>');
+        $before = $this->written();
         $page->update(calls: [['method' => 'add', 'params' => [], 'path' => '']], updates: ['entry.amount' => '0']);
-        $page->assertHasNoErrors()->assertSee('Opération de montant nul enregistrée sur « Courant Alice », classée en « Alimentation › Courses ».')->assertDontSee('ont suivi');
+        $page->assertHasErrors('entry.category')->assertSee($unchanged)->assertSeeHtml('<strong>Aucune autre opération ne changera.</strong>')->assertDontSee('prendront cette catégorie');
+        $this->assertSame($before, $this->written());
+        $page->call('add')->assertHasNoErrors()->assertSee('Opération de montant nul enregistrée sur « Courant Alice », classée en « Alimentation › Courses ».')->assertDontSee('ont pris cette catégorie');
         $this->assertSame([null, null], $this->stored($waiting));
+
+        // The line that was to take the category is classified by hand meanwhile — another window, another member —, or
+        // removed: the number said falls to nothing. Said first, written once validated again, and never twice.
+        foreach (['categorise', 'remove'] as $meanwhile) {
+            $label = "Zorglub {$meanwhile}";
+            $other = $this->line($this->alice, $this->courant, -600, $label);
+            $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
+                ->set('entry.amount', '6,50')->set('entry.label', $label)->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>');
+            $this->register($this->alice)->call($meanwhile, ...($meanwhile === 'categorise' ? [$other->id, $this->common('food.restaurants')->id] : [$other->id]))->assertHasNoErrors();
+            $before = $this->written();
+            $page->call('add')->assertHasErrors('entry.category')->assertSee($unchanged)->assertSeeHtml('<strong>Aucune autre opération ne changera.</strong>');
+            $this->assertSame($before, $this->written());
+            $page->call('add')->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ».')->assertDontSee('ont pris cette catégorie');
+            $this->assertSame(1, DB::table('transactions')->where('label', $label)->where('amount_cents', -600)->where('category_source', $meanwhile === 'categorise' ? 'manual' : null)->count());
+        }
+
+        // Nothing was said, and nothing is to be said: a label nobody else carries, typed and validated in one go, is
+        // recorded at once — no second validation is asked for what does not exist.
+        $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)->set('entry.amount', '4')
+            ->assertSet('announced', null);
+        $page->update(calls: [['method' => 'add', 'params' => [], 'path' => '']], updates: ['entry.label' => 'Krapotin Seul']);
+        $page->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ».');
+
+        // A transfer takes no category: validated in one go with its type, it does not do what the form said of the
+        // expense it was before. Said first, too.
+        $kept = $this->line($this->alice, $this->courant, -900, 'Zorglub Virement');
+        $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
+            ->set('entry.amount', '9')->set('entry.label', 'Zorglub Virement')->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>');
+        $before = $this->written();
+        $page->update(calls: [['method' => 'add', 'params' => [], 'path' => '']], updates: ['entry.type' => 'transfer', 'entry.to' => $this->livret->id]);
+        $page->assertHasErrors('entry.category')->assertSee($unchanged);
+        $this->assertSame($before, $this->written());
+        $page->call('add')->assertHasNoErrors()->assertSee('Virement de « Courant Alice » vers « Livret Alice » enregistré.');
+        $this->assertSame([null, null], $this->stored($kept));
 
         // « Aucune autre » was said, and a line of the label arrives meanwhile: said first, too.
         $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
-            ->set('entry.amount', '2')->set('entry.label', 'Zorglub Tardif')->assertSeeHtml('<strong>Aucune autre opération ne la suivra.</strong>');
+            ->set('entry.amount', '2')->set('entry.label', 'Zorglub Tardif')->assertSeeHtml('<strong>Aucune autre opération ne changera.</strong>');
         $late = $this->line($this->alice, $this->courant, -700, 'Zorglub Tardif');
         $before = $this->written();
-        $page->call('add')->assertHasErrors('entry.category')->assertSee('1 autre(s) opération(s) de même libellé suivront cette catégorie. Validez de nouveau pour l’enregistrer.');
+        $page->call('add')->assertHasErrors('entry.category')->assertSee('1 autre(s) opération(s) de même libellé prendront cette catégorie. Validez de nouveau pour l’enregistrer.');
         $this->assertSame($before, $this->written());
         $page->call('add')->assertHasNoErrors();
         $this->assertSame(['Courses', 'learned'], $this->stored($late));
@@ -868,6 +946,108 @@ class RegisterViewsTest extends TestCase
         $this->assertSame([2, 1], [substr_count($rows, '<span class="badge">Remboursement</span>'), substr_count($rows, '<span class="badge">Revenu</span>')]);
         // Closed, the form says nothing of a category left in the state of the page.
         $this->register($this->alice)->set('entry.type', 'income')->set('entry.category', $groceries->id)->assertDontSee($refund);
+    }
+
+    public function test_a_line_never_counts_another_way_than_the_form_warned(): void
+    {
+        $groceries = $this->common('food.groceries');
+        $salary = $this->common('work.salary');
+        $refund = 'Sous une catégorie de dépenses, de l’argent reçu compte comme un remboursement : il diminue les dépenses de cette catégorie, et n’est pas un revenu.';
+        $less = 'Sous une catégorie de revenus, de l’argent dépensé diminue les revenus de cette catégorie, et n’est pas compté dans les dépenses.';
+        $again = ' Validez de nouveau pour l’enregistrer.';
+        $stale = 'L’avertissement affiché sur la catégorie ne vaut plus pour cette saisie.'.$again;
+        $entry = fn (string $type, Category $category, string $amount, string $label): Testable => $this->register($this->alice, ['saisir' => '1'])
+            ->set('entry.type', $type)->set('entry.account', $this->courant->id)->set('entry.category', $category->id)->set('entry.amount', $amount)->set('entry.label', $label);
+        $send = fn (Testable $page, array $updates) => $page->update(calls: [['method' => 'add', 'params' => [], 'path' => '']], updates: $updates);
+        $before = $this->written();
+
+        // The type changed and the entry validated in one go — in either direction —, or the category itself sent with
+        // the validation: the form had warned of nothing. Nothing is written; it warns, and asks again.
+        $page = $entry('expense', $groceries, '7', 'Zorglub Exemple')->assertDontSee($refund)->assertSet('warned', null);
+        $send($page, ['entry.type' => 'income']);
+        $page->assertHasErrors('entry.category')->assertSee($refund.$again)->assertSet('warned', 'refund');
+        // In what the form says of the category, and beside the field.
+        $this->inOrder($page, [$refund, $refund.$again]);
+        $this->assertSame($before, $this->written());
+        // The warning was shown: validated again, the entry is recorded — nothing more is asked, no box to tick.
+        $page->call('add')->assertHasNoErrors()->assertSee('Remboursement enregistré sur « Courant Alice », classé en « Alimentation › Courses ».');
+
+        $page = $entry('income', $salary, '10', 'Krapotin Exemple')->assertDontSee($less);
+        $send($page, ['entry.type' => 'expense']);
+        $page->assertHasErrors('entry.category')->assertSee($less.$again)->assertDontSee($refund);
+        $page->call('add')->assertHasNoErrors()->assertSee('Revenu négatif enregistré sur « Courant Alice », classé en « Revenus d\'activité › Salaire ».');
+
+        $page = $entry('expense', $groceries, '12', 'Zorglub Autre')->assertDontSee($less);
+        $before = $this->written();
+        $send($page, ['entry.category' => $salary->id]);
+        $page->assertHasErrors('entry.category')->assertSee($less.$again);
+        $this->assertSame($before, $this->written());
+
+        // The warning shown no longer holds — the type came back with the validation: said first, as well.
+        $page = $entry('income', $groceries, '5', 'Zorglub Retour')->assertSee($refund)->assertSet('warned', 'refund');
+        $send($page, ['entry.type' => 'expense']);
+        $page->assertHasErrors('entry.category')->assertSee($stale)->assertDontSee($refund)->assertSet('warned', null);
+        $this->assertSame($before, $this->written());
+        $page->call('add')->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Courant Alice », classée en « Alimentation › Courses ».');
+
+        // What the form warned of is kept by the server: the browser cannot say for it that it warned.
+        $page = $entry('expense', $groceries, '7', 'Zorglub Forgé');
+        $this->assertThrows(fn () => $page->set('warned', 'refund'), CannotUpdateLockedPropertyException::class);
+        // Fields that are no text — a forged request — read as empty ones: no type and no category warn of nothing, no
+        // amount is one to come; all are refused as they were.
+        $before = $this->written();
+        foreach (['entry.type' => [['income'], null], 'entry.category' => [[$salary->id], null], 'entry.amount' => [['7'], 'refund']] as $field => [$forged, $warned]) {
+            $entry('income', $groceries, '7', 'Zorglub Forgé')->set($field, $forged)->assertSet('warned', $warned)->call('add')->assertHasErrors($field);
+        }
+        // A closed form warns of nothing: it never records a line that counts by the other kind.
+        $closed = $this->register($this->alice)->set('entry.type', 'income')->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
+            ->set('entry.amount', '3')->set('entry.label', 'Zorglub Fermé')->assertDontSee($refund);
+        $closed->call('add')->assertHasErrors('entry.category');
+        $closed->call('add')->assertHasErrors('entry.category');
+        $this->assertSame($before, $this->written());
+    }
+
+    public function test_a_nil_amount_is_never_said_to_be_a_refund_nor_an_income_made_smaller(): void
+    {
+        $groceries = $this->common('food.groceries');
+        $salary = $this->common('work.salary');
+        $refund = 'Sous une catégorie de dépenses, de l’argent reçu compte comme un remboursement';
+        $less = 'Sous une catégorie de revenus, de l’argent dépensé diminue les revenus';
+        $stale = 'L’avertissement affiché sur la catégorie ne vaut plus pour cette saisie. Validez de nouveau pour l’enregistrer.';
+        $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.type', 'income')->set('entry.category', $groceries->id);
+
+        // No amount yet: the warning is that of an amount that counts. A nil one counts nowhere (R-19): no warning, in any
+        // writing of nothing, and the entry is recorded as what it is.
+        $page->assertSee($refund);
+        foreach (['0', '0,00', '0.0', ' 0 '] as $nothing) {
+            $page->set('entry.amount', $nothing)->assertDontSee($refund)->assertDontSee($less)->assertSet('warned', null);
+        }
+        $page->set('entry.label', 'Zorglub Nul')->call('add')->assertHasNoErrors()
+            ->assertSee('Opération de montant nul enregistrée sur « Courant Alice », classée en « Alimentation › Courses ».')
+            ->assertDontSee('Remboursement enregistré')->assertDontSee('Revenu enregistré');
+        $page->set('entry.type', 'expense')->set('entry.category', $salary->id)->set('entry.amount', '0')->set('entry.label', 'Zorglub Nul')->assertDontSee($less)->assertDontSee($refund)
+            ->call('add')->assertHasNoErrors()
+            ->assertSee('Opération de montant nul enregistrée sur « Courant Alice », classée en « Revenus d\'activité › Salaire ».')
+            ->assertDontSee('Revenu négatif enregistré')->assertDontSee('Dépense enregistrée');
+        // Neither of the two lines is a refund, an income or an expense: they count in no total (R-19).
+        $this->assertSame([TransactionNature::Nil, TransactionNature::Nil], Transaction::query()->withNature()->where('label', 'Zorglub Nul')->get()->map(fn (Transaction $line) => $line->nature())->all());
+
+        // The warning shown for an amount to come does not hold for a nil one typed with the validation — and the reverse:
+        // no warning shown for a nil amount, and one that counts typed with the validation. Said first, either way.
+        $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.type', 'income')->set('entry.category', $groceries->id)
+            ->set('entry.label', 'Zorglub Rien')->assertSee($refund);
+        $before = $this->written();
+        $page->update(calls: [['method' => 'add', 'params' => [], 'path' => '']], updates: ['entry.amount' => '0,00']);
+        $page->assertHasErrors('entry.category')->assertSee($stale)->assertDontSee($refund);
+        $this->assertSame($before, $this->written());
+        $page->call('add')->assertHasNoErrors()->assertSee('Opération de montant nul enregistrée sur « Courant Alice », classée en « Alimentation › Courses ».');
+
+        $page->set('entry.category', $groceries->id)->set('entry.amount', '0')->set('entry.label', 'Zorglub Rien')->assertDontSee($refund);
+        $before = $this->written();
+        $page->update(calls: [['method' => 'add', 'params' => [], 'path' => '']], updates: ['entry.amount' => '5']);
+        $page->assertHasErrors('entry.category')->assertSee($refund)->assertSee('Validez de nouveau pour l’enregistrer.');
+        $this->assertSame($before, $this->written());
+        $page->call('add')->assertHasNoErrors()->assertSee('Remboursement enregistré sur « Courant Alice », classé en « Alimentation › Courses ».');
     }
 
     public function test_the_bar_of_the_selection_comes_with_the_ticked_lines(): void

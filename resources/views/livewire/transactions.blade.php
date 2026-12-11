@@ -93,7 +93,7 @@
                 <button type="button" class="secondary" wire:click="$set('entering', '')">Fermer</button>
             </div>
             @if ($entry['type'] !== 'transfer')
-                {{-- What a category chosen here does to other lines is said before the entry is validated (R-18). --}}
+                {{-- What a category chosen here does to other lines is said before the entry is validated (R-18): add() records nothing else. --}}
                 <p class="hint" id="entry-category-note" role="status">
                     @if (($entry['category'] ?? '') === '')
                         Sans catégorie choisie, l'opération est classée automatiquement d'après son libellé, quand c'est possible.
@@ -102,11 +102,11 @@
                         @if ($announced === null)
                             Ce qu'il leur fera s'affiche ici dès que le compte, le montant et le libellé sont saisis.
                         @elseif ($following === '')
-                            <strong>Aucune autre opération ne la suivra.</strong>
+                            <strong>Aucune autre opération ne changera.</strong>
                         @else
                             <strong>{{ $following }}</strong>
                         @endif
-                        {{-- A category of the other kind changes how the line counts (R-19): said before, not found out after. --}}
+                        {{-- A category of the other kind changes how the line counts (R-19): said before, not found out after; a nil amount counts nowhere. --}}
                         @if ($crossing !== null) {{ $crossing }} @endif
                     @endif
                 </p>

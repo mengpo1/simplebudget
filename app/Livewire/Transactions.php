@@ -68,6 +68,15 @@ class Transactions extends Component
 
     private const FILTERS = ['account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'exceptional', 'future', 'sharing', 'label', 'search', 'sort', 'direction'];
 
+    /** What a category chosen at entry does to the other lines of its label when it changes none of them, as record() counts it. */
+    private const NO_OTHER = [0, 0, 0];
+
+    /** What the entry form warns of when the category chosen is of the other kind than the entry (R-19). */
+    private const CROSSING = [
+        'refund' => 'Sous une catégorie de dépenses, de l’argent reçu compte comme un remboursement : il diminue les dépenses de cette catégorie, et n’est pas un revenu.',
+        'less' => 'Sous une catégorie de revenus, de l’argent dépensé diminue les revenus de cette catégorie, et n’est pas compté dans les dépenses.',
+    ];
+
     #[Url(as: 'compte')]
     public string $account = '';
 
@@ -129,10 +138,11 @@ class Transactions extends Component
     public array $entry = ['type' => 'expense', 'on' => '', 'account' => '', 'to' => '', 'amount' => '', 'label' => '', 'category' => ''];
 
     /**
-     * What the entry form last said of the category chosen in it (R-18): how many other lines would take it, and
-     * how many would be classified again without taking it; null when it had nothing to say.
+     * What the entry form last said of the category chosen in it (R-18): how many other lines would take it, how
+     * many would be classified otherwise or left without a category, and how many would keep theirs with another
+     * provenance; null when it had nothing to say.
      *
-     * @var array{0: int, 1: int}|null
+     * @var array{0: int, 1: int, 2: int}|null
      */
     #[Locked]
     public ?array $announced = null;
@@ -140,6 +150,10 @@ class Transactions extends Component
     /** The entry that was counted for — its account, the way its money goes, its label, its category —, as countedFor() names it. */
     #[Locked]
     public ?string $announcedFor = null;
+
+    /** What the entry form last warned of, a category of the other kind than the entry (R-19): a key of CROSSING, or null. */
+    #[Locked]
+    public ?string $warned = null;
 
     /** The line whose detail and actions are shown under it, one at a time. */
     public ?string $detailId = null;
@@ -279,6 +293,8 @@ class Transactions extends Component
 
         if ($this->entry['type'] === 'transfer') {
             $to = $this->recordable('entry.to', (string) $this->entry['to']);
+            // A transfer takes no category: what the form said of one, for the entry it was before, is not what it does.
+            $this->asAnnounced(self::NO_OTHER, null, null);
             $this->attempt('entry.to', fn () => Transfer::between($account, $to, $amount, CarbonImmutable::parse($this->entry['on']), $label));
             $this->notice = "Virement de « {$account->name} » vers « {$to->name} » enregistré.";
         } else {
@@ -288,15 +304,11 @@ class Transactions extends Component
             $this->attempt('entry.category', function () use ($account, $cents, $label, $category, &$done) {
                 $done = DB::transaction(function () use ($account, $cents, $label, $category) {
                     $done = $this->record($account, $cents, $this->entry['on'], $label, $category);
-                    // A category chosen here is a choice made by hand: other lines of the same label follow it (R-18).
-                    // What it does to them is said before it is done: when the form has not said it — the label was
-                    // typed after the category and sent with the validation, or the lines changed since —, nothing
-                    // is written, and it says it first.
-                    $said = $category === null ? null : $this->countedFor($account, $cents, $label, $category);
-                    if (array_sum($done['others']) > 0 && [$done['others'], $said] !== [$this->announced, $this->announcedFor]) {
-                        [$this->announced, $this->announcedFor] = [$done['others'], $said];
-                        throw ValidationException::withMessages(['entry.category' => self::followingSaid($done['others'], done: false).' Validez de nouveau pour l’enregistrer.']);
-                    }
+                    // A category chosen here is a choice made by hand: it may change other lines of the same label
+                    // (R-18), and the way the entry counts (R-19). Both are said before they are done: when the form
+                    // has not said them — a field was typed and sent with the validation, or the lines changed
+                    // since —, nothing is written, and it says them first.
+                    $this->asAnnounced($done['others'], $category === null ? null : $this->countedFor($account, $cents, $label, $category), self::crossingOf($cents, $category));
 
                     return $done;
                 });
@@ -577,6 +589,7 @@ class Transactions extends Component
         // The detail is the one of a line of this page: an identifier put there by the browser shows nothing.
         $detail = $this->detailId === null ? null : $lines->firstWhere('id', $this->detailId);
         $this->announce();
+        $this->warn($categories);
 
         // How the common expenses of the page are split, for a member of a household: nothing for anybody else, nor on any other line.
         $members = Sharing::members();
@@ -609,26 +622,75 @@ class Transactions extends Component
             'detail' => $detail,
             'origin' => $detail === null ? [] : $this->origin($detail),
             'following' => $this->announced === null ? null : self::followingSaid($this->announced, done: false),
-            'crossing' => $this->crossing($categories),
+            'crossing' => $this->warned === null ? null : self::CROSSING[$this->warned],
         ]);
     }
 
+    /** A field of the entry as the browser sends it: one that is missing, or is no text, reads as an empty one. */
+    private function typed(string $field): string
+    {
+        return is_string($value = Arr::get($this->entry, $field)) ? $value : '';
+    }
+
     /**
-     * What the entry form says when the category chosen in it is of the other kind than the entry: such a line
-     * counts by its category, not by its sign (R-19) — said before the entry is validated.
+     * What the open entry form warns of when the category chosen in it is of the other kind than the entry: such
+     * a line counts by its category, not by its sign (R-19). Kept, as what is announced is: add() records nothing
+     * the form has not said. An amount not typed yet is taken for one that counts.
      *
      * @param  Collection<int, Category>  $categories
      */
-    private function crossing(Collection $categories): ?string
+    private function warn(Collection $categories): void
     {
-        $chosen = $this->entering === '1' && is_string($this->entry['category'] ?? null) ? $categories->firstWhere('id', $this->entry['category']) : null;
+        $this->warned = null;
+        if ($this->entering !== '1' || ! in_array($this->typed('type'), ['expense', 'income'], true)) {
+            return;
+        }
+        try {
+            $nil = Money::parse($this->typed('amount')) === 0;
+        } catch (InvalidArgumentException) {
+            $nil = false;
+        }
+        $this->warned = self::crossingOf($nil ? 0 : ($this->typed('type') === 'income' ? 1 : -1), $categories->firstWhere('id', $this->typed('category')));
+    }
 
+    /**
+     * How an entry counts when its category is of the other kind: a key of CROSSING, or null. A nil amount counts
+     * nowhere (R-19): it is neither a refund nor an income made smaller.
+     */
+    private static function crossingOf(int $cents, ?Category $category): ?string
+    {
         return match (true) {
-            $chosen === null => null,
-            $this->entry['type'] === 'income' && $chosen->kind === CategoryKind::Expense => 'Sous une catégorie de dépenses, de l’argent reçu compte comme un remboursement : il diminue les dépenses de cette catégorie, et n’est pas un revenu.',
-            $this->entry['type'] === 'expense' && $chosen->kind === CategoryKind::Income => 'Sous une catégorie de revenus, de l’argent dépensé diminue les revenus de cette catégorie, et n’est pas compté dans les dépenses.',
+            $category === null => null,
+            $cents === 0 => null,
+            $cents > 0 && $category->kind === CategoryKind::Expense => 'refund',
+            $cents < 0 && $category->kind === CategoryKind::Income => 'less',
             default => null,
         };
+    }
+
+    /**
+     * What an entry does is what the form said it would do — to the other lines of its label (R-18), to the way
+     * it counts under a category of the other kind (R-19) — or nothing is written: the form says it, and the
+     * entry is validated again. That holds for what was said and is no longer so: lines that would not change
+     * any more, a warning that no longer applies. Nothing said and nothing done asks for no second validation.
+     *
+     * @param  array{0: int, 1: int, 2: int}  $others  what the entry does to the other lines, as record() counts it
+     * @param  string|null  $for  the entry, as countedFor() names it; null without a category
+     * @param  string|null  $crossing  how the entry counts, as crossingOf() names it
+     */
+    private function asAnnounced(array $others, ?string $for, ?string $crossing): void
+    {
+        $said = $this->announced ?? self::NO_OTHER;
+        if ($others === $said && ($others === self::NO_OTHER || $for === $this->announcedFor) && $crossing === $this->warned) {
+            return;
+        }
+        $now = array_filter([
+            $others !== self::NO_OTHER ? self::followingSaid($others, done: false) : ($said !== self::NO_OTHER ? 'Aucune autre opération ne changera, contrairement à ce qui était annoncé.' : ''),
+            $crossing !== null ? self::CROSSING[$crossing] : ($this->warned !== null ? 'L’avertissement affiché sur la catégorie ne vaut plus pour cette saisie.' : ''),
+        ]);
+        [$this->announced, $this->announcedFor, $this->warned] = [$others, $for, $crossing];
+
+        throw ValidationException::withMessages(['entry.category' => implode(' ', $now).' Validez de nouveau pour l’enregistrer.']);
     }
 
     /**
@@ -767,11 +829,13 @@ class Transactions extends Component
      * all or nothing.
      *
      * What the choice did to the other lines is looked at, not worked out a second time: the lines of that label
-     * the reader sees, before and after. Those whose category or its provenance changed either took the category
-     * chosen, or were classified again without taking it — two different choices made by hand for one label
-     * teach nothing (R-18), and the lines that had learnt the first one lose it.
+     * the reader sees, before and after. A line whose category changed either took the category chosen, or was
+     * classified otherwise or left without a category — two different choices made by hand for one label teach
+     * nothing (R-18), and the lines that had learnt the first one lose it. A line that keeps its category may
+     * hold it from elsewhere: the dictionary named it, the choice now teaches it. A line that was not there
+     * before — another member recorded it meanwhile — is not one this choice changed.
      *
-     * @return array{nature: TransactionNature, others: array{0: int, 1: int}} how the line counts, and how many other lines took its category, how many were classified again without taking it
+     * @return array{nature: TransactionNature, others: array{0: int, 1: int, 2: int}} how the line counts, and how many other lines took its category, how many were classified otherwise or left without one, how many kept theirs with another provenance
      */
     private function record(Account $account, int $cents, string $on, string $label, ?Category $category): array
     {
@@ -780,15 +844,23 @@ class Transactions extends Component
             $line->account_id = $account->id;
             $line->save();
 
-            $others = [0, 0];
+            $others = self::NO_OTHER;
             if ($category !== null) {
                 $states = fn () => Transaction::query()->where('label_key', $line->label_key)->whereKeyNot($line->id)->toBase()
-                    ->get(['id', 'category_id', 'category_source'])->mapWithKeys(fn (object $other) => [$other->id => $other->category_id.'|'.$other->category_source]);
+                    ->get(['id', 'category_id', 'category_source'])->keyBy('id');
                 $before = $states();
                 $line->categorise($category);
-                $changed = $states()->filter(fn (string $state, string $id) => $state !== $before->get($id));
-                $taken = $changed->filter(fn (string $state) => str_starts_with($state, $category->id.'|'))->count();
-                $others = [$taken, $changed->count() - $taken];
+                foreach ($states() as $id => $now) {
+                    $was = $before->get($id);
+                    if ($was === null || [$was->category_id, $was->category_source] === [$now->category_id, $now->category_source]) {
+                        continue;
+                    }
+                    $others[match (true) {
+                        $now->category_id === $was->category_id => 2,
+                        $now->category_id === $category->id => 0,
+                        default => 1,
+                    }]++;
+                }
             }
 
             return ['nature' => Transaction::query()->withNature()->findOrFail($line->id)->nature(), 'others' => $others];
@@ -799,25 +871,28 @@ class Transactions extends Component
      * What a category chosen at entry does to the other lines of the label, in words: before it is done, or
      * once done. Nothing when it changes no other line.
      *
-     * @param  array{0: int, 1: int}  $others  how many take the category, how many are classified again without taking it
+     * @param  array{0: int, 1: int, 2: int}  $others  how many take the category, how many are classified otherwise or left without one, how many keep theirs with another provenance
      */
     private static function followingSaid(array $others, bool $done): string
     {
-        [$taken, $lost] = $others;
+        [$taken, $otherwise, $kept] = $others;
+        $lines = fn (int $count): string => "{$count} autre(s) opération(s) de même libellé ";
 
         return implode(' ', array_filter([
-            $taken > 0 ? "{$taken} autre(s) opération(s) de même libellé ".($done ? 'ont suivi.' : 'suivront cette catégorie.') : '',
-            $lost > 0 ? "{$lost} autre(s) opération(s) de même libellé ".($done ? 'ont été reclassées' : 'seront reclassées').' sans prendre cette catégorie.' : '',
+            $taken > 0 ? $lines($taken).($done ? 'ont pris cette catégorie.' : 'prendront cette catégorie.') : '',
+            $otherwise > 0 ? $lines($otherwise).($done ? 'ont été classées autrement ou sont redevenues non catégorisées.' : 'seront classées autrement ou redeviendront non catégorisées.') : '',
+            $kept > 0 ? $lines($kept).($done ? 'ont gardé leur catégorie : seule la provenance de leur classement a changé.' : 'garderont leur catégorie : seule la provenance de leur classement changera.') : '',
         ]));
     }
 
     /**
      * What the category chosen in the entry form would do to the other lines of the label: how many would take
-     * it, how many would be classified again without taking it. The entry is recorded as record() does it, the
-     * lines that changed are counted, and everything is undone: the rules that will run are the ones that count,
-     * so what is said is what is done, and nothing is written. Null when the rules refuse the entry.
+     * it, how many would be classified otherwise or left without a category, how many would keep theirs with
+     * another provenance. The entry is recorded as record() does it, the lines that changed are counted, and
+     * everything is undone: the rules that will run are the ones that count, so what is said is what is done, and
+     * nothing is written. Null when the rules refuse the entry.
      *
-     * @return array{0: int, 1: int}|null
+     * @return array{0: int, 1: int, 2: int}|null
      */
     private function followers(Account $account, int $cents, string $on, string $label, Category $category): ?array
     {
@@ -844,17 +919,15 @@ class Transactions extends Component
         [$said, $for] = [$this->announced, $this->announcedFor];
         $this->announced = null;
         $this->announcedFor = null;
-        // The entry as the browser sends it: a field that is missing, or is no text, reads as an empty one.
-        $text = fn (string $field): string => is_string($value = Arr::get($this->entry, $field)) ? $value : '';
-        [$type, $on, $label] = [$text('type'), $text('on'), trim($text('label'))];
-        if ($this->entering !== '1' || ! in_array($type, ['expense', 'income'], true) || ! Str::isUuid($text('category')) || ! Str::isUuid($text('account'))
-            || $label === '' || mb_strlen($text('label')) > 255 || ! RegisterFilter::isDate($on) || Transaction::isFutureDay($on)) {
+        [$type, $on, $label] = [$this->typed('type'), $this->typed('on'), trim($this->typed('label'))];
+        if ($this->entering !== '1' || ! in_array($type, ['expense', 'income'], true) || ! Str::isUuid($this->typed('category')) || ! Str::isUuid($this->typed('account'))
+            || $label === '' || mb_strlen($this->typed('label')) > 255 || ! RegisterFilter::isDate($on) || Transaction::isFutureDay($on)) {
             return;
         }
-        $account = Account::query()->active()->find($text('account'));
-        $category = Category::query()->inService()->with('parent')->find($text('category'));
+        $account = Account::query()->active()->find($this->typed('account'));
+        $category = Category::query()->inService()->with('parent')->find($this->typed('category'));
         try {
-            $amount = Money::parse($text('amount'));
+            $amount = Money::parse($this->typed('amount'));
         } catch (InvalidArgumentException) {
             return;
         }
