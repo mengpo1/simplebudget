@@ -125,7 +125,7 @@ class Transactions extends Component
     #[Url(as: 'saisir')]
     public string $entering = '';
 
-    /** @var array{type: string, on: string, account: string, to: string, amount: string, label: string, category?: string} category: '' leaves the choice to the rules */
+    /** @var array<string, mixed> type, on, account, to, amount, label and category of the entry, as the browser sends them — a forged request may send anything; category: '' leaves the choice to the rules */
     public array $entry = ['type' => 'expense', 'on' => '', 'account' => '', 'to' => '', 'amount' => '', 'label' => '', 'category' => ''];
 
     /**
@@ -844,16 +844,17 @@ class Transactions extends Component
         [$said, $for] = [$this->announced, $this->announcedFor];
         $this->announced = null;
         $this->announcedFor = null;
-        $entry = array_map(fn (mixed $value) => is_string($value) ? $value : '', $this->entry);
-        if ($this->entering !== '1' || ! in_array($entry['type'] ?? '', ['expense', 'income'], true) || ! Str::isUuid($entry['category'] ?? '')
-            || ! Str::isUuid($entry['account'] ?? '') || trim($entry['label'] ?? '') === '' || mb_strlen($entry['label'] ?? '') > 255
-            || ! RegisterFilter::isDate($entry['on'] ?? '') || Transaction::isFutureDay($entry['on'])) {
+        // The entry as the browser sends it: a field that is missing, or is no text, reads as an empty one.
+        $text = fn (string $field): string => is_string($value = Arr::get($this->entry, $field)) ? $value : '';
+        [$type, $on, $label] = [$text('type'), $text('on'), trim($text('label'))];
+        if ($this->entering !== '1' || ! in_array($type, ['expense', 'income'], true) || ! Str::isUuid($text('category')) || ! Str::isUuid($text('account'))
+            || $label === '' || mb_strlen($text('label')) > 255 || ! RegisterFilter::isDate($on) || Transaction::isFutureDay($on)) {
             return;
         }
-        $account = Account::query()->active()->find($entry['account']);
-        $category = Category::query()->inService()->with('parent')->find($entry['category']);
+        $account = Account::query()->active()->find($text('account'));
+        $category = Category::query()->inService()->with('parent')->find($text('category'));
         try {
-            $amount = Money::parse($entry['amount'] ?? '');
+            $amount = Money::parse($text('amount'));
         } catch (InvalidArgumentException) {
             return;
         }
@@ -861,9 +862,9 @@ class Transactions extends Component
             return;
         }
 
-        $cents = $entry['type'] === 'income' ? $amount : -$amount;
-        $this->announcedFor = $this->countedFor($account, $cents, trim($entry['label']), $category);
-        $this->announced = $said !== null && $for === $this->announcedFor ? $said : $this->followers($account, $cents, $entry['on'], trim($entry['label']), $category);
+        $cents = $type === 'income' ? $amount : -$amount;
+        $this->announcedFor = $this->countedFor($account, $cents, $label, $category);
+        $this->announced = $said !== null && $for === $this->announcedFor ? $said : $this->followers($account, $cents, $on, $label, $category);
     }
 
     /**
