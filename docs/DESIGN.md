@@ -466,6 +466,8 @@ seul (§9).
 
 ### 10.1 UX-01 — socle de l'interface (2026-12-08, complété le 2026-12-09)
 
+Validé par le porteur le 2026-12-10 (AD-032), fusionné dans `main` le 2026-12-11 (PR nº 14).
+
 **Livré.** Feuille de style à jetons (§5) ; cadre commun à toutes les pages — menu latéral à partir de
 1 024 px, barre du bas et panneau « Plus » en dessous, en-tête (recherche, cloche des alertes, menu de
 l'utilisateur), lien d'évitement ; composants `x-button`, `x-card`, `x-field`, `x-table`, `x-badge`,
