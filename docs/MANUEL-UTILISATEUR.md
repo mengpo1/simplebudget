@@ -33,12 +33,12 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 
 - **Sur un écran large** (à partir de 1 024 px), le menu est à gauche : « Accueil », « Opérations »,
   « Importer », « Analyses » ; sous « Suivis », « Charges et abonnements », « Santé », « Crédits »,
-  « Patrimoine » ; sous « Organisation », « Comptes », « Catégories », « Foyer ». « Virements » est rangé
-  sous « Opérations ». Sous le menu, « Mes comptes » donne le nom de vos comptes en service : chaque nom
-  ouvre les opérations du compte.
+  « Patrimoine » ; sous « Organisation », « Comptes », « Catégories », « Foyer ». Les virements à confirmer
+  sont un onglet de l'écran « Opérations ». Sous le menu, « Mes comptes » donne le nom de vos comptes en
+  service : chaque nom ouvre les opérations du compte.
 - **Sur tablette et téléphone**, une barre en bas de l'écran porte « Accueil », « Opérations », le bouton
   « + » pour saisir une opération, « Analyses » et « Plus », qui ouvre le reste du menu.
-- **En haut de l'écran** : la recherche d'une opération par son libellé (absente sur téléphone ; l'écran
+- **En haut de l'écran** : la recherche d'une opération par son libellé ou son montant (absente sur téléphone ; l'écran
   des opérations a la sienne), la cloche des alertes avec le nombre d'alertes à traiter, et le menu à votre
   nom — « Exports », « Sécurité », « Administration » pour un administrateur, « Se déconnecter ». Sur
   tablette et téléphone, ces liens sont à la fin de « Plus ».
@@ -117,14 +117,34 @@ Menu « Comptes ». Un compte représente un compte bancaire réel : il porte se
 
 Menu « Opérations » : c'est le registre, la liste de toutes les opérations des comptes que vous voyez.
 
-- **Saisie rapide.** Bloc « Nouvelle opération » : « Type » (« Dépense », « Revenu » ou « Virement »),
-  « Date », « Compte », « Montant », « Libellé », puis « Ajouter ». Le montant se saisit sans signe : le
-  sens vient du type. Le type, la date et le compte restent en place pour l'opération suivante.
-- **Retrouver.** Filtrez par compte, type, catégorie, dates, montant ou libellé (« Recherche dans le
-  libellé ») ; triez en cliquant sur « Date », « Libellé » ou « Montant ». La colonne « Nature » dit comment
-  la ligne compte pour vous : « Revenu », « Dépense », « Remboursement », « Virement interne », « Entrée de
-  fonds », « Sortie de fonds », « Ajustement » ou « Montant nul ».
-- **Correction.** « Modifier » ouvre la ligne : type, date, compte, montant, libellé, puis « Enregistrer ».
+- **Onglets.** « Toutes », « À catégoriser », « Virements à confirmer », « Charges fixes », « Datées dans
+  le futur » : chacun ouvre la même liste, déjà filtrée, ou la page des virements. « À catégoriser » et
+  « Virements à confirmer » portent le nombre de ce qui attend une décision de votre part.
+- **Saisie rapide.** Bouton « Saisir » (le « + » de la barre du bas sur tablette et téléphone) : il ouvre
+  le bloc « Nouvelle opération » — « Type » (« Dépense », « Revenu » ou « Virement »), « Date », « Compte »,
+  « Montant », « Libellé », « Catégorie (facultative) », puis « Ajouter ». Le montant se saisit sans signe :
+  le sens vient du type. Le bloc reste ouvert, avec le type, la date et le compte, pour l'opération
+  suivante ; « Fermer » le replie. Sans catégorie, l'opération est classée automatiquement d'après son
+  libellé, quand c'est possible. Une catégorie choisie ici est un choix fait à la main (§5) : le bloc dit,
+  avant « Ajouter », combien d'autres opérations de même libellé la suivront.
+- **Retrouver.** Le champ de recherche trouve une opération par un mot de son libellé ou par son montant
+  exact, avec ou sans signe (« 45,90 »). Les flèches autour du mois font défiler les mois un à un.
+  « Filtres » ouvre les autres critères — compte, type, catégorie, dates, montants, charges fixes,
+  répartition — et le tri ; chaque filtre en vigueur est une pastille, que sa croix retire, et « Tout
+  effacer » les retire tous. Le nombre d'opérations trouvées est écrit en tête de liste.
+- **Lire une ligne.** La date, le libellé, la catégorie, le compte et le montant ; une pastille dit ce que
+  le signe ne dit pas — « Remboursement », « Revenu », « Charge fixe », « Exceptionnelle », « non
+  répartie ». Une ligne sans catégorie possible dit ce qu'elle est : « Virement interne », « Entrée de
+  fonds », « Sortie de fonds », « Ajustement ». Sur téléphone, la ligne tient sur deux lignes : le libellé
+  et le montant, puis la date, la catégorie et le compte.
+- **Détail d'une ligne.** Le bouton « … » ouvre sous la ligne son libellé en entier, sa nature, sa
+  catégorie et qui l'a choisie, sa répartition entre les membres du foyer, son origine — le fichier importé
+  et le libellé donné par la banque, ou la saisie dans l'application — et ses actions : « Modifier »,
+  « Charge fixe », « Suivre », « Exceptionnelle », « Corriger la répartition », « Supprimer ».
+- **Plusieurs lignes à la fois.** Cochez-les (sur téléphone, le bouton « Sélectionner des opérations »
+  montre les cases) : une barre propose de les catégoriser, et « Autres actions » de les marquer ou de les
+  exporter.
+- **Correction.** « Modifier », dans le détail de la ligne : type, date, compte, montant, libellé, puis « Enregistrer ».
   Une opération ne se déplace qu'entre deux comptes vus par les mêmes personnes (deux de vos comptes
   privés, ou deux comptes joints) ; sinon, supprimez-la ici et saisissez-la là. Sur une ligne d'un virement
   confirmé, seuls la date et le libellé se modifient.
@@ -230,9 +250,11 @@ Menu « Catégories » pour gérer la liste ; le classement des opérations se f
 - **Privées et communes.** Une catégorie « Commune au foyer » est vue et modifiable par tous les membres :
   c'est la seule utilisable sur un compte joint. Une catégorie « Privée » n'est vue que de vous et ne sert
   que sur vos comptes privés.
-- **Choix à la main.** Cliquez sur la catégorie de la ligne (ou sur « Non catégorisée ») et choisissez.
-  Pour plusieurs lignes : cochez-les, choisissez dans « Catégorie des opérations cochées », puis
-  « Appliquer aux cochées ». Un choix fait à la main n'est jamais remplacé automatiquement.
+- **Choix à la main.** Cliquez sur la catégorie de la ligne (ou sur « À catégoriser ») et choisissez ; sur
+  téléphone, la catégorie se change dans le détail de la ligne (bouton « … »). Pour plusieurs lignes :
+  cochez-les, choisissez la catégorie dans la barre de sélection, puis « Catégoriser ». Une catégorie
+  choisie à la saisie d'une opération est aussi un choix fait à la main. Un choix fait à la main n'est
+  jamais remplacé automatiquement.
 - **Règles automatiques.** Vous n'écrivez pas de règles. Classer une opération classe aussi les autres
   opérations de même libellé et de même sens (sortie ou entrée d'argent) que personne n'a classées à la
   main. À défaut de tel choix, un dictionnaire de mots-clés intégré propose une catégorie. Tout est calculé
@@ -252,7 +274,7 @@ Un virement n'est ni un revenu ni une dépense : il relie une sortie d'un compte
 - **Saisir un virement.** Dans « Opérations », type « Virement », avec « Depuis le compte » et « Vers le
   compte ». Les deux lignes sont créées ensemble.
 - **Relier deux opérations déjà présentes.** « Modifier » l'une d'elles, lien « La rattacher à un
-  virement ». La page « Virements » liste « Son autre moitié est peut-être » : choisissez « C'est le même
+  virement ». L'onglet « Virements à confirmer » liste « Son autre moitié est peut-être » : choisissez « C'est le même
   virement ». Si l'autre compte n'est pas dans SimpleBudget : « L'autre compte n'est pas suivi ici ».
 - **Confirmer une proposition.** Après un import, deux opérations de montants opposés, à cinq jours près,
   sur le compte importé et un de vos comptes privés sont proposées dans « Virements supposés ». Répondez « C'est un
@@ -365,12 +387,12 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   « À confirmer ». Tant que vous n'avez rien décidé, ils ne comptent nulle part.
 - **Confirmation ou refus.** « Charge fixe » (ses paiements comptent dans le reste à vivre), « Abonnement »,
   « Les deux » ou « Simple récurrence ». « Refuser » écarte la proposition, qui ne reviendra plus.
-- **Suivi à la main.** Pour une dépense non détectée : « Opérations », lien « Suivre » sur une ligne.
+- **Suivi à la main.** Pour une dépense non détectée : « Opérations », détail de la ligne (bouton « … »), « Suivre ».
 - **Ensuite.** « Paiements » montre les paiements et les variations de montant ; « Corriger » change le
   nom, la fréquence ou la nature ; « Arrêter le suivi » conserve l'historique. L'état « incertain »
   signale qu'aucun paiement n'est venu depuis plus longtemps qu'attendu : rien ne dit qu'elle est résiliée.
-- **Marque « charge fixe ».** Une opération isolée se marque dans « Opérations » : « Charge fixe », ou
-  « Marquer charges fixes » pour les lignes cochées. Ce que vous dites d'une ligne l'emporte sur la
+- **Marque « charge fixe ».** Une opération isolée se marque dans « Opérations » : « Charge fixe », dans le
+  détail de la ligne, ou « Marquer charges fixes », dans « Autres actions », pour les lignes cochées. Ce que vous dites d'une ligne l'emporte sur la
   récurrence qui la porte. Aucune dépense n'est une charge fixe d'office, ni par sa catégorie, ni parce
   qu'elle se répète.
 - **Dépense exceptionnelle.** « Exceptionnelle », ou « Marquer exceptionnelles » pour les lignes cochées.
@@ -485,7 +507,7 @@ foyer au plus.
   totalisent exactement 100 % ; un membre peut avoir 0 %. Tout membre peut définir une clé. Si elle change
   la répartition d'opérations existantes, l'écran en montre les conséquences avant « Confirmer et
   enregistrer la clé ». Une clé est remplacée, jamais effacée : voir « Historique des clés ».
-- **Répartition corrigée d'une dépense.** Dans « Opérations », sur une dépense d'un compte joint :
+- **Répartition corrigée d'une dépense.** Dans « Opérations », dans le détail d'une dépense d'un compte joint :
   « Corriger la répartition », puis « Enregistrer la répartition ». Elle remplace la clé pour cette
   opération seulement ; « Revenir à la clé » la retire.
 - **Lecture.** « Dépenses communes sur une période » donne « Mes dépenses privées » (vous seul lisez ce
@@ -508,9 +530,10 @@ foyer au plus.
 
 Un export vous remet un fichier de vos données, à ouvrir dans un tableur ou un autre programme.
 
-- **Depuis le registre.** En bas de « Opérations », bloc « Exporter » : « Exporter les opérations
-  cochées », ou « Exporter toutes les opérations filtrées », toutes pages confondues. Chaque choix existe
-  en « CSV », pour un tableur, et en « JSON ». Le fichier reprend ce que la page montre, dans le même ordre.
+- **Depuis le registre.** En bas de « Opérations », bouton « Exporter » : « Exporter toutes les opérations
+  filtrées », toutes pages confondues. Pour des lignes cochées : « Autres actions », dans la barre de
+  sélection, « Exporter les opérations cochées ». Chaque choix existe en « CSV », pour un tableur, et en
+  « JSON ». Le fichier reprend ce que la page montre, dans le même ordre.
 - **Toutes vos données.** « Exports », dans le menu à votre nom, bouton « Télécharger toutes mes données financières (JSON) » :
   comptes, catégories, opérations et leur historique, virements, remboursements de santé, charges
   récurrentes, alertes, crédits, actifs et clés de répartition. Le fichier contient exactement ce que les

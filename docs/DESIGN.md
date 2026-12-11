@@ -70,7 +70,8 @@ Cinq liens quittent le menu, sans que leur page ni leur adresse change :
   d'« Opérations », la cloche et le menu de l'utilisateur arrivent avec la structure, en UX-01 ; l'onglet
   « Virements à confirmer » en UX-02 ; la liste « À traiter » en UX-04. Tant que l'onglet n'existe pas,
   « Virements » garde un accès visible (lien transitoire, à préciser en UX-01 et à rapporter) ; il ne
-  disparaît que dans le lot qui livre son remplaçant.
+  disparaît que dans le lot qui livre son remplaçant. *Fait en UX-02 : l'onglet est livré, avec son
+  compteur, et le lien transitoire est retiré du menu (§10.2).*
 - **Un seul champ de recherche par écran** : celui de l'en-tête sur tous les écrans, sauf le registre, qui
   garde le sien dans sa barre d'outils. Sur téléphone, l'en-tête n'en porte pas.
 - **Socle d'accessibilité** : lien d'évitement en premier arrêt de tabulation, un titre de niveau 1 par page,
@@ -230,6 +231,11 @@ ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
   tableau, liens, actions et cases gardent la taille du texte (16 à 24 px), comme sur les maquettes. C'est
   moins que les 40 px de la règle, et l'écart se referme avec les écrans qui redessinent leurs lignes
   (UX-02, UX-07).
+  *Depuis UX-02 (AD-033)* : dans le registre, à toutes les largeurs, la case à cocher, la catégorie, le
+  bouton « … », les boutons de tri et les pastilles de filtre offrent une zone de 40 px de haut au moins —
+  44 × 44 px au toucher pour la case et le bouton « … ». La catégorie et les pastilles restent dessinées à
+  32 px dans cette zone, pour que la ligne garde sa hauteur. L'écart ne subsiste que dans les tableaux des
+  autres écrans (UX-07).
 - **Tableaux** : lignes denses à la souris (38 px), hautes au toucher (46 px et plus).
 - **Graphiques** : une teinte, la période étudiée en foncé et la période comparée en clair ; un seul axe ; un
   tableau à côté de chaque graphique ; pas de camembert.
@@ -413,6 +419,7 @@ Fenêtre de 390 × 844 px, au toucher.
 - **Import sur téléphone** : deux lignes visibles au premier écran, première ligne à 0,61 écran. Aucune
   cible ne porte sur cette mesure ; à reprendre en UX-06.
 - **Sélection multiple sur téléphone** : non dessinée ; la cible des cases à cocher n'y est donc pas vérifiée.
+  *Fait en UX-02 : un bouton montre les cases, dont la zone de toucher mesure 44 × 44 px (§10.2).*
 - La longueur de page du registre est calculée : les maquettes ne montrent que douze lignes.
 
 ## 8. Vérification à chaque lot
@@ -602,3 +609,121 @@ et le nombre de colonnes libellées — le reste de la pile n'est vérifié qu'e
 périmètre égal, la première réalisation valait 19,4 et 68,8. Le coût des trois lectures du cadre n'est pas
 mesuré sur un volume plus grand. Le comportement des menus sur un navigateur antérieur à 2024 n'est pas
 essayé.
+
+### 10.2 UX-02 — registre des opérations (2026-12-11)
+
+Mandaté par le porteur le 2026-12-11, depuis `main` (`eaca48d`). Choix du lot : AD-033, pris en autonomie et
+soumis au porteur avec la PR du lot.
+
+**Livré.** L'écran « Opérations » est redessiné d'après §4.1 : onglets (toutes, à catégoriser, virements à
+confirmer, charges fixes, datées dans le futur) ; saisie repliée derrière « Saisir », avec une catégorie
+facultative et l'annonce de R-18 ; barre d'outils — recherche par libellé ou par montant, mois précédent et
+suivant, « Filtres » — et pastilles des filtres en vigueur ; nombre d'opérations trouvées en tête ; lignes
+d'une seule hauteur ; bouton « … » qui ouvre le détail de la ligne, où sont le libellé en entier, l'origine de
+la ligne et toutes ses actions ; barre de sélection ; liste sur deux lignes sous 720 px. Le lien transitoire
+« Virements » quitte le menu (§2). Aucune route, permission, règle financière, migration ni fonction n'est
+modifiée ; aucun fichier JavaScript n'est ajouté ; aucun total nouveau n'apparaît (§4.1). Trois lectures sont
+nouvelles, chacune avec son test négatif (`RegisterViewsTest`) : le nombre de virements à confirmer de
+l'onglet, lu comme la page des virements ; l'origine d'une ligne (fichier importé, libellé donné par la
+banque) ; le nombre d'opérations de même libellé qui suivront une catégorie choisie à la saisie.
+
+**Choix du lot** (AD-033), pris en autonomie :
+
+- *Onglets* : cinq liens, chacun avec son adresse — quatre filtres du registre et la page des virements, qui
+  affiche les mêmes onglets. Deux compteurs : opérations à catégoriser (le chiffre du menu) et virements à
+  confirmer.
+- *Saisie* : le formulaire s'ouvre par l'adresse (`?saisir=1`), que suivent « Saisir » et le « + » de la
+  barre du bas ; il reste ouvert après un enregistrement, avec le type, la date et le compte. Le compte
+  proposé est celui du filtre, sinon le dernier employé pendant la session, sinon le seul compte en service.
+- *Annonce de R-18 à la saisie* : le nombre d'opérations qui suivront est obtenu en enregistrant l'opération
+  puis en annulant la transaction — la règle elle-même, sans second calcul. Il est écrit sous la catégorie dès
+  que les champs sont remplis ; si un enregistrement devait entraîner des opérations que le formulaire n'a pas
+  annoncées, il est refusé une fois et l'annonce prend sa place : il faut valider de nouveau.
+- *Recherche* : un mot du libellé ou, quand la saisie se lit comme un montant, le montant exact, signe
+  ignoré. Elle vit dans le filtre commun au registre et à ses exports, qui la suivent.
+- *Filtres* : derrière un bouton, dans un panneau `popover` ; chaque filtre en vigueur est une pastille que sa
+  croix retire. Les flèches font défiler les mois ; une période libre se choisit dans le panneau.
+- *Lignes* : une colonne « Date » plutôt que les groupes par jour des maquettes, pour que le tri par montant
+  ou par libellé garde une date sur chaque ligne ; la colonne « Nature » disparaît — une pastille dit ce que
+  le signe ne dit pas (« Remboursement », « Revenu », « Charge fixe », « Exceptionnelle », « non répartie »)
+  et le détail donne la nature en toutes lettres.
+- *Détail* : une ligne ouverte à la fois, sous sa ligne ; les formulaires de correction et de répartition s'y
+  ouvrent. Il ne porte pas de **note** : une opération n'a pas de champ de note, et en créer un demanderait
+  une migration, hors du périmètre des lots UX.
+- *Sélection* : la barre apparaît quand une ligne est cochée ; « Autres actions » y range les marques et
+  l'export. Sur téléphone, un bouton montre les cases.
+- *Téléphone* : deux lignes par opération — libellé et montant, puis date, catégorie et compte. La catégorie y
+  est un mot : elle se change dans le détail. Pendant une sélection, le compte cède sa place à la catégorie.
+  Un montant et une date ne sont jamais coupés.
+- *Cibles* : règle complétée en §5.2.
+- *Pictogrammes* : vingt-neuf (§5.3).
+
+**Mesures.** Ordinateur 1440 × 900, tablette 820 × 1180, téléphone 390 × 844 ; liste par défaut de 50
+opérations, tous comptes. « Avant » est le code de `main` (`eaca48d`, après UX-01) et « après » celui du lot,
+mesurés le 2026-12-11 par le même script sur la même base synthétique.
+
+| Critère de §7 | Avant | Après | Cible | Résultat |
+|---|---|---|---|---|
+| Opérations entièrement visibles au premier écran | 0 / 0 / 0 | 14 / 17 / 6 | ≥ 10 / ≥ 12 / ≥ 6 | atteint |
+| Hauteur médiane d'une ligne | 97 / 213 / 327 px | 41 / 46 / 64 px | ≤ 44 / ≤ 48 / ≤ 68 px | atteint |
+| Position de la première opération, en écrans | 0,91 / 0,94 / 2,06 | 0,34 / 0,25 / 0,39 | ≤ 0,45 / ≤ 0,40 / ≤ 0,42 | atteint |
+| Longueur de la page de 50 opérations, en écrans | 6,7 / 10,6 / 21,8 | 2,9 / 2,5 / 4,9 | ≤ 3,5 / ≤ 3,0 / ≤ 5,5 | atteint |
+| Éléments actionnables par ligne | 7,1 (8 au plus) | 3 au plus sur ordinateur et tablette, 1 sur téléphone | ≤ 3 | atteint |
+| Cibles du registre de moins de 24 × 24 px, téléphone | 0 sur 395 (93 sur 393 sur ordinateur) | 0 sur 70 (0 sur 168 sur ordinateur) | 0 | atteint |
+| Taille des cibles, téléphone | 355 sur 395 sous 44 px de haut, dont 93 sous 40 px | aucune sous 44 px sur la liste par défaut ; pastilles de filtre et « Tout effacer » à 40 px | ≥ 44 × 44 px pour les actions principales, ≥ 40 px pour les autres | atteint |
+| Cases à cocher du registre | 24 px au toucher, 18 px à la souris | zone de 44 × 44 px au toucher, de 40 × 40 px à la souris | zone de toucher ≥ 40 px | atteint |
+| Retrouver une opération par un mot et changer sa catégorie | 4 gestes, 1 saisie · 0 / 0,48 / 1,70 écran | par la recherche de l'en-tête : 3 gestes, 1 saisie · 0 (ordinateur, tablette) ; par le menu, et sur téléphone : 4 gestes, 1 saisie · 0 | ≤ 3 gestes, 2 saisies · 0 / ≤ 0,5 écran | atteint sur ordinateur et tablette ; **écart** d'un geste sur téléphone |
+| Saisir une dépense, téléphone | 4 gestes · 1,85 écran · sans catégorie | catégorie comprise, aucun défilement : 4 gestes quand le compte est connu, 6 à la première saisie d'une session à plusieurs comptes, 3 pour la saisie suivante | ≤ 4 gestes, catégorie comprise · aucun défilement | atteint quand le compte est connu ; **écart** de deux gestes sinon |
+| Annonce de R-18 avant la validation, saisie | parcours absent | annoncée sous la catégorie, et exigée par le serveur | annoncée | atteint pour la saisie ; ligne, lot et file : UX-03 |
+| Débordement horizontal de la page | 0 | 0 sur quinze états du registre aux sept largeurs, en émulation et en fenêtre redimensionnée | 0 aux sept largeurs | atteint |
+| États du registre signalés par axe-core | — | 0 sur 45 (quinze états, trois tailles) | 0 | atteint |
+
+Les valeurs « avant » de §7 datent de l'audit, avant UX-01 (140 / 164 / 302 px par ligne ; 9,5 / 8,2 / 20,6
+écrans) : UX-01 avait mis les lignes en pile sur téléphone et allongé la page à 21,8 écrans (§10.1).
+
+Autres constats :
+
+- *« Fini quand »* (`ROADMAP.md`) : chercher « 124,34 » ou un mot du libellé demande une saisie ; les
+  opérations trouvées sont entièrement dans la fenêtre, sans défilement, sur ordinateur comme sur téléphone ;
+- sur les 3 857 montants lus dans les quinze états aux sept largeurs, aucun n'est coupé, et aucune date ne
+  l'est ; le contrôle sait échouer — rejoué sur une grille essayée puis corrigée pendant le lot, il trouve 34
+  montants coupés ;
+- cibles de la liste par défaut : 393 → 168 sur ordinateur, 395 → 70 sur téléphone ; aucune sous 40 px de
+  haut aux trois tailles (354, 93 et 93 avant) ;
+- clavier, sur ordinateur : le lien d'évitement reste le premier arrêt ; seize arrêts séparent le début du
+  contenu de la première ligne ; « … » s'ouvre par Entrée, garde le focus et annonce son état, et l'arrêt
+  suivant est dans le détail ; le panneau des filtres s'ouvre par Entrée et se ferme par Échap, qui rend le
+  focus au bouton ; la recherche garde le focus pendant la frappe ;
+- l'annonce de R-18 coûte 170 à 200 ms par réponse sur le jeu de 3 585 opérations, pour 273 opérations
+  entraînées.
+
+**Écarts et conséquences à connaître.**
+
+- *Saisie sur téléphone, première opération d'une session* : six gestes au lieu de quatre quand la personne a
+  plusieurs comptes et qu'aucun n'est encore connu — le choix du compte en coûte deux. Quatre dès que le
+  compte est connu (filtre, session, compte unique), trois pour les saisies suivantes. Retenir le compte
+  au-delà de la session demanderait une préférence enregistrée, donc une migration : non fait, à arbitrer.
+- *Retrouver et recatégoriser sur téléphone* : quatre gestes au lieu de trois — l'en-tête n'y porte pas de
+  recherche (§2), il faut ouvrir « Opérations ». La recherche de catégorie de UX-03 est attendue pour le
+  reste de cette cible, partagée entre les deux lots.
+- *Note d'une ligne* : absente du détail (choix ci-dessus).
+- *Colonne « Date »* au lieu des groupes par jour des maquettes.
+- *Formulaire de saisie laissé ouvert* après un enregistrement : la liste commence plus bas tant qu'il n'est
+  pas refermé.
+- *Catégorie sur téléphone* : un mot, sans son parent, à changer dans le détail (deux touchers de plus qu'un
+  clic sur ordinateur) ; sur tablette, le chemin d'une catégorie longue est tronqué. Pendant une sélection, le
+  compte n'est pas affiché.
+- *Pastilles de filtre* : 40 px au toucher, cible des actions secondaires (§7.6).
+- *Onglets sur téléphone* : la bande, plus large que l'écran, défile seule ; la page ne défile pas de côté.
+- *Lignes à pastilles sur téléphone* : 9 des 50 lignes de la liste par défaut dépassent 64 px, jusqu'à 82 px,
+  quand leurs pastilles passent à la ligne.
+- *Page des virements* : seuls les onglets y arrivent ; ses liens de tableau gardent leur taille (UX-07).
+- *Annonce de R-18* : chaque réponse du formulaire rempli rejoue l'enregistrement puis l'annule ; les
+  compteurs internes de la base avancent sans qu'aucune ligne soit écrite.
+
+**Limites du lot.** Un seul navigateur, sans téléphone ni lecteur d'écran réels (§9). Les mesures « avant » et
+« après » sont faites le même jour sur la même base, par un script hors dépôt (§8). L'analyse statique de la
+CI ne peut pas être exécutée hors de la CI : son premier passage sur ce lot est celui de la PR. Le texte du
+mandat UX-02 préparé hors du dépôt n'a pas été transmis : le lot est réalisé d'après `ROADMAP.md`, ce
+document et AD-030 à AD-032. La grille sur deux lignes du téléphone, la hauteur des lignes et la zone des
+cibles ne sont gardées par aucun test du dépôt : elles ne sont vérifiées qu'en navigateur.

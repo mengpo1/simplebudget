@@ -208,6 +208,11 @@ svg.chart a:focus { outline: none; }
 .tabs a[aria-current="page"] { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
 .tabs a:focus-visible { outline-offset: -3px; }
 .tabs .count { margin-left: 0; }
+/* Under 1 100 px the five views of the register are wider than their column: written smaller, they fit from 720 px,
+   and the strip only scrolls on a phone. */
+@media (max-width: 1099px) {
+  .tabs a { padding: 0 var(--s2); font-size: var(--fs-sm); }
+}
 
 .register-card { padding: 0; }
 .register-card table { border: 0; border-radius: 0; }
@@ -241,13 +246,16 @@ button.chip:hover::before { background: #D5E0F7; }
 .tick { display: grid; place-items: center; width: 40px; height: 40px; margin: 0; cursor: pointer; }
 .register td.date { width: 6.5rem; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .register td.label { width: 42%; max-width: 0; }
-.register .line { display: flex; align-items: center; gap: var(--s2); min-width: 0; }
-.register .text { flex: 1 1 0; min-width: 5rem; overflow: hidden; color: var(--ink); font-size: var(--fs-md); font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+/* What marks the line stands after its label, or under it when both do not fit — never over the next column. */
+.register .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); min-width: 0; }
+.register .text { flex: 1 1 0; min-width: 5rem; overflow: hidden; color: var(--ink); font-size: var(--fs-md); font-weight: 500; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 .register .marks { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 2px var(--s1); min-width: 0; }
 .register .marks:empty { display: none; }
 .register .marks .badge.long { white-space: normal; }
+/* A removed line has no detail to give its label whole: its row does. */
+.register tr.gone .text { padding: var(--s1) 0; overflow: visible; overflow-wrap: anywhere; white-space: normal; }
 /* The name of a category starts under the heading of its column, in the button that changes it or without one. */
-.register td.category { width: 26%; max-width: 0; padding-left: 3px; overflow: hidden; color: var(--ink-2); white-space: nowrap; }
+.register td.category { width: 26%; max-width: 0; padding-left: 3px; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
 .register td.category .nature { padding-left: 9px; }
 .register td.category .from-720 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .register td.category select { max-width: 100%; }
@@ -263,9 +271,21 @@ button.cat:focus-visible { outline-offset: -3px; }
 .register td.amount.in { color: var(--positive); }
 .register > * > tr > .more { width: 48px; padding: 0 var(--s1) 0 0; text-align: right; white-space: nowrap; }
 
+/* A narrow register — a tablet held upright, a small window beside the menu — gives its room to the label: the
+   frame of the table is measured, not the window. */
+.register-card > .scroll { container-type: inline-size; }
+@container (max-width: 900px) {
+  .register > thead th, .register > tbody > tr > td { padding: 0 var(--s2); }
+  .register td.date { width: 5.5rem; }
+  .register td.account { max-width: 6.5rem; }
+  .register td.category { width: 20%; }
+  .register td.category .hint { display: none; }
+}
+
 /* The detail of a line, under it. */
 .register > tbody > tr.detail, .register > tbody > tr.detail:hover { background: var(--surface-2); }
-.register > tbody > tr.detail > td { height: auto; padding: var(--s3) var(--s4) var(--s4); white-space: normal; }
+/* No width of its own: what is opened in it — the history of a line is a table — never widens the register. */
+.register > tbody > tr.detail > td { max-width: 0; height: auto; padding: var(--s3) var(--s4) var(--s4); white-space: normal; }
 .detail dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3) var(--s4); margin: 0; }
 .detail .full { grid-column: 1 / -1; }
 .detail dt { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }

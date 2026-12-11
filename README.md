@@ -60,8 +60,9 @@ les fichiers (CSV ou OFX, 5 Mo au plus chacun) ; pour un CSV, la façon de le li
 format des dates et des montants, colonnes), proposée à partir du fichier et enregistrable comme profil ; la
 prévisualisation, où chaque ligne est dite nouvelle, déjà présente ou à trancher, et se décide une à une ; la
 confirmation, puis le rapport. Rien n'est écrit dans le registre avant la confirmation ; importer deux fois le
-même relevé ne double rien ; un import confirmé peut être annulé depuis son rapport. « Virements » pour
-confirmer ou écarter les virements supposés après un import, et pour relier deux opérations déjà présentes.
+même relevé ne double rien ; un import confirmé peut être annulé depuis son rapport. L'onglet « Virements à
+confirmer » d'« Opérations » pour confirmer ou écarter les virements supposés après un import, et pour relier
+deux opérations déjà présentes.
 
 « Catégories » pour adapter la nomenclature fournie (catégories et sous-catégories de dépenses et de revenus,
 communes au foyer ou privées), en créer, les renommer, les archiver. Chaque opération reçoit une catégorie

@@ -127,7 +127,9 @@ ajoutée en dernière position du CSV, sans déplacer les autres.
 
 `filters` : les filtres reçus **et reconnus** — `account` (identifiants des comptes nommés que voit le lecteur), `from`,
 `to`, `min_cents`, `max_cents`, `category` (`"none"`, un identifiant visible, ou `null`), `fixed`, `exceptional`, `future`,
-`sharing`, `label`, `type`, `search`, puis toujours `sort` (`date`, `amount`, `label`) et `direction` (`asc`, `desc`).
+`sharing`, `label`, `type`, `search` (le texte cherché dans le libellé ou, quand il se lit comme un montant, le montant
+exact de l'opération, signe ignoré — comme dans le registre), puis toujours `sort` (`date`, `amount`, `label`) et
+`direction` (`asc`, `desc`).
 Pour des lignes cochées : `{"selection":true,"count":<lignes exportées>,"sort":…,"direction":…}` — jamais le nombre
 d'identifiants reçus.
 
