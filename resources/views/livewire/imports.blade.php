@@ -1,9 +1,7 @@
 <div>
-    <h1>Imports</h1>
+    <h1>Importer</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
+    <x-result :message="$notice" />
 
     @if ($accounts->isEmpty())
         <p class="card">Pour importer un relevé, <a href="{{ route('accounts') }}">créez d'abord un compte</a>.</p>
@@ -39,9 +37,9 @@
     @if ($drafts->isNotEmpty())
         <h2>Imports à terminer</h2>
         @error('drafts') <p class="error" role="alert">{{ $message }}</p> @enderror
-        <table>
+        <x-table label="Imports à terminer">
             <thead>
-                <tr><th>Reçu le</th><th>Compte</th><th>Fichier</th><th>État</th><th></th></tr>
+                <tr><th>Reçu le</th><th>Compte</th><th>Fichier</th><th>État</th><th><span class="sr">Actions</span></th></tr>
             </thead>
             <tbody>
                 @foreach ($drafts as $draft)
@@ -57,7 +55,7 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table>
+        </x-table>
         <p class="hint">Un import laissé en attente est effacé au bout de {{ \App\Models\Import::DRAFT_DAYS }} jours.</p>
     @endif
 
@@ -65,9 +63,9 @@
     @if ($history->isEmpty())
         <p class="card">Aucun import pour l'instant.</p>
     @else
-        <table>
+        <x-table label="Historique des imports">
             <thead>
-                <tr><th>Date</th><th>Compte</th><th>Fichier</th><th>Par</th><th>Résultat</th><th>État</th><th></th></tr>
+                <tr><th>Date</th><th>Compte</th><th>Fichier</th><th>Par</th><th>Résultat</th><th>État</th><th><span class="sr">Actions</span></th></tr>
             </thead>
             <tbody>
                 @foreach ($history as $import)
@@ -82,7 +80,7 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table>
+        </x-table>
         @include('livewire.partials.pages', ['pages' => $history, 'what' => 'import(s)'])
     @endif
 </div>

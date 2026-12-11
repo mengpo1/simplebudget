@@ -4,10 +4,7 @@
 <div>
     <h1>Crédits</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
-    @error('loans') <p class="error" role="alert">{{ $message }}</p> @enderror
+    <x-result :message="$notice" :error="$errors->first('loans')" />
 
     <p class="hint">
         Chaque mensualité reste une seule opération bancaire, comptée une fois dans vos dépenses : un crédit n'ajoute aucune opération et ne change aucun total.
@@ -120,7 +117,7 @@
             @if ($loans->isEmpty())
                 <p class="hint">Aucun crédit n'est suivi sur les comptes que vous voyez.</p>
             @else
-                <div class="scroll"><table class="plain">
+                <x-table class="plain" label="Vos crédits">
                     <thead>
                         <tr>
                             <th>Crédit</th><th>Compte</th><th class="amount">Capital restant dû retenu</th><th class="amount">Capital restant dû théorique</th>
@@ -172,7 +169,7 @@
                             </tr>
                         @endforeach
                     </tbody>
-                </table></div>
+                </x-table>
                 <p class="hint">
                     <strong>Retenu</strong> : s'il existe un constat, le dernier constat moins le capital des seules échéances dont le paiement est daté par la banque
                     après lui ; sinon la valeur d'après les paiements. Son origine est toujours dite, avec ce qui la fragilise : estimation, historique incomplet, incohérence.
@@ -286,7 +283,7 @@
                 @if ($observations->isEmpty())
                     <p class="hint">Aucun constat n'est saisi pour ce crédit.</p>
                 @else
-                    <div class="scroll"><table class="plain">
+                    <x-table class="plain" label="Constats du capital restant dû">
                         <thead><tr><th>Date du constat</th><th class="amount">Capital restant dû constaté</th><th>Saisi par</th><th>Actions</th></tr></thead>
                         <tbody>
                             @foreach ($observations as $observed)
@@ -302,7 +299,7 @@
                                 </tr>
                             @endforeach
                         </tbody>
-                    </table></div>
+                    </x-table>
                 @endif
                 <form wire:submit="saveObservation('{{ $open->id }}')" wire:key="observation-form-{{ $observingId }}">
                     <div class="row">
@@ -325,7 +322,7 @@
                 </form>
 
                 <h3>Payé, remboursé, coût</h3>
-                <div class="scroll"><table class="plain">
+                <x-table class="plain" label="Payé, remboursé, coût">
                     <thead>
                         <tr>
                             <th>Origine du chiffre</th><th class="amount">Mensualités réellement payées</th><th class="amount">Capital remboursé</th>
@@ -370,7 +367,7 @@
                             @endforeach
                         </tr>
                     </tbody>
-                </table></div>
+                </x-table>
                 <p class="hint">
                     Coût financier = intérêts + assurance + frais. Les mensualités payées sont celles des opérations bancaires rapprochées, y compris pour une échéance
                     partiellement payée ; la répartition des échéances payées est lue dans

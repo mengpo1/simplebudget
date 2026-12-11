@@ -157,7 +157,8 @@ class AccountsPageTest extends TestCase
 
         $this->page($this->alice)->call('unarchive', $joint->id);
         $this->assertFalse($joint->refresh()->isArchived());
-        $this->actingAs($this->alice)->get('/')->assertSee('Compte commun');
+        // In the page itself, after the menu: « Mes comptes » says the name too, and must not be what answers.
+        $this->actingAs($this->alice)->get('/')->assertSeeInOrder(['<main', 'Compte commun'], false);
     }
 
     public function test_only_the_owner_says_whether_an_account_counts_as_available_cash(): void

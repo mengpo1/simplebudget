@@ -81,9 +81,9 @@
 
         <section class="card">
             <h2>Totaux</h2>
-            <table class="plain">
+            <x-table class="plain" label="Totaux des deux périodes">
                 <thead>
-                    <tr><th></th><th class="amount">{{ $heads[0] }}</th><th class="amount">{{ $heads[1] }}</th><th class="amount">Écart</th><th class="amount">Variation</th></tr>
+                    <tr><th><span class="sr">Total</span></th><th class="amount">{{ $heads[0] }}</th><th class="amount">{{ $heads[1] }}</th><th class="amount">Écart</th><th class="amount">Variation</th></tr>
                 </thead>
                 <tbody>
                     @foreach ($totals as [$name, $before, $after, $listing])
@@ -96,7 +96,7 @@
                         </tr>
                     @endforeach
                 </tbody>
-            </table>
+            </x-table>
             <p class="hint">Les dépenses et les sorties de fonds sont données en montants dépensés, remboursements déduits. Écart : seconde période moins la première. La variation n'est pas calculée quand la première vaut zéro. Les virements entre vos comptes ne sont ni revenus ni dépenses ; les ajustements restent à part.</p>
         </section>
 
@@ -108,7 +108,7 @@
                 @else
                     <p class="legend"><span><span class="swatch soft"></span>{{ $heads[0] }}</span><span><span class="swatch"></span>{{ $heads[1] }}</span></p>
                     @php($largest = max([1, ...array_column($rows, 'first'), ...array_column($rows, 'second')]))
-                    <table class="plain">
+                    <x-table class="plain" :label="$title">
                         <thead>
                             <tr><th>Catégorie</th><th aria-hidden="true"></th><th class="amount">{{ $heads[0] }}</th><th class="amount">{{ $heads[1] }}</th><th class="amount">Écart</th><th class="amount">Variation</th></tr>
                         </thead>
@@ -138,7 +138,7 @@
                                 @endforeach
                             @endforeach
                         </tbody>
-                    </table>
+                    </x-table>
                 @endif
             </section>
         @endforeach
@@ -148,7 +148,7 @@
             @if ($split === [])
                 <p class="hint">Aucune dépense sur cette période.</p>
             @else
-                @include('livewire.partials.ranked-bars', ['heading' => 'Catégorie', 'rows' => $split])
+                @include('livewire.partials.ranked-bars', ['heading' => 'Catégorie', 'label' => 'Répartition des dépenses par catégorie', 'rows' => $split])
             @endif
         </section>
 
@@ -162,7 +162,7 @@
             @endif
             <details>
                 <summary>Voir les chiffres</summary>
-                <table class="plain">
+                <x-table class="plain" label="Dépenses et revenus de chaque mois">
                     <thead>
                         <tr><th>Mois</th><th class="amount">Dépenses effectuées</th><th class="amount">Revenus encaissés</th></tr>
                     </thead>
@@ -175,7 +175,7 @@
                             </tr>
                         @endforeach
                     </tbody>
-                </table>
+                </x-table>
             </details>
         </section>
     @endif

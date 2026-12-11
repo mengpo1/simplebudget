@@ -11,10 +11,7 @@
         · <a href="{{ route('imports') }}">Tous les imports</a>
     </p>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
-    @error('import') <p class="error" role="alert">{{ $message }}</p> @enderror
+    <x-result :message="$notice" :error="$errors->first('import')" />
 
     @if ($import->isDraft() && $mapping)
         {{-- Step 2: how to read the CSV file --}}
@@ -72,7 +69,7 @@
 
             @if ($sample)
                 <h3>Début du fichier, lu ainsi</h3>
-                <table>
+                <x-table label="Début du fichier, lu ainsi">
                     <thead>
                         <tr>@foreach ($sample['columns'] as $column)<th>{{ $column }}</th>@endforeach</tr>
                     </thead>
@@ -81,7 +78,7 @@
                             <tr>@foreach ($cells as $cell)<td>{{ $cell }}</td>@endforeach</tr>
                         @endforeach
                     </tbody>
-                </table>
+                </x-table>
 
                 @php($columnOptions = $sample['columns'])
                 <h3>Colonnes</h3>
@@ -208,8 +205,8 @@
                      says nothing against a setting. --}}
                 @php($chosenThousands = $settings['thousands_separator'] ?? '')
                 @if (isset($thousandsOptions[$fileThousands]) && $fileThousands !== $chosenThousands)
-                    <p class="notice" role="status">D'après les montants de ce fichier, le séparateur de milliers est
-                        « {{ $thousandsOptions[$fileThousands] }} »@if ($chosenThousands !== ''), et non celui indiqué ci-dessus. Vérifiez ce réglage : il n'est pas modifié à votre place.@else. Indiquez-le ci-dessus : il n'est pas choisi à votre place.@endif</p>
+                    <x-message type="info" role="status">D'après les montants de ce fichier, le séparateur de milliers est
+                        « {{ $thousandsOptions[$fileThousands] }} »@if ($chosenThousands !== ''), et non celui indiqué ci-dessus. Vérifiez ce réglage : il n'est pas modifié à votre place.@else. Indiquez-le ci-dessus : il n'est pas choisi à votre place.@endif</x-message>
                 @elseif ($chosenThousands === '')
                     <p class="hint">Les montants de ce fichier ne suffisent pas à proposer le séparateur de milliers : indiquez-le
                         (« Aucun » si cette banque écrit 1234,56 sans rien entre les milliers).</p>
@@ -254,7 +251,7 @@
 
             @if ($invalid > 0)
                 {{-- Never mixed with the lines left out by choice or with the duplicates: these could not be read, or not imported yet. --}}
-                <div class="notice warning">
+                <x-message type="warning">
                     <p @if ($import->isDraft()) role="alert" @endif><strong>{{ $invalid }} ligne(s) sur {{ $summary['lines'] }} {{ $import->isDraft() ? 'ne peuvent pas être importées' : 'n\'ont pas été importées' }} :
                         {{ $import->isDraft() ? 'elles ne seront pas écrites dans le registre.' : 'elles ne sont pas dans le registre.' }}</strong>
                         Ce ne sont ni des lignes ignorées par choix, ni des doublons. Les totaux et la période ci-dessous ne les comptent pas.</p>
@@ -272,10 +269,10 @@
                             <button type="button" wire:click="remap">Modifier la lecture du fichier</button>
                         @endif
                     </div>
-                </div>
+                </x-message>
             @endif
 
-            <table class="summary">
+            <x-table class="summary" label="Rapport de l’import">
                 <tbody>
                     <tr><th>Lignes du fichier</th><td class="amount">{{ $summary['lines'] }}</td>
                         <th>Période couverte</th><td>{{ $summary['from'] ? 'du '.$summary['from']->format('d/m/Y').' au '.$summary['to']->format('d/m/Y') : '—' }}</td></tr>
@@ -290,7 +287,7 @@
                     <tr><th>Supprimées précédemment</th><td class="amount">{{ $classes[RowMatch::Deleted->value] ?? 0 }}</td>
                         <th>Lignes invalides</th><td class="amount">{{ $classes[RowMatch::Invalid->value] ?? 0 }}</td></tr>
                 </tbody>
-            </table>
+            </x-table>
 
             <p>
                 <strong>{{ $import->isDraft() ? 'En confirmant' : 'Résultat' }} :</strong>
@@ -334,8 +331,8 @@
                     <label class="inline"><input type="checkbox" wire:model.live="withoutInvalid">
                         J'importe ce relevé sans ses {{ $invalid }} ligne(s) invalide(s) : je sais qu'elles ne seront pas dans le registre.</label>
                 @elseif ($invalid > 0)
-                    <p class="error" role="alert">Aucune ligne de ce relevé ne peut être importée : il n'y a rien à confirmer.
-                        {{ $import->format === 'csv' ? 'Modifiez la lecture du fichier, ou abandonnez cet import.' : 'Abandonnez cet import.' }}</p>
+                    <x-message type="error" role="alert">Aucune ligne de ce relevé ne peut être importée : il n'y a rien à confirmer.
+                        {{ $import->format === 'csv' ? 'Modifiez la lecture du fichier, ou abandonnez cet import.' : 'Abandonnez cet import.' }}</x-message>
                 @endif
                 <div class="actions">
                     <button type="button" wire:click="confirm" wire:loading.attr="disabled" wire:target="confirm" @disabled(($outcomes['undecided'] ?? 0) > 0 || ($invalid > 0 && ! $withoutInvalid))>Confirmer l'import</button>
@@ -389,7 +386,7 @@
             </div>
         </div>
 
-        <table>
+        <x-table label="Lignes du relevé">
             <thead>
                 <tr><th>Nº</th><th>Date</th><th>Libellé du relevé</th><th class="amount">Montant</th><th>Comparaison avec le registre</th><th>{{ $import->isDraft() ? 'Décision' : 'Résultat' }}</th></tr>
             </thead>
@@ -452,7 +449,7 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table>
+        </x-table>
         @include('livewire.partials.pages', ['pages' => $rows, 'what' => 'ligne(s)'])
     @endif
 </div>

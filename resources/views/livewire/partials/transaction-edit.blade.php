@@ -82,7 +82,7 @@
     @endif
 
     <h3>Historique</h3>
-    <table>
+    <x-table label="Historique de l’opération">
         <thead>
             <tr>
                 <th>Quand</th>
@@ -115,5 +115,5 @@
                 </tr>
             @endforeach
         </tbody>
-    </table>
+    </x-table>
 </section>

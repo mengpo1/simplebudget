@@ -212,6 +212,7 @@
                 @else
                     @include('livewire.partials.ranked-bars', [
                         'heading' => 'Dépenses par catégorie',
+                        'label' => 'Où va l’argent : dépenses par catégorie',
                         'rows' => array_map(fn (array $row) => [
                             'name' => $row['category']?->name ?? 'Non catégorisé',
                             'amount' => -$row['total'],

@@ -1,9 +1,7 @@
 <div>
     <h1>Catégories</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
+    <x-result :message="$notice" />
 
     <p class="hint">Chaque opération porte une catégorie au plus. Les catégories <strong>communes</strong> sont vues et modifiables
         par tous les membres de votre foyer, et seules utilisables sur les comptes joints. Vos catégories <strong>privées</strong>
@@ -56,7 +54,7 @@
 
     @foreach (['expense' => 'Dépenses', 'income' => 'Revenus'] as $kind => $title)
         <h2 style="margin-top: 1.5rem">{{ $title }}</h2>
-        <table class="categories">
+        <x-table class="categories" :label="'Catégories de '.mb_strtolower($title)">
             <thead>
                 <tr>
                     <th>Catégorie</th>
@@ -95,6 +93,6 @@
                     <tr><td colspan="3">Aucune catégorie.</td></tr>
                 @endforelse
             </tbody>
-        </table>
+        </x-table>
     @endforeach
 </div>

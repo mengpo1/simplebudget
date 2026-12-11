@@ -2,17 +2,14 @@
 @use('App\Finance\RegisterFilter')
 
 <div>
-    <h1>Transactions</h1>
+    <h1>Opérations</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
-    @error('register') <p class="error" role="alert">{{ $message }}</p> @enderror
+    <x-result :message="$notice" :error="$errors->first('register')" />
 
     @if ($inService->isEmpty())
         <p class="card">Pour saisir des opérations, <a href="{{ route('accounts') }}">créez d'abord un compte</a>.</p>
     @else
-        <form wire:submit="add" class="card entry">
+        <form wire:submit="add" class="card entry" id="saisie">
             <h2>Nouvelle opération</h2>
             <div class="row">
                 <div>
@@ -209,7 +206,7 @@
                 Un choix fait à la main n'est jamais remplacé.</p>
         </section>
 
-        <table class="register">
+        <x-table class="register" label="Opérations">
             <thead>
                 <tr>
                     @foreach (['date' => 'Date', 'label' => 'Libellé'] as $column => $title)
@@ -316,7 +313,7 @@
                     @endif
                 @endforeach
             </tbody>
-        </table>
+        </x-table>
 
         <p class="pages">
             {{ $lines->total() }} opération(s) · page {{ $lines->currentPage() }} sur {{ $lines->lastPage() }}

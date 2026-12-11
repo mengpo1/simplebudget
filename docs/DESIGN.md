@@ -222,6 +222,14 @@ ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
   menus et à la barre de sélection.
 - **Cibles** : 40 px de haut au minimum. Sur téléphone, les actions principales et la barre du bas offrent
   une cible d'au moins 44 × 44 px.
+  *Précisé en UX-01 (AD-032 ; accepté provisoirement par le porteur le 2026-12-10, l'objectif ci-dessus
+  étant conservé)* : sous 1 024 px, barre du bas, boutons et champs
+  mesurent 44 px, et les actions d'une ligne de tableau 40 px ; un lien de texte ou une case à cocher d'une
+  ligne de tableau n'y descend jamais sous 24 px (seuil du critère 2.5.8 des WCAG 2.2). À partir de
+  1 024 px, à la souris, boutons, champs et entrées du menu mesurent 40 px ou plus ; dans les lignes de
+  tableau, liens, actions et cases gardent la taille du texte (16 à 24 px), comme sur les maquettes. C'est
+  moins que les 40 px de la règle, et l'écart se referme avec les écrans qui redessinent leurs lignes
+  (UX-02, UX-07).
 - **Tableaux** : lignes denses à la souris (38 px), hautes au toucher (46 px et plus).
 - **Graphiques** : une teinte, la période étudiée en foncé et la période comparée en clair ; un seul axe ; un
   tableau à côté de chaque graphique ; pas de camembert.
@@ -246,6 +254,12 @@ Noms Lucide employés par les maquettes : `arrow-down`, `arrow-up`, `bell`, `cha
 `house`, `info`, `landmark`, `list`, `lock`, `menu`, `pencil`, `plus`, `repeat`, `search`, `tag`,
 `trending-up`, `triangle-alert`, `upload`, `users`, `x`. Un pictogramme ajouté dans un lot vient du même jeu,
 à la même version, et complète la ligne de `THIRD_PARTY_NOTICES.md`.
+
+Depuis UX-01, l'application en emploie vingt-cinq, tous dans le composant `<x-icon>` : vingt-deux de ceux des
+maquettes et trois ajoutés pour le menu — `arrow-left-right` (lien transitoire « Virements »), `settings`
+(« Administration ») et `log-out` (« Se déconnecter »). Les sept autres des maquettes (`arrow-down`,
+`arrow-up`, `chevron-left`, `chevron-right`, `ellipsis`, `funnel`, `pencil`) arrivent avec les écrans qui les
+emploient.
 
 ## 6. Maquettes
 
@@ -394,7 +408,8 @@ Fenêtre de 390 × 844 px, au toucher.
   de période de 38 × 38 px. Sur les autres pages : aides « Définition » de 24 × 24 px, liens de tableau à
   28 px, choix de l'import à 30 px, onglets de période à 34 px. Aucune cible mesurée n'est sous 24 × 24 px. La règle
   des 40 px et celle des lignes de 38 px à la souris ne se tiennent pas ensemble pour une cible placée dans
-  une ligne : à trancher en UX-01, et à rapporter au porteur comme écart ou comme règle précisée.
+  une ligne : à trancher en UX-01, et à rapporter au porteur comme écart ou comme règle précisée. *Fait en
+  UX-01 : règle précisée en §5.2, écart rapporté en §10.1.*
 - **Import sur téléphone** : deux lignes visibles au premier écran, première ligne à 0,61 écran. Aucune
   cible ne porte sur cette mesure ; à reprendre en UX-06.
 - **Sélection multiple sur téléphone** : non dessinée ; la cible des cases à cocher n'y est donc pas vérifiée.
@@ -442,3 +457,146 @@ Fenêtre de 390 × 844 px, au toucher.
   éléments graphiques. Les deux bleus actuels sont conservés tels que validés ; chaque graphique est doublé
   de son tableau. À réexaminer à la passe d'accessibilité de UX-08.
 - **Séparateur de milliers à l'import** : traité par IMPORT-01 (AD-031) ; limites restantes dans `FINANCE.md` §5.
+
+## 10. Réalisé, lot par lot
+
+Ce qui a été livré, mesuré et laissé en écart. Les mesures « après » sont refaites par les scripts de l'audit,
+hors dépôt, sur le même jeu synthétique que `design/mesures-de-depart.md` (§8) ; elles valent pour Chromium
+seul (§9).
+
+### 10.1 UX-01 — socle de l'interface (2026-12-08, complété le 2026-12-09)
+
+**Livré.** Feuille de style à jetons (§5) ; cadre commun à toutes les pages — menu latéral à partir de
+1 024 px, barre du bas et panneau « Plus » en dessous, en-tête (recherche, cloche des alertes, menu de
+l'utilisateur), lien d'évitement ; composants `x-button`, `x-card`, `x-field`, `x-table`, `x-badge`,
+`x-message`, `x-result`, `x-icon` ; pages d'erreur en français ; contrôle des textes affirmés absents (§8).
+Aucune route, permission, règle financière, migration ni fonction n'est modifiée, et le contenu des écrans
+n'est pas refondu. Le cadre fait trois lectures, chacune avec son test négatif : le nombre d'alertes à
+traiter, que l'ancien menu affichait déjà, le nombre d'opérations à catégoriser et le nom des comptes en
+service. Le 2026-12-09, d'après le mandat du porteur : tableaux écrits en pile avec le nom de leurs colonnes
+sous 720 px, messages d'IMPORT-01 dans le design system, contrôle de ce que les pages affichent avant et
+après le lot.
+
+**Choix du lot** (AD-032), validés par le porteur le 2026-12-10 avec six arbitrages de clôture :
+
+- *Un seul menu dans la page*, placé par la feuille de style : colonne sur un écran large, panneau `popover`
+  ouvert par « Plus » en dessous. Il faut un navigateur de 2024 ou plus récent (Chrome 114, Safari 17,
+  Firefox 125).
+- *« Virements »* garde un lien, sous « Opérations », jusqu'à l'onglet de UX-02 (§2).
+- *Tableaux* : chaque tableau passe par `x-table`, qui le nomme. À partir de 720 px il garde ses colonnes et,
+  plus large que son cadre, y défile seul ; le cadre s'atteint au clavier. Sous 720 px, chaque ligne est
+  écrite en pile et chaque valeur suit l'en-tête de sa colonne, que `x-table` lit dans le tableau et transmet
+  à la feuille de style : la page ne défile pas de côté, aucun montant n'est à chercher en faisant glisser le
+  tableau et aucun ne se lit sans son libellé. Ne portent pas de libellé : les actions d'une ligne, qui
+  prennent toute la largeur, une cellule qui couvre plusieurs colonnes, une colonne sans en-tête, l'en-tête
+  d'une ligne et une cellule vide, qui n'est pas affichée. Le rapport d'un import, seul tableau sans ligne
+  d'en-têtes, écrit chaque chiffre à côté de son nom. La liste sur deux lignes du téléphone (§5.2) reste à
+  faire, écran par écran.
+- *Messages* : le résultat d'une action s'affiche dans une zone toujours présente, tenue en haut de la
+  fenêtre sous l'en-tête, sur les douze pages qui agissent sans recharger, administration comprise. Il est
+  visible sans défiler, mais en haut de la fenêtre et non à côté de la ligne où l'on a agi. Un refus
+  interrompt la lecture, une réussite attend ; les deux zones sont voisines, jamais l'une dans l'autre.
+- *Messages d'un import* (IMPORT-01, AD-031) : l'avertissement des lignes qui ne peuvent pas être
+  importées, le message sur le séparateur de milliers que montre le fichier et le refus d'un relevé sans rien
+  à confirmer sont des messages du design system (`x-message`, types `warning`, `info` et `error`) : mêmes
+  mots, mêmes annonces, même place, fond et bord épais de l'avertissement conservés, un pictogramme en plus.
+- *Rien de plus que ce que le lot emploie* : les composants n'ont pas d'option sans usage, et la feuille de
+  style n'a pas de règle en attente d'un écran à venir ; chaque lot ajoutera ce dont il se sert.
+- *Feuille de style* : son adresse change avec le fichier, pour qu'un navigateur n'habille pas les pages
+  d'une version avec les styles d'une autre.
+- *Cibles* : règle précisée en §5.2.
+- *Pages d'erreur* : sans menu et sans aucune lecture en base, identiques pour tous.
+
+**Mesures.** Ordinateur 1440 × 900, tablette 820 × 1180, téléphone 390 × 844. Les mesures « après » sont
+toutes refaites le 2026-12-09, sur l'état final du lot.
+
+| Critère de §7 | Avant | Après | Cible | Résultat |
+|---|---|---|---|---|
+| Message de résultat visible sans défiler après une catégorisation | non | oui, 42 mesures sur 42 : une ligne, dix lignes une à une, dix lignes cochées, deux passes de reclassement, aux trois tailles | oui, tous parcours, trois tailles | atteint |
+| Part du premier écran du téléphone occupée par la navigation | 40 %, 338 px | 14,3 %, 121 px (en-tête 61, barre du bas 60) | ≤ 15 % | atteint |
+| Touchers pour atteindre n'importe quel écran, sur téléphone | 1, dans un menu de 16 liens | 1 (barre du bas, cloche) ou 2 (« Plus », dont le panneau tient dans la fenêtre) | ≤ 2 | atteint |
+| Taille des cibles, téléphone, quinze écrans | 397 sur 404 sous 44 px (registre) | barre du bas 59 px ; boutons et champs 44 px ; actions de ligne 40 px ; 250 liens de tableau à 28 px et 66 cases à 24 px | 44 px, 40 px pour les autres | **écart** : liens de tableau et cases |
+| Tableaux lus en pile sans libellé de colonne | 47 | 0 : sous 720 px, les 46 tableaux à ligne d'en-têtes sont en pile avec le nom de leurs colonnes, et le rapport d'un import écrit chaque chiffre à côté de son nom | 0 | atteint |
+| Débordement horizontal de la page | 5 écrans entre 641 et 1 024 px | 0 sur quinze écrans, à dix-sept largeurs de 360 à 1 440 px, dont les sept de §7.4 | 0 aux sept largeurs | atteint |
+| Arrêts de tabulation avant le contenu | 17 | 1 par le lien d'évitement ; 21 ou 22 en tabulant sans l'activer | 1, le lien d'évitement | atteint, lecture validée par le porteur (AD-032, A5) |
+| Pages par défaut signalées par axe-core | 8 sur 75 | 0 sur 75 | 0 | atteint |
+
+Autres constats, hors critères :
+
+- les quatorze parcours de l'audit (douze tâches, variantes 2b et 11b) aboutissent aux trois tailles ; sur la
+  somme des treize parcours de §7.3, 120 gestes sur ordinateur (122 avant), 125 sur téléphone (122 avant) et
+  125 sur tablette ;
+- hauteur défilée sur cette même somme : 31,2 → 19,6 écrans sur ordinateur, 106,7 → 87,3 sur téléphone, 25,4
+  sur tablette (non mesurée avant), sans qu'aucun écran ait été redessiné ; tâche la plus coûteuse, rattacher
+  un remboursement de santé : 7,0 → 5,4 et 18,8 → 17,6 ;
+- aucun arrêt de tabulation sans anneau de focus sur 120 mesurés (3 avant) ;
+- les trois lectures du cadre coûtent trois requêtes et 3 ms environ par page sur le jeu de 3 585 opérations.
+
+**Contrôles demandés par le mandat du 2026-12-09.** Le code d'avant le lot (`8e82b7f`) puis celui du lot, le
+même jour, sur la même base synthétique :
+
+- *Ce que les pages affichent* : 46 pages lues par cinq utilisateurs aux trois tailles, soit 138 lectures.
+  Mêmes réponses du serveur ; 5 097 montants avant comme après, aucun perdu ni ajouté ; 390 pourcentages, de
+  même ; aucune des 2 352 dates perdue (24 de plus, dans le nom donné aux tableaux du patrimoine) ; les seules
+  lignes de texte perdues sont les trois titres renommés et trois phrases qui disaient « transactions » ; le
+  cadre n'affiche aucun montant.
+- *Montants des tableaux* (747 sur vingt pages) : à l'ouverture de la page, hors de vue dans un tableau plus
+  large que son cadre — 16 → 11 sur ordinateur, 93 → 89 sur tablette, 0 → 0 sur téléphone ; lus en pile sans
+  libellé — 725 → 0 sur téléphone.
+- *Routes et fonctions* : 45 routes avant, 45 après, identiques (méthode, adresse, nom, action, intergiciels)
+  ; `app/` ne reçoit que quatre titres de page ; ni le moteur d'import, ni les modèles, ni les calculs, ni les
+  migrations, ni la configuration ne sont touchés.
+- *Cadre* : pour quatre utilisateurs, sur ordinateur et sur téléphone, les noms de « Mes comptes » sont ceux
+  des comptes en service de la page des comptes, le compteur du menu est le nombre d'opérations que liste le
+  filtre « non catégorisées » du registre (215, 132, 10 et 0 selon l'utilisateur) et celui de la cloche le
+  nombre d'alertes à traiter ; aucun nom d'un compte privé d'un autre utilisateur n'est écrit sur huit pages.
+- *Avertissements d'un import* (relevé synthétique à lignes invalides, trois tailles) : l'avertissement garde
+  son fond, son bord épais de 6 px et son annonce, gagne un pictogramme et commence plus haut dans la page —
+  311 → 248 px sur ordinateur, 380 → 240 sur tablette, 680 → 292 sur téléphone ; la case d'acceptation aussi —
+  905 → 738, 1 014 → 887, 2 707 → 1 415 ; la confirmation reste refusée tant que la case n'est pas cochée, et
+  le rapport garde l'avertissement.
+- *Imports* : les deux parcours d'import de l'audit aboutissent aux trois tailles, avec le même résultat que
+  dans la première réalisation ; un relevé synthétique de seize colonnes se lit sur téléphone avec le nom de
+  chaque colonne.
+
+**Écarts et conséquences à connaître.**
+
+- *Cibles dans les lignes de tableau* : sous l'objectif de 40 px (tableau ci-dessus). Sur ordinateur, quinze
+  écrans et 1 439 cibles mesurés : boutons, champs et en-tête à 40 px, entrées du menu à 44 px (noms de « Mes
+  comptes » : 32 px) ; dans les lignes de tableau, 273 liens à 16 px, 637 actions à 24 px et 66 cases à
+  18 px, à la taille du texte comme sur les maquettes (§7.6).
+- *Pages longues sur téléphone* : la pile rend aux pages à peu près leur longueur d'avant le lot — 149,7
+  écrans sur la somme des vingt-cinq écrans par défaut, contre 157,5 avant et 106,3 dans la première
+  réalisation, qui gardait les colonnes ; dix des dix-huit écrans de l'audit dépassent toujours six écrans de
+  téléphone (objectif de UX-07 : aucun). Trois écrans s'allongent de plus d'un demi-écran : le registre
+  (20,6 → 21,8 écrans), les alertes (9,2 → 9,9) et les catégories (9,1 → 9,7), où les actions d'une ligne
+  mesurent désormais 40 px. C'est le prix de montants tous lisibles sans faire glisser un tableau ; la liste
+  sur deux lignes de chaque écran le refermera.
+- *Tableaux larges sur tablette et sur ordinateur* : 89 des 747 montants de tableau sur tablette (santé,
+  charges, crédits, patrimoine) et 11 sur ordinateur (crédits) sont hors de vue à l'ouverture de la page et
+  s'atteignent en faisant défiler le tableau dans son cadre ; ils étaient 93 et 16 avant le lot.
+- *Un toucher de plus sur téléphone* pour les écrans hors de la barre du bas : 122 → 125 gestes sur la somme
+  des parcours (un toucher de plus pour importer, catégories, santé et comptes ; deux gestes de moins à
+  l'import, dus à IMPORT-01 et non à ce lot). C'est le prix de la navigation validée en Q1.
+- *Arrêts de tabulation* : sans le lien d'évitement, le menu compte plus d'arrêts qu'avant (21 ou 22 contre
+  17), et chaque tableau en ajoute un, celui de son cadre.
+- *Texte plus petit* : 15 px au lieu de 16, 13 px au lieu de 14,4 dans les tableaux — l'échelle de §5.2.
+- *Dérogations du contrôle des textes absents* : sept, dans quatre fichiers de test, au lieu des quatre
+  dans trois fichiers prévues par AD-030. Les trois de plus portent sur un libellé retiré par IMPORT-01,
+  écrit après le rapport d'audit. Aucune assertion n'est retirée ni réécrite.
+- *Accueil sur téléphone* : le bandeau « Actions récentes vous concernant » et le choix de la période
+  précèdent toujours le titre ; le contenu de l'accueil est l'objet de UX-04.
+
+**Limites du lot.** Un seul navigateur, sans téléphone ni lecteur d'écran réels (§9). L'émulation du
+téléphone ne révèle pas un débordement horizontal : la mesure retenue est le balayage des largeurs dans une
+fenêtre redimensionnée. Un défaut n'a été vu qu'en navigateur — le panneau « Plus » resté ouvert quand la
+fenêtre s'élargit au-delà de 1 024 px masquait le contenu ; il est corrigé par la feuille de style, et aucun
+test du dépôt ne le garde. Les mesures « avant » datent du 2026-12-06 et les mesures « après » du 2026-12-09 :
+la date du jour et IMPORT-01 les séparent ; le contrôle de ce que les pages affichent compare, lui, les deux
+codes le même jour. Les libellés des piles sont écrits par la feuille de style : leur lecture par un lecteur
+d'écran n'est pas essayée, et les tests du dépôt ne gardent de la feuille de style que le cadre qui défile
+et le nombre de colonnes libellées — le reste de la pile n'est vérifié qu'en navigateur. La version du
+2026-12-08 de cette section donnait 20,0 et 70,2 écrans défilés : la variante 11b y était comptée à tort ; à
+périmètre égal, la première réalisation valait 19,4 et 68,8. Le coût des trois lectures du cadre n'est pas
+mesuré sur un volume plus grand. Le comportement des menus sur un navigateur antérieur à 2024 n'est pas
+essayé.

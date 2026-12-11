@@ -4,10 +4,7 @@
 <div>
     <h1>Charges et abonnements</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
-    @error('recurrences') <p class="error" role="alert">{{ $message }}</p> @enderror
+    <x-result :message="$notice" :error="$errors->first('recurrences')" />
 
     <p class="hint">
         Une dépense récurrente revient à une fréquence identifiable. Vous dites ce qu'elle est : une <strong>charge fixe</strong> — ses paiements
@@ -32,7 +29,7 @@
         <section class="card">
             <h2>À confirmer ({{ $proposals->count() }})</h2>
             <p class="hint">Détectées dans vos opérations, sur plusieurs paiements de suite. Tant que vous n'avez rien décidé, elles ne comptent nulle part.</p>
-            <table class="plain">
+            <x-table class="plain" label="Dépenses récurrentes à confirmer">
                 <thead>
                     <tr><th>Libellé</th><th>Compte</th><th>Fréquence</th><th class="amount">Dernier paiement</th><th>Montants</th><th>Décision</th></tr>
                 </thead>
@@ -58,7 +55,7 @@
                         </tr>
                     @endforeach
                 </tbody>
-            </table>
+            </x-table>
         </section>
     @endif
 
@@ -82,7 +79,7 @@
         @if ($listed->isEmpty())
             <p class="hint">Rien à afficher ici. Une dépense récurrente se confirme ci-dessus quand elle est détectée, ou se crée depuis une opération du registre (« Suivre »).</p>
         @else
-            <table class="plain">
+            <x-table class="plain" label="Charges et abonnements suivis">
                 <thead>
                     <tr>
                         <th>Nom</th><th>Catégorie et compte</th><th>Fréquence</th>
@@ -135,7 +132,7 @@
                         @endif
                     @endforeach
                 </tbody>
-            </table>
+            </x-table>
         @endif
     </section>
 
@@ -153,7 +150,7 @@
             @if ($open['changes'] === [])
                 <p class="hint">{{ $open['steady'] ? 'Aucun changement de prix constaté.' : 'Le montant varie d’un paiement à l’autre : il n’y a pas de prix établi dont suivre les changements.' }}</p>
             @else
-                <table class="plain">
+                <x-table class="plain" label="Variations de montant">
                     <thead><tr><th>Date</th><th class="amount">Ancien montant</th><th class="amount">Nouveau montant</th><th class="amount">Écart</th><th class="amount">Variation</th><th>Nature</th></tr></thead>
                     <tbody>
                         @foreach (array_reverse($open['changes']) as $change)
@@ -167,11 +164,11 @@
                             </tr>
                         @endforeach
                     </tbody>
-                </table>
+                </x-table>
             @endif
 
             <h3>Derniers paiements</h3>
-            <table class="plain">
+            <x-table class="plain" label="Derniers paiements">
                 <thead><tr><th>Date</th><th>Libellé</th><th class="amount">Montant</th></tr></thead>
                 <tbody>
                     @foreach ($payments as $payment)
@@ -182,7 +179,7 @@
                         </tr>
                     @endforeach
                 </tbody>
-            </table>
+            </x-table>
 
             <h3>Décisions</h3>
             <ul class="hint">

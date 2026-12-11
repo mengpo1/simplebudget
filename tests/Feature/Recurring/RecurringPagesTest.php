@@ -301,7 +301,7 @@ class RecurringPagesTest extends TestCase
             ->assertSeeInOrder(['Nouvelle récurrence détectée', '« Electra Energie » revient à une fréquence mensuelle : 4 paiements de suite, le dernier de '.$this->euros('70,90').' le 12/06/2026. Montants variables.'])
             ->assertSeeInOrder(['Abonnement potentiel', 'Compte commun', '« Bailleur Exemple » revient à une fréquence mensuelle'])
             ->assertSee('Inhabituel ne veut pas dire anormal')
-            ->assertDontSee('Salle Zen')->assertDontSee('fraude avérée');
+            ->assertDontSee('Salle Zen')->assertDontSee('fraude avérée'); // harness:absent-on-purpose an unusual payment is never worded as a proven fraud
         $unusual = Alert::query()->where('type', 'unusual_payment')->sole();
         // Each alert leads to the lines it is about.
         $page->assertSeeHtml('/transactions?compte='.$this->checking->id.'&amp;libelle=HYPER%20DU%20CENTRE&amp;du=2026-06-13&amp;au=2026-06-13');
@@ -340,10 +340,10 @@ class RecurringPagesTest extends TestCase
         // An alert about a line that was removed goes out of sight with it.
         $this->paid['shop'][7]->refresh()->delete();
         $this->alertsPage($this->alice, ['etat' => 'all'])->assertDontSee('Dépense inhabituelle');
-        // The menu tells how many wait, on every page.
+        // The header tells how many wait, on every page.
         Alert::query()->where('type', 'price_increase')->sole()->decide(AlertState::Open);
-        $this->actingAs($this->alice)->get('/comptes')->assertOk()->assertSee('Alertes (1)');
-        $this->actingAs($this->carol)->get('/comptes')->assertOk()->assertSee('Alertes')->assertDontSee('Alertes (');
+        $this->actingAs($this->alice)->get('/comptes')->assertOk()->assertSee('aria-label="Alertes : 1 à traiter"', false);
+        $this->actingAs($this->carol)->get('/comptes')->assertOk()->assertSee('aria-label="Alertes : aucune à traiter"', false)->assertDontSee('Alertes : 1 à traiter');
     }
 
     public function test_alerts_of_others_are_out_of_sight_and_out_of_reach(): void
@@ -355,6 +355,8 @@ class RecurringPagesTest extends TestCase
         // Bob reads the alert of the joint account and those of his own account, and answers them.
         $bob = $this->alertsPage($this->bob)->assertSee('Les alertes à traiter (2)')->assertSee('Bailleur Exemple')->assertSee('Salle Zen')
             ->assertDontSee('Streamflix')->assertDontSee('HYPER')->assertDontSee('Electra')->assertDontSee('Courant Alice');
+        // The bell of every page counts those two and none of the alerts of Alice's own account.
+        $this->actingAs($this->bob)->get('/exports')->assertOk()->assertSee('aria-label="Alertes : 2 à traiter"', false);
         foreach ([['decide', [$private->id, 'confirmed']], ['decide', [$private->id, 'handled']], ['exceptional', [$private->id]]] as [$action, $arguments]) {
             $this->alertsPage($this->bob)->call($action, ...$arguments)->assertNotFound();
         }
@@ -365,6 +367,8 @@ class RecurringPagesTest extends TestCase
 
         foreach ([$this->carol, User::factory()->admin()->create()] as $other) {
             $this->alertsPage($other, ['etat' => 'all'])->assertSee('Aucune alerte.')->assertDontSee('Bailleur')->assertDontSee('HYPER')->assertDontSee('Salle Zen');
+            // Nor does their bell count any of the alerts that still wait on the accounts of the others.
+            $this->actingAs($other)->get('/exports')->assertOk()->assertSee('aria-label="Alertes : aucune à traiter"', false)->assertDontSee('<span class="dot"', false);
             $this->alertsPage($other)->call('decide', $shared->id, 'rejected')->assertNotFound();
             $this->alertsPage($other)->call('exceptional', $private->id)->assertNotFound();
         }

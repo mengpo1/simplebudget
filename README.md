@@ -51,11 +51,11 @@ proxy, sauvegarde, restauration, mise à jour, diagnostic). L'usage quotidien es
 [manuel utilisateur](docs/MANUEL-UTILISATEUR.md).
 
 Une fois connecté : « Comptes » pour créer vos comptes (privés ou joints, avec leur solde initial), les
-archiver ou les rapprocher d'un solde constaté à la banque ; « Transactions » pour saisir dépenses, revenus et
+archiver ou les rapprocher d'un solde constaté à la banque ; « Opérations » pour saisir dépenses, revenus et
 virements, les rechercher, les filtrer et les corriger. Une opération supprimée peut être restaurée, et chaque
 ligne garde son historique.
 
-« Imports » pour alimenter le registre depuis les relevés de votre banque, en quatre étapes : le compte et
+« Importer » pour alimenter le registre depuis les relevés de votre banque, en quatre étapes : le compte et
 les fichiers (CSV ou OFX, 5 Mo au plus chacun) ; pour un CSV, la façon de le lire (séparateur, encodage,
 format des dates et des montants, colonnes), proposée à partir du fichier et enregistrable comme profil ; la
 prévisualisation, où chaque ligne est dite nouvelle, déjà présente ou à trancher, et se décide une à une ; la
@@ -67,11 +67,11 @@ confirmer ou écarter les virements supposés après un import, et pour relier d
 communes au foyer ou privées), en créer, les renommer, les archiver. Chaque opération reçoit une catégorie
 automatiquement quand son libellé est reconnu — par vos choix précédents pour le même libellé, sinon par un
 dictionnaire local — et reste « non catégorisée » dans le doute ; tout se passe sur votre installation, sans
-service externe. Dans « Transactions », la catégorie se corrige d'un clic, pour une ligne ou pour plusieurs
+service externe. Dans « Opérations », la catégorie se corrige d'un clic, pour une ligne ou pour plusieurs
 lignes cochées ; un choix fait à la main n'est jamais remplacé, pas même par un nouvel import. Les charges
 fixes se marquent de la même façon, ligne par ligne.
 
-Le « Tableau de bord » résume une période (mois ou année en cours ou précédents, ou dates libres) sur tous
+L'« Accueil » résume une période (mois ou année en cours ou précédents, ou dates libres) sur tous
 vos comptes ou sur ceux que vous cochez : revenus encaissés, dépenses effectuées, entrées et sorties de fonds,
 ajustements, et trois indicateurs distincts — solde des flux, liquidités disponibles, reste à vivre après
 charges fixes. « Analyses » compare deux mois ou deux années, catégorie par catégorie, et montre l'évolution
@@ -99,7 +99,7 @@ php artisan migrate
 
 Après la mise à jour vers le LOT-04, chaque foyer reçoit la nomenclature de catégories, et les comptes
 d'épargne sortent des liquidités disponibles (réglable dans « Comptes »). Les opérations déjà présentes
-ne sont pas classées d'office : dans « Transactions », le bouton « Classer automatiquement » le fait pour
+ne sont pas classées d'office : dans « Opérations », le bouton « Classer automatiquement » le fait pour
 toutes celles que personne n'a classées à la main.
 
 Après la mise à jour vers le LOT-05, les charges fixes déjà marquées à la main restent marquées. À la première

@@ -129,7 +129,7 @@ class SynthesisPagesTest extends TestCase
     {
         $this->actingAs($this->alice)->get('/')
             ->assertOk()
-            ->assertSee('Tableau de bord')
+            ->assertSee('<h1>Accueil</h1>', false)
             ->assertSee('Mars 2026')
             ->assertSee('Période incomplète')
             ->assertSee('La période n’est pas terminée : elle va jusqu’au 31/03/2026.')
@@ -139,8 +139,8 @@ class SynthesisPagesTest extends TestCase
             ->assertSee('Compte commun ('.$this->euros('160,00').'), Courant Alice ('.$this->euros('3 503,75').')', false)
             ->assertSeeInOrder(['Logement', $this->euros('700,00'), '96,5', 'Non catégorisé', $this->euros('25,75'), '3,5'])
             ->assertSee('1 opération(s) sans catégorie')
-            // The accounts of the reader, as before.
-            ->assertSee('Mes comptes')->assertSee('Livret Alice')
+            // The accounts of the reader, as before — in the page itself, after the menu, which names them too.
+            ->assertSeeInOrder(['<main', 'Mes comptes'], false)->assertSeeInOrder(['<main', 'Livret Alice'], false)
             ->assertDontSee('Courant Bob')->assertDontSee('555,55');
     }
 
@@ -293,7 +293,7 @@ class SynthesisPagesTest extends TestCase
             ->assertSee('Décembre 2025 : '.$this->euros('0,00').' (données incomplètes)')
             ->assertSee('Janvier 2026 : '.$this->euros('0,00'))
             ->assertDontSee('Janvier 2026 : '.$this->euros('0,00').' (')
-            ->assertDontSee('Mars 2025 :')
+            ->assertDontSee('Mars 2025 :') // harness:absent-on-purpose a month's name is computed, never written in a view: the twelve months shown here start in April 2025
             ->assertSee('Montant partiel : mois non terminé, ou antérieur aux premières données')
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=expense&amp;categorie='.$this->common('food')->id)
             ->assertSeeHtml('/transactions?du=2026-03-01&amp;au=2026-03-31&amp;type=expense&amp;categorie=none')
@@ -474,7 +474,7 @@ class SynthesisPagesTest extends TestCase
 
         foreach ([$this->alice, $this->bob] as $reader) {
             // Whole numbers to the cent; no share, no change and no bar is made up from what cannot be computed exactly.
-            $this->actingAs($reader)->get('/')->assertOk()->assertSee('Tableau de bord')->assertSee('999'."\u{202F}".'999'."\u{202F}".'999');
+            $this->actingAs($reader)->get('/')->assertOk()->assertSee('<h1>Accueil</h1>', false)->assertSee('999'."\u{202F}".'999'."\u{202F}".'999');
             $this->actingAs($reader)->get('/?periode=last-month')->assertOk()->assertSee('Février 2026');
             $this->actingAs($reader)->get('/analyses')->assertOk()->assertSee('Mars 2026 comparé à février 2026');
             $this->actingAs($reader)->get('/analyses?par=year')->assertOk()->assertSee('2026 comparé à 2025');
@@ -504,7 +504,7 @@ class SynthesisPagesTest extends TestCase
             ->assertSeeInOrder(['Reste à vivre après charges fixes', $this->euros('1 250,00'), '1 charge(s) fixe(s) payée(s)', $this->euros('700,00')])
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=funds_in')
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=funds_out')
-            ->assertDontSee('Autres catégories');
+            ->assertDontSee('Autres catégories'); // harness:absent-on-purpose every category keeps its own row: none is ever gathered under such a name
         $totals = Analysis::totals(Period::month(2026, 2));
 
         // The register, asked through the links of the page, lists the lines of each figure and no other.

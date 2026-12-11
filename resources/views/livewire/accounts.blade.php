@@ -3,14 +3,12 @@
 <div>
     <h1>Comptes</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
+    <x-result :message="$notice" />
 
     @if ($active->isEmpty())
         <p class="card">Aucun compte en service. Créez votre premier compte ci-dessous.</p>
     @else
-        <table>
+        <x-table label="Comptes en service">
             <thead>
                 <tr>
                     <th>Compte</th>
@@ -47,7 +45,7 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table>
+        </x-table>
     @endif
 
     @if ($reconciling)
@@ -138,7 +136,7 @@
                 </select>
 
                 <label class="inline"><input type="checkbox" wire:model="edit.available"> Compter son solde dans les liquidités disponibles</label>
-                <p class="hint">À décocher pour l'épargne ou l'argent mis de côté : son solde reste affiché, mais n'entre pas dans les liquidités disponibles du tableau de bord.</p>
+                <p class="hint">À décocher pour l'épargne ou l'argent mis de côté : son solde reste affiché, mais n'entre pas dans les liquidités disponibles de l'accueil.</p>
 
                 <div class="row">
                     <div>
@@ -205,7 +203,10 @@
             <p class="hint">Un compte archivé garde ses opérations et son solde ; il ne reçoit plus de nouvelles opérations.</p>
             <label class="inline"><input type="checkbox" wire:model.live="showArchived"> Afficher les {{ $archived->count() }} compte(s) archivé(s)</label>
             @if ($showArchived)
-                <table>
+                <x-table label="Comptes archivés">
+                    <thead>
+                        <tr><th>Compte</th><th>Type</th><th>Partage</th><th class="amount">Solde aujourd'hui</th><th>Actions</th></tr>
+                    </thead>
                     <tbody>
                         @foreach ($archived as $account)
                             @php($balance = $account->balanceOn())
@@ -225,7 +226,7 @@
                             </tr>
                         @endforeach
                     </tbody>
-                </table>
+                </x-table>
             @endif
         </section>
     @endif

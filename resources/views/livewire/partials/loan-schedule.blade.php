@@ -14,7 +14,7 @@
         Une ligne du compte, du montant exact de l'échéance et datée de 7 jours avant à 10 jours après elle, est proposée quand elle est la seule : rien n'est jamais rapproché d'office.
         Si le paiement diffère de l'échéance, l'écart reste affiché ; corrigez l'échéance pour qu'elle dise ce que la banque a prélevé, ou laissez l'écart visible.
     </p>
-    <div class="scroll"><table class="plain">
+    <x-table class="plain" label="Tableau d’amortissement">
         <thead>
             <tr>
                 <th>N°</th><th>Date</th><th class="amount">Restant dû avant</th><th class="amount">Capital</th><th class="amount">Intérêts</th><th class="amount">Assurance</th>
@@ -106,7 +106,7 @@
                                         ni virement confirmé, ni ajustement, ni opération datée après aujourd'hui, ni opération qui paie déjà une échéance.
                                     </p>
                                 @else
-                                    <table class="plain">
+                                    <x-table class="plain" :label="'Opérations qui peuvent payer l’échéance n° '.$instalment->number">
                                         <thead><tr><th>Date</th><th>Libellé</th><th class="amount">Montant</th><th class="amount">Écart avec l'échéance</th><th>Actions</th></tr></thead>
                                         <tbody>
                                             @foreach ($choices as $line)
@@ -119,7 +119,7 @@
                                                 </tr>
                                             @endforeach
                                         </tbody>
-                                    </table>
+                                    </x-table>
                                 @endif
                             </div>
                         </td>
@@ -127,5 +127,5 @@
                 @endif
             @endforeach
         </tbody>
-    </table></div>
+    </x-table>
 @endif

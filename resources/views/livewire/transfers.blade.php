@@ -3,12 +3,9 @@
 <div>
     <h1>Virements</h1>
     <p class="hint">Un virement entre deux comptes n'est ni un revenu ni une dépense. Il relie deux lignes du registre : une sortie d'un compte, une entrée sur l'autre.
-        Pour en saisir un nouveau, utilisez le type « Virement » des <a href="{{ route('transactions') }}">transactions</a>.</p>
+        Pour en saisir un nouveau, utilisez le type « Virement » des <a href="{{ route('transactions') }}">opérations</a>.</p>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
-    @error('transfers') <p class="error" role="alert">{{ $message }}</p> @enderror
+    <x-result :message="$notice" :error="$errors->first('transfers')" />
 
     @if ($chosen)
         <section class="card">
@@ -19,7 +16,10 @@
                 <p class="hint">Aucune opération de montant opposé, à une date proche, sur un autre de vos comptes.</p>
             @else
                 <h3>Son autre moitié est peut-être</h3>
-                <table>
+                <x-table label="Opérations qui peuvent être l’autre moitié">
+                    <thead>
+                        <tr><th>Date</th><th>Libellé</th><th>Compte</th><th class="amount">Montant</th><th><span class="sr">Actions</span></th></tr>
+                    </thead>
                     <tbody>
                         @foreach ($candidates as $candidate)
                             <tr wire:key="candidate-{{ $candidate->id }}">
@@ -31,7 +31,7 @@
                             </tr>
                         @endforeach
                     </tbody>
-                </table>
+                </x-table>
             @endif
             <div class="actions">
                 <button type="button" class="secondary" wire:click="single" wire:confirm="Enregistrer cette opération comme un virement vers ou depuis un compte qui n'est pas suivi ici ?">L'autre compte n'est pas suivi ici</button>
@@ -45,9 +45,9 @@
         <p class="card">Aucun virement supposé. Après un import, les opérations qui ressemblent aux deux moitiés d'un virement entre vos comptes sont proposées ici.</p>
     @else
         <p class="hint">Ces opérations ont des montants opposés à des dates proches, sur deux de vos comptes. Tant que vous n'avez pas confirmé, elles comptent comme une dépense et un revenu ordinaires.</p>
-        <table>
+        <x-table label="Virements supposés">
             <thead>
-                <tr><th>Date</th><th>Libellé</th><th>Compte</th><th class="amount">Montant</th><th></th></tr>
+                <tr><th>Date</th><th>Libellé</th><th>Compte</th><th class="amount">Montant</th><th><span class="sr">Actions</span></th></tr>
             </thead>
             <tbody>
                 @foreach ($suspected as $transfer)
@@ -67,7 +67,7 @@
                     @endforeach
                 @endforeach
             </tbody>
-        </table>
+        </x-table>
     @endif
 
     @if ($single->isNotEmpty())

@@ -200,10 +200,10 @@ class ImportPagesTest extends TestCase
         // The preview announces the five results apart…
         $text = fn (Testable $shown): string => (string) preg_replace('/\s+/u', ' ', strip_tags($shown->html()));
         $this->assertStringContainsString('En confirmant : 3 transaction(s) à créer, 1 rapprochée(s) d\'une opération du registre, 2 doublon(s) certain(s), 4 ignorée(s), 5 invalide(s).', $text($page));
-        $page->assertDontSee('déjà présente(s)');
+        $page->assertDontSee('déjà présente(s)'); // harness:absent-on-purpose wording retired by AD-031: it added matched lines and certain duplicates together
 
         // …and so does the report, in its sentence and line by line.
-        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertDontSee('déjà présente(s)');
+        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertDontSee('déjà présente(s)'); // harness:absent-on-purpose wording retired by AD-031, as above
         $this->assertStringContainsString('Résultat : 3 transaction(s) créée(s), 1 rapprochée(s) d\'une opération du registre, 2 doublon(s) certain(s), 4 ignorée(s), 5 invalide(s).', $text($page));
         $this->assertEquals(['created' => 3, 'matched' => 1, 'duplicate' => 2, 'skipped' => 4, 'invalid' => 5], $page->viewData('summary')['outcomes']);
         $this->assertSame(
@@ -226,7 +226,7 @@ class ImportPagesTest extends TestCase
         Livewire::actingAs($this->alice)->test(Imports::class)
             ->assertSee('2 créée(s), 0 rapprochée(s), 0 doublon(s) certain(s), 0 ignorée(s), 0 invalide(s)')
             ->assertSee('3 créée(s), 1 rapprochée(s), 2 doublon(s) certain(s), 4 ignorée(s), 5 invalide(s)')
-            ->assertDontSee('déjà présente(s)');
+            ->assertDontSee('déjà présente(s)'); // harness:absent-on-purpose wording retired by AD-031, as above
         // Bob, of the same household, does not see this account: neither its imports nor any of their counts.
         Livewire::actingAs($this->bob)->test(Imports::class)->assertSee('Aucun import pour l\'instant', false)
             ->assertDontSee('releve-mars.ofx')->assertDontSee('doublon(s) certain(s)')->assertDontSee('rapprochée(s)');

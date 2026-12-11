@@ -90,6 +90,7 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
 | Bases de production | garde-fou : `dropdb`, `DROP DATABASE`, `pg_restore --clean` limités aux bases `*_test` ; `artisan migrate`/`db:` forcés ou visant la production refusés. Aucun agent ne reçoit d'identifiants de production | `test_guard` |
 | Modifications hors périmètre | garde-fou : écriture hors du projet refusée (dépôts upstream, configuration globale de Claude Code, `.git/`) ; `make upstream` désactive le push | `test_guard` |
 | Tests désactivés ou affaiblis | `check_tests.py` (fichier supprimé, marqueur de désactivation, cas ou assertions en moins, test commenté ou neutralisé par un `return`) ; dérogation par fichier, visible dans le commit : `Tests-Weakened: <chemin> <raison>` | `test_check_tests` |
+| Affirmations d'absence qui ne peuvent plus échouer | `check_absent_texts.py` (`make check`) : un texte littéral qu'un test affirme absent d'une page (`assertDontSee`, `assertDontSeeText`, `assertDontSeeHtml`) doit exister dans ce que l'application affiche ou dans les données que les tests créent ; sinon, après un libellé renommé par exemple, l'affirmation passerait toujours. Dérogation par ligne, motivée, écrite en commentaire dans le test et valable pour un seul texte introuvable : `harness:absent-on-purpose <raison>` ; une dérogation sans objet est refusée, comme une ligne dérogée qui porte plusieurs textes introuvables (AD-030, Q6 ; AD-032) | `test_check_absent_texts` |
 | Contrôles du harnais | les autotests échouent si une protection est affaiblie (vérifié par des mutations manuelles à chaque modification du harnais ; ces mutations ne sont pas automatisées) ; affaiblir les autotests est signalé par `check_tests.py` | `test_exit_codes`, ensemble des autotests |
 | Agents de revue en lecture seule | liste `tools` restreinte dans leur définition | `check_harness.py` |
 
@@ -415,8 +416,10 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   - journaux : bornés dans `compose.production.yaml` seulement ; `compose.yaml` (développement, CI) garde le
     comportement de Docker, sans rotation ;
   - en-têtes de sécurité : posés par l'application, donc absents des fichiers que le serveur web sert
-    lui-même (feuille de style, `robots.txt`) ; la politique garde `style-src 'unsafe-inline'`, que Livewire
-    et les graphiques exigent ; pas de `Strict-Transport-Security` sans réglage du proxy ;
+    lui-même (feuille de style, `robots.txt`) ; la politique garde `style-src 'unsafe-inline'`, que Livewire,
+    les graphiques et, depuis UX-01, les en-têtes de colonne écrits devant les cellules sur téléphone exigent
+    (`x-table` ; un en-tête n'y écrit que son texte, AD-032) ; pas de `Strict-Transport-Security` sans réglage
+    du proxy ;
   - image : `COPY . .` embarque tout ce que `.dockerignore` n'écarte pas — un fichier déposé à la racine du
     dépôt part dans l'image ;
   - restauration : les secrets de double authentification sont chiffrés avec la clé d'application. Une base
@@ -440,6 +443,16 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
   l'accolade, un bloc `/** … */` détourné, une méthode rendue `private` ou, en Python, des triples guillemets.
   À l'inverse, un `/* … */` d'une ligne ou un `return;` nu ajouté dans un fichier de test est signalé et demande
   une dérogation. La revue indépendante reste nécessaire.
+- `check_absent_texts.py` est un filet de sécurité, jamais une preuve de confidentialité : il dit qu'un texte
+  affirmé absent existe quelque part dans les sources ou dans les données des tests, pas qu'il pourrait
+  s'afficher sur la page testée ni que la donnée appartient au même test ; un texte court est presque toujours
+  retrouvé. Il ne vérifie pas les arguments calculés (appel, propriété, variable reçue en paramètre) et ne lit
+  ni `assertStringNotContainsString` ni les fonctions d'appui du projet ; PHP et Blade sont lus comme du texte,
+  sans être exécutés : un texte qui ne figure que dans un commentaire HTML ou dans la valeur d'un attribut
+  d'une vue est tenu pour présent (un commentaire Blade ou PHP ne compte pas). Une dérogation vaut pour sa
+  ligne, pas pour un texte nommé : si le texte dérogé réapparaît pendant qu'un autre texte de la même ligne
+  disparaît, la ligne garde un seul texte introuvable et passe. Aucun autotest ne vérifie que `make check`
+  appelle ce contrôle. Les tests de confidentialité gardent leurs vérifications positives et négatives.
 - Les agents de revue conservent l'outil Bash pour exécuter les tests ; leur lecture seule porte sur les outils
   d'édition.
 - Réseau pendant les tests applicatifs : le client HTTP de Laravel refuse toute requête non simulée

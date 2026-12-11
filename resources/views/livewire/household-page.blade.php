@@ -11,9 +11,7 @@
 <div>
     <h1>Foyer</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
+    <x-result :message="$notice" />
 
     @if ($household === null)
         <p class="card">Vous n'appartenez à aucun foyer : il n'y a ni membres, ni dépenses communes à répartir.</p>
@@ -90,7 +88,7 @@
                                 pour {{ $spent($told['cents']) }} au total{{ $told['unassigned']['lines'] > 0 ? ', dont '.$told['unassigned']['lines'].' non répartie(s) aujourd\'hui ('.$spent($told['unassigned']['cents']).')' : '' }}.
                                 Les opérations dont la répartition a été corrigée à la main ne changent pas.
                             </p>
-                            <div class="scroll"><table class="plain">
+                            <x-table class="plain" label="Part de chaque membre avec cette clé">
                                 <thead>
                                     <tr><th>Membre</th><th class="amount">Part actuelle</th><th class="amount">Part avec cette clé</th><th class="amount">Écart</th></tr>
                                 </thead>
@@ -104,7 +102,7 @@
                                         </tr>
                                     @endforeach
                                 </tbody>
-                            </table></div>
+                            </x-table>
                             @if (collect($told['members'])->contains('current', false))
                                 <p>Une clé liste les membres actuels du foyer : sur ces opérations, la part qu'avaient les anciens membres serait répartie entre les membres actuels.</p>
                             @endif
@@ -184,7 +182,7 @@
                 </div>
 
                 <h3>Part de chaque membre</h3>
-                <div class="scroll"><table class="plain">
+                <x-table class="plain" label="Part de chaque membre">
                     <thead>
                         <tr><th>Membre</th><th class="amount">Part des dépenses communes réparties</th></tr>
                     </thead>
@@ -204,14 +202,14 @@
                             <th class="amount">{{ $spent($reading['common']) }}</th>
                         </tr>
                     </tbody>
-                </table></div>
+                </x-table>
                 <p class="hint">Les parts de tous les membres, anciens membres compris, et les dépenses non réparties totalisent les dépenses communes entières.</p>
 
                 <h3>Opérations dont la répartition est corrigée</h3>
                 @if ($reading['corrected'] === [])
                     <p class="hint">Aucune dépense commune de la période n'a de répartition corrigée à la main.</p>
                 @else
-                    <div class="scroll"><table class="plain">
+                    <x-table class="plain" label="Opérations dont la répartition est corrigée">
                         <thead>
                             <tr><th>Date</th><th>Libellé</th><th>Compte</th><th class="amount">Montant</th><th>Répartition</th><th>Corrigée par</th></tr>
                         </thead>
@@ -227,7 +225,7 @@
                                 </tr>
                             @endforeach
                         </tbody>
-                    </table></div>
+                    </x-table>
                     <p class="hint"><a href="{{ route('transactions', ['repartition' => 'corrected'] + $days) }}">Voir ces opérations dans le registre</a>, où une répartition se corrige ou revient à la clé.</p>
                 @endif
             @endif
@@ -238,7 +236,7 @@
             @if ($history === [])
                 <p class="hint">Aucune clé n'a encore été définie pour ce foyer.</p>
             @else
-                <div class="scroll"><table class="plain">
+                <x-table class="plain" label="Historique des clés">
                     <thead>
                         <tr><th>Date d'effet</th><th>Répartition</th><th>Décidée par</th><th>Décidée le</th><th>État</th></tr>
                     </thead>
@@ -268,7 +266,7 @@
                             </tr>
                         @endforeach
                     </tbody>
-                </table></div>
+                </x-table>
                 <p class="hint">Une clé n'est jamais modifiée ni effacée : elle est remplacée, et reste consultable ici avec ses membres et ses parts de l'époque.</p>
             @endif
         </section>

@@ -31,10 +31,7 @@
 <div>
     <h1>Patrimoine</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
-    @error('wealth') <p class="error" role="alert">{{ $message }}</p> @enderror
+    <x-result :message="$notice" :error="$errors->first('wealth')" />
 
     <p class="hint">
         Le patrimoine est un état à une date, jamais un flux : ce qui est possédé (patrimoine brut), ce qui est dû (dettes), et la différence (patrimoine net).
@@ -123,7 +120,7 @@
         @if (NetWorth::known($state, 'assets') === NetWorth::NONE)
             <p class="hint">Aucun élément possédé dans ce périmètre à cette date.</p>
         @else
-            <div class="scroll"><table class="plain">
+            <x-table class="plain" label="Ce qui est possédé">
                 <thead><tr><th>Classe, élément</th><th>D'où vient la valeur</th><th class="amount">Valeur au {{ $date($day) }}</th></tr></thead>
                 <tbody>
                     @foreach (NetWorth::ASSETS as $class => $label)
@@ -146,7 +143,7 @@
                     @endforeach
                     <tr><th>Patrimoine brut</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['what' => 'gross'])</strong></td></tr>
                 </tbody>
-            </table></div>
+            </x-table>
         @endif
     </section>
 
@@ -160,7 +157,7 @@
                 Le solde d'un compte n'est pas connu : il peut être à découvert, et les dettes ne sont donc pas dites nulles.
             </p>
         @else
-            <div class="scroll"><table class="plain">
+            <x-table class="plain" label="Ce qui est dû">
                 <thead><tr><th>Classe, élément</th><th>D'où vient la valeur</th><th class="amount">Dû au {{ $date($day) }}</th></tr></thead>
                 <tbody>
                     @foreach (NetWorth::DEBTS as $class => $label)
@@ -190,7 +187,7 @@
                     @endforeach
                     <tr><th>Dettes</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['what' => 'debts'])</strong></td></tr>
                 </tbody>
-            </table></div>
+            </x-table>
         @endif
         <p class="hint">
             Un crédit est compté pour son capital restant dû retenu, tel que le détaille <a href="{{ route('loans') }}">Crédits</a> : il ne se saisit pas ici.
@@ -256,7 +253,7 @@
         @if ($assets->isEmpty())
             <p class="hint">Aucun actif hors compte bancaire n'est suivi dans ce périmètre.</p>
         @else
-            <div class="scroll"><table class="plain">
+            <x-table class="plain" label="Actifs suivis">
                 <thead><tr><th>Actif</th><th>Nature</th><th>Appartenance</th><th>Suivi</th><th class="amount">Valeur au {{ $date($day) }}</th><th>Actions</th></tr></thead>
                 <tbody>
                     @foreach ($assets as $asset)
@@ -285,7 +282,7 @@
                         </tr>
                     @endforeach
                 </tbody>
-            </table></div>
+            </x-table>
         @endif
 
         @if ($open)
@@ -294,7 +291,7 @@
                 @if ($open->valuations->isEmpty())
                     <p class="hint">Aucune valorisation n'est saisie : la valeur de cet actif est inconnue, et le patrimoine qui le contient est incomplet.</p>
                 @else
-                    <div class="scroll"><table class="plain">
+                    <x-table class="plain" :label="$open->name.' — valorisations'">
                         <thead><tr><th>Date de la valorisation</th><th class="amount">Valeur</th><th>Actions</th></tr></thead>
                         <tbody>
                             @foreach ($open->valuations->reverse() as $valued)
@@ -309,7 +306,7 @@
                                 </tr>
                             @endforeach
                         </tbody>
-                    </table></div>
+                    </x-table>
                 @endif
                 <form wire:submit="saveValuation('{{ $open->id }}')" wire:key="valuation-form-{{ $valuingId }}">
                     <div class="row">
@@ -398,8 +395,8 @@
                 @endif
             </div>
         @endif
-        <div class="scroll"><table class="plain">
-            <thead><tr><th></th><th class="amount">Au {{ $date($before['day']) }}</th><th class="amount">Au {{ $date($after['day']) }}</th><th class="amount">Variation</th></tr></thead>
+        <x-table class="plain" label="Évolution du patrimoine">
+            <thead><tr><th><span class="sr">Élément</span></th><th class="amount">Au {{ $date($before['day']) }}</th><th class="amount">Au {{ $date($after['day']) }}</th><th class="amount">Variation</th></tr></thead>
             <tbody>
                 @foreach ($compared as $what => $line)
                     @php($row = $evolution['rows'][$what])
@@ -412,7 +409,7 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table></div>
+        </x-table>
 
         <h3>Patrimoine net à la fin de chaque mois</h3>
         @include('livewire.partials.columns', [
@@ -433,7 +430,7 @@
         @if (collect($history['months'])->contains(fn (array $point) => NetWorth::known($point, 'net') === NetWorth::UNKNOWN))
             <p class="hint">Sans colonne : le patrimoine net de cette date est inconnu — il n'est ni nul, ni chiffré.</p>
         @endif
-        <div class="scroll"><table class="plain">
+        <x-table class="plain" label="Patrimoine net à la fin de chaque mois">
             <thead><tr><th>Date</th><th class="amount">Patrimoine brut</th><th class="amount">Dettes</th><th class="amount">Patrimoine net</th></tr></thead>
             <tbody>
                 @foreach ($history['months'] as $point)
@@ -445,10 +442,10 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table></div>
+        </x-table>
 
         <h3>Patrimoine à la fin de chaque année</h3>
-        <div class="scroll"><table class="plain">
+        <x-table class="plain" label="Patrimoine à la fin de chaque année">
             <thead><tr><th>Date</th><th class="amount">Patrimoine brut</th><th class="amount">Dettes</th><th class="amount">Patrimoine net</th></tr></thead>
             <tbody>
                 @foreach ($history['years'] as $point)
@@ -460,7 +457,7 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table></div>
+        </x-table>
         <p class="hint">Chaque point est recalculé à sa date, à partir du registre, des valorisations et des crédits tels qu'ils sont connus aujourd'hui : aucun instantané n'est conservé.</p>
     </section>
 
@@ -473,7 +470,7 @@
                 Les comptes d'épargne de ce périmètre, déjà comptés plus haut dans la classe « Épargne » : rien n'est ajouté ici.
                 Un virement vers l'épargne reste un virement — ni une dépense, ni un revenu.
             </p>
-            <div class="scroll"><table class="plain">
+            <x-table class="plain" label="Épargne">
                 <thead><tr><th>Compte d'épargne</th><th class="amount">Solde au {{ $date($day) }}</th></tr></thead>
                 <tbody>
                     @foreach ($savings['accounts'] as $entry)
@@ -491,11 +488,11 @@
                         </strong></td>
                     </tr>
                 </tbody>
-            </table></div>
+            </x-table>
 
             @foreach ($savings['years'] as $year)
                 <h3>Mouvements de l'épargne du {{ $date($year['from']) }} au {{ $date($year['to']) }}</h3>
-                <div class="scroll"><table class="plain">
+                <x-table class="plain" :label="'Mouvements de l’épargne du '.$date($year['from']).' au '.$date($year['to'])">
                     <thead>
                         <tr>
                             <th>Compte d'épargne</th><th class="amount">Versements</th><th class="amount">Retraits</th><th class="amount">Intérêts réellement perçus</th>
@@ -514,7 +511,7 @@
                             </tr>
                         @endforeach
                     </tbody>
-                </table></div>
+                </x-table>
             @endforeach
             <p class="hint">
                 Versements : l'argent entré hors intérêts, virements reçus compris. Retraits : l'argent sorti. Intérêts réellement perçus : les opérations de ces comptes
@@ -536,7 +533,7 @@
             ])
             <details>
                 <summary>Voir les chiffres</summary>
-                <div class="scroll"><table class="plain">
+                <x-table class="plain" label="Total de l’épargne à la fin de chaque mois">
                     <thead><tr><th>Date</th><th class="amount">Total de l'épargne</th></tr></thead>
                     <tbody>
                         @foreach ($savings['months'] as $point)
@@ -550,7 +547,7 @@
                             </tr>
                         @endforeach
                     </tbody>
-                </table></div>
+                </x-table>
             </details>
         @endif
     </section>

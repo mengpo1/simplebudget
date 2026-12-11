@@ -203,7 +203,8 @@ class HouseholdPrivacyTest extends HouseholdCase
         $hers = $this->reach($this->alice);
         $this->assertSame(array_merge($his, ['transfers' => 0, 'imports' => 1, 'import rows' => 3]), $hers);
         $this->assertSame($hers, $this->reach($this->chloe));
-        $this->actingAs($this->bob->refresh())->get('/comptes')->assertOk()->assertSee('Compte commun');
+        // In the page itself, after the menu: « Mes comptes » says the name too, and must not be what answers.
+        $this->actingAs($this->bob->refresh())->get('/comptes')->assertOk()->assertSeeInOrder(['<main', 'Compte commun'], false);
         $this->get('/transactions')->assertOk()->assertSee('SALLE DE GYM');
         $this->get('/credits')->assertOk()->assertSee('Prêt du foyer');
 

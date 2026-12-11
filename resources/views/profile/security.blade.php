@@ -8,20 +8,11 @@
         <form method="POST" action="{{ route('user-password.update') }}">
             @csrf
             @method('PUT')
-            <label for="current_password">Mot de passe actuel</label>
-            <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+            <x-field label="Mot de passe actuel" name="current_password" type="password" autocomplete="current-password" required :error="$errors->updatePassword->first('current_password')" />
+            <x-field label="Nouveau mot de passe (12 caractères au moins)" name="password" type="password" autocomplete="new-password" required :error="$errors->updatePassword->first('password')" />
+            <x-field label="Confirmation" name="password_confirmation" type="password" autocomplete="new-password" required />
 
-            <label for="password">Nouveau mot de passe (12 caractères au moins)</label>
-            <input id="password" name="password" type="password" autocomplete="new-password" required>
-
-            <label for="password_confirmation">Confirmation</label>
-            <input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required>
-
-            @foreach ($errors->updatePassword->all() as $message)
-                <p class="error" role="alert">{{ $message }}</p>
-            @endforeach
-
-            <button type="submit">Modifier le mot de passe</button>
+            <x-button type="submit">Modifier le mot de passe</x-button>
         </form>
     </section>
 
@@ -44,12 +35,8 @@
             @endif
             <form method="POST" action="{{ route('two-factor.confirm') }}">
                 @csrf
-                <label for="code">Code à 6 chiffres</label>
-                <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required>
-                @foreach ($errors->confirmTwoFactorAuthentication->all() as $message)
-                    <p class="error" role="alert">{{ $message }}</p>
-                @endforeach
-                <button type="submit">Confirmer l'activation</button>
+                <x-field label="Code à 6 chiffres" name="code" inputmode="numeric" autocomplete="one-time-code" required :error="$errors->confirmTwoFactorAuthentication->first('code')" />
+                <x-button type="submit">Confirmer l'activation</x-button>
             </form>
             <form method="POST" action="{{ route('two-factor.disable') }}">
                 @csrf

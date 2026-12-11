@@ -1,6 +1,6 @@
 @use('App\Finance\Money')
 
-<x-layout title="Tableau de bord">
+<x-layout title="Accueil">
     @if ($recentAdminActions->isNotEmpty())
         <section class="notice" role="status">
             <strong>Actions récentes vous concernant</strong>
@@ -17,7 +17,7 @@
         </section>
     @endif
 
-    <h1>Tableau de bord</h1>
+    <h1>Accueil</h1>
 
     <livewire:dashboard />
 
@@ -27,7 +27,7 @@
         <p class="card">Aucun compte en service. <a href="{{ route('accounts') }}">Créer un compte</a></p>
     @else
         <p><a href="{{ route('transactions') }}">Saisir ou consulter des opérations</a> · <a href="{{ route('accounts') }}">Gérer les comptes</a></p>
-        <table>
+        <x-table label="Mes comptes">
             <thead>
                 <tr>
                     <th>Compte</th>
@@ -53,6 +53,6 @@
                     </tr>
                 @endforeach
             </tbody>
-        </table>
+        </x-table>
     @endif
 </x-layout>

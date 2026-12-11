@@ -4,10 +4,7 @@
 <div>
     <h1>Santé et remboursements</h1>
 
-    @if ($notice)
-        <p class="notice" role="status">{{ $notice }}</p>
-    @endif
-    @error('health') <p class="error" role="alert">{{ $message }}</p> @enderror
+    <x-result :message="$notice" :error="$errors->first('health')" />
 
     <p class="hint">
         Rapprocher un remboursement d'une dépense de santé relie deux opérations déjà présentes : aucune opération n'est créée,
@@ -85,10 +82,10 @@
                 @if ($rows === [])
                     <p class="hint">
                         Aucune dépense classée en Santé sur cette période. Une dépense apparaît ici dès qu'elle est classée en Santé dans les
-                        <a href="{{ route('transactions') }}">transactions</a>.
+                        <a href="{{ route('transactions') }}">opérations</a>.
                     </p>
                 @else
-                    <div class="scroll"><table class="plain">
+                    <x-table class="plain" label="Dépenses de santé">
                         <thead>
                             <tr>
                                 <th>Date</th><th>Libellé</th><th>Compte</th>
@@ -131,7 +128,7 @@
                                                 @if ($relations === [])
                                                     <p class="hint">Aucun remboursement n'est imputé à cette dépense.</p>
                                                 @else
-                                                    <table class="plain">
+                                                    <x-table class="plain" :label="'Remboursements de « '.$line->label.' »'">
                                                         <thead><tr><th>Remboursement</th><th>Organisme</th><th class="amount">Imputé</th><th>Par</th><th>État</th><th>Actions</th></tr></thead>
                                                         <tbody>
                                                             @foreach ($relations as $entry)
@@ -173,7 +170,7 @@
                                                                 </tr>
                                                             @endforeach
                                                         </tbody>
-                                                    </table>
+                                                    </x-table>
                                                 @endif
 
                                                 <form wire:submit="attachChosen">
@@ -199,7 +196,7 @@
                                                     <p class="hint">
                                                         @if ($choices === [])
                                                             Aucun remboursement disponible pour cette dépense. Une somme reçue se propose ici quand son libellé désigne l'assurance maladie
-                                                            ou une mutuelle, ou une fois classée en Santé dans les <a href="{{ route('transactions') }}">transactions</a>.
+                                                            ou une mutuelle, ou une fois classée en Santé dans les <a href="{{ route('transactions') }}">opérations</a>.
                                                         @else
                                                             Le montant proposé est le plus petit de ce qui reste du remboursement et de la dépense. Pour un remboursement déjà
                                                             imputé à cette dépense, le montant saisi remplace l'ancien.
@@ -226,7 +223,7 @@
                                 @endif
                             @endforeach
                         </tbody>
-                    </table></div>
+                    </x-table>
                 @endif
             </section>
         @endif
@@ -240,9 +237,9 @@
                     Une proposition n'est jamais appliquée seule : c'est vous qui dites qu'une somme reçue est un remboursement, en la rattachant.
                 </p>
                 @if ($refunds === [])
-                    <p class="hint">Aucun remboursement n'attend. Une somme reçue d'un autre organisme apparaît ici une fois classée en Santé dans les <a href="{{ route('transactions') }}">transactions</a>.</p>
+                    <p class="hint">Aucun remboursement n'attend. Une somme reçue d'un autre organisme apparaît ici une fois classée en Santé dans les <a href="{{ route('transactions') }}">opérations</a>.</p>
                 @else
-                    <div class="scroll"><table class="plain">
+                    <x-table class="plain" label="Remboursements à rattacher">
                         <thead>
                             <tr><th>Date</th><th>Libellé</th><th>Compte</th><th>Organisme</th><th class="amount">Reçu</th><th class="amount">Non imputé</th><th>Proposition</th></tr>
                         </thead>
@@ -293,7 +290,7 @@
                                 </tr>
                             @endforeach
                         </tbody>
-                    </table></div>
+                    </x-table>
                 @endif
             </section>
         @endif

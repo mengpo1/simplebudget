@@ -9,6 +9,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
@@ -21,6 +22,7 @@ use Livewire\Component;
  * Every rule is in App\Models\Transfer.
  */
 #[Layout('components.layout')]
+#[Title('Virements')]
 class Transfers extends Component
 {
     /** How far apart the two lines of one transfer may be dated, when the user looks for the other half. */

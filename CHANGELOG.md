@@ -10,6 +10,37 @@ jour et les limites connues de la version courante sont dans
 
 Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de version n'est pas modifié.
 
+### Modifié (UX-01, premier lot de la refonte de l'interface)
+
+- **Nouvelle structure de toutes les pages** : menu à gauche sur un écran large ; sur tablette et téléphone,
+  barre en bas de l'écran (« Accueil », « Opérations », saisir une opération, « Analyses », « Plus »). Le
+  menu compte onze entrées en trois groupes. Aucune adresse ne change, aucune fonction n'est retirée.
+- **Trois écrans changent de nom** : « Tableau de bord » devient « Accueil », « Transactions » devient
+  « Opérations », « Imports » devient « Importer ».
+- **Alertes, exports, sécurité, administration, déconnexion** quittent le menu : la cloche de l'en-tête
+  ouvre les alertes et en donne le nombre ; les quatre autres sont dans le menu au nom de la personne (à la
+  fin de « Plus » sur tablette et téléphone). « Virements » reste dans le menu, sous « Opérations ».
+- **Nouveau** : sous le menu, « Mes comptes » — le nom des comptes en service, sans montant ; à côté
+  d'« Opérations », le nombre d'opérations à catégoriser ; dans l'en-tête, une recherche d'opérations par
+  leur libellé. Chacun ne montre que ce que la personne voit déjà.
+- **Le résultat d'une action reste dans la fenêtre**, où que l'on soit dans la page, au lieu d'être écrit
+  tout en haut.
+- **Tableaux** : sur tablette et ordinateur, un tableau plus large que l'écran défile dans son cadre, avec
+  ses en-têtes de colonnes ; la page ne défile plus de côté. Sur téléphone, chaque ligne est écrite en pile
+  et chaque valeur suit le nom de sa colonne : aucun montant n'est à chercher en faisant glisser le tableau,
+  aucun ne se lit sans son libellé.
+- **Import d'un relevé** : l'avertissement des lignes qui ne peuvent pas être importées, le message sur le
+  séparateur de milliers et le refus d'un relevé sans rien à confirmer gardent leurs mots et leur place, et
+  portent un pictogramme. Sur téléphone, le rapport d'un import écrit chaque chiffre à côté de son nom.
+- **Accessibilité** : lien « Aller au contenu » en premier arrêt de tabulation, un titre principal par
+  page, focus visible partout, page courante annoncée, tableaux nommés, cibles tactiles agrandies.
+- **Pages d'erreur en français** (page introuvable, accès refusé, page expirée, trop de demandes, erreur du
+  serveur, maintenance…), sans détail technique.
+- **Navigateur** : les menus « Plus » et celui de l'utilisateur demandent un navigateur de 2024 ou plus
+  récent (Chrome ou Edge 114, Safari 17, Firefox 125).
+- Texte un peu plus petit qu'avant (15 px au lieu de 16 ; 13 px dans les tableaux), selon l'échelle validée.
+- Aucune opération de schéma, aucun changement de calcul, de permission ni d'export.
+
 ### Corrigé (IMPORT-01)
 
 - **Séparateur de milliers d'un relevé CSV** : il est proposé d'après tous les montants du fichier quand ils
