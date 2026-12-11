@@ -918,6 +918,47 @@ class RegisterViewsTest extends TestCase
         $this->assertSame($before, $this->written());
     }
 
+    public function test_two_members_of_a_joint_account_are_told_what_the_other_changed_meanwhile(): void
+    {
+        $groceries = $this->common('food.groceries');
+        $restaurants = $this->common('food.restaurants');
+        // Two lines of the label on the joint account, and one on a private account of Bob that Alice does not see.
+        $first = $this->line($this->alice, $this->joint, -3500, 'Zorglub Exemple');
+        $second = $this->line($this->bob, $this->joint, -1200, 'Zorglub Exemple');
+        $ofBob = $this->line($this->bob, $this->bobCourant, -900, 'Zorglub Exemple');
+        $alice = fn (): Testable => $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->joint->id)->set('entry.category', $groceries->id)
+            ->set('entry.amount', '8,40')->set('entry.label', 'Zorglub Exemple');
+
+        // Alice is told of the two lines she sees; meanwhile Bob enters a third one on the joint account. Three would
+        // take the category, two were said: nothing is written, the three are said, and the entry is validated again.
+        $page = $alice()->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>');
+        $this->register($this->bob, ['saisir' => '1'])->set('entry.account', $this->joint->id)->set('entry.amount', '15')->set('entry.label', 'Zorglub Exemple')->call('add')->assertHasNoErrors();
+        $third = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('amount_cents', -1500)->sole();
+        $this->actingAs($this->alice);
+        $before = $this->written();
+        $page->call('add')->assertHasErrors('entry.category')
+            ->assertSee('3 autre(s) opération(s) de même libellé prendront cette catégorie. Validez de nouveau pour l’enregistrer.');
+        $this->assertSame($before, $this->written());
+        // Bob gives the choice of his line back to nobody: he classifies it by hand, elsewhere. Said again, before anything is written.
+        $this->register($this->bob)->call('categorise', $third->id, $restaurants->id)->assertHasNoErrors();
+        $this->assertSame([['Restaurants et cafés', 'learned'], ['Restaurants et cafés', 'learned'], ['Restaurants et cafés', 'manual']], [$this->stored($first), $this->stored($second), $this->stored($third)]);
+        // His private line learns the choice he made on the joint account (R-18).
+        $this->assertSame(['Restaurants et cafés', 'learned'], $this->stored($ofBob));
+        $this->actingAs($this->alice);
+        $before = $this->written();
+        $page->call('add')->assertHasErrors('entry.category')
+            ->assertSee('2 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées. Validez de nouveau pour l’enregistrer.')
+            ->assertDontSee('prendront cette catégorie');
+        $this->assertSame($before, $this->written());
+        // Validated once more, it is done as it was last said: two choices made by hand teach nothing (R-18).
+        $page->call('add')->assertHasNoErrors()
+            ->assertSee('Dépense enregistrée sur « Compte joint », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
+        $this->assertSame([[null, null], [null, null], ['Restaurants et cafés', 'manual']], [$this->stored($first), $this->stored($second), $this->stored($third)]);
+        // The private line of Bob was never counted for Alice — two lines said, then three, then two, of the three and
+        // four that carry the label —, and her entry does not write it: it is not hers to see.
+        $this->assertSame(['Restaurants et cafés', 'learned'], $this->stored($ofBob));
+    }
+
     public function test_a_category_of_the_other_kind_at_entry_says_how_the_line_will_count(): void
     {
         $groceries = $this->common('food.groceries');

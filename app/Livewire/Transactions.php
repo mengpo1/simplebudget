@@ -24,6 +24,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
@@ -38,6 +39,7 @@ use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithPagination;
+use PDOException;
 
 /**
  * The register: every line of the accounts the signed-in user may see, with quick entry, search,
@@ -892,14 +894,29 @@ class Transactions extends Component
      * everything is undone: the rules that will run are the ones that count, so what is said is what is done, and
      * nothing is written. Null when the rules refuse the entry.
      *
+     * Meanwhile it holds what an entry holds — the account, then the lines of the label —, and somebody may be
+     * classifying one of those lines for real: the line, then the account. Each would wait for the other, and the
+     * database would give one of them up. An announcement is not worth that: it waits for no lock longer than a
+     * quarter of a second — less than the second PostgreSQL takes to look for such a circle (deadlock_timeout) —,
+     * gives up, and says nothing: null, and add() says what the entry does when it is validated.
+     *
      * @return array{0: int, 1: int, 2: int}|null
      */
     private function followers(Account $account, int $cents, string $on, string $label, Category $category): ?array
     {
         DB::beginTransaction();
         try {
+            DB::statement("set local lock_timeout = '250ms'");
+
             return $this->record($account, $cents, $on, $label, $category)['others'];
         } catch (DomainException) {
+            return null;
+        } catch (PDOException $given) {
+            // lock_not_available, deadlock_detected: anything else the database says is a failure, and is told.
+            if (! $given instanceof DeadlockException && ! in_array($given->getCode(), ['55P03', '40P01'], true)) {
+                throw $given;
+            }
+
             return null;
         } finally {
             DB::rollBack();
