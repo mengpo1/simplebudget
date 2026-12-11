@@ -9,9 +9,10 @@
 <div>
     <div class="page-head">
         <h1>Opérations</h1>
-        {{-- Below 1 024 px the bottom bar leads to both: its « + », and « Importer » behind « Plus ». --}}
-        <div class="actions wide-only">
-            <x-button :href="route('imports')" class="secondary"><x-icon name="upload" />Importer</x-button>
+        {{-- Below 1 024 px « Importer » is behind « Plus » in the bottom bar. « Saisir » stays here at every width: the
+             « + » of that bar leads to the register without its filters, this button opens the form where one is. --}}
+        <div class="actions">
+            <x-button :href="route('imports')" class="secondary wide-only"><x-icon name="upload" />Importer</x-button>
             @if ($inService->isNotEmpty() && $entering !== '1')
                 <button type="button" wire:click="$set('entering', '1')"><x-icon name="plus" />Saisir</button>
             @endif
@@ -100,11 +101,13 @@
                         Une catégorie choisie ici est un choix fait à la main : les opérations de même libellé que personne n'a classées à la main la suivent.
                         @if ($announced === null)
                             Leur nombre s'affiche ici dès que le compte, le montant et le libellé sont saisis.
-                        @elseif ($announced === 0)
+                        @elseif ($following === '')
                             <strong>Aucune autre opération ne la suivra.</strong>
                         @else
-                            <strong>{{ $announced }} autre(s) opération(s) la suivront.</strong>
+                            <strong>{{ $following }}</strong>
                         @endif
+                        {{-- A category of the other kind changes how the line counts (R-19): said before, not found out after. --}}
+                        @if ($crossing !== null) {{ $crossing }} @endif
                     @endif
                 </p>
             @endif
@@ -316,7 +319,8 @@
                             $open = ! $line->trashed() && ($detailId === $line->id || ($editing && $editing->id === $line->id) || ($splitting && $splitting->id === $line->id));
                             $named = $line->booked_on->format('d/m/Y').', '.$line->label;
                         @endphp
-                        <tr wire:key="line-{{ $line->id }}" @class(['open' => $open])>
+                        {{-- A removed line has no detail: its row gives its label whole. --}}
+                        <tr wire:key="line-{{ $line->id }}" @class(['open' => $open, 'gone' => $line->trashed()])>
                             <td class="c">
                                 @if (! $line->trashed())
                                     <label class="tick"><input type="checkbox" wire:model.live="selected" value="{{ $line->id }}" aria-label="Cocher l'opération du {{ $named }}"></label>

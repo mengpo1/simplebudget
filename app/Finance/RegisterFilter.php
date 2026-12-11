@@ -202,8 +202,9 @@ final class RegisterFilter
         if (trim($this->search) !== '') {
             // One field finds a line by its label or by its amount: a text that reads as an amount also
             // matches the lines of exactly that amount, whichever way the money goes.
+            // An amount copied from the screen comes with its « € ».
             try {
-                $cents = abs(Money::parse($this->search));
+                $cents = abs(Money::parse((string) preg_replace('/\s*€$/u', '', trim($this->search))));
             } catch (InvalidArgumentException) {
                 $cents = null;
             }

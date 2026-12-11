@@ -19,18 +19,21 @@ Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de vers
 - **Onglets** : « Toutes », « À catégoriser », « Virements à confirmer », « Charges fixes », « Datées dans le
   futur ». « Virements » quitte le menu : la page des virements est l'onglet « Virements à confirmer », à la
   même adresse.
-- **Retrouver une opération** : la recherche trouve un mot du libellé ou un montant exact (« 45,90 »), sur
-  l'écran « Opérations » comme depuis l'en-tête ; l'export des opérations filtrées suit la même recherche.
+- **Retrouver une opération** : la recherche trouve un mot du libellé ou un montant exact (« 45,90 », avec ou
+  sans signe, avec ou sans « € »), sur l'écran « Opérations » comme depuis l'en-tête ; l'export des opérations
+  filtrées suit la même recherche. Un filtre écrit dans l'adresse est lu comme le texte qu'il est.
   Les flèches font défiler les mois ; les autres filtres sont derrière « Filtres », et chaque filtre en
   vigueur est une pastille que l'on retire d'un clic. Le nombre d'opérations trouvées est écrit en tête.
-- **Saisie d'une opération** : le formulaire s'ouvre par « Saisir » (ou par le « + » de la barre du bas) et
-  reste ouvert pour l'opération suivante. **Nouveau** : une catégorie facultative. Une catégorie choisie à la
-  saisie est un choix fait à la main ; le formulaire dit, avant l'enregistrement, combien d'autres opérations
-  de même libellé la suivront.
+- **Saisie d'une opération** : le formulaire s'ouvre par « Saisir », à toutes les largeurs (ou par le « + » de
+  la barre du bas), et reste ouvert pour l'opération suivante. **Nouveau** : une catégorie facultative. Une
+  catégorie choisie à la saisie est un choix fait à la main ; le formulaire dit, avant l'enregistrement, ce
+  qu'il fera aux autres opérations de même libellé — combien suivront cette catégorie, combien seront
+  reclassées sans la prendre — et rien n'est enregistré qui n'ait été annoncé. Une catégorie de l'autre genre
+  est annoncée pour ce qu'elle fait : un remboursement, ou un revenu diminué.
 - **Détail d'une ligne** : le bouton « … » ouvre le libellé en entier, la nature, la catégorie et qui l'a
-  choisie, la répartition, l'origine de la ligne — fichier importé et libellé donné par la banque, ou saisie
-  dans l'application — et toutes les actions de la ligne (modifier, charge fixe, suivre, exceptionnelle,
-  corriger la répartition, supprimer).
+  choisie, la répartition, l'origine de la ligne — le relevé importé qui l'a créée, même annulé depuis, ceux
+  qui l'ont retrouvée, et le libellé donné par la banque, ou la saisie dans l'application — et toutes les
+  actions de la ligne (modifier, charge fixe, suivre, exceptionnelle, corriger la répartition, supprimer).
 - **Plusieurs lignes à la fois** : cocher des lignes fait apparaître une barre — catégoriser, marquer,
   exporter. Sur téléphone, un bouton montre les cases à cocher.
 - **Cibles** : dans une ligne du registre, la case à cocher, la catégorie et le bouton « … » offrent 40 px au

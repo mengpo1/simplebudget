@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Categories\Categorizer;
+use App\Enums\CategoryKind;
 use App\Enums\RowOutcome;
 use App\Enums\TransactionKind;
 use App\Enums\TransactionNature;
@@ -127,11 +128,16 @@ class Transactions extends Component
     /** @var array{type: string, on: string, account: string, to: string, amount: string, label: string, category?: string} category: '' leaves the choice to the rules */
     public array $entry = ['type' => 'expense', 'on' => '', 'account' => '', 'to' => '', 'amount' => '', 'label' => '', 'category' => ''];
 
-    /** How many other lines the entry form last said would follow the category chosen in it (R-18); null when it had nothing to say. */
+    /**
+     * What the entry form last said of the category chosen in it (R-18): how many other lines would take it, and
+     * how many would be classified again without taking it; null when it had nothing to say.
+     *
+     * @var array{0: int, 1: int}|null
+     */
     #[Locked]
-    public ?int $announced = null;
+    public ?array $announced = null;
 
-    /** The entry that number was counted for — its account, its label, its category —, as countedFor() names it. */
+    /** The entry that was counted for — its account, the way its money goes, its label, its category —, as countedFor() names it. */
     #[Locked]
     public ?string $announcedFor = null;
 
@@ -168,12 +174,19 @@ class Transactions extends Component
 
     public function mount(): void
     {
-        // Filters come from the address: text that is not valid UTF-8 cannot match anything.
+        // Filters come from the address, as the texts they are: read as numbers, « 1e3 » would search a thousand
+        // euros and « 12.50 » the label « 12.5 ». Text that is not valid UTF-8 cannot match anything.
         foreach (self::FILTERS as $filter) {
+            $written = request()->query(RegisterFilter::ADDRESS[$filter]);
+            if (is_string($written)) {
+                $this->{$filter} = $written;
+            }
             if (! mb_check_encoding($this->{$filter}, 'UTF-8')) {
                 $this->{$filter} = '';
             }
         }
+        // The address opens the entry form, or says nothing of it.
+        $this->entering = $this->entering === '1' ? '1' : '';
         $this->entry['on'] = now()->toDateString();
         // The account filter may name several accounts (the perimeter of a synthesis): quick entry starts on one only.
         // Without a filter it starts on the account of the last entry of this session, or on the only one in service.
@@ -271,20 +284,32 @@ class Transactions extends Component
         } else {
             $cents = $this->entry['type'] === 'income' ? $amount : -$amount;
             $category = $this->chosen((string) ($this->entry['category'] ?? ''));
-            // A category chosen here is a choice made by hand: other lines of the same label follow it (R-18).
-            // How many is said before it is done: when the form has not said that number yet — the label
-            // was typed after the category, and sent with the validation —, it says it first.
-            $following = $category === null ? 0 : $this->followers($account, $cents, $this->entry['on'], $label, $category);
-            if ($following > 0 && ($following !== $this->announced || $this->countedFor($account, $label, $category) !== $this->announcedFor)) {
-                throw ValidationException::withMessages(['entry.category' => "{$following} autre(s) opération(s) de même libellé suivront cette catégorie. Validez de nouveau pour l’enregistrer."]);
-            }
-            $followed = 0;
-            $this->attempt('entry.category', function () use ($account, $cents, $label, $category, &$followed) {
-                $followed = $this->record($account, $cents, $this->entry['on'], $label, $category);
+            $done = null;
+            $this->attempt('entry.category', function () use ($account, $cents, $label, $category, &$done) {
+                $done = DB::transaction(function () use ($account, $cents, $label, $category) {
+                    $done = $this->record($account, $cents, $this->entry['on'], $label, $category);
+                    // A category chosen here is a choice made by hand: other lines of the same label follow it (R-18).
+                    // What it does to them is said before it is done: when the form has not said it — the label was
+                    // typed after the category and sent with the validation, or the lines changed since —, nothing
+                    // is written, and it says it first.
+                    $said = $category === null ? null : $this->countedFor($account, $cents, $label, $category);
+                    if (array_sum($done['others']) > 0 && [$done['others'], $said] !== [$this->announced, $this->announcedFor]) {
+                        [$this->announced, $this->announcedFor] = [$done['others'], $said];
+                        throw ValidationException::withMessages(['entry.category' => self::followingSaid($done['others'], done: false).' Validez de nouveau pour l’enregistrer.']);
+                    }
+
+                    return $done;
+                });
             });
-            $this->notice = ($this->entry['type'] === 'income' ? 'Revenu enregistré' : 'Dépense enregistrée')." sur « {$account->name} »"
-                .($category === null ? '.' : ', classé'.($this->entry['type'] === 'income' ? '' : 'e')." en « {$category->path()} ».")
-                .($followed > 0 ? " {$followed} autre(s) opération(s) de même libellé ont suivi." : '');
+            // Said as the line counts, not as it was typed: money received under a category of expenses is a refund (R-19).
+            [$name, $feminine] = match ($done['nature']) {
+                TransactionNature::Nil => ['Opération de montant nul enregistrée', true],
+                TransactionNature::Income => $cents < 0 ? ['Revenu négatif enregistré', false] : ['Revenu enregistré', false],
+                default => $cents > 0 ? ['Remboursement enregistré', false] : ['Dépense enregistrée', true],
+            };
+            $this->notice = "{$name} sur « {$account->name} »"
+                .($category === null ? '.' : ', classé'.($feminine ? 'e' : '')." en « {$category->path()} ».")
+                .rtrim(' '.self::followingSaid($done['others'], done: true));
         }
 
         // Ready for the next line: same type, date and accounts — in this form and, for the account, in this session.
@@ -583,28 +608,53 @@ class Transactions extends Component
             'starting' => $this->monthName($starting),
             'detail' => $detail,
             'origin' => $detail === null ? [] : $this->origin($detail),
+            'following' => $this->announced === null ? null : self::followingSaid($this->announced, done: false),
+            'crossing' => $this->crossing($categories),
         ]);
     }
 
     /**
-     * Where a line comes from: the confirmed imports that created it or met it again, oldest first, each
-     * with what the bank called the line. Read like every import — only those of accounts the reader sees.
-     * A line no import created was entered in the application.
+     * What the entry form says when the category chosen in it is of the other kind than the entry: such a line
+     * counts by its category, not by its sign (R-19) — said before the entry is validated.
      *
-     * @return list<array{created: bool, on: ?CarbonImmutable, file: string, label: string}>
+     * @param  Collection<int, Category>  $categories
+     */
+    private function crossing(Collection $categories): ?string
+    {
+        $chosen = $this->entering === '1' && is_string($this->entry['category'] ?? null) ? $categories->firstWhere('id', $this->entry['category']) : null;
+
+        return match (true) {
+            $chosen === null => null,
+            $this->entry['type'] === 'income' && $chosen->kind === CategoryKind::Expense => 'Sous une catégorie de dépenses, de l’argent reçu compte comme un remboursement : il diminue les dépenses de cette catégorie, et n’est pas un revenu.',
+            $this->entry['type'] === 'expense' && $chosen->kind === CategoryKind::Income => 'Sous une catégorie de revenus, de l’argent dépensé diminue les revenus de cette catégorie, et n’est pas compté dans les dépenses.',
+            default => null,
+        };
+    }
+
+    /**
+     * Where a line comes from: the import that created it — even cancelled since, when the line outlived it —
+     * and the confirmed imports that met it again, oldest first, each with what the bank called the line. Read
+     * like every import — only those of accounts the reader sees. A line no import created was entered in the
+     * application.
+     *
+     * @return list<array{created: bool, cancelled: bool, on: ?CarbonImmutable, file: string, label: string}>
      */
     private function origin(Transaction $line): array
     {
-        $rows = ImportRow::query()->where('transaction_id', $line->id)->whereIn('outcome', [RowOutcome::Created, RowOutcome::Matched])
-            ->orderBy('id')->get(['id', 'import_id', 'outcome', 'label']);
-        $imports = Import::query()->withoutFile()->where('status', 'confirmed')->whereKey($rows->pluck('import_id')->unique()->all())->get()->keyBy('id');
+        // Once an import is confirmed, the rows that point at a line are those that created it or met it again.
+        $rows = ImportRow::query()->where('transaction_id', $line->id)->orderBy('id')->get(['id', 'import_id', 'outcome', 'label']);
+        $imports = Import::query()->withoutFile()->whereIn('status', ['confirmed', 'cancelled'])->whereKey($rows->pluck('import_id')->unique()->all())->get()->keyBy('id');
 
-        return $rows->filter(fn (ImportRow $row) => $imports->has($row->import_id))->map(fn (ImportRow $row) => [
-            'created' => $row->outcome === RowOutcome::Created,
-            'on' => $imports[$row->import_id]->confirmed_at,
-            'file' => $imports[$row->import_id]->filename,
-            'label' => $row->label,
-        ])->values()->all();
+        return $rows
+            // A cancelled import no longer says anything of the lines it only met: it still made the ones it created.
+            ->filter(fn (ImportRow $row) => $imports->has($row->import_id) && ($imports[$row->import_id]->isConfirmed() || $row->outcome === RowOutcome::Created))
+            ->map(fn (ImportRow $row) => [
+                'created' => $row->outcome === RowOutcome::Created,
+                'cancelled' => ! $imports[$row->import_id]->isConfirmed(),
+                'on' => $imports[$row->import_id]->confirmed_at,
+                'file' => $imports[$row->import_id]->filename,
+                'label' => $row->label,
+            ])->values()->all();
     }
 
     /**
@@ -622,7 +672,8 @@ class Transactions extends Component
             try {
                 return Money::format(abs(Money::parse($text)));
             } catch (InvalidArgumentException) {
-                return trim($text);
+                // A bound that is no amount filters nothing: its chip says so, and takes it away like any other.
+                return '« '.trim($text).' » (illisible, ignoré)';
             }
         };
         $named = $accounts->whereIn('id', explode(',', $this->account))->pluck('name');
@@ -715,30 +766,64 @@ class Transactions extends Component
      * made by hand, which the lines of the same label that nobody categorised by hand follow (R-18) —,
      * all or nothing.
      *
-     * @return int how many other lines followed
+     * What the choice did to the other lines is looked at, not worked out a second time: the lines of that label
+     * the reader sees, before and after. Those whose category or its provenance changed either took the category
+     * chosen, or were classified again without taking it — two different choices made by hand for one label
+     * teach nothing (R-18), and the lines that had learnt the first one lose it.
+     *
+     * @return array{nature: TransactionNature, others: array{0: int, 1: int}} how the line counts, and how many other lines took its category, how many were classified again without taking it
      */
-    private function record(Account $account, int $cents, string $on, string $label, ?Category $category): int
+    private function record(Account $account, int $cents, string $on, string $label, ?Category $category): array
     {
         return DB::transaction(function () use ($account, $cents, $on, $label, $category) {
             $line = new Transaction(['amount_cents' => $cents, 'booked_on' => $on, 'label' => $label]);
             $line->account_id = $account->id;
             $line->save();
 
-            return $category === null ? 0 : $line->categorise($category);
+            $others = [0, 0];
+            if ($category !== null) {
+                $states = fn () => Transaction::query()->where('label_key', $line->label_key)->whereKeyNot($line->id)->toBase()
+                    ->get(['id', 'category_id', 'category_source'])->mapWithKeys(fn (object $other) => [$other->id => $other->category_id.'|'.$other->category_source]);
+                $before = $states();
+                $line->categorise($category);
+                $changed = $states()->filter(fn (string $state, string $id) => $state !== $before->get($id));
+                $taken = $changed->filter(fn (string $state) => str_starts_with($state, $category->id.'|'))->count();
+                $others = [$taken, $changed->count() - $taken];
+            }
+
+            return ['nature' => Transaction::query()->withNature()->findOrFail($line->id)->nature(), 'others' => $others];
         });
     }
 
     /**
-     * How many other lines would follow the category chosen in the entry form. The entry is recorded as
-     * record() does it, the lines that followed are counted, and everything is undone: the rules that
-     * will run are the ones that count, so the number said is the number done, and nothing is written.
-     * Null when the rules refuse the entry.
+     * What a category chosen at entry does to the other lines of the label, in words: before it is done, or
+     * once done. Nothing when it changes no other line.
+     *
+     * @param  array{0: int, 1: int}  $others  how many take the category, how many are classified again without taking it
      */
-    private function followers(Account $account, int $cents, string $on, string $label, Category $category): ?int
+    private static function followingSaid(array $others, bool $done): string
+    {
+        [$taken, $lost] = $others;
+
+        return implode(' ', array_filter([
+            $taken > 0 ? "{$taken} autre(s) opération(s) de même libellé ".($done ? 'ont suivi.' : 'suivront cette catégorie.') : '',
+            $lost > 0 ? "{$lost} autre(s) opération(s) de même libellé ".($done ? 'ont été reclassées' : 'seront reclassées').' sans prendre cette catégorie.' : '',
+        ]));
+    }
+
+    /**
+     * What the category chosen in the entry form would do to the other lines of the label: how many would take
+     * it, how many would be classified again without taking it. The entry is recorded as record() does it, the
+     * lines that changed are counted, and everything is undone: the rules that will run are the ones that count,
+     * so what is said is what is done, and nothing is written. Null when the rules refuse the entry.
+     *
+     * @return array{0: int, 1: int}|null
+     */
+    private function followers(Account $account, int $cents, string $on, string $label, Category $category): ?array
     {
         DB::beginTransaction();
         try {
-            return $this->record($account, $cents, $on, $label, $category);
+            return $this->record($account, $cents, $on, $label, $category)['others'];
         } catch (DomainException) {
             return null;
         } finally {
@@ -747,12 +832,16 @@ class Transactions extends Component
     }
 
     /**
-     * What the open entry form says of the category chosen in it: how many other lines would follow, and
+     * What the open entry form says of the category chosen in it: what it would do to the other lines, and
      * for which entry that was counted — or nothing while the entry cannot be recorded as it stands: no
      * account, no amount, no label.
+     *
+     * Counted once for an entry, not at each answer of the page: ticking a line or typing in the search leaves
+     * what was said as it is. Should the lines change meanwhile, add() says it before anything is written.
      */
     private function announce(): void
     {
+        [$said, $for] = [$this->announced, $this->announcedFor];
         $this->announced = null;
         $this->announcedFor = null;
         $entry = array_map(fn (mixed $value) => is_string($value) ? $value : '', $this->entry);
@@ -772,14 +861,18 @@ class Transactions extends Component
             return;
         }
 
-        $this->announced = $this->followers($account, $entry['type'] === 'income' ? $amount : -$amount, $entry['on'], trim($entry['label']), $category);
-        $this->announcedFor = $this->countedFor($account, trim($entry['label']), $category);
+        $cents = $entry['type'] === 'income' ? $amount : -$amount;
+        $this->announcedFor = $this->countedFor($account, $cents, trim($entry['label']), $category);
+        $this->announced = $said !== null && $for === $this->announcedFor ? $said : $this->followers($account, $cents, $entry['on'], trim($entry['label']), $category);
     }
 
-    /** What a number of followers was counted for: the account, the label and the category of an entry. */
-    private function countedFor(Account $account, string $label, Category $category): string
+    /**
+     * What the other lines were counted for: the account, the way the money goes, the label and the category of
+     * an entry. A choice teaches the lines of its own direction only, and a nil amount teaches nothing (R-18).
+     */
+    private function countedFor(Account $account, int $cents, string $label, Category $category): string
     {
-        return hash('sha256', $account->id.'|'.$category->id.'|'.$label);
+        return hash('sha256', $account->id.'|'.($cents <=> 0).'|'.$category->id.'|'.$label);
     }
 
     /**

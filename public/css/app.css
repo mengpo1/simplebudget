@@ -458,9 +458,12 @@ button.cat:focus-visible { outline-offset: -3px; }
      and what marks the line. The category is a word here, changed in the detail; the tick boxes are folded away
      until asked for. The same cells, laid out anew: nothing is written twice but the name of the category. */
   .from-720 { display: none !important; }
-  .page-head { margin-bottom: var(--s3); }
-  .tabs { margin-bottom: var(--s3); }
+  /* The head of the page holds « Saisir », 44 px high: what is under it stands closer, and the number of lines
+     found is written small enough to stay beside the month — the first line of the list is no lower for it. */
+  .page-head { margin-bottom: var(--s2); }
+  .tabs { margin-bottom: var(--s2); }
   .toolbar { padding: var(--s2) var(--s3); }
+  .toolbar .found { font-size: var(--fs-xs); }
   .toolbar .search { flex-basis: 10rem; max-width: none; }
   .register > tbody > tr { position: relative; display: grid; grid-template-columns: max-content minmax(0, max-content) minmax(0, 1fr) max-content; align-content: center; align-items: baseline; column-gap: var(--s2); min-height: 64px; padding: var(--s2) 52px var(--s2) var(--s3); }
   .register.labelled > tbody > tr > td { display: block; width: auto; max-width: none; height: auto; padding: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
@@ -486,6 +489,8 @@ button.cat:focus-visible { outline-offset: -3px; }
   .register.labelled.selecting > tbody > tr > td.category { grid-area: 2 / 2 / 3 / 5; }
   .register.labelled.selecting > tbody > tr > td.c { position: absolute; top: 50%; left: var(--s1); display: block; width: 44px; overflow: visible; transform: translateY(-50%); }
   .register.labelled > tbody > tr > td.more { position: absolute; top: 50%; right: var(--s1); width: auto; overflow: visible; transform: translateY(-50%); }
+  /* « Restaurer » is wider than the button of the detail: a removed line leaves it its room. */
+  .register > tbody > tr.gone { padding-right: 5.5rem; }
   .register > tbody > tr.detail { display: block; min-height: 0; padding: 0; }
   .register.labelled > tbody > tr.detail > td { padding: var(--s3); overflow: visible; color: var(--ink); font-size: var(--fs-sm); white-space: normal; }
   .detail dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }

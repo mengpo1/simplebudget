@@ -120,27 +120,37 @@ Menu « Opérations » : c'est le registre, la liste de toutes les opérations d
 - **Onglets.** « Toutes », « À catégoriser », « Virements à confirmer », « Charges fixes », « Datées dans
   le futur » : chacun ouvre la même liste, déjà filtrée, ou la page des virements. « À catégoriser » et
   « Virements à confirmer » portent le nombre de ce qui attend une décision de votre part.
-- **Saisie rapide.** Bouton « Saisir » (le « + » de la barre du bas sur tablette et téléphone) : il ouvre
-  le bloc « Nouvelle opération » — « Type » (« Dépense », « Revenu » ou « Virement »), « Date », « Compte »,
-  « Montant », « Libellé », « Catégorie (facultative) », puis « Ajouter ». Le montant se saisit sans signe :
-  le sens vient du type. Le bloc reste ouvert, avec le type, la date et le compte, pour l'opération
-  suivante ; « Fermer » le replie. Sans catégorie, l'opération est classée automatiquement d'après son
-  libellé, quand c'est possible. Une catégorie choisie ici est un choix fait à la main (§5) : le bloc dit,
-  avant « Ajouter », combien d'autres opérations de même libellé la suivront.
+- **Saisie rapide.** Bouton « Saisir », en haut de la page (sur tablette et téléphone, le « + » de la barre
+  du bas y mène aussi, sans les filtres en cours) : il ouvre le bloc « Nouvelle opération » — « Type »
+  (« Dépense », « Revenu » ou « Virement »), « Date », « Compte », « Montant », « Libellé », « Catégorie
+  (facultative) », puis « Ajouter ». Le montant se saisit sans signe : le sens vient du type. Le bloc reste
+  ouvert, avec le type, la date et le compte, pour l'opération suivante ; « Fermer » le replie. Sans
+  catégorie, l'opération est classée automatiquement d'après son libellé, quand c'est possible. Une
+  catégorie choisie ici est un choix fait à la main (§5) : le bloc dit, avant « Ajouter », ce qu'il fera aux
+  autres opérations de même libellé — combien « suivront cette catégorie », et combien « seront reclassées
+  sans prendre cette catégorie » quand vous aviez déjà choisi à la main une autre catégorie pour ce libellé
+  (deux choix différents n'enseignent plus rien). Si ces opérations ont changé entre-temps, « Ajouter »
+  n'enregistre rien la première fois et l'annonce est mise à jour : validez de nouveau. Une catégorie de
+  l'autre genre est permise, et le bloc dit alors comment l'opération comptera : de l'argent reçu sous une
+  catégorie de dépenses est un « Remboursement », qui diminue les dépenses de cette catégorie ; de l'argent
+  dépensé sous une catégorie de revenus diminue les revenus de cette catégorie.
 - **Retrouver.** Le champ de recherche trouve une opération par un mot de son libellé ou par son montant
-  exact, avec ou sans signe (« 45,90 »). Les flèches autour du mois font défiler les mois un à un.
+  exact, avec ou sans signe, avec ou sans « € » (« 45,90 »). Les flèches autour du mois font défiler les
+  mois un à un.
   « Filtres » ouvre les autres critères — compte, type, catégorie, dates, montants, charges fixes,
   répartition — et le tri ; chaque filtre en vigueur est une pastille, que sa croix retire, et « Tout
-  effacer » les retire tous. Le nombre d'opérations trouvées est écrit en tête de liste.
+  effacer » les retire tous. Une borne de montant illisible ne filtre rien : sa pastille le dit (« illisible,
+  ignoré »). Le nombre d'opérations trouvées est écrit en tête de liste.
 - **Lire une ligne.** La date, le libellé, la catégorie, le compte et le montant ; une pastille dit ce que
   le signe ne dit pas — « Remboursement », « Revenu », « Charge fixe », « Exceptionnelle », « non
   répartie ». Une ligne sans catégorie possible dit ce qu'elle est : « Virement interne », « Entrée de
   fonds », « Sortie de fonds », « Ajustement ». Sur téléphone, la ligne tient sur deux lignes : le libellé
   et le montant, puis la date, la catégorie et le compte.
 - **Détail d'une ligne.** Le bouton « … » ouvre sous la ligne son libellé en entier, sa nature, sa
-  catégorie et qui l'a choisie, sa répartition entre les membres du foyer, son origine — le fichier importé
-  et le libellé donné par la banque, ou la saisie dans l'application — et ses actions : « Modifier »,
-  « Charge fixe », « Suivre », « Exceptionnelle », « Corriger la répartition », « Supprimer ».
+  catégorie et qui l'a choisie, sa répartition entre les membres du foyer, son origine — le relevé importé
+  qui l'a créée (même annulé depuis, si l'opération lui a survécu), ceux qui l'ont retrouvée, et le libellé
+  donné par la banque, ou la saisie dans l'application — et ses actions : « Modifier », « Charge fixe »,
+  « Suivre », « Exceptionnelle », « Corriger la répartition », « Supprimer ».
 - **Plusieurs lignes à la fois.** Cochez-les (sur téléphone, le bouton « Sélectionner des opérations »
   montre les cases) : une barre propose de les catégoriser, et « Autres actions » de les marquer ou de les
   exporter.
@@ -149,7 +159,8 @@ Menu « Opérations » : c'est le registre, la liste de toutes les opérations d
   privés, ou deux comptes joints) ; sinon, supprimez-la ici et saisissez-la là. Sur une ligne d'un virement
   confirmé, seuls la date et le libellé se modifient.
 - **Suppression et restauration.** « Supprimer » retire l'opération des soldes et des totaux sans
-  l'effacer. Pour la reprendre : filtre « Type », choix « Opérations supprimées », puis « Restaurer ».
+  l'effacer. Pour la reprendre : filtre « Type », choix « Opérations supprimées », puis « Restaurer » ; une
+  opération supprimée y est écrite avec son libellé en entier.
 - **Historique.** Sous le formulaire de modification, le tableau « Historique » liste chaque création,
   modification, suppression et restauration, avec sa date et son auteur.
 - **Dates futures.** Une date postérieure à aujourd'hui est refusée : SimpleBudget suit les opérations

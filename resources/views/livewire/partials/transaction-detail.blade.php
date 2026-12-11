@@ -24,7 +24,8 @@
         <dd>{{ $natureSaid }}</dd>
     </div>
     <div>
-        <dt><label for="detail-category">Catégorie</label></dt>
+        {{-- The name of the field it is, when there is one. --}}
+        <dt>@if ($categorisable)<label for="detail-category">Catégorie</label>@else Catégorie @endif</dt>
         <dd>
             @if ($categorisable)
                 <select id="detail-category" wire:change="categorise('{{ $line->id }}', $event.target.value)">
@@ -70,6 +71,7 @@
             @foreach ($origin as $import)
                 {{-- The label of the bank is said where the line no longer carries it. --}}
                 <span class="origin">{{ ($import['created'] ? 'Importée' : 'Retrouvée dans un relevé importé').' le '.($import['on']?->format('d/m/Y') ?? '—').', fichier « '.$import['file'].' »'
+                    .($import['cancelled'] ? ' — import annulé depuis' : '')
                     .($import['label'] !== $line->label ? ', libellé de la banque : « '.$import['label'].' »' : '').'.' }}</span>
             @endforeach
         </dd>
