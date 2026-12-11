@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
@@ -24,11 +25,12 @@ use Throwable;
 
 /**
  * UX-02 (C06; docs/FINANCE.md R-18): the entry form says what a category chosen in it would do to the other
- * lines of the label by recording the entry and undoing it (Transactions::followers()). While it does, it holds
- * what an entry holds: the account, then the lines of the label. A member who classifies one of those lines by
- * hand at that very moment holds the line, then the account: each would wait for the other, and the database
- * would give one of them up — the announcement, or what the member was doing for real. An announcement is never
- * worth that: it waits for nobody for long, gives up, says nothing, and the entry says it when it is validated.
+ * lines of the label by recording the entry and undoing it (Transactions::followers()), then records it for
+ * real (Transactions::add()). Both hold what an entry holds: the account, then the lines of the label. A member
+ * who classifies one of those lines by hand at that very moment holds the line, then the account: each would
+ * wait for the other, and the database would give one of them up — the form, or what the member was doing. The
+ * form is the one that gives way: it waits for nobody for long, writes nothing, and says so — the announcement
+ * by saying nothing yet, the entry by asking to be validated again.
  *
  * Synthetic, read on 15 June 2026: two members of a household, their joint account whose recurring expenses
  * were worked out, and two lines of one label on it — − 35,00 and − 12,00 — that nobody classified.
@@ -40,6 +42,12 @@ use Throwable;
 class ConcurrentEntryAnnouncementTest extends TestCase
 {
     private const LABEL = 'Zorglub Exemple';
+
+    /** What the form says of a complete entry of which nothing could be said yet. */
+    private const SAID_LATER = 'S\'il change d\'autres opérations, ce sera dit à la validation, avant tout enregistrement.';
+
+    /** What the form says of an entry that gave way to what somebody else was writing. */
+    private const GAVE_WAY = 'Quelqu’un d’autre modifie en ce moment ce compte ou des opérations de même libellé : rien n’a été enregistré. Validez de nouveau.';
 
     private User $alice;
 
@@ -257,10 +265,10 @@ class ConcurrentEntryAnnouncementTest extends TestCase
     }
 
     /**
-     * What Bob did is whole, and nothing of the announcement is there: his line under « Restaurants et cafés » by
+     * What Bob did is whole, and nothing of the form of Alice is there: his line under « Restaurants et cafés » by
      * hand, the other line of the label following it (R-18), and no third line. Then the entry of Alice — which
-     * announced nothing — says what it does before it does it: another choice made by hand for the label, by
-     * which the line that followed Bob's is left without a category.
+     * has not said it — says what it does before it does it: another choice made by hand for the label, by which
+     * the line that followed Bob's is left without a category.
      */
     private function assertBobWasNotStoppedAndTheEntrySaysWhatItDoes(Testable $page): void
     {
@@ -268,7 +276,6 @@ class ConcurrentEntryAnnouncementTest extends TestCase
             [['Restaurants et cafés', 'manual'], ['Restaurants et cafés', 'learned'], 2, 4, null],
             [$this->classified($this->first), $this->classified($this->second), DB::table('transactions')->count(), DB::table('transaction_versions')->count(), DB::table('accounts')->where('id', $this->joint->id)->value('detected_on')],
         );
-        $page->assertSet('announced', null)->assertSee('Ce qu\'il leur fera s\'affiche ici', false)->assertDontSee('prendront cette catégorie');
 
         $before = $this->committed();
         $page->call('add')->assertHasErrors('entry.category')
@@ -320,6 +327,7 @@ class ConcurrentEntryAnnouncementTest extends TestCase
         // Neither waited for the other for ever, the database gave neither up, and the page of Alice did not fail.
         $this->assertNull($thrown, 'The page of the entry failed: '.($thrown === null ? '' : $thrown::class.': '.$thrown->getMessage()));
         $this->assertSame('done', $outcome);
+        $page->assertSet('announced', null)->assertSee(self::SAID_LATER, false)->assertDontSee('Ce qu\'il leur fera s\'affiche ici', false)->assertDontSee('prendront cette catégorie');
         $this->assertBobWasNotStoppedAndTheEntrySaysWhatItDoes($page);
     }
 
@@ -354,6 +362,7 @@ class ConcurrentEntryAnnouncementTest extends TestCase
         $this->assertTrue($held, 'The announcement never held the account.');
         $this->assertNull($thrown, 'The page of the entry failed: '.($thrown === null ? '' : $thrown::class.': '.$thrown->getMessage()));
         $this->assertSame('done', $outcome);
+        $page->assertSet('announced', null)->assertSee(self::SAID_LATER, false)->assertDontSee('prendront cette catégorie');
         $this->assertBobWasNotStoppedAndTheEntrySaysWhatItDoes($page);
     }
 
@@ -371,7 +380,7 @@ class ConcurrentEntryAnnouncementTest extends TestCase
         });
 
         $page = $this->entry()->set('entry.label', self::LABEL)
-            ->assertSet('announced', null)->assertSee('Ce qu\'il leur fera s\'affiche ici', false)->assertDontSee('prendront cette catégorie');
+            ->assertSet('announced', null)->assertSee(self::SAID_LATER, false)->assertDontSee('prendront cette catégorie');
         $this->assertSame([1, 0], [$gaveUp, DB::transactionLevel()]);
         $this->assertSame($before, $this->committed());
 
@@ -380,5 +389,150 @@ class ConcurrentEntryAnnouncementTest extends TestCase
         $this->assertSame($before, $this->committed());
         $page->call('add')->assertHasNoErrors()->assertSee('2 autre(s) opération(s) de même libellé ont pris cette catégorie.');
         $this->assertSame([['Courses', 'learned'], ['Courses', 'learned']], [$this->classified($this->first), $this->classified($this->second)]);
+    }
+
+    public function test_a_member_classifying_a_line_is_not_given_up_for_an_entry_that_waits_for_that_line(): void
+    {
+        $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
+        // Bob holds the line, and goes on to the account only once the entry, validated for real, waits behind him.
+        $pid = $this->bobClassifies(onceTheLineIsAwaited: true);
+
+        $thrown = null;
+        try {
+            $this->assertTrue($this->isHeld('transactions', $this->first->id), 'Bob never held the line.');
+            try {
+                $page->call('add');
+            } catch (Throwable $caught) {
+                $thrown = $caught;
+            }
+        } finally {
+            $outcome = $this->outcome($pid);
+        }
+
+        // The entry gave way: it wrote nothing, says so, and what it had announced is still what the page says.
+        $this->assertNull($thrown, 'The page of the entry failed: '.($thrown === null ? '' : $thrown::class.': '.$thrown->getMessage()));
+        $this->assertSame('done', $outcome);
+        $page->assertHasErrors('entry.category')->assertSee(self::GAVE_WAY)->assertSet('announced', [2, 0, 0]);
+        $this->assertBobWasNotStoppedAndTheEntrySaysWhatItDoes($page);
+    }
+
+    public function test_a_member_classifying_a_line_is_not_given_up_for_an_entry_that_holds_the_account(): void
+    {
+        $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
+        // Bob starts once the entry, validated for real, holds the account: he holds the line, then waits for the account.
+        $pid = $this->bobClassifies(afterTheAccountIsHeld: true);
+        // The entry holds the account, then stands still until Bob waits behind it; then it asks for the line.
+        $held = false;
+        DB::listen(function (QueryExecuted $query) use (&$held): void {
+            if (! $held && str_starts_with($query->sql, 'update "accounts" set "detected_on"')) {
+                $held = true;
+                if (! $this->anotherWaits()) {
+                    throw new RuntimeException('Bob never waited for the account. '.$this->others());
+                }
+            }
+        });
+
+        $thrown = null;
+        try {
+            try {
+                $page->call('add');
+            } catch (Throwable $caught) {
+                $thrown = $caught;
+            }
+        } finally {
+            $outcome = $this->outcome($pid);
+        }
+
+        // Bob waited first: the one the database would give up, were they to wait for each other. He is not.
+        $this->assertTrue($held, 'The entry never held the account.');
+        $this->assertNull($thrown, 'The page of the entry failed: '.($thrown === null ? '' : $thrown::class.': '.$thrown->getMessage()));
+        $this->assertSame('done', $outcome);
+        $page->assertHasErrors('entry.category')->assertSee(self::GAVE_WAY)->assertSet('announced', [2, 0, 0]);
+        $this->assertBobWasNotStoppedAndTheEntrySaysWhatItDoes($page);
+    }
+
+    public function test_an_entry_the_database_gives_up_writes_nothing_and_is_validated_again(): void
+    {
+        $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
+        $before = $this->committed();
+        // The database gives the entry up once it holds the account (SQLSTATE 40P01).
+        $gaveUp = 0;
+        DB::listen(function (QueryExecuted $query) use (&$gaveUp): void {
+            if ($gaveUp === 0 && str_starts_with($query->sql, 'update "accounts" set "detected_on"')) {
+                $gaveUp++;
+                DB::unprepared('do $$ begin raise exception \'deadlock detected\' using errcode = \'40P01\'; end $$');
+            }
+        });
+
+        $page->call('add')->assertHasErrors('entry.category')->assertSee(self::GAVE_WAY)->assertSet('announced', [2, 0, 0]);
+        $this->assertSame([1, 0], [$gaveUp, DB::transactionLevel()]);
+        $this->assertSame($before, $this->committed());
+
+        // Validated again, it does what it had announced.
+        $page->call('add')->assertHasNoErrors()->assertSee('2 autre(s) opération(s) de même libellé ont pris cette catégorie.');
+        $this->assertSame([['Courses', 'learned'], ['Courses', 'learned']], [$this->classified($this->first), $this->classified($this->second)]);
+    }
+
+    public function test_a_failure_of_the_database_is_never_taken_for_giving_way(): void
+    {
+        $failing = false;
+        // Neither a lock that is held nor two writes waiting for each other: a failure, whatever its message says.
+        DB::listen(function (QueryExecuted $query) use (&$failing): void {
+            if ($failing && str_starts_with($query->sql, 'update "accounts" set "detected_on"')) {
+                DB::unprepared('do $$ begin raise exception \'deadlock detected\' using errcode = \'XX000\'; end $$');
+            }
+        });
+        $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
+        $before = $this->committed();
+        $failing = true;
+
+        // The announcement fails, and so does the entry: the page tells it, instead of saying nothing or asking again.
+        foreach (['the announcement' => fn () => $this->entry()->set('entry.label', self::LABEL), 'the entry' => fn () => $page->call('add')] as $what => $write) {
+            $thrown = null;
+            try {
+                $write();
+            } catch (Throwable $caught) {
+                $thrown = $caught;
+            }
+            $this->assertStringContainsString('SQLSTATE[XX000]', (string) $thrown?->getMessage(), "A failure of the database during {$what} was taken for giving way.");
+            $this->assertSame(0, DB::transactionLevel());
+        }
+        $this->assertSame($before, $this->committed());
+    }
+
+    public function test_a_line_recorded_by_somebody_else_during_the_validation_is_not_changed_unsaid(): void
+    {
+        config(['database.connections.other' => config('database.connections.'.DB::getDefaultConnection())]);
+        $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
+        $before = $this->committed();
+        // Once the entry has looked at the lines of the label, and before its choice is taught, another connection
+        // commits a third line of the label on the joint account — a copy of the first one, − 15,00 —, as a member
+        // entering one at that very moment would.
+        $recorded = 0;
+        DB::listen(function (QueryExecuted $query) use (&$recorded): void {
+            if ($recorded === 0 && str_starts_with($query->sql, 'update "transactions" set "category_id"')) {
+                $recorded++;
+                DB::connection('other')->statement(
+                    "insert into transactions select (jsonb_populate_record(null::transactions, to_jsonb(t) || jsonb_build_object('id', gen_random_uuid(), 'amount_cents', -1500))).* from transactions t where id = ?",
+                    [$this->first->id],
+                );
+            }
+        });
+
+        // The rules would teach three lines, two were looked at: nothing of the entry is written, and it says why.
+        $page->call('add')->assertHasErrors('entry.category')
+            ->assertSee('Des opérations de même libellé ont changé pendant l’enregistrement : rien n’a été enregistré. Validez de nouveau.');
+        DB::disconnect('other');
+        $after = $this->committed();
+        $this->assertSame(1, $recorded);
+        $this->assertSame(Arr::except($before, 'transactions'), Arr::except($after, 'transactions'));
+        $lines = fn (): array => DB::table('transactions')->orderBy('amount_cents')->get()->map(fn (object $row) => [(int) $row->amount_cents, ...$this->classified(Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($row->id))])->all();
+        $this->assertSame([[-3500, null, null], [-1500, null, null], [-1200, null, null]], $lines());
+
+        // Validated again, the three are looked at: three would take the category, two were announced. Said first, then done.
+        $page->call('add')->assertHasErrors('entry.category')->assertSee('3 autre(s) opération(s) de même libellé prendront cette catégorie. Validez de nouveau pour l’enregistrer.');
+        $this->assertSame($after, $this->committed());
+        $page->call('add')->assertHasNoErrors()->assertSee('3 autre(s) opération(s) de même libellé ont pris cette catégorie.');
+        $this->assertSame([[-3500, 'Courses', 'learned'], [-1500, 'Courses', 'learned'], [-1200, 'Courses', 'learned'], [-840, 'Courses', 'manual']], $lines());
     }
 }

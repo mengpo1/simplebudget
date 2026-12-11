@@ -99,8 +99,11 @@
                         Sans catégorie choisie, l'opération est classée automatiquement d'après son libellé, quand c'est possible.
                     @else
                         Une catégorie choisie ici est un choix fait à la main : il peut changer la catégorie des autres opérations de même libellé que personne n'a classées à la main.
-                        @if ($announced === null)
+                        @if ($announced === null && $announcedFor === null)
                             Ce qu'il leur fera s'affiche ici dès que le compte, le montant et le libellé sont saisis.
+                        @elseif ($announced === null)
+                            {{-- The entry is complete and nothing could be said of it: somebody else was writing, or the rules refuse it. --}}
+                            S'il change d'autres opérations, ce sera dit à la validation, avant tout enregistrement.
                         @elseif ($following === '')
                             <strong>Aucune autre opération ne changera.</strong>
                         @else

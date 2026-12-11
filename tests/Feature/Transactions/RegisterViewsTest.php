@@ -712,7 +712,8 @@ class RegisterViewsTest extends TestCase
         $page->set('entry.account', $this->joint->id)->assertDontSee('Projet secret (privée)');
         // Sent all the same, it is refused beside its field: no line, no follower, and nothing announced.
         $page->set('entry.category', $secret->id)->set('entry.amount', '10')->set('entry.label', 'Zorglub Exemple')
-            ->assertSee('Ce qu\'il leur fera s\'affiche ici', false)->assertDontSee('prendront cette catégorie')
+            ->assertSee('S\'il change d\'autres opérations, ce sera dit à la validation, avant tout enregistrement.', false)
+            ->assertDontSee('Ce qu\'il leur fera s\'affiche ici', false)->assertDontSee('prendront cette catégorie')
             ->call('add')->assertHasErrors('entry.category');
         $this->assertSame($before, $this->written());
         // Changing the account takes back a category chosen for the one before.
@@ -1046,6 +1047,45 @@ class RegisterViewsTest extends TestCase
         $closed->call('add')->assertHasErrors('entry.category');
         $closed->call('add')->assertHasErrors('entry.category');
         $this->assertSame($before, $this->written());
+    }
+
+    public function test_nothing_is_taken_for_said_that_no_answer_of_the_page_showed(): void
+    {
+        $groceries = $this->common('food.groceries');
+        $refund = 'Sous une catégorie de dépenses, de l’argent reçu compte comme un remboursement : il diminue les dépenses de cette catégorie, et n’est pas un revenu.';
+        $again = ' Validez de nouveau pour l’enregistrer.';
+        $add = ['method' => 'add', 'params' => [], 'path' => ''];
+        // Money received under two labels: an expense entered under one of them leaves it alone, money received takes it along (R-18).
+        $this->line($this->alice, $this->courant, 1500, 'Krapotin Exemple');
+        $this->line($this->alice, $this->courant, 2500, 'Zorglub Exemple');
+        $entry = fn (string $label): Testable => $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)
+            ->set('entry.category', $groceries->id)->set('entry.amount', '7')->set('entry.label', $label)->assertSet('announced', [0, 0, 0])->assertSet('warned', null);
+        $before = $this->written();
+
+        // A forged request: the type changed and two validations in one go. The first is refused, and so is the second —
+        // what the first found is said by the answer of the page, and not taken for said before that answer.
+        $page = $entry('Krapotin Exemple');
+        $page->update(calls: [$add, $add], updates: ['entry.type' => 'income']);
+        $page->assertHasErrors('entry.category')->assertSee('1 autre(s) opération(s) de même libellé prendront cette catégorie. '.$refund.$again)
+            ->assertSeeHtml('<strong>1 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>')
+            ->assertSet('announced', [1, 0, 0])->assertSet('warned', 'refund');
+        $this->assertSame($before, $this->written());
+        $page->call('add')->assertHasNoErrors()
+            ->assertSee('Remboursement enregistré sur « Courant Alice », classé en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont pris cette catégorie.');
+
+        // Forged as well: a validation that asks for no rendering. It is answered without a page: nothing was shown, so
+        // nothing is taken for said, and the next validation is refused in its turn — with a page, which says it all.
+        $before = $this->written();
+        $page = $entry('Zorglub Exemple');
+        $page->update(calls: [$add + ['metadata' => ['renderless' => true]]], updates: ['entry.type' => 'income']);
+        $this->assertArrayNotHasKey('html', $page->effects);
+        $page->assertSet('entry.type', 'income')->assertSet('announced', [0, 0, 0])->assertSet('warned', null);
+        $this->assertSame($before, $this->written());
+        $page->call('add')->assertHasErrors('entry.category')->assertSee('1 autre(s) opération(s) de même libellé prendront cette catégorie. '.$refund.$again)
+            ->assertSet('announced', [1, 0, 0])->assertSet('warned', 'refund');
+        $this->assertSame($before, $this->written());
+        $page->call('add')->assertHasNoErrors()
+            ->assertSee('Remboursement enregistré sur « Courant Alice », classé en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont pris cette catégorie.');
     }
 
     public function test_a_nil_amount_is_never_said_to_be_a_refund_nor_an_income_made_smaller(): void

@@ -79,6 +79,18 @@ class Transactions extends Component
         'less' => 'Sous une catégorie de revenus, de l’argent dépensé diminue les revenus de cette catégorie, et n’est pas compté dans les dépenses.',
     ];
 
+    /**
+     * What the entry form writes with a category — to say what it would do, then for real — changes other lines
+     * of the label, while somebody may be classifying one of them: each would wait for the other, and the
+     * database would give one of them up. The form is the one that gives way: it waits for no lock longer than
+     * this — less than the second PostgreSQL takes to look for such a circle (deadlock_timeout).
+     */
+    private const GIVES_WAY = "set local lock_timeout = '250ms'";
+
+    private const GAVE_WAY = 'Quelqu’un d’autre modifie en ce moment ce compte ou des opérations de même libellé : rien n’a été enregistré. Validez de nouveau.';
+
+    private const MOVED = 'Des opérations de même libellé ont changé pendant l’enregistrement : rien n’a été enregistré. Validez de nouveau.';
+
     #[Url(as: 'compte')]
     public string $account = '';
 
@@ -156,6 +168,14 @@ class Transactions extends Component
     /** What the entry form last warned of, a category of the other kind than the entry (R-19): a key of CROSSING, or null. */
     #[Locked]
     public ?string $warned = null;
+
+    /**
+     * What add() found an entry does, when the form had not said it, and for which entry: announce() says it in
+     * the same answer. Not kept from one request to the next.
+     *
+     * @var array{0: array{0: int, 1: int, 2: int}, 1: ?string}|null
+     */
+    private ?array $found = null;
 
     /** The line whose detail and actions are shown under it, one at a time. */
     public ?string $detailId = null;
@@ -303,18 +323,25 @@ class Transactions extends Component
             $cents = $this->entry['type'] === 'income' ? $amount : -$amount;
             $category = $this->chosen((string) ($this->entry['category'] ?? ''));
             $done = null;
-            $this->attempt('entry.category', function () use ($account, $cents, $label, $category, &$done) {
-                $done = DB::transaction(function () use ($account, $cents, $label, $category) {
-                    $done = $this->record($account, $cents, $this->entry['on'], $label, $category);
-                    // A category chosen here is a choice made by hand: it may change other lines of the same label
-                    // (R-18), and the way the entry counts (R-19). Both are said before they are done: when the form
-                    // has not said them — a field was typed and sent with the validation, or the lines changed
-                    // since —, nothing is written, and it says them first.
-                    $this->asAnnounced($done['others'], $category === null ? null : $this->countedFor($account, $cents, $label, $category), self::crossingOf($cents, $category));
+            try {
+                $this->attempt('entry.category', function () use ($account, $cents, $label, $category, &$done) {
+                    $done = DB::transaction(function () use ($account, $cents, $label, $category) {
+                        if ($category !== null) {
+                            DB::statement(self::GIVES_WAY);
+                        }
+                        $done = $this->record($account, $cents, $this->entry['on'], $label, $category);
+                        // A category chosen here is a choice made by hand: it may change other lines of the same label
+                        // (R-18), and the way the entry counts (R-19). Both are said before they are done: when the form
+                        // has not said them — a field was typed and sent with the validation, or the lines changed
+                        // since —, nothing is written, and it says them first.
+                        $this->asAnnounced($done['others'], $category === null ? null : $this->countedFor($account, $cents, $label, $category), self::crossingOf($cents, $category));
 
-                    return $done;
+                        return $done;
+                    });
                 });
-            });
+            } catch (PDOException $given) {
+                throw self::gaveWay($given) ? ValidationException::withMessages(['entry.category' => self::GAVE_WAY]) : $given;
+            }
             // Said as the line counts, not as it was typed: money received under a category of expenses is a refund (R-19).
             [$name, $feminine] = match ($done['nature']) {
                 TransactionNature::Nil => ['Opération de montant nul enregistrée', true],
@@ -663,7 +690,6 @@ class Transactions extends Component
     {
         return match (true) {
             $category === null => null,
-            $cents === 0 => null,
             $cents > 0 && $category->kind === CategoryKind::Expense => 'refund',
             $cents < 0 && $category->kind === CategoryKind::Income => 'less',
             default => null,
@@ -675,6 +701,9 @@ class Transactions extends Component
      * it counts under a category of the other kind (R-19) — or nothing is written: the form says it, and the
      * entry is validated again. That holds for what was said and is no longer so: lines that would not change
      * any more, a warning that no longer applies. Nothing said and nothing done asks for no second validation.
+     *
+     * What the form said is what an answer of the page showed: only render() writes it down. Refusing does not —
+     * a second validation sent in the same request, or one that asks for no rendering, is refused as the first.
      *
      * @param  array{0: int, 1: int, 2: int}  $others  what the entry does to the other lines, as record() counts it
      * @param  string|null  $for  the entry, as countedFor() names it; null without a category
@@ -690,7 +719,7 @@ class Transactions extends Component
             $others !== self::NO_OTHER ? self::followingSaid($others, done: false) : ($said !== self::NO_OTHER ? 'Aucune autre opération ne changera, contrairement à ce qui était annoncé.' : ''),
             $crossing !== null ? self::CROSSING[$crossing] : ($this->warned !== null ? 'L’avertissement affiché sur la catégorie ne vaut plus pour cette saisie.' : ''),
         ]);
-        [$this->announced, $this->announcedFor, $this->warned] = [$others, $for, $crossing];
+        $this->found = [$others, $for];
 
         throw ValidationException::withMessages(['entry.category' => implode(' ', $now).' Validez de nouveau pour l’enregistrer.']);
     }
@@ -835,7 +864,7 @@ class Transactions extends Component
      * classified otherwise or left without a category — two different choices made by hand for one label teach
      * nothing (R-18), and the lines that had learnt the first one lose it. A line that keeps its category may
      * hold it from elsewhere: the dictionary named it, the choice now teaches it. A line that was not there
-     * before — another member recorded it meanwhile — is not one this choice changed.
+     * before — another member recorded it meanwhile — cannot be said to have changed: the entry is refused.
      *
      * @return array{nature: TransactionNature, others: array{0: int, 1: int, 2: int}} how the line counts, and how many other lines took its category, how many were classified otherwise or left without one, how many kept theirs with another provenance
      */
@@ -851,7 +880,7 @@ class Transactions extends Component
                 $states = fn () => Transaction::query()->where('label_key', $line->label_key)->whereKeyNot($line->id)->toBase()
                     ->get(['id', 'category_id', 'category_source'])->keyBy('id');
                 $before = $states();
-                $line->categorise($category);
+                $followed = $line->categorise($category);
                 foreach ($states() as $id => $now) {
                     $was = $before->get($id);
                     if ($was === null || [$was->category_id, $was->category_source] === [$now->category_id, $now->category_source]) {
@@ -862,6 +891,11 @@ class Transactions extends Component
                         $now->category_id === $category->id => 0,
                         default => 1,
                     }]++;
+                }
+                // What was looked at is what the rules say they changed, or nothing is written: a line somebody else
+                // recorded or changed between the two looks would be changed without being counted, or the reverse.
+                if (array_sum($others) !== $followed) {
+                    throw new DomainException(self::MOVED);
                 }
             }
 
@@ -895,10 +929,9 @@ class Transactions extends Component
      * nothing is written. Null when the rules refuse the entry.
      *
      * Meanwhile it holds what an entry holds — the account, then the lines of the label —, and somebody may be
-     * classifying one of those lines for real: the line, then the account. Each would wait for the other, and the
-     * database would give one of them up. An announcement is not worth that: it waits for no lock longer than a
-     * quarter of a second — less than the second PostgreSQL takes to look for such a circle (deadlock_timeout) —,
-     * gives up, and says nothing: null, and add() says what the entry does when it is validated.
+     * classifying one of those lines for real: the line, then the account. An announcement is not worth making
+     * that fail: it gives way (GIVES_WAY) and says nothing — null, and add() says what the entry does when it is
+     * validated.
      *
      * @return array{0: int, 1: int, 2: int}|null
      */
@@ -906,14 +939,13 @@ class Transactions extends Component
     {
         DB::beginTransaction();
         try {
-            DB::statement("set local lock_timeout = '250ms'");
+            DB::statement(self::GIVES_WAY);
 
             return $this->record($account, $cents, $on, $label, $category)['others'];
         } catch (DomainException) {
             return null;
         } catch (PDOException $given) {
-            // lock_not_available, deadlock_detected: anything else the database says is a failure, and is told.
-            if (! $given instanceof DeadlockException && ! in_array($given->getCode(), ['55P03', '40P01'], true)) {
+            if (! self::gaveWay($given)) {
                 throw $given;
             }
 
@@ -921,6 +953,21 @@ class Transactions extends Component
         } finally {
             DB::rollBack();
         }
+    }
+
+    /**
+     * Whether the database gave a write up for somebody else's: it waited too long for a lock, or was the one
+     * given up of two that waited for each other (lock_not_available, deadlock_detected). Anything else it says
+     * is a failure, and is told. Inside nested transactions Laravel renames the second, once per level, and keeps
+     * what the database said as the previous exception.
+     */
+    private static function gaveWay(PDOException $given): bool
+    {
+        while ($given instanceof DeadlockException && $given->getPrevious() instanceof PDOException) {
+            $given = $given->getPrevious();
+        }
+
+        return in_array($given->getCode(), ['55P03', '40P01'], true);
     }
 
     /**
@@ -954,7 +1001,12 @@ class Transactions extends Component
 
         $cents = $type === 'income' ? $amount : -$amount;
         $this->announcedFor = $this->countedFor($account, $cents, $label, $category);
-        $this->announced = $said !== null && $for === $this->announcedFor ? $said : $this->followers($account, $cents, $on, $label, $category);
+        $this->announced = match (true) {
+            // add() has just refused this entry, and found what it does: said now, without counting it again.
+            $this->found !== null && $this->found[1] === $this->announcedFor => $this->found[0],
+            $said !== null && $for === $this->announcedFor => $said,
+            default => $this->followers($account, $cents, $on, $label, $category),
+        };
     }
 
     /**
