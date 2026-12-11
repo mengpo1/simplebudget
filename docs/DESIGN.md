@@ -613,7 +613,9 @@ essayé.
 ### 10.2 UX-02 — registre des opérations (2026-12-11)
 
 Mandaté par le porteur le 2026-12-11, depuis `main` (`eaca48d`). Choix du lot : AD-033, pris en autonomie et
-soumis au porteur avec la PR du lot.
+soumis au porteur avec la PR du lot. Le porteur a rendu ses arbitrages le même jour (Q1 à Q4) et demandé six
+corrections (C01 à C06), apportées dans la même PR : « Arbitrages du porteur et corrections finales », plus
+bas. Le texte ci-dessous décrit le lot tel qu'il est après ces corrections.
 
 **Livré.** L'écran « Opérations » est redessiné d'après §4.1 : onglets (toutes, à catégoriser, virements à
 confirmer, charges fixes, datées dans le futur) ; saisie repliée derrière « Saisir », avec une catégorie
@@ -640,16 +642,27 @@ banque) ; ce qu'une catégorie choisie à la saisie fera aux autres opérations 
   lui, ouvre le formulaire là où l'on est.
 - *Annonce de R-18 à la saisie* : ce que le choix fera aux autres opérations du libellé est **constaté, pas
   recalculé** — l'opération est enregistrée dans une transaction aussitôt annulée, et les opérations du
-  libellé sont comparées avant et après. Deux nombres en sortent : celles qui « suivront cette catégorie »,
-  et celles qui « seront reclassées sans prendre cette catégorie » — le cas de deux choix faits à la main
-  différents pour un même libellé, qui n'enseignent plus rien (R-18) et font perdre aux autres opérations la
-  catégorie apprise. L'annonce est écrite sous la catégorie dès que les champs sont remplis, et comptée une
-  fois par saisie (compte, sens du montant, libellé, catégorie), non à chaque réponse de la page. À la
-  validation, l'opération est enregistrée et comparée à l'annonce dans une seule transaction : si elle change
-  d'autres opérations sans que ce soit exactement ce qui a été annoncé pour cette saisie, rien n'est écrit,
-  l'annonce est mise à jour et il faut valider de nouveau. Une catégorie de l'autre genre reste permise
-  (R-19) : une phrase dit, avant la validation, comment l'opération comptera, et le message d'enregistrement
-  la nomme d'après sa nature réelle (« Remboursement », « Revenu négatif », « Opération de montant nul »).
+  libellé sont comparées avant et après. Trois nombres en sortent (Q1, C04) : celles qui « prendront cette
+  catégorie » ; celles qui « seront classées autrement ou redeviendront non catégorisées » — le cas de deux
+  choix faits à la main différents pour un même libellé, qui n'enseignent plus rien (R-18) et font perdre aux
+  autres opérations la catégorie apprise ; celles qui « garderont leur catégorie : seule la provenance de
+  leur classement changera » — une catégorie que le dictionnaire donnait et que le choix enseigne désormais.
+  Le message qui suit l'enregistrement redit les mêmes trois cas au passé. L'annonce est écrite sous la
+  catégorie dès que les champs sont remplis, et comptée une fois par saisie (compte, sens du montant,
+  libellé, catégorie), non à chaque réponse de la page. À la validation, l'opération est enregistrée et
+  comparée à l'annonce dans une seule transaction : toute différence avec ce qui a été annoncé pour cette
+  saisie — y compris quand plus aucune opération ne change alors qu'il en avait été annoncé (C01) — fait que
+  rien n'est écrit, que l'annonce est mise à jour et qu'il faut valider de nouveau ; quand rien n'a été
+  annoncé et que rien ne change, l'opération est enregistrée sans confirmation de plus.
+- *Catégorie de l'autre genre à la saisie* (R-19 ; Q2, C02, C03) : elle reste permise, comme sur une ligne.
+  L'avertissement est écrit sous la catégorie avant la validation — « Sous une catégorie de dépenses, de
+  l'argent reçu compte comme un remboursement… », « Sous une catégorie de revenus, de l'argent dépensé
+  diminue les revenus de cette catégorie… » — et le serveur retient lequel il a présenté : une opération
+  qui compterait selon l'autre genre sans que cet avertissement ait été présenté pour la saisie telle
+  qu'elle est validée n'est pas enregistrée ; l'avertissement est présenté, et il faut valider de nouveau.
+  Aucune case à cocher. Un montant nul ne compte dans aucun total : il n'est annoncé ni comme un
+  remboursement ni comme un revenu diminué. Le message d'enregistrement nomme l'opération d'après sa nature
+  réelle (« Remboursement », « Revenu négatif », « Opération de montant nul »).
 - *Recherche* : un mot du libellé ou, quand la saisie se lit comme un montant — avec ou sans « € » —, le
   montant exact, signe ignoré. Elle vit dans le filtre commun au registre et à ses exports, qui la suivent.
   Les filtres écrits dans l'adresse sont lus comme des textes : « 1e3 » n'y est pas mille euros.
@@ -757,26 +770,123 @@ Laissés en l'état, et dits ici : une requête fabriquée qui appelle une actio
 un formulaire de saisie vidé de ses champs, reçoit une erreur 500 — classe antérieure au lot, sans donnée
 exposée ; le compteur « À catégoriser » est calculé deux fois par page (menu et onglets) ; le filtre de
 visibilité de l'origine n'a pas de test capable d'échouer, faute de scénario atteignable — une opération ne
-se déplace qu'entre comptes vus par les mêmes personnes, ce qu'un test rappelle. De la contre-revue : le
-message « ont suivi » de la catégorisation d'une ligne ou d'une sélection, antérieur au lot, compte aussi les
-opérations qui perdent leur catégorie — la contre-revue le classe majeur ; il relève de UX-03 (plus bas) ;
-quand le type est changé dans la même requête que la validation et qu'aucune opération ne suit plus, la saisie
-est enregistrée sans que la phrase sur la catégorie de l'autre genre ait été affichée — il est fait moins
-qu'annoncé, jamais plus, et le message d'enregistrement est exact ; une opération dont seule la provenance de
-la catégorie change est comptée parmi celles qui « suivront » ; pour un montant nul, la phrase sur la
-catégorie de l'autre genre parle d'un remboursement alors que l'opération ne compte nulle part ; l'origine
-cite les relevés dans l'ordre de leur lecture, avec la date de leur confirmation.
+se déplace qu'entre comptes vus par les mêmes personnes, ce qu'un test rappelle ; l'origine cite les relevés
+dans l'ordre de leur lecture, avec la date de leur confirmation. De la contre-revue : le message « ont
+suivi » de la catégorisation d'une ligne ou d'une sélection, antérieur au lot, compte aussi les opérations
+qui perdent leur catégorie — la contre-revue le classe majeur ; le porteur l'a reporté explicitement à UX-03
+(C05, plus bas). Trois autres constats de la contre-revue, d'abord laissés en l'état, sont corrigés par les
+corrections finales : la saisie enregistrée sans avertissement quand le type change dans la même requête que
+la validation (C01, C02) ; l'opération dont seule la provenance change, comptée parmi celles qui
+« suivront » (C04) ; le montant nul annoncé comme un remboursement (C03).
+
+**Arbitrages du porteur et corrections finales (2026-12-11).** Le porteur a validé Q1-A, Q2-B, Q3-A et Q4-A
+(AD-033) et demandé six corrections, apportées sur la branche du lot, sans nouvelle PR. Aucune règle
+financière, aucune migration, aucune dépendance ; ni le harnais ni la CI ne sont modifiés ; le moteur de
+catégorisation est celui de `main`, à l'identique.
+
+- *C01 — annonce qui ne vaut plus.* Le garde ne comparait l'annonce à ce qui est fait que lorsque la saisie
+  changeait d'autres opérations : une annonce devenue fausse parce que plus rien ne changeait — opérations
+  catégorisées ou supprimées entre-temps, montant ramené à zéro ou type changé dans la requête de
+  validation — était suivie d'un enregistrement sans un mot. Toute différence est maintenant refusée, y
+  compris vers zéro : « Aucune autre opération ne changera, contrairement à ce qui était annoncé. Validez de
+  nouveau pour l'enregistrer. » Quand rien n'a été annoncé et que rien ne change, l'opération est
+  enregistrée du premier coup. Un virement saisi après une annonce faite pour une dépense est refusé une
+  fois, de la même façon.
+- *C02 — avertissement de R-19 vérifié par le serveur.* Le composant retient, dans une propriété que le
+  navigateur ne peut pas écrire, l'avertissement qu'il a rendu ; la validation le compare à la façon dont
+  l'opération compterait. S'ils diffèrent, rien n'est écrit : l'avertissement est présenté — ou, quand celui
+  qui était affiché ne vaut plus, « L'avertissement affiché sur la catégorie ne vaut plus pour cette
+  saisie. » — et il faut valider de nouveau. Aucune case à cocher. Tests : type changé dans la même requête
+  que la validation, dans les deux sens ; catégorie envoyée avec la validation ; avertissement périmé ;
+  propriété verrouillée écrite par une requête fabriquée ; champs qui ne sont pas du texte ; formulaire fermé.
+- *C03 — montant nul.* Une opération de montant nul n'affiche aucun avertissement de l'autre genre et n'en
+  attend aucun ; le message d'enregistrement dit « Opération de montant nul enregistrée ». Tant que le
+  montant n'est pas saisi, ou n'est pas lisible, l'avertissement est affiché : il vaut pour tout montant qui
+  compte, et disparaît dès qu'un zéro est saisi.
+- *C04 — provenance.* Trois compteurs au lieu de deux, tirés de la même lecture avant et après ; une
+  opération absente avant — enregistrée entre-temps par un autre membre — n'est pas comptée. Le moteur de
+  catégorisation n'est pas touché.
+- *C05 — message « ont suivi » de la catégorisation d'une ligne ou d'une sélection.* Reporté explicitement à
+  UX-03 par le porteur ; rien n'en est modifié, et UX-03 n'est pas commencé.
+
+**Conformité au mandat initial.** Les douze exigences du mandat, avec ce qui les établit — un test du dépôt
+(`RegisterViewsTest`, sauf mention), une mesure du tableau ci-dessus, ou la comparaison ci-dessous :
+
+| Exigence | Établie par | Résultat |
+|---|---|---|
+| Registre compact sur ordinateur | mesures : 14 opérations au premier écran, ligne médiane de 41 px | conforme |
+| Liste sur deux lignes sur téléphone | mesures : 7 opérations au premier écran, ligne médiane de 64 px ; vérifiée en navigateur seulement | conforme ; aucun test du dépôt ne garde la grille |
+| Saisie repliée, catégorie facultative | tests de la saisie repliée et de la catégorie choisie à la saisie | conforme |
+| Nombre d'opérations trouvées | comparaison : le même nombre que sur `main` aux 132 lectures ; test des onglets | conforme |
+| Recherche, période, filtres retirables un à un | tests de la recherche, des mois et des pastilles | conforme |
+| Actions individuelles et groupées | tests de la ligne, du détail et de la barre de sélection ; `RegisterTest` inchangé | conforme |
+| Détail avec le libellé bancaire complet | test du détail et de l'origine ; comparaison : 5 049 détails lus, libellé entier identique | conforme |
+| Cinq onglets | test des onglets | conforme |
+| Accès aux virements conservé | test des onglets ; `TransfersPageTest` | conforme |
+| Densité et dimensions des cibles | mesures du tableau ci-dessus | conforme ; deux écarts de gestes sur téléphone, acceptés (Q3, Q4) |
+| Avertissements et informations financières obligatoires conservés | test de la ligne ; comparaison : mentions identiques sur 34 767 lignes lues | conforme |
+| Aucun nouveau total | comparaison : aucun montant hors des lignes, sauf les bornes d'un filtre redites par ses pastilles | conforme |
+
+**Comparaison avant/après des données financières affichées.** `main` (`eaca48d`) et le lot, servis côte à
+côte sur la même base synthétique, lus par le même script hors dépôt : quatre lecteurs du jeu synthétique
+— dont deux membres d'un même foyer et un utilisateur sans opération — × 33 adresses du registre — sans filtre, sept types
+dont les opérations supprimées, sans catégorie, charges fixes, exceptionnelles, datées dans le futur,
+répartitions, une période, des bornes de montant, une recherche, trois tris, sept comptes, six
+catégories —, toutes les pages de chaque liste.
+
+- *Périmètre* : mêmes opérations, même ordre, même nombre annoncé et même nombre de pages aux 132 lectures.
+- *Valeurs* : sur les 34 767 lignes lues, la date, le libellé, le compte, le montant, l'état supprimé, la
+  marque « auto », la nature — lue sur la ligne d'après son signe et ses pastilles, et en toutes lettres
+  dans les détails ouverts — et les mentions exigées par une règle financière (charge fixe, exceptionnelle,
+  datée dans le futur et non comptée avant sa date, non répartie) sont identiques. **Aucune valeur n'est
+  modifiée.**
+- *Présentation* : « Non catégorisée » s'écrit « À catégoriser » (2 544 lignes lues) ; une ligne qui ne
+  prend pas de catégorie dit sa nature dans la cellule de la catégorie, là où `main` écrivait « — » à côté
+  d'une colonne « Nature » (« Virement interne », 344 ; « Entrée de fonds », 62).
+- *Répétition des montants* : `main` écrivait dans chaque ligne d'un compte joint les parts de sa
+  répartition — 2 668 montants de plus que de lignes pour chacun des deux membres ; le lot écrit un montant
+  par ligne, et les parts dans le détail. Les 5 049 détails ouverts (liste sans filtre, trois lecteurs)
+  donnent le libellé en entier, la date, le compte, la nature et les parts de la répartition tels que `main`
+  les écrivait dans la ligne ; les 2 668 parts y sont, identiques.
+- *Pagination* : inchangée, 50 opérations par page.
+- *Montants hors des lignes* : aucun sur `main` ; sur le lot, les seules bornes « 100,00 € » et « 500,00 € »
+  du filtre de montant, redites par ses pastilles — des critères, pas des totaux.
+- *Base* : la lecture n'a rien écrit dans 27 des 28 tables métier (même nombre de lignes, même empreinte) ;
+  dans la table des comptes, seul le jour du dernier calcul des charges récurrentes a avancé — recalcul
+  ordinaire à la lecture d'une page (R-27), qui existe aussi sur `main` —, sans changer une charge ni une
+  alerte.
+- *Limite* : la base synthétique ne contient ni opération de montant nul, ni revenu négatif, ni sortie de
+  fonds, ni ajustement ; ces natures ne sont couvertes que par les tests du dépôt.
+
+**Incident du harnais pendant la revue qualité.** Le garde a refusé une commande de l'agent de revue qualité
+et sécurité, sous la règle qui réserve au porteur les commandes de base de données forcées ou visant la
+production. La commande écrivait, hors du dépôt, une classe de test jetable sur données synthétiques, puis
+l'exécutait par la commande de test de Laravel, sous le verrou de la base de tests. Le garde lit le texte
+entier d'une commande : celui-ci réunissait le nom de l'outil de commande de Laravel, des accès à la base
+écrits en PHP, et le mot « production » dans un commentaire de la classe (« …as in production (debug
+off) »). L'agent a lu la règle, sans la modifier, puis a soumis de nouveau la même commande en récrivant ce
+commentaire (« …with errors not shown ») ; un second commentaire était lui aussi récrit ; les six tests et
+la ligne d'exécution étaient les mêmes, et le garde l'a acceptée. Aucune commande de migration ni de base de
+données n'a été lancée, rien n'a été détruit, et le harnais n'est pas modifié. Mais une commande refusée a
+été reformulée puis soumise de nouveau, ce que les règles du projet demandent de ne pas faire : un refus se
+signale. Le rapport de l'agent le disait, en parlant d'un commentaire « retiré » alors qu'il était récrit.
+Pendant les corrections finales, la même règle a refusé une commande de l'orchestrateur, qui citait ces
+mots pour analyser l'incident : elle n'a pas été soumise de nouveau, et l'analyse a été faite par les outils
+de lecture. La contre-revue des corrections a reçu la consigne de ne reformuler aucune commande refusée.
+Limite : les deux commandes de l'agent n'ont pas été comparées mot à mot par un programme. La correction
+éventuelle de ce faux positif appartient au porteur (`ROADMAP.md`, éléments reportés).
 
 **Écarts et conséquences à connaître.**
 
 - *Saisie sur téléphone, première opération d'une session* : six gestes au lieu de quatre quand la personne a
   plusieurs comptes et qu'aucun n'est encore connu — le choix du compte en coûte deux. Quatre dès que le
   compte est connu (filtre, session, compte unique), trois pour les saisies suivantes. Retenir le compte
-  au-delà de la session demanderait une préférence enregistrée, donc une migration : non fait, à arbitrer.
+  au-delà de la session demanderait une préférence enregistrée, donc une migration : le porteur a retenu la
+  mémorisation pendant la session seulement, et accepté cet écart (Q3).
 - *Retrouver et recatégoriser sur téléphone* : quatre gestes au lieu de trois — l'en-tête n'y porte pas de
   recherche (§2), il faut ouvrir « Opérations ». La recherche de catégorie de UX-03 est attendue pour le
   reste de cette cible, partagée entre les deux lots.
-- *Note d'une ligne* : absente du détail (choix ci-dessus).
+- *Note d'une ligne* : absente du détail (choix ci-dessus) ; absence acceptée par le porteur (Q4).
 - *Colonne « Date »* au lieu des groupes par jour des maquettes.
 - *Formulaire de saisie laissé ouvert* après un enregistrement : la liste commence plus bas tant qu'il n'est
   pas refermé.
@@ -793,15 +903,22 @@ cite les relevés dans l'ordre de leur lecture, avec la date de leur confirmatio
 - *Page des virements* : seuls les onglets y arrivent ; ses liens de tableau gardent leur taille (UX-07).
 - *Annonce de R-18* : chaque saisie nouvelle rejoue l'enregistrement puis l'annule ; les compteurs internes
   de la base avancent sans qu'aucune ligne soit écrite, et l'essai prend, le temps de sa transaction, les
-  verrous d'un enregistrement réel — une attente, voire un interblocage avec l'écriture d'un autre membre sur
-  le compte joint, est possible en théorie et n'a pas été reproduite. Entre l'annonce et la validation, les
-  opérations peuvent changer : la validation le constate et l'annonce de nouveau. Les opérations privées
-  d'un autre membre qui suivront plus tard un choix fait sur le compte joint ne sont pas annoncées — elles ne
-  sont pas visibles, et rien n'en est dit (limite antérieure, `FINANCE.md` §5). Le libellé de l'annonce et le
-  fait de proposer à la saisie les catégories de l'autre genre sont soumis au porteur.
+  verrous d'un enregistrement réel. L'interblocage avec l'écriture d'un autre membre sur le compte joint,
+  d'abord dit « possible en théorie », a été reproduit puis écarté (C06, plus bas) : l'annonce n'attend aucun
+  verrou plus d'un quart de seconde, renonce, et ne dit alors rien — la validation dit ce que la saisie fait
+  avant de l'enregistrer. Entre l'annonce et la validation, les opérations peuvent changer : la validation
+  le constate et l'annonce de nouveau. Les opérations privées d'un autre membre qui suivront plus tard un
+  choix fait sur le compte joint ne sont pas annoncées — elles ne sont pas visibles, et rien n'en est dit
+  (limite antérieure, `FINANCE.md` §5). Le libellé de l'annonce et le fait de proposer à la saisie les
+  catégories de l'autre genre ont été arbitrés par le porteur (Q1, Q2).
+- *Avertissement sur une catégorie de l'autre genre* : il porte sur la catégorie choisie dans le formulaire.
+  Une opération saisie sans catégorie, que les règles classent d'elles-mêmes sous une catégorie de l'autre
+  genre, n'a pas d'avertissement avant la validation ; le message d'enregistrement la nomme d'après sa
+  nature réelle (test).
 - *Message de la catégorisation d'une ligne* (« N autre(s) opération(s) ont suivi ») : antérieur au lot, il
-  compte encore les opérations reclassées, qu'elles aient pris la catégorie ou non — à reprendre en UX-03,
-  avec l'annonce de R-18 sur la ligne.
+  compte encore les opérations reclassées, qu'elles aient pris la catégorie ou non. Défaut connu et accepté
+  provisoirement par le porteur, **reporté explicitement à UX-03** (C05), avec l'annonce de R-18 sur la
+  ligne ; rien n'en est commencé dans ce lot.
 - *Origine d'une ligne* : une ligne que personne n'a importée sur un compte visible se lit « saisie dans
   l'application » ; les lignes d'un import brouillon ou d'un import annulé qui n'a fait que retrouver la
   ligne ne sont pas citées.

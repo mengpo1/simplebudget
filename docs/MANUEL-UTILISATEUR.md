@@ -127,13 +127,20 @@ Menu « Opérations » : c'est le registre, la liste de toutes les opérations d
   ouvert, avec le type, la date et le compte, pour l'opération suivante ; « Fermer » le replie. Sans
   catégorie, l'opération est classée automatiquement d'après son libellé, quand c'est possible. Une
   catégorie choisie ici est un choix fait à la main (§5) : le bloc dit, avant « Ajouter », ce qu'il fera aux
-  autres opérations de même libellé — combien « suivront cette catégorie », et combien « seront reclassées
-  sans prendre cette catégorie » quand vous aviez déjà choisi à la main une autre catégorie pour ce libellé
-  (deux choix différents n'enseignent plus rien). Si ces opérations ont changé entre-temps, « Ajouter »
-  n'enregistre rien la première fois et l'annonce est mise à jour : validez de nouveau. Une catégorie de
-  l'autre genre est permise, et le bloc dit alors comment l'opération comptera : de l'argent reçu sous une
+  autres opérations de même libellé — combien « prendront cette catégorie », combien « seront classées
+  autrement ou redeviendront non catégorisées » quand vous aviez déjà choisi à la main une autre catégorie
+  pour ce libellé (deux choix différents n'enseignent plus rien), et combien « garderont leur catégorie »,
+  seule la provenance de leur classement changeant. Rien n'est enregistré qui n'ait été annoncé : si
+  l'annonce n'a pas eu le temps de s'afficher, ou si ces opérations ont changé entre-temps — même quand plus
+  aucune n'est concernée —, « Ajouter » n'enregistre rien, l'annonce est mise à jour et il faut valider de
+  nouveau. Il en va de même si quelqu'un d'autre modifie au même instant ces opérations : rien n'est
+  enregistré, et le bloc demande de valider de nouveau. Une catégorie de l'autre genre est permise, et le
+  bloc avertit alors, avant « Ajouter », de la façon dont l'opération comptera : de l'argent reçu sous une
   catégorie de dépenses est un « Remboursement », qui diminue les dépenses de cette catégorie ; de l'argent
-  dépensé sous une catégorie de revenus diminue les revenus de cette catégorie.
+  dépensé sous une catégorie de revenus diminue les revenus de cette catégorie. Si cet avertissement n'a pas
+  été affiché pour la saisie telle qu'elle est validée, « Ajouter » l'affiche et attend une seconde
+  validation. Une opération de montant nul ne compte dans aucun total : elle n'est annoncée ni comme un
+  remboursement ni comme un revenu diminué.
 - **Retrouver.** Le champ de recherche trouve une opération par un mot de son libellé ou par son montant
   exact, avec ou sans signe, avec ou sans « € » (« 45,90 »). Les flèches autour du mois font défiler les
   mois un à un.

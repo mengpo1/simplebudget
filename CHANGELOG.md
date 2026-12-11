@@ -27,9 +27,12 @@ Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de vers
 - **Saisie d'une opération** : le formulaire s'ouvre par « Saisir », à toutes les largeurs (ou par le « + » de
   la barre du bas), et reste ouvert pour l'opération suivante. **Nouveau** : une catégorie facultative. Une
   catégorie choisie à la saisie est un choix fait à la main ; le formulaire dit, avant l'enregistrement, ce
-  qu'il fera aux autres opérations de même libellé — combien suivront cette catégorie, combien seront
-  reclassées sans la prendre — et rien n'est enregistré qui n'ait été annoncé. Une catégorie de l'autre genre
-  est annoncée pour ce qu'elle fait : un remboursement, ou un revenu diminué.
+  qu'il fera aux autres opérations de même libellé — combien prendront cette catégorie, combien seront
+  classées autrement ou redeviendront non catégorisées, combien garderont leur catégorie avec une autre
+  provenance — et rien n'est enregistré qui n'ait été annoncé : si l'annonce ne vaut plus, elle est mise à
+  jour et il faut valider de nouveau. Une catégorie de l'autre genre est annoncée pour ce qu'elle fait — un
+  remboursement, ou un revenu diminué — et l'opération n'est enregistrée qu'après cet avertissement ; une
+  opération de montant nul, qui ne compte dans aucun total, n'est annoncée ni comme l'un ni comme l'autre.
 - **Détail d'une ligne** : le bouton « … » ouvre le libellé en entier, la nature, la catégorie et qui l'a
   choisie, la répartition, l'origine de la ligne — le relevé importé qui l'a créée, même annulé depuis, ceux
   qui l'ont retrouvée, et le libellé donné par la banque, ou la saisie dans l'application — et toutes les
