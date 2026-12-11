@@ -624,32 +624,50 @@ la ligne et toutes ses actions ; barre de sélection ; liste sur deux lignes sou
 « Virements » quitte le menu (§2). Aucune route, permission, règle financière, migration ni fonction n'est
 modifiée ; aucun fichier JavaScript n'est ajouté ; aucun total nouveau n'apparaît (§4.1). Trois lectures sont
 nouvelles, chacune avec son test négatif (`RegisterViewsTest`) : le nombre de virements à confirmer de
-l'onglet, lu comme la page des virements ; l'origine d'une ligne (fichier importé, libellé donné par la
-banque) ; le nombre d'opérations de même libellé qui suivront une catégorie choisie à la saisie.
+l'onglet, lu comme la page des virements ; l'origine d'une ligne (relevé importé, libellé donné par la
+banque) ; ce qu'une catégorie choisie à la saisie fera aux autres opérations de même libellé.
 
 **Choix du lot** (AD-033), pris en autonomie :
 
 - *Onglets* : cinq liens, chacun avec son adresse — quatre filtres du registre et la page des virements, qui
   affiche les mêmes onglets. Deux compteurs : opérations à catégoriser (le chiffre du menu) et virements à
-  confirmer.
-- *Saisie* : le formulaire s'ouvre par l'adresse (`?saisir=1`), que suivent « Saisir » et le « + » de la
-  barre du bas ; il reste ouvert après un enregistrement, avec le type, la date et le compte. Le compte
-  proposé est celui du filtre, sinon le dernier employé pendant la session, sinon le seul compte en service.
-- *Annonce de R-18 à la saisie* : le nombre d'opérations qui suivront est obtenu en enregistrant l'opération
-  puis en annulant la transaction — la règle elle-même, sans second calcul. Il est écrit sous la catégorie dès
-  que les champs sont remplis ; si un enregistrement devait entraîner des opérations que le formulaire n'a pas
-  annoncées, il est refusé une fois et l'annonce prend sa place : il faut valider de nouveau.
-- *Recherche* : un mot du libellé ou, quand la saisie se lit comme un montant, le montant exact, signe
-  ignoré. Elle vit dans le filtre commun au registre et à ses exports, qui la suivent.
+  confirmer. Sous 1 100 px ils sont écrits plus petit et tiennent dans leur colonne dès 720 px ; la bande ne
+  défile que sur téléphone.
+- *Saisie* : le formulaire s'ouvre par l'adresse (`?saisir=1`) ou par le bouton « Saisir » de l'en-tête de
+  page, présent à toutes les largeurs ; il reste ouvert après un enregistrement, avec le type, la date et le
+  compte. Le compte proposé est celui du filtre, sinon le dernier employé pendant la session, sinon le seul
+  compte en service. Le « + » de la barre du bas mène au registre sans ses filtres : le bouton de la page,
+  lui, ouvre le formulaire là où l'on est.
+- *Annonce de R-18 à la saisie* : ce que le choix fera aux autres opérations du libellé est **constaté, pas
+  recalculé** — l'opération est enregistrée dans une transaction aussitôt annulée, et les opérations du
+  libellé sont comparées avant et après. Deux nombres en sortent : celles qui « suivront cette catégorie »,
+  et celles qui « seront reclassées sans prendre cette catégorie » — le cas de deux choix faits à la main
+  différents pour un même libellé, qui n'enseignent plus rien (R-18) et font perdre aux autres opérations la
+  catégorie apprise. L'annonce est écrite sous la catégorie dès que les champs sont remplis, et comptée une
+  fois par saisie (compte, sens du montant, libellé, catégorie), non à chaque réponse de la page. À la
+  validation, l'opération est enregistrée et comparée à l'annonce dans une seule transaction : si elle change
+  d'autres opérations sans que ce soit exactement ce qui a été annoncé pour cette saisie, rien n'est écrit,
+  l'annonce est mise à jour et il faut valider de nouveau. Une catégorie de l'autre genre reste permise
+  (R-19) : une phrase dit, avant la validation, comment l'opération comptera, et le message d'enregistrement
+  la nomme d'après sa nature réelle (« Remboursement », « Revenu négatif », « Opération de montant nul »).
+- *Recherche* : un mot du libellé ou, quand la saisie se lit comme un montant — avec ou sans « € » —, le
+  montant exact, signe ignoré. Elle vit dans le filtre commun au registre et à ses exports, qui la suivent.
+  Les filtres écrits dans l'adresse sont lus comme des textes : « 1e3 » n'y est pas mille euros.
 - *Filtres* : derrière un bouton, dans un panneau `popover` ; chaque filtre en vigueur est une pastille que sa
-  croix retire. Les flèches font défiler les mois ; une période libre se choisit dans le panneau.
+  croix retire. Les flèches font défiler les mois ; une période libre se choisit dans le panneau. Une borne
+  de montant illisible ne filtre rien, et sa pastille le dit.
 - *Lignes* : une colonne « Date » plutôt que les groupes par jour des maquettes, pour que le tri par montant
   ou par libellé garde une date sur chaque ligne ; la colonne « Nature » disparaît — une pastille dit ce que
   le signe ne dit pas (« Remboursement », « Revenu », « Charge fixe », « Exceptionnelle », « non répartie »)
-  et le détail donne la nature en toutes lettres.
+  et le détail donne la nature en toutes lettres. Les pastilles suivent le libellé ou passent dessous, dans
+  la hauteur de la ligne, jamais sur la colonne voisine ; un registre étroit (cadre du tableau sous 900 px)
+  resserre ses colonnes au profit du libellé. Une opération supprimée, qui n'a pas de détail, est écrite avec
+  son libellé en entier.
 - *Détail* : une ligne ouverte à la fois, sous sa ligne ; les formulaires de correction et de répartition s'y
-  ouvrent. Il ne porte pas de **note** : une opération n'a pas de champ de note, et en créer un demanderait
-  une migration, hors du périmètre des lots UX.
+  ouvrent, sans élargir le tableau. L'origine cite le relevé qui a créé la ligne — même annulé depuis, quand
+  la ligne lui a survécu — et les relevés confirmés qui l'ont retrouvée, doublons certains compris. Il ne
+  porte pas de **note** : une opération n'a pas de champ de note, et en créer un demanderait une migration,
+  hors du périmètre des lots UX.
 - *Sélection* : la barre apparaît quand une ligne est cochée ; « Autres actions » y range les marques et
   l'export. Sur téléphone, un bouton montre les cases.
 - *Téléphone* : deux lignes par opération — libellé et montant, puis date, catégorie et compte. La catégorie y
@@ -664,12 +682,12 @@ mesurés le 2026-12-11 par le même script sur la même base synthétique.
 
 | Critère de §7 | Avant | Après | Cible | Résultat |
 |---|---|---|---|---|
-| Opérations entièrement visibles au premier écran | 0 / 0 / 0 | 14 / 17 / 6 | ≥ 10 / ≥ 12 / ≥ 6 | atteint |
+| Opérations entièrement visibles au premier écran | 0 / 0 / 0 | 14 / 17 / 7 | ≥ 10 / ≥ 12 / ≥ 6 | atteint |
 | Hauteur médiane d'une ligne | 97 / 213 / 327 px | 41 / 46 / 64 px | ≤ 44 / ≤ 48 / ≤ 68 px | atteint |
-| Position de la première opération, en écrans | 0,91 / 0,94 / 2,06 | 0,34 / 0,25 / 0,39 | ≤ 0,45 / ≤ 0,40 / ≤ 0,42 | atteint |
+| Position de la première opération, en écrans | 0,91 / 0,94 / 2,06 | 0,34 / 0,27 / 0,37 | ≤ 0,45 / ≤ 0,40 / ≤ 0,42 | atteint sur la liste par défaut ; vue « À catégoriser » : 0,40 / 0,31 / **0,43** |
 | Longueur de la page de 50 opérations, en écrans | 6,7 / 10,6 / 21,8 | 2,9 / 2,5 / 4,9 | ≤ 3,5 / ≤ 3,0 / ≤ 5,5 | atteint |
 | Éléments actionnables par ligne | 7,1 (8 au plus) | 3 au plus sur ordinateur et tablette, 1 sur téléphone | ≤ 3 | atteint |
-| Cibles du registre de moins de 24 × 24 px, téléphone | 0 sur 395 (93 sur 393 sur ordinateur) | 0 sur 70 (0 sur 168 sur ordinateur) | 0 | atteint |
+| Cibles du registre de moins de 24 × 24 px, téléphone | 0 sur 395 (93 sur 393 sur ordinateur) | 0 sur 71 (0 sur 168 sur ordinateur) | 0 | atteint |
 | Taille des cibles, téléphone | 355 sur 395 sous 44 px de haut, dont 93 sous 40 px | aucune sous 44 px sur la liste par défaut ; pastilles de filtre et « Tout effacer » à 40 px | ≥ 44 × 44 px pour les actions principales, ≥ 40 px pour les autres | atteint |
 | Cases à cocher du registre | 24 px au toucher, 18 px à la souris | zone de 44 × 44 px au toucher, de 40 × 40 px à la souris | zone de toucher ≥ 40 px | atteint |
 | Retrouver une opération par un mot et changer sa catégorie | 4 gestes, 1 saisie · 0 / 0,48 / 1,70 écran | par la recherche de l'en-tête : 3 gestes, 1 saisie · 0 (ordinateur, tablette) ; par le menu, et sur téléphone : 4 gestes, 1 saisie · 0 | ≤ 3 gestes, 2 saisies · 0 / ≤ 0,5 écran | atteint sur ordinateur et tablette ; **écart** d'un geste sur téléphone |
@@ -688,14 +706,66 @@ Autres constats :
 - sur les 3 857 montants lus dans les quinze états aux sept largeurs, aucun n'est coupé, et aucune date ne
   l'est ; le contrôle sait échouer — rejoué sur une grille essayée puis corrigée pendant le lot, il trouve 34
   montants coupés ;
-- cibles de la liste par défaut : 393 → 168 sur ordinateur, 395 → 70 sur téléphone ; aucune sous 40 px de
+- cibles de la liste par défaut : 393 → 168 sur ordinateur, 395 → 71 sur téléphone ; aucune sous 40 px de
   haut aux trois tailles (354, 93 et 93 avant) ;
 - clavier, sur ordinateur : le lien d'évitement reste le premier arrêt ; seize arrêts séparent le début du
   contenu de la première ligne ; « … » s'ouvre par Entrée, garde le focus et annonce son état, et l'arrêt
   suivant est dans le détail ; le panneau des filtres s'ouvre par Entrée et se ferme par Échap, qui rend le
   focus au bouton ; la recherche garde le focus pendant la frappe ;
-- l'annonce de R-18 coûte 170 à 200 ms par réponse sur le jeu de 3 585 opérations, pour 273 opérations
-  entraînées.
+- entre 720 et 1 100 px, les pastilles d'une ligne débordaient sur la colonne voisine — 93 des 198 lignes
+  mesurées, jusqu'à 75 px. Le défaut a été vu sur une capture d'écran, pas par les balayages, qui ne
+  mesuraient que le débordement de la page et les montants coupés : il est corrigé, et un contrôle mesure
+  désormais les pastilles hors de leur cellule, la largeur du libellé et la hauteur des lignes — aucune
+  pastille hors de sa cellule et une seule hauteur de ligne à huit largeurs de 720 à 1 440 px, sur quatre
+  vues ; la bande des onglets et le tableau tiennent dans leur cadre aux mêmes largeurs ;
+- l'annonce de R-18 coûte environ 0,07 s par saisie nouvelle sur le jeu de 3 585 opérations — la page
+  répond en 0,13 à 0,16 s au lieu de 0,07 à 0,10 s, quatre mesures —, pour un libellé dont 273 opérations
+  sont reclassées ; une réponse de la page qui ne change rien à la saisie — une ligne cochée, un mot
+  cherché — ne la recompte pas (test, et 0,07 s mesuré).
+
+**Revues indépendantes.** Deux revues, par des agents qui n'ont pas écrit le code : finances, puis qualité et
+sécurité (27 mutations du code, une à la fois ; six sondes hors dépôt) ; puis une contre-revue financière des
+corrections (six sondes hors dépôt). Aucun constat bloquant ; aucune règle financière modifiée ; aucune fuite
+d'un compte privé trouvée. Constats traités dans le lot :
+
+- *finances, majeur* — l'annonce comptait les opérations *reclassées*, y compris celles qui perdent leur
+  catégorie quand deux choix faits à la main s'opposent : elle disait « suivront » pour des opérations qui ne
+  suivaient pas. Elle distingue désormais les deux cas, avant comme après l'enregistrement (choix ci-dessus) ;
+- *finances, mineurs* — le garde de l'annonce ne liait pas le sens du montant ; le message d'enregistrement
+  nommait « Dépense » ou « Revenu » un remboursement ou un revenu négatif ; l'origine d'une ligne créée par un
+  import annulé depuis se lisait « saisie dans l'application » ; `?q=1e3` cherchait mille euros ; un montant
+  copié avec son « € » n'était pas lu : corrigés, chacun avec son test ;
+- *qualité, majeurs* — le test négatif du compteur « Virements à confirmer » ne pouvait pas échouer (le seul
+  virement d'autrui du test reliait deux comptes privés) : il porte maintenant sur un virement d'autrui dont
+  une ligne est sur le compte joint ; l'annonce de R-18 était recomptée, par écriture annulée, à chaque
+  réponse de la page : elle l'est une fois par saisie, et la validation tient en une transaction ;
+- *qualité, mineurs* — `?saisir=%FF` répondait par une erreur 500 ; quatre protections n'avaient pas de test
+  capable d'échouer (annonce pour un compte non visible, propriétés verrouillées de l'annonce, catégories
+  privées dans le détail d'une ligne du compte joint, virement dont aucune ligne n'est visible) ; sous
+  1 024 px, ouvrir la saisie faisait perdre les filtres en cours ; sur téléphone, « Restaurer » manquait de
+  place ; un libellé de champ ne désignait aucun champ ; la pastille d'une borne illisible ne disait pas
+  qu'elle était ignorée : corrigés. Les mutations que la revue avait vues survivre sont rejouées : les tests
+  ajoutés les font échouer ;
+- *contre-revue* — les corrections font ce qu'elles disent, et les attendus des tests sont indépendants du
+  code. La phrase générale du bloc (« les opérations de même libellé… la suivent ») était contredite par
+  l'annonce quand des opérations sont reclassées sans prendre la catégorie : elle dit maintenant que le choix
+  « peut changer la catégorie des autres opérations de même libellé ». Deux assertions de la recherche
+  toléraient un libellé de trop : elles sont exactes. Une opération saisie sans catégorie, qui apprend une
+  catégorie de l'autre genre, est nommée d'après sa nature réelle : un test le fixe.
+
+Laissés en l'état, et dits ici : une requête fabriquée qui appelle une action sans son argument, ou envoie
+un formulaire de saisie vidé de ses champs, reçoit une erreur 500 — classe antérieure au lot, sans donnée
+exposée ; le compteur « À catégoriser » est calculé deux fois par page (menu et onglets) ; le filtre de
+visibilité de l'origine n'a pas de test capable d'échouer, faute de scénario atteignable — une opération ne
+se déplace qu'entre comptes vus par les mêmes personnes, ce qu'un test rappelle. De la contre-revue : le
+message « ont suivi » de la catégorisation d'une ligne ou d'une sélection, antérieur au lot, compte aussi les
+opérations qui perdent leur catégorie — la contre-revue le classe majeur ; il relève de UX-03 (plus bas) ;
+quand le type est changé dans la même requête que la validation et qu'aucune opération ne suit plus, la saisie
+est enregistrée sans que la phrase sur la catégorie de l'autre genre ait été affichée — il est fait moins
+qu'annoncé, jamais plus, et le message d'enregistrement est exact ; une opération dont seule la provenance de
+la catégorie change est comptée parmi celles qui « suivront » ; pour un montant nul, la phrase sur la
+catégorie de l'autre genre parle d'un remboursement alors que l'opération ne compte nulle part ; l'origine
+cite les relevés dans l'ordre de leur lecture, avec la date de leur confirmation.
 
 **Écarts et conséquences à connaître.**
 
@@ -715,11 +785,28 @@ Autres constats :
   compte n'est pas affiché.
 - *Pastilles de filtre* : 40 px au toucher, cible des actions secondaires (§7.6).
 - *Onglets sur téléphone* : la bande, plus large que l'écran, défile seule ; la page ne défile pas de côté.
+  De 720 à 1 099 px, les onglets sont écrits plus petit pour tenir dans leur colonne.
+- *Lignes à pastilles entre 720 et 1 100 px* : quand le libellé et ses pastilles ne tiennent pas côte à côte,
+  les pastilles passent sous le libellé, dans la hauteur de la ligne : la ligne est alors dense.
 - *Lignes à pastilles sur téléphone* : 9 des 50 lignes de la liste par défaut dépassent 64 px, jusqu'à 82 px,
   quand leurs pastilles passent à la ligne.
 - *Page des virements* : seuls les onglets y arrivent ; ses liens de tableau gardent leur taille (UX-07).
-- *Annonce de R-18* : chaque réponse du formulaire rempli rejoue l'enregistrement puis l'annule ; les
-  compteurs internes de la base avancent sans qu'aucune ligne soit écrite.
+- *Annonce de R-18* : chaque saisie nouvelle rejoue l'enregistrement puis l'annule ; les compteurs internes
+  de la base avancent sans qu'aucune ligne soit écrite, et l'essai prend, le temps de sa transaction, les
+  verrous d'un enregistrement réel — une attente, voire un interblocage avec l'écriture d'un autre membre sur
+  le compte joint, est possible en théorie et n'a pas été reproduite. Entre l'annonce et la validation, les
+  opérations peuvent changer : la validation le constate et l'annonce de nouveau. Les opérations privées
+  d'un autre membre qui suivront plus tard un choix fait sur le compte joint ne sont pas annoncées — elles ne
+  sont pas visibles, et rien n'en est dit (limite antérieure, `FINANCE.md` §5). Le libellé de l'annonce et le
+  fait de proposer à la saisie les catégories de l'autre genre sont soumis au porteur.
+- *Message de la catégorisation d'une ligne* (« N autre(s) opération(s) ont suivi ») : antérieur au lot, il
+  compte encore les opérations reclassées, qu'elles aient pris la catégorie ou non — à reprendre en UX-03,
+  avec l'annonce de R-18 sur la ligne.
+- *Origine d'une ligne* : une ligne que personne n'a importée sur un compte visible se lit « saisie dans
+  l'application » ; les lignes d'un import brouillon ou d'un import annulé qui n'a fait que retrouver la
+  ligne ne sont pas citées.
+- *Compteurs des onglets* : « Virements à confirmer » compte des virements (deux lignes chacun), « À
+  catégoriser » des lignes, hors lignes datées dans le futur.
 
 **Limites du lot.** Un seul navigateur, sans téléphone ni lecteur d'écran réels (§9). Les mesures « avant » et
 « après » sont faites le même jour sur la même base, par un script hors dépôt (§8). L'analyse statique de la

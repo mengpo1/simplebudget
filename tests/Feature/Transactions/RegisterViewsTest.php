@@ -365,14 +365,20 @@ class RegisterViewsTest extends TestCase
         $page = $this->register($this->alice, ['q' => '45,90'])->assertSee('4 opérations')->assertDontSee('Secret de Bob')->assertDontSee('Presque le même montant');
         $this->assertSame($found, $this->labels($page));
         $this->assertSame([['search', 'Recherche : 45,90']], $page->viewData('chips'));
-        // Written another way, the same amount: with a dot, without its last zero, with a sign. The label that holds « 45,90 » holds none of these.
-        foreach (['45.90', '45,9', '-45,90', ' 45,90 '] as $typed) {
-            $this->assertSame(['Courses du marché', 'Même montant sur le compte joint', 'Remboursement Zorglub'], array_values(array_diff($this->labels($this->register($this->alice, ['q' => $typed])), ['Facture 45,90 de mars'])), $typed);
+        // Written another way, the same amount. With a dot or with a sign, no label holds the text; without its last
+        // zero or between spaces, the label that holds « 45,90 » holds it too.
+        $ofThatAmount = ['Courses du marché', 'Même montant sur le compte joint', 'Remboursement Zorglub'];
+        foreach (['45.90' => $ofThatAmount, '-45,90' => $ofThatAmount, '45,9' => $found, ' 45,90 ' => $found] as $typed => $expected) {
+            $this->assertSame($expected, $this->labels($this->register($this->alice, ['q' => $typed])), $typed);
         }
         $this->assertSame(['Courses du marché', 'Même montant sur le compte joint', 'Remboursement Zorglub'], $this->labels($this->register($this->alice, ['q' => '45.9'])));
         $this->assertSame(['Cent fois plus'], $this->labels($this->register($this->alice, ['q' => '4 590'])));
         // Copied from the screen, an amount comes with its « € » and its narrow spaces: it is still one.
-        $this->assertSame(['Courses du marché', 'Même montant sur le compte joint', 'Remboursement Zorglub'], array_values(array_diff($this->labels($this->register($this->alice, ['q' => "45,90\u{a0}€"])), ['Facture 45,90 de mars'])));
+        // The label is looked for with the text as typed: « 45,90 € » is in none. A « € » alone is no amount.
+        foreach (["45,90\u{a0}€", '45,90 €', '45,90€'] as $typed) {
+            $this->assertSame($ofThatAmount, $this->labels($this->register($this->alice, ['q' => $typed])), $typed);
+        }
+        $this->assertSame([], $this->labels($this->register($this->alice, ['q' => '€'])));
         $this->assertSame(['Cent fois plus'], $this->labels($this->register($this->alice, ['q' => "-4\u{202f}590,00\u{a0}€"])));
         $this->assertSame(['Mille euros'], $this->labels($this->register($this->alice, ['q' => '1000'])));
         // Zero is an amount: the line of nil amount, and no other — no label here holds a « 0 » alone.
@@ -592,9 +598,9 @@ class RegisterViewsTest extends TestCase
             ->assertSee('Sans catégorie choisie, l\'opération est classée automatiquement d\'après son libellé, quand c\'est possible.', false)
             ->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
             ->assertSee('Une catégorie choisie ici est un choix fait à la main')
-            ->assertSee('Leur nombre s\'affiche ici dès que le compte, le montant et le libellé sont saisis.', false)->assertDontSee('suivront cette catégorie')
+            ->assertSee('Ce qu\'il leur fera s\'affiche ici dès que le compte, le montant et le libellé sont saisis.', false)->assertDontSee('suivront cette catégorie')
             ->set('entry.amount', '8,40')->set('entry.label', 'Zorglub Exemple')
-            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>')->assertDontSee('Leur nombre s\'affiche ici', false);
+            ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé suivront cette catégorie.</strong>')->assertDontSee('Ce qu\'il leur fera s\'affiche ici', false);
         // Saying it wrote nothing: not a line, not a category, not a version.
         $this->assertSame($before, $this->written());
 
@@ -705,7 +711,7 @@ class RegisterViewsTest extends TestCase
         $page->set('entry.account', $this->joint->id)->assertDontSee('Projet secret (privée)');
         // Sent all the same, it is refused beside its field: no line, no follower, and nothing announced.
         $page->set('entry.category', $secret->id)->set('entry.amount', '10')->set('entry.label', 'Zorglub Exemple')
-            ->assertSee('Leur nombre s\'affiche ici', false)->assertDontSee('suivront cette catégorie')
+            ->assertSee('Ce qu\'il leur fera s\'affiche ici', false)->assertDontSee('suivront cette catégorie')
             ->call('add')->assertHasErrors('entry.category');
         $this->assertSame($before, $this->written());
         // Changing the account takes back a category chosen for the one before.
@@ -728,7 +734,7 @@ class RegisterViewsTest extends TestCase
         foreach ([$this->courant->id, '00000000-0000-4000-8000-000000000000'] as $unseen) {
             $this->register($this->bob, ['saisir' => '1'])->set('entry.account', $unseen)->set('entry.category', $this->common('food.groceries')->id)
                 ->set('entry.amount', '10')->set('entry.label', 'Zorglub Exemple')
-                ->assertSet('announced', null)->assertSet('announcedFor', null)->assertSee('Leur nombre s\'affiche ici', false)
+                ->assertSet('announced', null)->assertSet('announcedFor', null)->assertSee('Ce qu\'il leur fera s\'affiche ici', false)
                 ->assertDontSee('suivront cette catégorie')->assertDontSee('Aucune autre opération ne la suivra.')
                 ->call('add')->assertHasErrors('entry.account');
         }
@@ -848,6 +854,10 @@ class RegisterViewsTest extends TestCase
         $page->set('entry.type', 'income')->assertSet('entry.category', $groceries->id)->assertSee($refund)->assertDontSee($less)
             ->call('add')->assertHasNoErrors()
             ->assertSee('Remboursement enregistré sur « Courant Alice », classé en « Alimentation › Courses ».')->assertDontSee('Revenu enregistré');
+        // Left without a category, the next line of that label learns the one just chosen (R-18): typed as an income,
+        // it is named by what it is, a refund.
+        $page->assertSet('entry.category', '')->set('entry.amount', '3')->set('entry.label', 'Zorglub Exemple')
+            ->call('add')->assertHasNoErrors()->assertSee('Remboursement enregistré sur « Courant Alice ».')->assertDontSee('Revenu enregistré');
         // The reverse: money spent under a category of income makes that income smaller, and is no expense.
         $page->set('entry.type', 'expense')->set('entry.category', $this->common('work.salary')->id)->set('entry.amount', '10')->set('entry.label', 'Krapotin Exemple')
             ->assertSee($less)->assertDontSee($refund)
@@ -855,7 +865,7 @@ class RegisterViewsTest extends TestCase
             ->assertSee('Revenu négatif enregistré sur « Courant Alice », classé en « Revenus d\'activité › Salaire ».')->assertDontSee('Dépense enregistrée');
         // Each of the two rows says what its sign does not.
         $rows = $this->register($this->alice)->html();
-        $this->assertSame([1, 1], [substr_count($rows, '<span class="badge">Remboursement</span>'), substr_count($rows, '<span class="badge">Revenu</span>')]);
+        $this->assertSame([2, 1], [substr_count($rows, '<span class="badge">Remboursement</span>'), substr_count($rows, '<span class="badge">Revenu</span>')]);
         // Closed, the form says nothing of a category left in the state of the page.
         $this->register($this->alice)->set('entry.type', 'income')->set('entry.category', $groceries->id)->assertDontSee($refund);
     }

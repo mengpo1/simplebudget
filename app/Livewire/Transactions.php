@@ -633,9 +633,9 @@ class Transactions extends Component
 
     /**
      * Where a line comes from: the import that created it — even cancelled since, when the line outlived it —
-     * and the confirmed imports that met it again, oldest first, each with what the bank called the line. Read
-     * like every import — only those of accounts the reader sees. A line no import created was entered in the
-     * application.
+     * and the confirmed imports that met it again, in the order their statements were read, each with what the
+     * bank called the line. Read like every import — only those of accounts the reader sees. A line no import
+     * created was entered in the application.
      *
      * @return list<array{created: bool, cancelled: bool, on: ?CarbonImmutable, file: string, label: string}>
      */

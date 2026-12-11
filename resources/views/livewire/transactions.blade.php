@@ -98,9 +98,9 @@
                     @if (($entry['category'] ?? '') === '')
                         Sans catégorie choisie, l'opération est classée automatiquement d'après son libellé, quand c'est possible.
                     @else
-                        Une catégorie choisie ici est un choix fait à la main : les opérations de même libellé que personne n'a classées à la main la suivent.
+                        Une catégorie choisie ici est un choix fait à la main : il peut changer la catégorie des autres opérations de même libellé que personne n'a classées à la main.
                         @if ($announced === null)
-                            Leur nombre s'affiche ici dès que le compte, le montant et le libellé sont saisis.
+                            Ce qu'il leur fera s'affiche ici dès que le compte, le montant et le libellé sont saisis.
                         @elseif ($following === '')
                             <strong>Aucune autre opération ne la suivra.</strong>
                         @else
