@@ -47,6 +47,11 @@ class Dashboard extends Component
         'custom' => 'Période personnalisée',
     ];
 
+    /** The years a period may cover: the twelve months of the chart a year earlier stay within the calendar of the database. */
+    private const FIRST_YEAR = 1900;
+
+    private const LAST_YEAR = 2199;
+
     /** One of PERIODS, or a month as YYYY-MM: where the arrows lead. */
     #[Url(as: 'periode')]
     public string $period = 'this-month';
@@ -129,8 +134,10 @@ class Dashboard extends Component
         }
         $next = $period->from->addMonthNoOverflow();
 
+        $previous = $period->from->subMonthNoOverflow();
+
         return [
-            'previous' => $period->from->subMonthNoOverflow()->format('Y-m'),
+            'previous' => $previous->year < self::FIRST_YEAR ? null : $previous->format('Y-m'),
             'next' => $next->greaterThan(CarbonImmutable::today()) ? null : $next->format('Y-m'),
         ];
     }
@@ -179,7 +186,7 @@ class Dashboard extends Component
             ['Alertes ouvertes', Alert::query()->standing()->where('state', AlertState::Open)->count(), route('alerts')],
             // The suspected transfers that still have a line the reader sees: those the page of the transfers asks about.
             ['Virements supposés', Transfer::query()->whereNull('removed_at')->whereNull('confirmed_at')->whereHas('transactions')->count(), route('transfers')],
-            ['Imports à terminer', Import::query()->withoutFile()->where('status', 'draft')->count(), route('imports')],
+            ['Imports à terminer', Import::query()->withoutFile()->where('status', 'draft')->where('created_at', '>=', Import::draftsKeptSince())->count(), route('imports')],
             // The proposals the page of the recurring expenses lists to confirm (Overview::of() reads every recurrence the reader sees).
             ['Dépenses récurrentes proposées', Recurrence::query()->where('state', RecurrenceState::Proposed)->count(), route('recurrences')],
             ['Remboursements de santé à rattacher', count(Coverage::refunds()), route('health')],
@@ -198,15 +205,23 @@ class Dashboard extends Component
     {
         $to = $period->to->startOfMonth();
         $from = $to->subMonthsNoOverflow(11);
-        $starts = array_filter(array_column(Analysis::dataStarts($accounts), 1));
-        $knownSince = $starts === [] ? null : min($starts);
+        $starts = Analysis::dataStarts($accounts);
+        $known = array_filter(array_column($starts, 1));
+        $knownSince = $known === [] ? null : min($known);
+        // A month still to come, or ended before any account has data, has no amount: it is never
+        // shown as nothing spent (R-21, R-28).
+        $missing = fn (Period $month): ?string => match (true) {
+            $month->from->greaterThan($today) => 'à venir',
+            $knownSince === null || $month->to->toDateString() < $knownSince => 'aucune donnée',
+            default => null,
+        };
         $read = fn (array $month): array => [
             'period' => $month['period'],
-            'expense' => $knownSince === null || $month['period']->to->toDateString() < $knownSince ? null : $month['expense'],
-            'partial' => $knownSince === null || $month['period']->to->toDateString() < $knownSince ? 'aucune donnée' : $month['partial'],
+            'expense' => $missing($month['period']) === null ? $month['expense'] : null,
+            'partial' => $missing($month['period']) ?? $month['partial'],
         ];
-        $studied = array_map($read, Analysis::months($from, $to->endOfMonth(), $accounts, $today));
-        $earlier = array_map($read, Analysis::months($from->subYearNoOverflow(), $to->subYearNoOverflow()->endOfMonth(), $accounts, $today));
+        $studied = array_map($read, Analysis::months($from, $to->endOfMonth(), $accounts, $today, $starts));
+        $earlier = array_map($read, Analysis::months($from->subYearNoOverflow(), $to->subYearNoOverflow()->endOfMonth(), $accounts, $today, $starts));
 
         return [
             'studied' => [$studied[0]['period'], $studied[11]['period']],
@@ -220,14 +235,19 @@ class Dashboard extends Component
      */
     private function chosenPeriod(CarbonImmutable $today): ?Period
     {
-        if (preg_match('/^(\d{4})-(\d{2})$/', $this->period, $parts) === 1 && (int) $parts[1] >= 1900 && (int) $parts[1] <= 2199 && (int) $parts[2] >= 1 && (int) $parts[2] <= 12) {
+        if (preg_match('/^(\d{4})-(\d{2})\z/', $this->period, $parts) === 1 && (int) $parts[1] >= self::FIRST_YEAR && (int) $parts[1] <= self::LAST_YEAR && (int) $parts[2] >= 1 && (int) $parts[2] <= 12) {
             return Period::month((int) $parts[1], (int) $parts[2]);
         }
         if ($this->period !== 'custom') {
             return Period::named($this->period, $today) ?? Period::named('this-month', $today);
         }
         try {
-            return Period::between($this->from, $this->to);
+            $period = Period::between($this->from, $this->to);
+            if ($period->from->year < self::FIRST_YEAR || $period->to->year > self::LAST_YEAR) {
+                throw new InvalidArgumentException('Choisissez une période comprise entre '.self::FIRST_YEAR.' et '.self::LAST_YEAR.'.');
+            }
+
+            return $period;
         } catch (InvalidArgumentException $refusal) {
             if ($this->from !== '' && $this->to !== '') {
                 $this->addError('period', $refusal->getMessage());

@@ -8,7 +8,7 @@
 <div>
     @if ($visible->isNotEmpty())
         <div class="dash-head">
-            @if ($months !== null)
+            @if ($months !== null && $months['previous'] !== null)
                 <a class="icon-btn" href="{{ route('home', array_filter(['periode' => $months['previous'], 'comptes' => $this->accounts])) }}" aria-label="Mois précédent"><x-icon name="chevron-left" /></a>
             @endif
             <h2>{{ $span === null ? 'Période personnalisée' : Str::ucfirst($span->label()) }}</h2>
@@ -151,7 +151,7 @@
             <div class="dash-pair">
                 <section class="card">
                     <h2>À traiter</h2>
-                    <ul class="todo">
+                    <ul class="todo-list">
                         @foreach ($todo as [$name, $count, $address])
                             <li><a href="{{ $address }}"><span @class(['count', 'hot' => $count > 0])>{{ $count }}</span>{{ $name }}</a></li>
                         @endforeach
@@ -169,11 +169,11 @@
                             'amount' => $month['expense'],
                             'soft' => $month['partial'] !== null,
                             'href' => route('transactions', array_filter(['compte' => $filters['compte'] ?? null, 'du' => $month['period']->from->toDateString(), 'au' => $month['period']->to->toDateString(), 'type' => 'expense'])),
-                            'title' => Str::ucfirst($month['period']->label()).' : '.($month['expense'] === null ? 'aucune donnée' : Money::format($month['expense']).($month['partial'] === null ? '' : " ({$month['partial']})")),
+                            'title' => Str::ucfirst($month['period']->label()).' : '.($month['expense'] === null ? $month['partial'] : Money::format($month['expense']).($month['partial'] === null ? '' : " ({$month['partial']})")),
                             'earlier' => [
                                 'amount' => $month['earlier']['expense'],
                                 'soft' => $month['earlier']['partial'] !== null,
-                                'title' => Str::ucfirst($month['earlier']['period']->label()).' : '.($month['earlier']['expense'] === null ? 'aucune donnée' : Money::format($month['earlier']['expense']).($month['earlier']['partial'] === null ? '' : " ({$month['earlier']['partial']})")),
+                                'title' => Str::ucfirst($month['earlier']['period']->label()).' : '.($month['earlier']['expense'] === null ? $month['earlier']['partial'] : Money::format($month['earlier']['expense']).($month['earlier']['partial'] === null ? '' : " ({$month['earlier']['partial']})")),
                             ],
                         ], $chart['months']);
                     @endphp
@@ -181,7 +181,7 @@
                         <span><span class="swatch"></span>{{ $span12($chart['studied']) }}</span>
                         <span><span class="swatch earlier"></span>Un an plus tôt : {{ $span12($chart['earlier']) }}</span>
                         @if (collect($columns)->contains(fn (array $column) => $column['soft'] || $column['earlier']['soft']))
-                            <span><span class="swatch partial"></span>Partiel : mois non terminé, antérieur aux premières données d'un compte, ou sans aucune donnée</span>
+                            <span><span class="swatch partial"></span>Partiel : mois non terminé, antérieur aux premières données d'un compte, ou sans aucune donnée ; un mois à venir n'est pas dessiné</span>
                         @endif
                     </p>
                     @include('livewire.partials.columns', ['columns' => $columns, 'name' => 'Dépenses effectuées, mois par mois, '.$span12($chart['studied']).', comparées à '.$span12($chart['earlier']).'. Les chiffres sont dans le tableau.'])
@@ -199,7 +199,7 @@
                                             @php($href = route('transactions', array_filter(['compte' => $filters['compte'] ?? null, 'du' => $cell['period']->from->toDateString(), 'au' => $cell['period']->to->toDateString(), 'type' => 'expense'])))
                                             <td class="amount">
                                                 @if ($cell['expense'] === null)
-                                                    <span class="unknown">aucune donnée</span>
+                                                    <span class="unknown">{{ $cell['partial'] }}</span>
                                                 @else
                                                     <a href="{{ $href }}">{{ Money::format($cell['expense']) }}</a>@if ($cell['partial']) <span class="hint">({{ $cell['partial'] }})</span>@endif
                                                 @endif

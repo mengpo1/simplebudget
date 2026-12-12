@@ -636,6 +636,11 @@ class SynthesisPagesTest extends TestCase
         $this->dashboard($this->bob, ['periode' => '2026-02'])
             ->assertSeeInOrder(['Dépenses effectuées', $this->euros('595,55'), '— par rapport à janv. 2026 ('.$this->euros('0,00').')', '— par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète'])
             ->assertDontSee($this->euros('50,00'))->assertDontSee('1521,0');
+        // March 2026, once over, beside February 2026: both months have all their data, nothing is said incomplete.
+        $this->travelTo(CarbonImmutable::parse('2026-04-02 12:00'));
+        $march = $this->dashboard($this->alice, ['periode' => '2026-03'])
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('725,75'), 'par rapport à févr. 2026 ('.$this->euros('810,50').')']);
+        $this->assertStringNotContainsString('incomplète', Str::between($march->html(), 'Dépenses effectuées', 'par rapport à mars 2025'));
     }
 
     public function test_a_period_that_is_not_a_finished_month_is_compared_in_the_analyses(): void
@@ -666,6 +671,17 @@ class SynthesisPagesTest extends TestCase
         $this->dashboard($this->alice, ['periode' => 'last-year'])->assertDontSeeHtml('aria-label="Mois précédent"')->assertDontSeeHtml('aria-label="Mois suivant"');
         foreach (['2026-13', '2026-00', '1899-12', '2026-2', '26-02'] as $wrong) {
             $this->dashboard($this->alice, ['periode' => $wrong])->assertSee('Mars 2026')->assertSeeInOrder(['Dépenses effectuées', $this->euros('725,75')]);
+        }
+        // A month written with a line break after it is not a month.
+        $this->dashboard($this->alice, ['periode' => "2026-02\n"])->assertSee('Mars 2026')->assertSeeHtml($arrow('Mois précédent', ['periode' => '2026-02']));
+        // The first month that may be shown has no arrow back.
+        $this->dashboard($this->alice, ['periode' => '1900-01'])->assertSee('Janvier 1900')
+            ->assertDontSeeHtml('aria-label="Mois précédent"')->assertSeeHtml($arrow('Mois suivant', ['periode' => '1900-02']));
+        // A custom period outside the years 1900 to 2199 is refused, and nothing is computed for it.
+        foreach ([['0001-01-01', '0001-12-31'], ['1899-12-01', '1900-01-31'], ['2199-12-01', '2200-01-31']] as [$from, $to]) {
+            $this->dashboard($this->alice, ['periode' => 'custom', 'du' => $from, 'au' => $to])
+                ->assertHasErrors('period')->assertSee('Choisissez une période comprise entre 1900 et 2199.')->assertDontSee('Solde des flux');
+            $this->actingAs($this->alice)->get('/?periode=custom&du='.$from.'&au='.$to)->assertOk()->assertSee('Choisissez une période comprise entre 1900 et 2199.');
         }
         // The page reached by the arrow, over HTTP: the figures of February.
         $this->actingAs($this->alice)->get('/?periode=2026-02')->assertOk()->assertSee('Février 2026')
@@ -708,6 +724,14 @@ class SynthesisPagesTest extends TestCase
         $this->dashboard($this->bob)
             ->assertSeeInOrder(['Février 2026', $this->euros('595,55'), 'aucune donnée', 'Mars 2026', $this->euros('0,00'), 'mois non terminé'])
             ->assertDontSee($this->euros('810,50'))->assertDontSee($this->euros('725,75'))->assertDontSee($this->euros('50,00'));
+        // The year in progress: April to December 2026 are still to come — no amount, no bar, no link, never 0,00.
+        $year = $this->dashboard($this->alice, ['periode' => 'this-year'])
+            ->assertSeeInOrder(['Mars 2026', $this->euros('725,75'), 'mois non terminé', 'Avril 2026', 'à venir', 'Décembre 2026', 'à venir']);
+        $april = Str::before(Str::after($year->html(), '<td>Avril 2026</td>'), '</td>');
+        $this->assertStringContainsString('à venir', $april);
+        $this->assertStringNotContainsString('0,00', $april);
+        $year->assertDontSeeHtml('href="'.e(route('transactions', ['du' => '2026-04-01', 'au' => '2026-04-30', 'type' => 'expense'])).'"')
+            ->assertDontSeeHtml('aria-label="Avril 2026 : 0,00');
     }
 
     public function test_what_waits_is_counted_like_the_pages_it_leads_to(): void
@@ -743,6 +767,6 @@ class SynthesisPagesTest extends TestCase
         // Somebody else: nothing at all.
         $carol = User::factory()->inHousehold(Household::factory()->create())->create();
         $this->dashboard($carol)->assertDontSee('À traiter')->assertDontSee('Opérations à catégoriser');
-        $this->assertNotNull($alice);
+        $alice->assertSeeHtml('<a href="'.route('imports').'">')->assertSeeHtml('<a href="'.route('alerts').'">');
     }
 }

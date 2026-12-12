@@ -143,11 +143,12 @@ final class Analysis
      * perimeter. Expenses as amounts spent: positive, refunds deducted.
      *
      * @param  iterable<Account>|null  $accounts
+     * @param  list<array{0: string, 1: ?string}>|null  $dataStarts  what dataStarts() gives for these accounts, when already read
      * @return list<array{period: Period, income: int, expense: int, partial: ?string}>
      */
-    public static function months(CarbonImmutable $from, CarbonImmutable $to, ?iterable $accounts, CarbonImmutable $today): array
+    public static function months(CarbonImmutable $from, CarbonImmutable $to, ?iterable $accounts, CarbonImmutable $today, ?array $dataStarts = null): array
     {
-        $starts = array_column(self::dataStarts($accounts), 1);
+        $starts = array_column($dataStarts ?? self::dataStarts($accounts), 1);
         $knownFrom = $starts === [] || in_array(null, $starts, true) ? null : max($starts);
         $months = [];
         foreach (self::monthly($from, $to, $accounts) as $month => $sums) {

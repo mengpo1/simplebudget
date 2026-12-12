@@ -654,10 +654,10 @@ div.notice.dash-gaps ul { margin: 2px 0 0; }
 .dash-compare { margin: 0 0 var(--s3); }
 .dash-pair { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr); gap: var(--s3); align-items: start; }
 .dash-pair > .card { margin: 0; min-width: 0; }
-.todo { margin: 0 0 var(--s2); padding: 0; list-style: none; }
-.todo a { display: flex; align-items: center; gap: var(--s2); min-height: var(--target); color: var(--ink-2); text-decoration: none; }
-.todo a:hover { color: var(--primary); }
-.todo .count { margin-left: 0; min-width: 2.25rem; text-align: center; }
+.todo-list { margin: 0 0 var(--s2); padding: 0; list-style: none; }
+.todo-list a { display: flex; align-items: center; gap: var(--s2); min-height: var(--target); color: var(--ink-2); text-decoration: none; }
+.todo-list a:hover { color: var(--primary); }
+.todo-list .count { margin-left: 0; min-width: 2.25rem; text-align: center; }
 .swatch.earlier { background: var(--series-soft); }
 .swatch.partial { background: var(--surface); border: 1px dashed var(--series); }
 svg.chart .col.earlier { fill: var(--series-soft); }
@@ -675,8 +675,9 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
   .tiles.five .tile:last-child { grid-column: 1 / -1; }
   .tiles.five .tile .value { font-size: var(--fs-lg); }
   .help > summary { width: 32px; height: 32px; margin: -4px -6px -4px 0; }
-  .todo a { min-height: 44px; }
-  /* Twelve months on a phone: the narrower padding keeps each month at least 24 px wide to touch. */
+  .todo-list a { min-height: 44px; }
+  /* Twelve months on a phone: the narrower padding gives each month about 24 px to touch on a 390 px screen,
+     a little less on narrower ones — the table under the chart has the same links. */
   .dash-pair > .card { padding: var(--s3); }
 }
 .dash-choose > summary, .dash-pair details > summary { display: flex; align-items: center; min-height: var(--target); }

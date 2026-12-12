@@ -329,8 +329,11 @@ class ImportPagesTest extends TestCase
         $cancelled->cancel();
         DB::table('imports')->whereIn('id', [$kept->id, $cancelled->id])->update(['created_at' => now()->subYear()]);
 
+        // Before the page is opened, the home page already counts only the draft the page will keep.
+        Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">1</span>Imports à terminer</a>');
         // Opening the page, by anybody, erases the drafts that are too old, and nothing else.
         Livewire::actingAs($this->bob)->test(Imports::class);
+        Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">1</span>Imports à terminer</a>');
         $this->assertSame(['annule.csv', 'confirme.csv', 'recent.csv'], DB::table('imports')->orderBy('filename')->pluck('filename')->all());
         $this->assertSame(5, DB::table('import_rows')->count());
     }
