@@ -454,7 +454,7 @@
         <section class="selection" aria-label="Actions sur la sélection">
             <strong>{{ count($selected) }} sélectionnée(s)</strong>
             <label class="sr" for="bulk-category">Catégorie à donner aux opérations sélectionnées</label>
-            <select id="bulk-category" wire:model.live="bulkCategory" aria-describedby="bulk-told">
+            <select id="bulk-category" wire:model.live="bulkCategory" aria-describedby="bulk-told{{ $bulkCounted !== '' && $bulkReady ? ' bulk-counted' : '' }}">
                 <option value="">Choisir une catégorie…</option>
                 <option value="rules">Automatique (rendre le choix aux règles)</option>
                 @foreach ($categoryGroups as $kind => $title)
@@ -505,6 +505,10 @@
                     Aucune opération cochée ne peut prendre cette catégorie.
                 @endif
             </p>
+            {{-- Those of the ticked lines that will not count as their amount says under this category (R-19), each for what it becomes. --}}
+            @if ($bulkCounted !== '' && $bulkReady)
+                <x-message type="warning" role="status" class="crossing" id="bulk-counted">{{ $bulkCounted }}</x-message>
+            @endif
     </section>
     @endif
 </div>

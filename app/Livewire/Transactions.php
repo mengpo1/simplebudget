@@ -5,7 +5,6 @@ namespace App\Livewire;
 use App\Categories\Categorizer;
 use App\Categories\Choice;
 use App\Categories\LabelKey;
-use App\Enums\CategoryKind;
 use App\Enums\RowOutcome;
 use App\Enums\TransactionKind;
 use App\Enums\TransactionNature;
@@ -154,7 +153,7 @@ class Transactions extends Component
     #[Locked]
     public ?string $announcedFor = null;
 
-    /** What the entry form last warned of, a category of the other kind than the entry (R-19): a key of CROSSING, or null. */
+    /** What the entry form last warned of, a category of the other kind than the entry (R-19): a key of CROSSING, as Choice::crossingOf() names it, or null. */
     #[Locked]
     public ?string $warned = null;
 
@@ -338,7 +337,7 @@ class Transactions extends Component
             // it says them first. Such an entry gives way to what somebody else is writing (Choice::writing()).
             $write = function () use ($account, $cents, $label, $category) {
                 $done = $this->record($account, $cents, $this->entry['on'], $label, $category);
-                $this->asAnnounced($done['others'], $category === null ? null : $this->countedFor($account, $cents, $label, $category), self::crossingOf($cents, $category));
+                $this->asAnnounced($done['others'], $category === null ? null : $this->countedFor($account, $cents, $label, $category), Choice::crossingOf($cents, $category));
 
                 return $done;
             };
@@ -357,7 +356,7 @@ class Transactions extends Component
             $given = $category === null ? $done['line']->category : null;
             $this->notice = "{$name} sur « {$account->name} »".match (true) {
                 $category !== null => ', classé'.($feminine ? 'e' : '')." en « {$category->path()} ».",
-                $given !== null => ', classé'.($feminine ? 'e' : '')." en « {$given->path()} » ({$done['line']->category_source->label()}).".rtrim(' '.(self::CROSSING[self::crossingOf($cents, $given)] ?? '')),
+                $given !== null => ', classé'.($feminine ? 'e' : '')." en « {$given->path()} » ({$done['line']->category_source->label()}).".rtrim(' '.(self::CROSSING[Choice::crossingOf($cents, $given)] ?? '')),
                 default => '.',
             }.rtrim(' '.Choice::said($done['others'], done: true));
         }
@@ -496,9 +495,10 @@ class Transactions extends Component
 
     /**
      * A person chooses the category of a line, or gives the choice back to the rules ('' or « rules »). A choice
-     * that changes no other line is made at once. One that changes other lines of the label is made when the
-     * page has told what it does (TellsChoices): otherwise nothing is written, the chooser tells it, and the
-     * choice is validated again.
+     * that changes no other line, of a category of the kind of the line, is made at once. One that changes other
+     * lines of the label, or under which the line does not count as its amount says (R-19), is made when the page
+     * has told what it does (TellsChoices): otherwise nothing is written, the chooser tells it, and the choice is
+     * validated again.
      */
     public function categorise(string $id, string $categoryId): void
     {
@@ -518,7 +518,9 @@ class Transactions extends Component
         }
 
         $this->stopCategorising();
-        $this->notice = ($category === null ? 'Catégorie rendue aux règles automatiques.' : "Opération classée en « {$category->path()} ».").rtrim(' '.Choice::said($done['others'], done: true));
+        // Said as the line counts under this category, not as its amount alone would have it (R-19).
+        $this->notice = ($category === null ? 'Catégorie rendue aux règles automatiques.' : "Opération classée en « {$category->path()} ».")
+            .rtrim(' '.Choice::said($done['others'], done: true)).rtrim(' '.Choice::counted($done['crossing'], $done['alike']));
         $this->changedCount = count($done['changed']);
     }
 
@@ -553,6 +555,7 @@ class Transactions extends Component
         $this->selected = [];
         $this->bulkCategory = '';
         $this->notice = self::classifying($done['chosen'], $category, done: true).rtrim(' '.Choice::said($done['others'], done: true))
+            .rtrim(' '.Choice::counted($done['crossing'], $done['alike']))
             .($left > 0 ? " {$left} laissée(s) : cette catégorie n’y est pas utilisable." : '');
         $this->changedCount = count($done['changed']);
     }
@@ -745,6 +748,9 @@ class Transactions extends Component
             // What the chooser of a line and the bar of the ticked lines tell of the choice they show: null while nothing can be told of it.
             'lineTold' => isset($this->told['line']) ? Choice::said($this->told['line']['does'][1], done: false) : null,
             'bulkTold' => isset($this->told['bulk']) ? self::classifying($this->told['bulk']['does'][0], $bulk).' '.(Choice::said($this->told['bulk']['does'][1], done: false) ?: 'Aucune autre opération ne changera.') : null,
+            // How the lines chosen count under a category of the other kind than their amount (R-19): '' when each counts as its amount says, or while nothing can be told.
+            'lineCounted' => $this->countedAt('line'),
+            'bulkCounted' => $this->countedAt('bulk'),
             'bulkLeft' => $left,
             'bulkReady' => $taking !== null && $taking->isNotEmpty(),
             'crossing' => $this->warned === null ? null : self::CROSSING[$this->warned],
@@ -775,21 +781,7 @@ class Transactions extends Component
         } catch (InvalidArgumentException) {
             $nil = false;
         }
-        $this->warned = self::crossingOf($nil ? 0 : ($this->typed('type') === 'income' ? 1 : -1), $categories->firstWhere('id', $this->typed('category')));
-    }
-
-    /**
-     * How an entry counts when its category is of the other kind: a key of CROSSING, or null. A nil amount counts
-     * nowhere (R-19): it is neither a refund nor an income made smaller.
-     */
-    private static function crossingOf(int $cents, ?Category $category): ?string
-    {
-        return match (true) {
-            $category === null => null,
-            $cents > 0 && $category->kind === CategoryKind::Expense => 'refund',
-            $cents < 0 && $category->kind === CategoryKind::Income => 'less',
-            default => null,
-        };
+        $this->warned = Choice::crossingOf($nil ? 0 : ($this->typed('type') === 'income' ? 1 : -1), $categories->firstWhere('id', $this->typed('category')));
     }
 
     /**
@@ -803,7 +795,7 @@ class Transactions extends Component
      *
      * @param  array{0: int, 1: int, 2: int}  $others  what the entry does to the other lines, as record() counts it
      * @param  string|null  $for  the entry, as countedFor() names it; null without a category
-     * @param  string|null  $crossing  how the entry counts, as crossingOf() names it
+     * @param  string|null  $crossing  how the entry counts, as Choice::crossingOf() names it
      */
     private function asAnnounced(array $others, ?string $for, ?string $crossing): void
     {

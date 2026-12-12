@@ -34,8 +34,9 @@ use stdClass;
  *
  * A group says how many lines it holds, what they add up to, when and on which accounts — figures of the lines
  * the reader sees, and of nothing else. Its lines take a category together: each becomes a choice made by hand,
- * and the other lines of the label follow as the rules have it. What that does is told before it is validated,
- * and nothing else is done (TellsChoices).
+ * and the other lines of the label follow as the rules have it. What that does is told before it is validated —
+ * how the lines count under a category of the other kind than their amount included (R-19) —, and nothing else
+ * is done (TellsChoices).
  *
  * A category is put forward for a group in one case only: the reader already made that choice for the label on
  * a private account of theirs, where the rules do not let it reach a joint account. It is what the rules give
@@ -89,7 +90,8 @@ class Uncategorised extends Component
         $done = $this->choose('group:'.$group, $field, $taking, $category, toldFirst: true, unclassified: true);
 
         unset($this->picked[$group]);
-        $this->notice = self::classifying($done['chosen'], $category, done: true).rtrim(' '.Choice::said($done['others'], done: true)).self::left($left);
+        $this->notice = self::classifying($done['chosen'], $category, done: true).rtrim(' '.Choice::said($done['others'], done: true))
+            .rtrim(' '.Choice::counted($done['crossing'], $done['alike'])).self::left($left);
         $this->changedCount = count($done['changed']);
     }
 
@@ -148,8 +150,12 @@ class Uncategorised extends Component
             'listed' => array_map(function (array $group) {
                 $does = $this->told['group:'.$group['name']]['does'] ?? null;
 
-                return $group + ['told' => $does === null ? null
-                    : self::classifying($does[0], $group['category']).' '.(Choice::said($does[1], done: false) ?: 'Aucune autre opération ne changera.').self::left($group['left'])];
+                return $group + [
+                    'told' => $does === null ? null
+                        : self::classifying($does[0], $group['category']).' '.(Choice::said($does[1], done: false) ?: 'Aucune autre opération ne changera.').self::left($group['left']),
+                    // How the lines of the group count under a category of the other kind than their amount (R-19).
+                    'counted' => $this->countedAt('group:'.$group['name']),
+                ];
             }, $listed),
             'categories' => $categories,
             'total' => $this->uncategorised()->count(),

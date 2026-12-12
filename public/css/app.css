@@ -620,6 +620,11 @@ label.under-720 { display: inline; margin: 0; padding: 15px 0; color: inherit; f
   .queue .groups > li { grid-template-columns: minmax(0, 1fr); padding: var(--s3); }
   .queue .choice select, .queue .choice button { flex: 1 1 100%; width: auto; }
 }
+/* How the lines chosen count under a category of the other kind than their amount (FINANCE.md R-19): a warning,
+   read before the choice is validated, on a line of its own under what the choice does. */
+.msg.crossing { margin: 0; padding: var(--s2) var(--s3); font-size: var(--fs-sm); }
+.chooser .put .msg.crossing, .selection .msg.crossing { flex-basis: 100%; }
+.queue .msg.crossing { grid-column: 1 / -1; }
 /* What the category chosen for the ticked lines does, on a line of its own in their bar. */
 .selection .told { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); }
 .selection .told:empty { display: none; }

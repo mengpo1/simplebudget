@@ -51,7 +51,7 @@
                         </div>
                         <div class="choice">
                             <label class="sr" for="category-{{ $group['name'] }}">Catégorie à donner aux opérations du libellé {{ $group['key'] }}</label>
-                            <select id="category-{{ $group['name'] }}" wire:model.live="picked.{{ $group['name'] }}" aria-describedby="told-{{ $group['name'] }}">
+                            <select id="category-{{ $group['name'] }}" wire:model.live="picked.{{ $group['name'] }}" aria-describedby="told-{{ $group['name'] }}{{ $group['counted'] !== '' ? ' counted-'.$group['name'] : '' }}">
                                 <option value="">Choisir une catégorie…</option>
                                 @foreach ($ordered as $kind => $title)
                                     <optgroup label="{{ $title }}">
@@ -78,6 +78,10 @@
                                 @endif
                             @endif
                         </p>
+                        {{-- A category of the other kind than the money of the group changes how its lines count (R-19): read before the choice is validated. --}}
+                        @if ($group['counted'] !== '')
+                            <x-message type="warning" role="status" class="crossing" id="counted-{{ $group['name'] }}">{{ $group['counted'] }}</x-message>
+                        @endif
                         @error('group.'.$group['name']) <p class="error" role="alert">{{ $message }}</p> @enderror
                     </li>
                 @endforeach

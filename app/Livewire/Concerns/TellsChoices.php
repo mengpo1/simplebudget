@@ -12,10 +12,11 @@ use Livewire\Attributes\Locked;
 
 /**
  * A page on which categories are chosen by hand tells what each choice it shows would do before the choice is
- * validated, and makes no choice that does anything else (docs/FINANCE.md R-18; DESIGN.md §4.2; AD-034).
+ * validated, and makes no choice that does anything else (docs/FINANCE.md R-18, R-19; DESIGN.md §4.2; AD-034).
  *
- * What a choice does is counted by making it and undoing it (App\Categories\Choice) — once for a choice, not at
- * each answer of the page. Should the lines change meanwhile, the validation finds it: nothing is written, the
+ * What a choice does — to the other lines of its labels, and to the way the lines chosen count when the category
+ * is of the other kind than their amount — is counted by making it and undoing it (App\Categories\Choice) — once
+ * for a choice, not at each answer of the page. Should the lines change meanwhile, the validation finds it: nothing is written, the
  * page tells what the choice does now, and the choice is validated again.
  *
  * What the page told is what an answer of the page showed: only tellChoices(), called when the page is drawn,
@@ -29,10 +30,11 @@ trait TellsChoices
 
     /**
      * What the page told each choice it shows would do, by place on the page: for which choice — its lines and
-     * its category, as choiceOf() names them —, how many lines it classifies, and what becomes of the other
-     * lines, as Choice::make() counts them.
+     * its category, as choiceOf() names them —, how many lines it classifies, what becomes of the other lines,
+     * and how many lines do not count as their amount says — of the lines chosen, then of the other lines that take
+     * the category —, as Choice::make() counts them.
      *
-     * @var array<string, array{for: string, does: array{0: int, 1: array{0: int, 1: int, 2: int}}}>
+     * @var array<string, array{for: string, does: array{0: int, 1: array{0: int, 1: int, 2: int}, 2: array{0: int, 1: int, 2: int}, 3: array{0: int, 1: int, 2: int}}}>
      */
     #[Locked]
     public array $told = [];
@@ -41,7 +43,7 @@ trait TellsChoices
      * What a choice that was refused does, by place: told by the same answer of the page, without counting it
      * again. Not kept from one request to the next.
      *
-     * @var array<string, array{for: string, does: array{0: int, 1: array{0: int, 1: int, 2: int}}}>
+     * @var array<string, array{for: string, does: array{0: int, 1: array{0: int, 1: int, 2: int}, 2: array{0: int, 1: int, 2: int}, 3: array{0: int, 1: int, 2: int}}}>
      */
     private array $toTell = [];
 
@@ -74,9 +76,9 @@ trait TellsChoices
      * told on this field, and it is validated again.
      *
      * @param  Collection<int, Transaction>  $lines
-     * @param  bool  $toldFirst  whether the page tells every such choice before it is validated — the lines ticked, a group —, and not only those that change other lines — one line
+     * @param  bool  $toldFirst  whether the page tells every such choice before it is validated — the lines ticked, a group —, and not only those that change other lines or do not count as their amount says — one line
      * @param  bool  $unclassified  whether the lines are chosen for having no category — a group of the lines to classify: should one have a category once held, nothing is written
-     * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, changed: list<string>} what Choice::make() did; the lines changed are those the register will list — none beyond LISTED
+     * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, crossing: array{0: int, 1: int, 2: int}, alike: array{0: int, 1: int, 2: int}, changed: list<string>} what Choice::make() did; the lines changed are those the register will list — none beyond LISTED
      */
     protected function choose(string $place, string $field, Collection $lines, ?Category $category, bool $toldFirst, bool $unclassified = false): array
     {
@@ -86,7 +88,7 @@ trait TellsChoices
         try {
             $done = Choice::writing(function () use ($lines, $category, $told, $toldFirst, $unclassified, &$found) {
                 $done = Choice::make($lines, $category, $unclassified);
-                if (self::does($done) !== ($told ?? ($toldFirst ? null : [1, Choice::NONE]))) {
+                if (self::does($done) !== ($told ?? ($toldFirst ? null : [1, Choice::NONE, Choice::NONE, Choice::NONE]))) {
                     $found = self::does($done);
                     throw new DomainException('Told first.');
                 }
@@ -101,6 +103,9 @@ trait TellsChoices
             throw ValidationException::withMessages([$field => implode(' ', array_filter([
                 self::classifying($found[0], $category),
                 $found[1] !== Choice::NONE ? Choice::said($found[1], done: false) : ($told !== null && $told[1] !== Choice::NONE ? 'Aucune autre opération ne changera, contrairement à ce qui était annoncé.' : 'Aucune autre opération ne changera.'),
+                // How lines count under a category of the other kind (R-19) is told like the rest: a warning that was
+                // shown and no longer holds is said to be so.
+                Choice::counted($found[2], $found[3]) ?: ($told !== null && self::countedIn($told) !== '' ? 'L’avertissement affiché sur la catégorie ne vaut plus pour ces opérations.' : ''),
                 'Validez de nouveau pour l’enregistrer.',
             ]))]);
         }
@@ -113,6 +118,23 @@ trait TellsChoices
         session(['register.changed' => $done['changed']]);
 
         return $done;
+    }
+
+    /**
+     * How the lines of the choice shown at a place count where it is not as their amount says (R-19), in words, as
+     * the page told it: nothing while it told nothing of that choice, or when each line counts as its amount says.
+     */
+    protected function countedAt(string $place): string
+    {
+        return self::countedIn($this->told[$place]['does'] ?? []);
+    }
+
+    /**
+     * @param  array<int, mixed>  $does  what a page told a choice does — a page drawn before these counts were told holds none
+     */
+    private static function countedIn(array $does): string
+    {
+        return Choice::counted($does[2] ?? Choice::NONE, $does[3] ?? Choice::NONE);
     }
 
     /**
@@ -137,11 +159,11 @@ trait TellsChoices
     }
 
     /**
-     * @param  array{chosen: int, others: array{0: int, 1: int, 2: int}, changed: list<string>}  $done
-     * @return array{0: int, 1: array{0: int, 1: int, 2: int}}
+     * @param  array{chosen: int, others: array{0: int, 1: int, 2: int}, crossing: array{0: int, 1: int, 2: int}, alike: array{0: int, 1: int, 2: int}, changed: list<string>}  $done
+     * @return array{0: int, 1: array{0: int, 1: int, 2: int}, 2: array{0: int, 1: int, 2: int}, 3: array{0: int, 1: int, 2: int}}
      */
     private static function does(array $done): array
     {
-        return [$done['chosen'], $done['others']];
+        return [$done['chosen'], $done['others'], $done['crossing'], $done['alike']];
     }
 }

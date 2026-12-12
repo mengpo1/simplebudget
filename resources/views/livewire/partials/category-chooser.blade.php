@@ -1,9 +1,10 @@
 {{--
     The chooser of the category of a line (DESIGN.md §4.2; FINANCE.md R-17, R-18): the categories found for what is
     typed in the search of the line — or all those the line may take —, each a button that chooses it. The one it
-    puts forward comes first, with what choosing it does to the other lines of the label: told before the choice,
-    which is made by one click when it is told, or when it changes no other line. Included by livewire/transactions
-    with $chooser and $lineTold, under the line or in its detail.
+    puts forward comes first, with what choosing it does to the other lines of the label, and how the line counts
+    under it when it is of the other kind than its amount (R-19): told before the choice, which is made by one click
+    when it is told, or when it has nothing to tell. Included by livewire/transactions with $chooser, $lineTold and
+    $lineCounted, under the line or in its detail.
 --}}
 @php
     $line = $chooser['line'];
@@ -24,6 +25,10 @@
                     <strong>{{ $lineTold }}</strong>
                 @endif
             </p>
+            {{-- A category of the other kind changes how the line counts (R-19): read before the choice is validated. --}}
+            @if ($lineCounted !== '')
+                <x-message type="warning" role="status" class="crossing">{{ $lineCounted }}</x-message>
+            @endif
         </div>
     @endif
 
