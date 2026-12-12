@@ -354,7 +354,13 @@ class Transaction extends Model
             if (! self::mayAllTake($lines, $category)) {
                 throw new DomainException('Cette catégorie n’est pas utilisable ici : une opération ordinaire prend une catégorie en service que voient tous ceux qui voient son compte ; un ajustement et une ligne de virement confirmé n’en ont pas.');
             }
-            self::categoriseMany($lines, $category?->id, $category === null ? null : CategorySource::Manual);
+            // Given back to the rules, a choice made by hand is taken back. A line the rules already decide has
+            // nothing to take back: they work it out again with the others of its label, and take an archived
+            // category from no line (R-17, R-18).
+            self::categoriseMany(
+                $category === null ? $lines->filter(fn (Transaction $line) => $line->category_source === CategorySource::Manual) : $lines,
+                $category?->id, $category === null ? null : CategorySource::Manual,
+            );
             $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($lines->pluck('account_id')->unique()->all())->get()->keyBy('id');
 
             // Label by label, where the accounts these lines are on teach.

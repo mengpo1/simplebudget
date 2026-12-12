@@ -2,6 +2,7 @@
 
 namespace App\Categories;
 
+use App\Enums\CategorySource;
 use App\Models\Category;
 use App\Models\Transaction;
 use DomainException;
@@ -73,12 +74,14 @@ final class Choice
 
             $others = self::NONE;
             $changed = [];
-            // A line given back to the rules that the rules classify at once is one of the lines they changed.
+            // A line given back to the rules that the rules then write is one of the lines they changed: they find
+            // nothing on it when a choice made by hand was taken back, and what they had decided themselves otherwise.
             $classifiedAgain = 0;
+            $state = fn (?object $line): array => [$line?->category_id, $line?->category_source];
             foreach ($states() as $id => $now) {
                 $was = $before->get($id);
                 $chosen = in_array($id, $ids, true);
-                if ($chosen && $category === null && $now->category_id !== null) {
+                if ($chosen && $category === null && $state($now) !== ($was?->category_source === CategorySource::Manual->value ? [null, null] : $state($was))) {
                     $classifiedAgain++;
                 }
                 if ($was === null || [$was->category_id, $was->category_source] === [$now->category_id, $now->category_source]) {
