@@ -33,7 +33,7 @@
         @if ($chooser['found']->isEmpty())
             <p class="hint">Aucune catégorie utilisable ici ne correspond à « {{ $chooser['typed'] }} ».</p>
         @elseif ($others->isNotEmpty() || $chooser['more'] > 0)
-            <ul class="found" aria-label="Autres catégories trouvées">
+            <ul class="found" aria-label="Suite des catégories trouvées">
                 @foreach ($others as $option)
                     <li><button type="button" class="secondary" wire:key="found-{{ $option->id }}" wire:click="categorise('{{ $line->id }}', '{{ $option->id }}')" @if ($line->category_id === $option->id) aria-current="true" @endif>{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</button></li>
                 @endforeach

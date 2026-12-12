@@ -15,6 +15,7 @@ use App\Livewire\Loans;
 use App\Livewire\Recurrences;
 use App\Livewire\Transactions;
 use App\Livewire\Transfers;
+use App\Livewire\Uncategorised;
 use App\Livewire\Wealth;
 use Illuminate\Support\Facades\Route;
 
@@ -25,6 +26,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/', HomeController::class)->name('home');
     Route::get('/comptes', Accounts::class)->name('accounts');
     Route::get('/transactions', Transactions::class)->name('transactions');
+    Route::get('/transactions/a-categoriser', Uncategorised::class)->name('uncategorised');
     Route::get('/virements', Transfers::class)->name('transfers');
     Route::get('/imports', Imports::class)->name('imports');
     Route::get('/imports/{id}', ImportPage::class)->name('imports.show');

@@ -591,6 +591,30 @@ label.under-720 { display: inline; margin: 0; padding: 15px 0; color: inherit; f
 .detail .todo { color: var(--warning); font-weight: 600; }
 .detail-pick { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s2) 0; }
 .detail-pick input { flex: 1 1 12rem; width: auto; min-width: 0; max-width: 20rem; }
+/* The lines to categorise, label by label: a group a row — what it holds, then the category and the button that
+   gives it —, and under it what the choice does. */
+.page-head .sub { margin: 0; color: var(--muted); font-size: var(--fs-sm); }
+.queue { padding: 0; }
+.queue > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s4); padding: var(--s3) var(--s4) 0; }
+.queue > header h2 { margin: 0; }
+.queue > header a { font-size: var(--fs-sm); }
+.queue > .hint { margin: var(--s1) 0 var(--s3); padding: 0 var(--s4); }
+.queue .groups { margin: 0; padding: 0; list-style: none; }
+.queue .groups > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s1) var(--s4); padding: var(--s2) var(--s4); border-top: 1px solid var(--line); }
+.queue .what { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--s2); min-width: 0; }
+.queue .what strong { min-width: 0; overflow-wrap: anywhere; }
+.queue .what small { flex-basis: 100%; color: var(--muted); font-size: var(--fs-sm); }
+.queue .what .num { color: var(--ink-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.queue .choice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.queue .choice select { width: 17rem; max-width: 100%; }
+.queue .choice button { min-width: 13rem; margin: 0; }
+.queue .told, .queue .groups .error { grid-column: 1 / -1; margin: 0; font-size: var(--fs-sm); }
+.queue .told:empty { display: none; }
+.queue .told .hint { display: block; }
+@media (max-width: 719px) {
+  .queue .groups > li { grid-template-columns: minmax(0, 1fr); padding: var(--s3); }
+  .queue .choice select, .queue .choice button { flex: 1 1 100%; width: auto; }
+}
 /* What the category chosen for the ticked lines does, on a line of its own in their bar. */
 .selection .told { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); }
 .selection .told:empty { display: none; }

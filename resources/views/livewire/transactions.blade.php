@@ -282,6 +282,9 @@
         @if ($this->changed === '1')
             <p class="hint note">Seules les opérations modifiées par votre dernier classement sont listées.</p>
         @endif
+        @if ($this->category === 'none')
+            <p class="hint note">Les opérations sans catégorie, une à une. <a href="{{ route('uncategorised') }}">Les classer par groupes de même libellé</a></p>
+        @endif
         @if ($this->label !== '')
             <p class="hint note">Seules les opérations du libellé « {{ $this->label }} » sont listées.</p>
         @endif
