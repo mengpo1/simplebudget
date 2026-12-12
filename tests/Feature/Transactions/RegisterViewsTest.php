@@ -1045,6 +1045,9 @@ class RegisterViewsTest extends TestCase
         foreach (['entry.type' => [['income'], null], 'entry.category' => [[$salary->id], null], 'entry.amount' => [['7'], 'refund']] as $field => [$forged, $warned]) {
             $entry('income', $groceries, '7', 'Zorglub Forgé')->set($field, $forged)->assertSet('warned', $warned)->call('add')->assertHasErrors($field);
         }
+        // A type that is no type of entry is written nowhere in the page: the list of the categories is named by the
+        // order of its groups, never by what the browser sent.
+        $entry('income', $groceries, '7', 'Zorglub Forgé')->set('entry.type', 'incomes')->assertSeeHtml('wire:key="entry-category-expense"')->assertDontSeeHtml('entry-category-incomes');
         // A closed form warns of nothing: it never records a line that counts by the other kind.
         $closed = $this->register($this->alice)->set('entry.type', 'income')->set('entry.account', $this->courant->id)->set('entry.category', $groceries->id)
             ->set('entry.amount', '3')->set('entry.label', 'Zorglub Fermé')->assertDontSee($refund);

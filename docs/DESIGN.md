@@ -819,7 +819,7 @@ harnais ni la CI ne sont modifiés ; le moteur de catégorisation est celui de `
 - *C05 — message « ont suivi » de la catégorisation d'une ligne ou d'une sélection.* Reporté explicitement à
   UX-03 par le porteur ; rien n'en est modifié, et UX-03 n'est pas commencé.
 - *C06 — concurrence et atomicité de l'annonce.* Le principe de l'essai annulé est conservé ; il est éprouvé
-  sur PostgreSQL 16 par deux processus, chacun avec sa connexion (`ConcurrentEntryAnnouncementTest`, neuf
+  sur PostgreSQL 16 par deux processus, chacun avec sa connexion (`ConcurrentEntryAnnouncementTest`, onze
   tests), et par trois sondes hors dépôt, sur données synthétiques.
   - *Annulation complète.* Après des annonces répétées, le nombre de lignes et l'empreinte de **chaque
     table** de la base sont ceux d'avant — opérations, historiques des catégories, catégories, jour du
@@ -839,15 +839,25 @@ harnais ni la CI ne sont modifiés ; le moteur de catégorisation est celui de `
     compte ou des opérations de même libellé : rien n'a été enregistré. Validez de nouveau. ». Dans les deux
     ordres, l'écriture de l'autre membre aboutit (quatre tests). Seuls une attente dépassée et un
     interblocage (états SQL 55P03 et 40P01) valent renoncement : toute autre erreur de la base reste une
-    erreur (test).
+    erreur (test). Le délai ne vaut que pour la transaction qui le pose, et une saisie sans catégorie —
+    qui ne change aucune autre opération — n'en pose aucun (test).
   - *Limites.* Le quart de seconde borne l'attente du formulaire, pas le temps pendant lequel il tient un
-    verrou : si son essai tenait le compte plus de 0,75 s environ pendant qu'un autre membre l'attend,
-    PostgreSQL — dont la détection se déclenche à 1 s, son réglage par défaut — abandonnerait encore
-    l'écriture de l'autre membre ; la contre-revue l'a reproduit en retardant l'essai de 850 ms ; l'essai
-    mesuré dure 0,07 s pour un libellé de 273 opérations. Une saisie avec catégorie renonce dès qu'un
-    verrou la fait attendre plus de 250 ms — pendant un import sur le même compte, par exemple — : il faut
-    valider de nouveau. Le garde compare des nombres d'opérations par groupe, pas leur identité. Tant que
-    l'annonce n'a pas pu être dite, l'essai est rejoué à chaque réponse de la page.
+    verrou : si son essai **ou son enregistrement** tenait le compte plus de 0,75 s environ pendant qu'un
+    autre membre l'attend, PostgreSQL — dont la détection se déclenche à 1 s, son réglage par défaut —
+    abandonnerait encore l'écriture de l'autre membre ; la contre-revue l'a reproduit, pour l'un comme
+    pour l'autre, en les retardant de 850 ms (retardés de 1,2 s, c'est le formulaire qui renonce) ;
+    l'essai mesuré dure 0,07 s pour un libellé de 273 opérations. La contre-revue a essayé hors dépôt une
+    correction dans le seul formulaire — verrouiller d'abord les opérations du libellé, dans l'ordre du
+    moteur — : l'écriture de l'autre membre aboutit alors dans ses quatre scènes, au prix de quatre tests
+    à récrire et d'une fenêtre inverse possible face à la catégorisation d'une sélection, non examinée
+    face à l'import. Un changement de l'ordre des verrous n'est pas une décision mineure : **non fait,
+    proposé au porteur** avec l'ordre des verrous du moteur (`ROADMAP.md`, éléments reportés). Après un
+    refus pour concurrence, la page garde l'annonce d'avant, qui peut ne plus valoir : cela coûte une
+    validation de plus, et rien n'est écrit qui n'ait été dit. Les renoncements ne sont pas journalisés.
+    Une saisie avec catégorie renonce dès qu'un verrou la fait attendre plus de 250 ms — pendant un import
+    sur le même compte, par exemple — : il faut valider de nouveau. Le garde compare des nombres
+    d'opérations par groupe, pas leur identité. Tant que l'annonce n'a pas pu être dite, l'essai est
+    rejoué à chaque réponse de la page.
   - *Antérieur au lot, non modifié.* Deux membres qui choisissent à la main, au même instant, une catégorie
     pour des opérations de même libellé — sans passer par le formulaire de saisie — s'interbloquent de la
     même façon dans le moteur de catégorisation : l'un des deux reçoit une erreur après une seconde
@@ -872,7 +882,21 @@ cette contre-revue. Constats, traités dans le lot sauf mention :
   formulaire tient un verrou : **non corrigé**, dit en limite (C06) ; la phrase affichée quand l'annonce
   n'avait pas pu être dite promettait une annonce qui ne viendrait pas : récrite ;
 - *mutations* — 16 des 19 échouaient aux tests ; les survivantes sont traitées : deux par les tests
-  ajoutés, la troisième était une branche sans effet, retirée.
+  ajoutés, la troisième était une branche sans effet, retirée ;
+- *vérification des corrections* — par le même agent, sur les deux derniers commits de code : aucun
+  constat bloquant ni majeur. Aucune séquence trouvée qui enregistre sans annonce affichée (19 séquences
+  de requêtes fabriquées) ; aucun refus à tort ni sans fin sur 21 scènes sans concurrence, aux attendus
+  calculés à la main ; rien d'écrit à moitié, sur six erreurs de base injectées à quatre profondeurs de
+  transaction ; la phrase affichée quand rien n'a pu être annoncé ne révèle rien d'un compte ou d'une
+  catégorie invisibles ; la clé de la liste des catégories ne change ni ce qui est enregistré ni ce qui
+  est annoncé, et n'écrit jamais une valeur fabriquée (16 types essayés). 23 mutations du composant :
+  18 échouaient aux tests, deux sont sans effet, et trois survivantes ont reçu leur test — le
+  recoupement dans l'autre sens, le délai d'attente posé sans catégorie, le délai qui survivrait à sa
+  transaction ; cinq variantes de la vue : une survivante, la clé tirée de la valeur brute du type, a
+  reçu le sien. Rejouées, les quatre échouent aux tests ajoutés. Constat restant : la limite de la
+  fenêtre lente vaut aussi pour l'enregistrement (C06).
+  Non examinés par la contre-revue : ce document, le rendu en navigateur, l'analyse statique, l'import
+  face au délai d'attente.
 
 **Parcours rejoués en navigateur après les corrections.** Huit parcours de saisie, aux trois tailles
 (téléphone, tablette, ordinateur), sur la base synthétique restaurée avant chaque taille : 24 parcours,
@@ -985,7 +1009,7 @@ Limite : les deux commandes de l'agent n'ont pas été comparées mot à mot par
   d'abord dit « possible en théorie », a été reproduit, puis rendu improbable sans être exclu (C06, plus
   haut) : l'annonce et la validation n'attendent aucun verrou plus d'un quart de seconde et renoncent —
   l'annonce ne dit alors rien, la validation dit ce que la saisie fait avant de l'enregistrer. Il reste
-  possible si le formulaire tient un verrou plus de 0,75 s environ. Entre l'annonce et la validation, les
+  possible si le formulaire — son annonce ou son enregistrement — tient un verrou plus de 0,75 s environ. Entre l'annonce et la validation, les
   opérations peuvent changer : la validation le constate et l'annonce de nouveau. Les opérations privées d'un autre membre qui suivront plus tard un
   choix fait sur le compte joint ne sont pas annoncées — elles ne sont pas visibles, et rien n'en est dit
   (limite antérieure, `FINANCE.md` §5). Le libellé de l'annonce et le fait de proposer à la saisie les

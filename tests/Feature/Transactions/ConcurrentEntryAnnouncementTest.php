@@ -535,4 +535,68 @@ class ConcurrentEntryAnnouncementTest extends TestCase
         $page->call('add')->assertHasNoErrors()->assertSee('3 autre(s) opération(s) de même libellé ont pris cette catégorie.');
         $this->assertSame([[-3500, 'Courses', 'learned'], [-1500, 'Courses', 'learned'], [-1200, 'Courses', 'learned'], [-840, 'Courses', 'manual']], $lines());
     }
+
+    public function test_a_line_classified_by_somebody_else_during_the_validation_is_not_counted_unsaid(): void
+    {
+        config(['database.connections.other' => config('database.connections.'.DB::getDefaultConnection())]);
+        $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
+        $before = $this->committed();
+        // Once the entry has looked at the lines of the label, and before its choice is taught, another connection
+        // commits a choice made by hand for the first line — restaurants —, as a member classifying it at that very
+        // moment would.
+        $classified = 0;
+        DB::listen(function (QueryExecuted $query) use (&$classified): void {
+            if ($classified === 0 && str_starts_with($query->sql, 'update "transactions" set "category_id"')) {
+                $classified++;
+                DB::connection('other')->update("update transactions set category_id = ?, category_source = 'manual' where id = ?", [$this->restaurants->id, $this->first->id]);
+            }
+        });
+
+        // Two choices made by hand that differ teach nothing (R-18): the rules change no line, and the form sees one
+        // that changed between its two looks. Nothing of the entry is written, and it says why.
+        $page->call('add')->assertHasErrors('entry.category')
+            ->assertSee('Des opérations de même libellé ont changé pendant l’enregistrement : rien n’a été enregistré. Validez de nouveau.');
+        DB::disconnect('other');
+        $after = $this->committed();
+        $this->assertSame(1, $classified);
+        $this->assertSame(Arr::except($before, 'transactions'), Arr::except($after, 'transactions'));
+        $lines = fn (): array => DB::table('transactions')->orderBy('amount_cents')->get()->map(fn (object $row) => [(int) $row->amount_cents, ...$this->classified(Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($row->id))])->all();
+        $this->assertSame([[-3500, 'Restaurants et cafés', 'manual'], [-1200, null, null]], $lines());
+
+        // Validated again: no line would change any more, two had been announced. Said first, then done.
+        $page->call('add')->assertHasErrors('entry.category')->assertSee('Aucune autre opération ne changera, contrairement à ce qui était annoncé. Validez de nouveau pour l’enregistrer.');
+        $this->assertSame($after, $this->committed());
+        $page->call('add')->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Compte joint », classée en « Alimentation › Courses ».')->assertDontSee('autre(s) opération(s)');
+        $this->assertSame([[-3500, 'Restaurants et cafés', 'manual'], [-1200, null, null], [-840, 'Courses', 'manual']], $lines());
+    }
+
+    public function test_only_an_entry_with_a_category_gives_way_and_only_while_it_is_written(): void
+    {
+        // How long this connection waits for a lock — nothing set: as long as it takes — and each time it is told to
+        // wait less, with what it then holds to at the moment the line of the entry is written.
+        $waits = fn (): string => DB::selectOne('show lock_timeout')->lock_timeout;
+        $told = [];
+        $whileWritten = [];
+        DB::listen(function (QueryExecuted $query) use (&$told, &$whileWritten, $waits): void {
+            if (str_contains($query->sql, 'lock_timeout') && ! str_starts_with($query->sql, 'show')) {
+                $told[] = $query->sql;
+            }
+            if (str_starts_with($query->sql, 'insert into "transactions"')) {
+                $whileWritten[] = $waits();
+            }
+        });
+        $this->assertSame('0', $waits());
+
+        // Without a category, an entry changes no other line and holds nothing another member would wait for in the
+        // reverse order: it waits as any writing does, and is told nothing.
+        $this->entry()->set('entry.category', '')->set('entry.label', 'Krapotin Exemple')->call('add')->assertHasNoErrors();
+        $this->assertSame([[], ['0'], '0'], [$told, $whileWritten, $waits()]);
+
+        // With one, the announcement then the entry are each told once to wait a quarter of a second at most, for the
+        // time of their own transaction: undone or committed, the connection waits again as long as it takes.
+        $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
+        $this->assertSame([1, ['0', '250ms'], '0'], [count($told), $whileWritten, $waits()]);
+        $page->call('add')->assertHasNoErrors();
+        $this->assertSame([2, ['0', '250ms', '250ms'], '0', 0], [count($told), $whileWritten, $waits(), DB::transactionLevel()]);
+    }
 }
