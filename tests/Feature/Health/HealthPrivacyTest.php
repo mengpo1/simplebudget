@@ -207,10 +207,15 @@ class HealthPrivacyTest extends HealthCase
         $this->page($this->bob)->call('setPayer', $own->id, 'mutual')->assertNotFound();
         $this->actingAs($this->bob);
         $this->assertStringContainsString('doivent exister et vous être accessibles', $this->refusal(fn () => Reimbursement::attach($this->expense, $own, 1000)));
+        // The home page counts what each page lists: two for Alice, one for Bob, whatever the accounts ticked.
+        Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Remboursements de santé à rattacher</a>');
+        Livewire::actingAs($this->alice)->withQueryParams(['comptes' => $this->joint->id])->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Remboursements de santé à rattacher</a>');
+        Livewire::actingAs($this->bob)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">1</span>Remboursements de santé à rattacher</a>');
         // Someone of another household and an administrator see neither.
         foreach ([$this->carol, $this->admin] as $other) {
             $this->actingAs($other);
             $this->assertSame([], Coverage::refunds());
+            Livewire::actingAs($other)->test(Dashboard::class)->assertDontSeeHtml('<span class="count hot">1</span>Remboursements de santé à rattacher')->assertDontSeeHtml('<span class="count hot">2</span>Remboursements de santé à rattacher');
         }
         // Showing them wrote nothing, for anybody.
         $this->assertSame($stored, [$this->stored($own), $this->stored($shared), DB::table('health_followups')->count()]);

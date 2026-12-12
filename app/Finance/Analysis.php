@@ -138,6 +138,32 @@ final class Analysis
     }
 
     /**
+     * Income and expenses of each month the two days span, each month with why its amounts are only
+     * known in part (R-21): it is not over, or it starts before the first data of an account of the
+     * perimeter. Expenses as amounts spent: positive, refunds deducted.
+     *
+     * @param  iterable<Account>|null  $accounts
+     * @return list<array{period: Period, income: int, expense: int, partial: ?string}>
+     */
+    public static function months(CarbonImmutable $from, CarbonImmutable $to, ?iterable $accounts, CarbonImmutable $today): array
+    {
+        $starts = array_column(self::dataStarts($accounts), 1);
+        $knownFrom = $starts === [] || in_array(null, $starts, true) ? null : max($starts);
+        $months = [];
+        foreach (self::monthly($from, $to, $accounts) as $month => $sums) {
+            $period = Period::month((int) substr($month, 0, 4), (int) substr($month, 5, 2));
+            $partial = match (true) {
+                $period->isUnfinished($today) => 'mois non terminé',
+                $knownFrom === null || $period->from->toDateString() < $knownFrom => 'données incomplètes',
+                default => null,
+            };
+            $months[] = ['period' => $period, 'income' => $sums['income'], 'expense' => -$sums['expense'], 'partial' => $partial];
+        }
+
+        return $months;
+    }
+
+    /**
      * Available cash at the end of a day: the balances of the accounts of the perimeter that their
      * owner counts as available (R-20). A balance that is not known is not counted as zero: it is
      * reported, and the total is then partial. Like any balance, it holds no line dated after today.

@@ -5,9 +5,11 @@ namespace Tests\Feature\Finance;
 use App\Enums\AccountType;
 use App\Finance\Analysis;
 use App\Finance\Period;
+use App\Finance\RegisterFilter;
 use App\Livewire\Analyses;
 use App\Livewire\Dashboard;
 use App\Livewire\Transactions;
+use App\Livewire\Transfers;
 use App\Models\Account;
 use App\Models\Category;
 use App\Models\Household;
@@ -17,6 +19,7 @@ use App\Models\Transfer;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -135,7 +138,7 @@ class SynthesisPagesTest extends TestCase
             ->assertSee('La période n’est pas terminée : elle va jusqu’au 31/03/2026.')
             ->assertSeeInOrder(['Revenus encaissés', $this->euros('2 100,00'), 'Dépenses effectuées', $this->euros('725,75'), 'Entrées de fonds', $this->euros('0,00')])
             // The three indicators, each under its own name: 2 100,00 - 725,75; the balances of today; no fixed charge marked.
-            ->assertSeeInOrder(['Solde des flux', $this->euros('1 374,25'), 'Liquidités disponibles au 10/03/2026', $this->euros('3 663,75'), 'Reste à vivre après charges fixes', 'incomplet'])
+            ->assertSeeInOrder(['Solde des flux', $this->euros('1 374,25'), 'Reste à vivre après charges fixes', 'incomplet', 'Liquidités disponibles au 10/03/2026', $this->euros('3 663,75')])
             ->assertSee('Compte commun ('.$this->euros('160,00').'), Courant Alice ('.$this->euros('3 503,75').')', false)
             ->assertSeeInOrder(['Logement', $this->euros('700,00'), '96,5', 'Non catégorisé', $this->euros('25,75'), '3,5'])
             ->assertSee('1 opération(s) sans catégorie')
@@ -151,7 +154,7 @@ class SynthesisPagesTest extends TestCase
             ->assertDontSee('Période incomplète')
             ->assertSeeInOrder(['Revenus encaissés', $this->euros('2 000,00'), 'Dépenses effectuées', $this->euros('810,50')])
             // 2 000,00 - 810,50; 2 129,50 + 160,00 at the end of February; 2 000,00 - the rent marked as fixed.
-            ->assertSeeInOrder(['Solde des flux', $this->euros('1 189,50'), 'Liquidités disponibles au 28/02/2026', $this->euros('2 289,50'), 'Reste à vivre après charges fixes', $this->euros('1 300,00')])
+            ->assertSeeInOrder(['Solde des flux', $this->euros('1 189,50'), 'Reste à vivre après charges fixes', $this->euros('1 300,00'), 'Liquidités disponibles au 28/02/2026', $this->euros('2 289,50')])
             ->assertSee('1 charge(s) fixe(s) payée(s)')
             ->assertSee('s\'il en manque, ce reste est surestimé', false)
             // The transfer to the savings is neither an expense nor funds leaving what Alice sees.
@@ -194,7 +197,7 @@ class SynthesisPagesTest extends TestCase
             ->assertSet('accounts', $this->joint->id)
             ->assertSee('1 compte(s) pris en compte.')
             ->assertSeeInOrder(['Revenus encaissés', $this->euros('0,00'), 'Dépenses effectuées', $this->euros('40,00')])
-            ->assertSeeInOrder(['Liquidités disponibles au 28/02/2026', $this->euros('160,00'), 'Reste à vivre après charges fixes', 'incomplet'])
+            ->assertSeeInOrder(['Reste à vivre après charges fixes', 'incomplet', 'Liquidités disponibles au 28/02/2026', $this->euros('160,00')])
             ->assertSeeHtml('/transactions?compte='.$this->joint->id.'&amp;du=2026-02-01&amp;au=2026-02-28&amp;type=expense');
         // With the current account, the transfer to the savings leaves the perimeter: 100,00 of funds going out.
         $page->call('toggleAccount', $this->checking->id)
@@ -600,5 +603,146 @@ class SynthesisPagesTest extends TestCase
         $this->dashboard($this->alice, ['periode' => 'last-month'])->assertSee('Mars 2026')->assertDontSee('Période incomplète')
             ->assertSeeInOrder(['Liquidités disponibles au 31/03/2026', $this->euros('3 663,75')]);
         $this->analyses($this->alice)->assertSee('Avril 2026 comparé à mars 2026')->assertDontSee('Mars 2026 : période incomplète.');
+    }
+
+    public function test_a_finished_month_is_compared_with_the_month_before_and_the_same_month_a_year_earlier(): void
+    {
+        // February 2026 (2 000,00 received, 810,50 spent) beside January 2026 (nothing) and February 2025 (50,00 spent,
+        // when the joint account and the savings had no data yet: incomplete). From 50,00 to 810,50: +760,50 / 50,00 = +1521,0 %.
+        // From nothing, no variation is given: a dash.
+        foreach ([['periode' => 'last-month'], ['periode' => '2026-02']] as $query) {
+            $this->dashboard($this->alice, $query)
+                ->assertSee('Février 2026')
+                ->assertSeeInOrder([
+                    'Revenus encaissés', $this->euros('2 000,00'),
+                    '— par rapport à janv. 2026 ('.$this->euros('0,00').')',
+                    '— par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète',
+                    'Dépenses effectuées', $this->euros('810,50'),
+                    '— par rapport à janv. 2026 ('.$this->euros('0,00').')',
+                    "+1521,0\u{00A0}% par rapport à févr. 2025 (".$this->euros('50,00').') — période incomplète',
+                    'Solde des flux',
+                ])
+                ->assertDontSee('Mois en cours : les écarts');
+        }
+        // January 2026 beside December 2025, when the joint account and the savings start on the 31st: incomplete;
+        // and beside January 2025, before any data. Nothing was received nor spent in any of them.
+        $this->dashboard($this->alice, ['periode' => '2026-01'])
+            ->assertSeeInOrder(['Revenus encaissés', '— par rapport à déc. 2025 ('.$this->euros('0,00').') — période incomplète', '— par rapport à janv. 2025 ('.$this->euros('0,00').') — période incomplète']);
+        // On the joint account alone: 40,00 in February 2026, nothing in January, nor in February 2025.
+        $this->dashboard($this->alice, ['periode' => '2026-02', 'comptes' => $this->joint->id])
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('40,00'), '— par rapport à janv. 2026 ('.$this->euros('0,00').')', '— par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète'])
+            ->assertDontSee($this->euros('50,00'));
+        // Bob: 595,55 in February 2026, beside nothing — never the 50,00 Alice spent in February 2025 on her own account.
+        $this->dashboard($this->bob, ['periode' => '2026-02'])
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('595,55'), '— par rapport à janv. 2026 ('.$this->euros('0,00').')', '— par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète'])
+            ->assertDontSee($this->euros('50,00'))->assertDontSee('1521,0');
+    }
+
+    public function test_a_period_that_is_not_a_finished_month_is_compared_in_the_analyses(): void
+    {
+        // The month in progress, a year and a custom period: no variation, a way to the analyses, with the accounts ticked.
+        $this->dashboard($this->alice)
+            ->assertSeeInOrder(['Liquidités disponibles', 'Mois en cours : les écarts avec le mois précédent et avec le même mois un an plus tôt s\'affichent une fois le mois terminé.', 'comparer dans les analyses', 'À traiter'])
+            ->assertDontSee('par rapport à');
+        $this->dashboard($this->alice, ['periode' => 'last-year'])->assertSee('Écarts avec d\'autres périodes :', false)->assertDontSee('par rapport à')->assertDontSee('Mois en cours : les écarts');
+        $this->dashboard($this->alice, ['periode' => 'custom', 'du' => '2026-02-01', 'au' => '2026-02-15'])->assertSee('Écarts avec d\'autres périodes :', false)->assertDontSee('par rapport à');
+        $this->dashboard($this->alice, ['comptes' => $this->joint->id])->assertSeeHtml('href="'.route('analyses', ['comptes' => $this->joint->id]).'"');
+    }
+
+    public function test_the_arrows_lead_from_one_month_to_the_next_and_never_beyond_the_month_in_progress(): void
+    {
+        $arrow = fn (string $name, array $query): string => '<a class="icon-btn" href="'.e(route('home', $query)).'" aria-label="'.$name.'">';
+
+        // March 2026, in progress: back to February, nothing after it.
+        $this->dashboard($this->alice)->assertSee('Mars 2026')
+            ->assertSeeHtml($arrow('Mois précédent', ['periode' => '2026-02']))->assertDontSeeHtml('aria-label="Mois suivant"');
+        // February 2026: January before, March after; the accounts ticked go along.
+        $this->dashboard($this->alice, ['periode' => '2026-02', 'comptes' => $this->joint->id])->assertSee('Février 2026')
+            ->assertSeeHtml($arrow('Mois précédent', ['periode' => '2026-01', 'comptes' => $this->joint->id]))
+            ->assertSeeHtml($arrow('Mois suivant', ['periode' => '2026-03', 'comptes' => $this->joint->id]));
+        // January: December of the year before.
+        $this->dashboard($this->alice, ['periode' => '2026-01'])->assertSee('Janvier 2026')->assertSeeHtml($arrow('Mois précédent', ['periode' => '2025-12']));
+        // A year or a custom period has no arrows; a month that does not exist is the month in progress.
+        $this->dashboard($this->alice, ['periode' => 'last-year'])->assertDontSeeHtml('aria-label="Mois précédent"')->assertDontSeeHtml('aria-label="Mois suivant"');
+        foreach (['2026-13', '2026-00', '1899-12', '2026-2', '26-02'] as $wrong) {
+            $this->dashboard($this->alice, ['periode' => $wrong])->assertSee('Mars 2026')->assertSeeInOrder(['Dépenses effectuées', $this->euros('725,75')]);
+        }
+        // The page reached by the arrow, over HTTP: the figures of February.
+        $this->actingAs($this->alice)->get('/?periode=2026-02')->assertOk()->assertSee('Février 2026')
+            ->assertSeeInOrder(['Revenus encaissés', $this->euros('2 000,00'), 'Dépenses effectuées', $this->euros('810,50')]);
+    }
+
+    public function test_twelve_months_of_expenses_beside_the_twelve_months_before(): void
+    {
+        // Data is known from 10/02/2025 (Courant Alice) and 31/12/2025 (the joint account and the savings). April 2024 to
+        // January 2025 end before: no data, never 0,00. February 2025 to December 2025 begin before the data of an account:
+        // partial. March 2026 is not over. Spent: 50,00 in February 2025; 810,50 in February 2026; 725,75 in March 2026.
+        $partial = 'données incomplètes';
+        $page = $this->dashboard($this->alice)
+            ->assertSeeInOrder(['Dépenses sur douze mois', 'Avr. 2025 – mars 2026', 'Un an plus tôt : Avr. 2024 – mars 2025', 'Partiel :'])
+            ->assertSeeInOrder([
+                'Avril 2025', $this->euros('0,00'), $partial, 'aucune donnée',
+                'Janvier 2026', $this->euros('0,00'), 'aucune donnée',
+                'Février 2026', $this->euros('810,50'), $this->euros('50,00'), $partial,
+                'Mars 2026', $this->euros('725,75'), 'mois non terminé', $this->euros('0,00'), $partial,
+            ]);
+        // January 2026 has all its data: no mention beside it.
+        $page->assertSeeHtml('<td>Janvier 2026</td>');
+        $this->assertStringNotContainsString($partial, Str::between($page->html(), '<td>Janvier 2026</td>', '<td>Février 2026</td>'));
+        // Each amount leads to the expenses of its month, on the same accounts; a month without data leads nowhere.
+        $page->assertSeeHtml('href="'.e(route('transactions', ['du' => '2026-02-01', 'au' => '2026-02-28', 'type' => 'expense'])).'"')
+            ->assertSeeHtml('href="'.e(route('transactions', ['du' => '2025-02-01', 'au' => '2025-02-28', 'type' => 'expense'])).'"')
+            ->assertDontSeeHtml('href="'.e(route('transactions', ['du' => '2025-01-01', 'au' => '2025-01-31', 'type' => 'expense'])).'"');
+        // The chart reads what the analyses read, month by month.
+        foreach (Analysis::months(CarbonImmutable::parse('2026-02-01'), CarbonImmutable::parse('2026-02-28'), null, CarbonImmutable::today()) as $month) {
+            $this->assertSame([81050, null], [$month['expense'], $month['partial']]);
+        }
+
+        // A finished month: the twelve months that end with it.
+        $this->dashboard($this->alice, ['periode' => '2026-02'])->assertSeeInOrder(['Mars 2025 – févr. 2026', 'Un an plus tôt : Mars 2024 – févr. 2025']);
+        // The joint account alone: nothing known before 31/12/2025; 40,00 in February 2026.
+        $this->dashboard($this->alice, ['comptes' => $this->joint->id])
+            ->assertSeeInOrder(['Novembre 2025', 'aucune donnée', 'aucune donnée', 'Décembre 2025', $this->euros('0,00'), $partial, 'aucune donnée', 'Février 2026', $this->euros('40,00'), 'aucune donnée'])
+            ->assertDontSee($this->euros('810,50'))->assertDontSee($this->euros('50,00'));
+        // Bob: his account and the joint one, 595,55 in February 2026 — nothing of Alice's own account.
+        $this->dashboard($this->bob)
+            ->assertSeeInOrder(['Février 2026', $this->euros('595,55'), 'aucune donnée', 'Mars 2026', $this->euros('0,00'), 'mois non terminé'])
+            ->assertDontSee($this->euros('810,50'))->assertDontSee($this->euros('725,75'))->assertDontSee($this->euros('50,00'));
+    }
+
+    public function test_what_waits_is_counted_like_the_pages_it_leads_to(): void
+    {
+        // Alice: « Oph » on her account, one line on the joint account, one on the savings; Bob: one on his. Then a
+        // transfer suspected between Alice's account and the joint one, and another between her account and her savings.
+        $this->line($this->joint, '2026-03-06', -1200, 'Opj');
+        $this->line($this->savings, '2026-03-06', 300, 'Opk');
+        $this->actingAs($this->bob);
+        $this->line($this->bobChecking, '2026-03-06', -900, 'Opl');
+        $this->actingAs($this->alice);
+        Transfer::link($this->line($this->checking, '2026-03-07', -5000, 'Opm'), $this->line($this->joint, '2026-03-07', 5000, 'Opn'), false);
+        Transfer::link($this->line($this->checking, '2026-03-08', -6000, 'Opo'), $this->line($this->savings, '2026-03-08', 6000, 'Opp'), false);
+
+        $count = fn (int $count, string $name): string => '<span class="count'.($count > 0 ? ' hot' : '').'">'.$count.'</span>'.$name.'</a>';
+        // Alice sees seven lines to categorise — Oph, Opj, Opk and the four lines of the transfers, which stay ordinary
+        // lines while they are only suspected — and two suspected transfers.
+        $alice = $this->dashboard($this->alice)
+            ->assertSeeInOrder([$count(7, 'Opérations à catégoriser'), $count(0, 'Alertes ouvertes'), $count(2, 'Virements supposés'), $count(0, 'Imports à terminer')], false)
+            ->assertSeeHtml('<a href="'.route('uncategorised').'">')->assertSeeHtml('<a href="'.route('transfers').'">');
+        // Whatever the accounts ticked: the page they lead to shows them all.
+        $this->dashboard($this->alice, ['comptes' => $this->joint->id])->assertSeeHtml($count(7, 'Opérations à catégoriser'))->assertSeeHtml($count(2, 'Virements supposés'))
+            ->assertSee('quels que soient les comptes cochés');
+        // The pages say the same: the register of the lines to categorise, and the suspected transfers.
+        Livewire::actingAs($this->alice)->withQueryParams(['categorie' => 'none'])->test(Transactions::class)->assertSee('Oph')->assertSee('Opj')->assertSee('Opk')->assertSee('Opm')->assertSee('Opp')->assertDontSee('Opb')->assertDontSee('Opl');
+        $this->assertSame(7, (new RegisterFilter(category: 'none'))->query()->reorder()->count());
+
+        // Bob: his line, the one of the joint account and its leg of the transfer. No suspected transfer: one is read by
+        // whoever made it, as on the page of the transfers, which lists none to him.
+        $this->dashboard($this->bob)->assertSeeHtml($count(3, 'Opérations à catégoriser'))->assertSeeHtml($count(0, 'Virements supposés'));
+        Livewire::actingAs($this->bob)->test(Transfers::class)->assertSee('Aucun virement supposé.')->assertDontSee('Opn');
+        Livewire::actingAs($this->alice)->test(Transfers::class)->assertDontSee('Aucun virement supposé.')->assertSee('Opn')->assertSee('Opp');
+        // Somebody else: nothing at all.
+        $carol = User::factory()->inHousehold(Household::factory()->create())->create();
+        $this->dashboard($carol)->assertDontSee('À traiter')->assertDontSee('Opérations à catégoriser');
+        $this->assertNotNull($alice);
     }
 }

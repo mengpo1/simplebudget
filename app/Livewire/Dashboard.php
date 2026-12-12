@@ -6,13 +6,16 @@ use App\Enums\AlertState;
 use App\Enums\RecurrenceState;
 use App\Finance\Analysis;
 use App\Finance\Period;
+use App\Finance\RegisterFilter;
 use App\Health\Coverage;
 use App\Households\Sharing;
 use App\Livewire\Concerns\ChoosesAccounts;
 use App\Loans\Overview as LoanOverview;
 use App\Models\Account;
 use App\Models\Alert;
+use App\Models\Import;
 use App\Models\Recurrence;
+use App\Models\Transfer;
 use App\Recurring\Detector;
 use App\Recurring\Overview;
 use App\Wealth\NetWorth;
@@ -26,8 +29,11 @@ use Livewire\Component;
  * The synthesis of the home page: what was received and spent over a period, on the accounts
  * chosen among those the reader sees, and three indicators that are never one for another —
  * flow balance, available cash, what is left after fixed charges (docs/FINANCE.md R-19 to R-21, DF-021).
+ * Then what waits for a decision, twelve months of expenses beside the twelve before, the categories,
+ * the accounts and what is followed (docs/DESIGN.md §3).
  *
- * Nothing is computed here: App\Finance\Analysis reads the register through the visibility filter.
+ * Nothing is computed here: App\Finance\Analysis reads the register through the visibility filter,
+ * and each counter of « À traiter » is read the way the page it leads to reads its list.
  */
 class Dashboard extends Component
 {
@@ -41,6 +47,7 @@ class Dashboard extends Component
         'custom' => 'Période personnalisée',
     ];
 
+    /** One of PERIODS, or a month as YYYY-MM: where the arrows lead. */
     #[Url(as: 'periode')]
     public string $period = 'this-month';
 
@@ -67,12 +74,15 @@ class Dashboard extends Component
         $accounts = $this->perimeter($listed);
         $period = $this->chosenPeriod($today);
         if ($visible->isEmpty() || $period === null) {
-            return view('livewire.dashboard', ['visible' => $visible, 'listed' => $listed, 'chosen' => $accounts, 'span' => null]);
+            return view('livewire.dashboard', ['visible' => $visible, 'listed' => $listed, 'chosen' => $accounts, 'span' => null, 'months' => $this->monthChoice($period)]);
         }
 
         $expenses = Analysis::byCategory($period, $accounts)['expense'];
         // Available cash is a state, not a flow: at the end of the period, or today while it lasts.
         $cashOn = $period->to->greaterThan($today) ? $today : $period->to;
+
+        $totals = Analysis::totals($period, $accounts);
+        $filters = array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]);
 
         return view('livewire.dashboard', [
             'visible' => $visible,
@@ -80,14 +90,15 @@ class Dashboard extends Component
             'chosen' => $accounts,
             // Not named "period": that is the choice made in the list, a public property the view receives too.
             'span' => $period,
+            'months' => $this->monthChoice($period),
             'gaps' => Analysis::gaps($period, $accounts, $today),
-            'totals' => Analysis::totals($period, $accounts),
+            'totals' => $totals,
+            'compared' => $this->compared($period, $accounts, $today, $totals),
             'cash' => Analysis::liquidity($cashOn, $accounts),
             'cashOn' => $cashOn,
             'expenses' => $expenses,
             // What is followed or waits, on the same accounts (R-22, R-26).
             'pending' => Recurrence::query()->where('state', RecurrenceState::Proposed)->when($accounts !== null, fn ($query) => $query->whereIn('account_id', $accounts->modelKeys()))->count(),
-            'alerts' => Alert::query()->standing()->where('state', AlertState::Open)->when($accounts !== null, fn ($query) => $query->whereIn('account_id', $accounts->modelKeys()))->count(),
             'subscriptionsMonthly' => (int) collect(Overview::of($accounts, $today, subscriptionsOnly: true))->sum('monthly'),
             // What the medical expenses of the period cost once the refunds the reader sees are deducted (App\Health\Coverage).
             'healthRemaining' => Coverage::of($period, $accounts)['totals']['remaining'],
@@ -99,8 +110,109 @@ class Dashboard extends Component
             // whatever the accounts ticked. None for a person without household (App\Households\Sharing).
             'household' => Sharing::shares($period),
             // The register, on the same accounts and days: the lines behind a figure.
-            'filters' => array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]),
+            'filters' => $filters,
+            'todo' => $this->todo(),
+            'chart' => $this->chart($period, $accounts, $today),
         ]);
+    }
+
+    /**
+     * The month shown, the one before and the one after — the arrows of the page —, when the period is a calendar
+     * month; never beyond the month in progress, where no line counts yet (R-28).
+     *
+     * @return array{previous: string, next: ?string}|null as YYYY-MM
+     */
+    private function monthChoice(?Period $period): ?array
+    {
+        if ($period === null || ! $period->isMonth()) {
+            return null;
+        }
+        $next = $period->from->addMonthNoOverflow();
+
+        return [
+            'previous' => $period->from->subMonthNoOverflow()->format('Y-m'),
+            'next' => $next->greaterThan(CarbonImmutable::today()) ? null : $next->format('Y-m'),
+        ];
+    }
+
+    /**
+     * Income and expenses of a calendar month that is over, beside the month before and the same month a year
+     * earlier: what the analyses compare (R-21), each reference with its own incompleteness. Nothing while the
+     * month lasts, nor for another kind of period: the analyses compare those.
+     *
+     * @param  iterable<Account>|null  $accounts
+     * @param  array{income: int, expense: int}  $totals
+     * @return list<array{period: Period, income: int, expense: int, incomeChange: ?int, expenseChange: ?int, incomplete: bool}>
+     */
+    private function compared(Period $period, ?iterable $accounts, CarbonImmutable $today, array $totals): array
+    {
+        if (! $period->isMonth() || $period->isUnfinished($today)) {
+            return [];
+        }
+
+        return array_map(function (Period $reference) use ($accounts, $today, $totals) {
+            $sums = Analysis::totals($reference, $accounts);
+
+            return [
+                'period' => $reference,
+                'income' => $sums['income'],
+                // Amounts spent, as everywhere in the syntheses: positive, refunds deducted.
+                'expense' => -$sums['expense'],
+                'incomeChange' => Analysis::variation($sums['income'], $totals['income']),
+                'expenseChange' => Analysis::variation(-$sums['expense'], -$totals['expense']),
+                'incomplete' => Analysis::gaps($reference, $accounts, $today) !== [],
+            ];
+        }, [$period->before(), $period->yearBefore()]);
+    }
+
+    /**
+     * What waits for a decision, each count read like the list of the page it leads to — that page opened without
+     * any choice: every account the reader sees, whatever the accounts ticked here. No rule of its own.
+     *
+     * @return list<array{0: string, 1: int, 2: string}> name, count, address
+     */
+    private function todo(): array
+    {
+        return [
+            // What the register lists as uncategorised: the figure of the menu and of the tab (UX-02, UX-03).
+            ['Opérations à catégoriser', (new RegisterFilter(category: 'none'))->query()->reorder()->count(), route('uncategorised')],
+            ['Alertes ouvertes', Alert::query()->standing()->where('state', AlertState::Open)->count(), route('alerts')],
+            // The suspected transfers that still have a line the reader sees: those the page of the transfers asks about.
+            ['Virements supposés', Transfer::query()->whereNull('removed_at')->whereNull('confirmed_at')->whereHas('transactions')->count(), route('transfers')],
+            ['Imports à terminer', Import::query()->withoutFile()->where('status', 'draft')->count(), route('imports')],
+            // The proposals the page of the recurring expenses lists to confirm (Overview::of() reads every recurrence the reader sees).
+            ['Dépenses récurrentes proposées', Recurrence::query()->where('state', RecurrenceState::Proposed)->count(), route('recurrences')],
+            ['Remboursements de santé à rattacher', count(Coverage::refunds()), route('health')],
+        ];
+    }
+
+    /**
+     * Twelve months of expenses that end with the month of the last day of the period, beside the same twelve months
+     * a year earlier (DESIGN.md §3). A month that is not over, or begins before the data of an account, is partial;
+     * one that ends before any data is known has no amount at all — having no data is not having no expense (R-21).
+     *
+     * @param  iterable<Account>|null  $accounts
+     * @return array{studied: array{0: Period, 1: Period}, earlier: array{0: Period, 1: Period}, months: list<array{period: Period, expense: ?int, partial: ?string, earlier: array{period: Period, expense: ?int, partial: ?string}}>}
+     */
+    private function chart(Period $period, ?iterable $accounts, CarbonImmutable $today): array
+    {
+        $to = $period->to->startOfMonth();
+        $from = $to->subMonthsNoOverflow(11);
+        $starts = array_filter(array_column(Analysis::dataStarts($accounts), 1));
+        $knownSince = $starts === [] ? null : min($starts);
+        $read = fn (array $month): array => [
+            'period' => $month['period'],
+            'expense' => $knownSince === null || $month['period']->to->toDateString() < $knownSince ? null : $month['expense'],
+            'partial' => $knownSince === null || $month['period']->to->toDateString() < $knownSince ? 'aucune donnée' : $month['partial'],
+        ];
+        $studied = array_map($read, Analysis::months($from, $to->endOfMonth(), $accounts, $today));
+        $earlier = array_map($read, Analysis::months($from->subYearNoOverflow(), $to->subYearNoOverflow()->endOfMonth(), $accounts, $today));
+
+        return [
+            'studied' => [$studied[0]['period'], $studied[11]['period']],
+            'earlier' => [$earlier[0]['period'], $earlier[11]['period']],
+            'months' => array_map(fn (array $month, array $before) => $month + ['earlier' => $before], $studied, $earlier),
+        ];
     }
 
     /**
@@ -108,6 +220,9 @@ class Dashboard extends Component
      */
     private function chosenPeriod(CarbonImmutable $today): ?Period
     {
+        if (preg_match('/^(\d{4})-(\d{2})$/', $this->period, $parts) === 1 && (int) $parts[1] >= 1900 && (int) $parts[1] <= 2199 && (int) $parts[2] >= 1 && (int) $parts[2] <= 12) {
+            return Period::month((int) $parts[1], (int) $parts[2]);
+        }
         if ($this->period !== 'custom') {
             return Period::named($this->period, $today) ?? Period::named('this-month', $today);
         }

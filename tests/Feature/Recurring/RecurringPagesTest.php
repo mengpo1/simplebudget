@@ -488,7 +488,9 @@ class RecurringPagesTest extends TestCase
         // May, before anything is decided: nothing is a fixed charge yet, and the page says what waits.
         $dashboard($this->alice)
             ->assertSeeInOrder(['Reste à vivre après charges fixes', 'incomplet', 'Aucune charge fixe payée sur la période', '3 dépense(s) récurrente(s) détectée(s)', 'attendent votre décision'])
-            ->assertSeeInOrder(['Abonnements payés sur la période', $this->euros('0,00'), 'Dépenses exceptionnelles', $this->euros('0,00'), 'Alertes à traiter', '4']);
+            ->assertSeeHtml('<span class="count hot">3</span>Dépenses récurrentes proposées</a>')
+            // What waits is read on every account she sees, like the page of the alerts it leads to.
+            ->assertSeeInOrder(['<h2>À traiter</h2>', '<span class="count hot">4</span>Alertes ouvertes', 'Abonnements payés sur la période', $this->euros('0,00'), 'Dépenses exceptionnelles', $this->euros('0,00')], false);
 
         // She confirms the rent as a fixed charge and the subscription, and says one purchase of May was exceptional.
         $this->charges($this->alice, [])->call('confirm', $this->recurrence('BAILLEUR EXEMPLE')->id, 'fixed')->call('confirm', $this->recurrence('STREAMFLIX')->id, 'subscription')->assertHasNoErrors();
@@ -496,30 +498,34 @@ class RecurringPagesTest extends TestCase
         // May: 2 500,00 received; the rent of 780,00 is the fixed charge paid; 13,49 of subscription; 70,00 exceptional.
         $dashboard($this->alice)
             ->assertSeeInOrder(['Reste à vivre après charges fixes', $this->euros('1 720,00'), '1 charge(s) fixe(s) payée(s)', $this->euros('780,00'), 's\'il en manque, ce reste est surestimé', '1 dépense(s) récurrente(s) détectée(s)'], false)
+            ->assertSeeHtml('<span class="count hot">1</span>Dépenses récurrentes proposées</a>')
             ->assertSeeInOrder(['Abonnements payés sur la période', $this->euros('13,49'), '1 paiement(s)', $this->euros('14,99').' par mois en équivalent', 'une estimation, pas un paiement'])
             ->assertSeeInOrder(['Dépenses exceptionnelles', $this->euros('70,00'), '1 opération(s)', 'comptées dans les dépenses effectuées'])
             // Two proposals are answered; one waits, with the unusual payment and the new price of the subscription now followed.
-            ->assertSeeInOrder(['Alertes à traiter', '3', 'Voir les alertes'])
+            ->assertSeeInOrder(['<h2>À traiter</h2>', '<span class="count hot">3</span>Alertes ouvertes', 'Dépenses sur douze mois'], false)
+            ->assertSeeHtml('<a href="'.route('alerts').'"><span class="count hot">3</span>Alertes ouvertes</a>')
             // The three indicators stay three figures: 2 500,00 - 13,49 - 55,10 - 70,00 - 780,00 of flows.
-            ->assertSeeInOrder(['Solde des flux', $this->euros('1 581,41'), 'Liquidités disponibles', 'Reste à vivre après charges fixes', $this->euros('1 720,00')])
+            ->assertSeeInOrder(['Solde des flux', $this->euros('1 581,41'), 'Reste à vivre après charges fixes', $this->euros('1 720,00'), 'Liquidités disponibles'])
             ->assertSeeHtml('/transactions?du=2026-05-01&amp;au=2026-05-31&amp;exceptionnelle=1')
             ->assertSeeHtml('/charges?vue=subscriptions');
         // On her private account alone: no rent, hence no fixed charge paid there in May. On the joint account alone: the rent, and nothing else.
         $dashboard($this->alice)->call('toggleAccount', $this->checking->id)
             ->assertSeeInOrder(['Reste à vivre après charges fixes', 'incomplet'])
-            ->assertSeeInOrder(['Abonnements payés sur la période', $this->euros('13,49'), 'Alertes à traiter', '3']);
+            ->assertSeeInOrder(['<h2>À traiter</h2>', '<span class="count hot">3</span>Alertes ouvertes', 'quels que soient les comptes cochés', 'Abonnements payés sur la période', $this->euros('13,49')], false);
         $dashboard($this->alice)->call('toggleAccount', $this->joint->id)
             ->assertSeeInOrder(['Reste à vivre après charges fixes', '-'.$this->euros('780,00'), '1 charge(s) fixe(s) payée(s)'])
-            ->assertSeeInOrder(['Abonnements payés sur la période', $this->euros('0,00'), 'Dépenses exceptionnelles', $this->euros('0,00'), 'Alertes à traiter', '0', 'Rien à vérifier'])
+            // The alerts of her private account still wait, whatever the accounts ticked: the page they lead to shows them.
+            ->assertSeeInOrder(['<h2>À traiter</h2>', '<span class="count hot">3</span>Alertes ouvertes', 'quels que soient les comptes cochés', 'Abonnements payés sur la période', $this->euros('0,00'), 'Dépenses exceptionnelles', $this->euros('0,00')], false)
             ->assertDontSee('13,49');
 
         // Bob: the rent Alice confirmed on the joint account, his own proposal, and nothing of her private account.
         $dashboard($this->bob)
             ->assertSeeInOrder(['Reste à vivre après charges fixes', '-'.$this->euros('780,00'), '1 charge(s) fixe(s) payée(s)', '1 dépense(s) récurrente(s) détectée(s)'])
-            ->assertSeeInOrder(['Abonnements payés sur la période', $this->euros('0,00'), 'Dépenses exceptionnelles', $this->euros('0,00'), 'Alertes à traiter', '1'])
+            ->assertSeeHtml('<span class="count hot">1</span>Dépenses récurrentes proposées</a>')
+            ->assertSeeInOrder(['<h2>À traiter</h2>', '<span class="count hot">1</span>Alertes ouvertes', 'Abonnements payés sur la période', $this->euros('0,00'), 'Dépenses exceptionnelles', $this->euros('0,00')], false)
             ->assertDontSee('13,49')->assertDontSee('Courant Alice');
         foreach ([$this->carol, User::factory()->admin()->create()] as $other) {
-            $dashboard($other)->assertDontSee('Alertes à traiter')->assertDontSee('€');
+            $dashboard($other)->assertDontSee('Alertes ouvertes')->assertDontSee('€');
         }
     }
 }

@@ -802,15 +802,16 @@ class WealthPagesTest extends WealthCase
     public function test_the_home_page_shows_the_net_wealth_of_everything_the_reader_sees(): void
     {
         // Whatever the period and the accounts ticked: a state of today, of everything Alice sees.
-        $tile = ['Capital restant dû', 'Patrimoine net au 15/06/2026', $this->euros('261 810,19'), "Ce qui est possédé moins ce qui est dû aujourd'hui, sur tout ce que vous voyez — quels que soient la période et les comptes cochés.",
-            '<a href="'.route('wealth').'">Patrimoine</a>', "Où va l'argent"];
+        $tile = ["Où va l'argent", 'Capital restant dû', 'Patrimoine net au 15/06/2026', $this->euros('261 810,19'), "Ce qui est possédé moins ce qui est dû aujourd'hui, sur tout ce que vous voyez — quels que soient la période et les comptes cochés.",
+            '<a href="'.route('wealth').'">Patrimoine</a>'];
         foreach ([[], ['periode' => 'last-year'], ['periode' => 'last-month', 'comptes' => $this->livret->id], ['comptes' => $this->joint->id]] as $query) {
             $this->home($this->alice, $query)->assertSeeInOrder($tile, false)->assertDontSee('Incomplet :');
         }
         // The other figures of the home page are what they were: the flows of June, the liquidity, what is left to repay.
         $before = $this->home($this->alice)
             ->assertSeeInOrder(['Dépenses effectuées', $this->euros('500,00'), 'Solde des flux', '-'.$this->euros('500,00'), 'Liquidités disponibles au 15/06/2026', $this->euros('2 131,79'), 'Capital restant dû', $this->euros('11 096,60')]);
-        $figures = fn (string $html): string => trim(preg_replace('/\s+/u', ' ', strip_tags(Str::before($html, 'Patrimoine net au').Str::after($html, "Où va l'argent"))));
+        // Everything but the tile of the net wealth, which closes on its link.
+        $figures = fn (string $html): string => trim(preg_replace('/\s+/u', ' ', strip_tags(Str::before($html, 'Patrimoine net au').Str::after($html, 'Patrimoine</a>'))));
 
         // A valuation moves the wealth — 400,00 more for the portfolio — and nothing else on the page.
         $this->pea->addValuation(CarbonImmutable::parse('2026-06-10'), 1100000);

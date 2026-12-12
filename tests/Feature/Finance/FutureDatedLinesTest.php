@@ -537,7 +537,7 @@ class FutureDatedLinesTest extends TestCase
         // The dashboard of June, on the 15th: the figures of the lines until today.
         $dashboard = Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSee('Juin 2026');
         $this->inOrder($dashboard, ['Revenus encaissés', $this->euros('2 000,00'), 'Dépenses effectuées', $this->euros('1 133,99'), 'Entrées de fonds', $this->euros('0,00'), 'Sorties de fonds', $this->euros('60,00'), 'Ajustements', $this->euros('5,00')]);
-        $this->inOrder($dashboard, ['Solde des flux', $this->euros('806,01'), 'Liquidités disponibles au 15/06/2026', $this->euros('1 984,03'), 'Reste à vivre après charges fixes', $this->euros('1 286,51'), '2 charge(s) fixe(s) payée(s)', $this->euros('713,49')]);
+        $this->inOrder($dashboard, ['Solde des flux', $this->euros('806,01'), 'Reste à vivre après charges fixes', $this->euros('1 286,51'), '2 charge(s) fixe(s) payée(s)', $this->euros('713,49'), 'Liquidités disponibles au 15/06/2026', $this->euros('1 984,03')]);
         $this->inOrder($dashboard, ['Abonnements payés sur la période', $this->euros('13,49'), '1 paiement(s).', 'Dépenses exceptionnelles', $this->euros('300,00'), '1 opération(s)']);
         $dashboard->assertSee('Compte commun ('.$this->euros('160,00').'), Courant Alice ('.$this->euros('1 824,03').')', false)->assertSee('2 opération(s) sans catégorie');
         // The accounts page gives the same balance, not the one the lines to come would make (1 008,31).
@@ -555,7 +555,7 @@ class FutureDatedLinesTest extends TestCase
         $this->travelTo('2026-06-30 12:00');
         $dashboard = Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSee('Juin 2026');
         $this->inOrder($dashboard, ['Revenus encaissés', $this->euros('2 500,00'), 'Dépenses effectuées', $this->euros('2 392,48'), 'Entrées de fonds', $this->euros('30,00'), 'Sorties de fonds', $this->euros('150,00'), 'Ajustements', $this->euros('12,77')]);
-        $this->inOrder($dashboard, ['Solde des flux', $this->euros('-12,48'), 'Liquidités disponibles au 30/06/2026', $this->euros('1 173,31'), 'Reste à vivre après charges fixes', $this->euros('1 073,02'), '4 charge(s) fixe(s) payée(s)', $this->euros('1 426,98')]);
+        $this->inOrder($dashboard, ['Solde des flux', $this->euros('-12,48'), 'Reste à vivre après charges fixes', $this->euros('1 073,02'), '4 charge(s) fixe(s) payée(s)', $this->euros('1 426,98'), 'Liquidités disponibles au 30/06/2026', $this->euros('1 173,31')]);
         $this->inOrder($dashboard, ['Abonnements payés sur la période', $this->euros('26,98'), '2 paiement(s).', 'Dépenses exceptionnelles', $this->euros('700,00'), '2 opération(s)']);
         $dashboard->assertSee('4 opération(s) sans catégorie');
         Livewire::actingAs($this->alice)->test(Accounts::class)->assertSee($this->euros('1 008,31'));
