@@ -133,6 +133,7 @@ class PeriodTest extends TestCase
             'an instant' => ['2026-01-01 10:00', '2026-01-31'],
             'ends before it starts' => ['2026-02-01', '2026-01-31'],
             'empty' => ['', ''],
+            'a day followed by a line break' => ["2026-01-01\n", '2026-01-31'],
         ];
     }
 

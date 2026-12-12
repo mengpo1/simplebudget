@@ -253,7 +253,7 @@
             <tbody>
                 {{-- The accounts in service (archived ones leave the lists), with their balance today, whatever the period. --}}
                 @foreach ($listed->load('owner') as $account)
-                    @php($balance = $account->balanceOn())
+                    @php($balance = $balances[$account->id])
                     <tr>
                         <td><a href="{{ route('transactions', ['compte' => $account->id]) }}">{{ $account->name }}</a></td>
                         <td>{{ $account->type->label() }}</td>

@@ -78,8 +78,10 @@ class Dashboard extends Component
         $listed = $visible->reject->isArchived()->values();
         $accounts = $this->perimeter($listed);
         $period = $this->chosenPeriod($today);
+        // The balances of today of the accounts listed, whatever the period: read once.
+        $balances = $listed->mapWithKeys(fn (Account $account) => [$account->id => $account->balanceOn($today)])->all();
         if ($visible->isEmpty() || $period === null) {
-            return view('livewire.dashboard', ['visible' => $visible, 'listed' => $listed, 'chosen' => $accounts, 'span' => null, 'months' => $this->monthChoice($period)]);
+            return view('livewire.dashboard', ['visible' => $visible, 'listed' => $listed, 'chosen' => $accounts, 'span' => null, 'months' => $this->monthChoice($period), 'balances' => $balances]);
         }
 
         $expenses = Analysis::byCategory($period, $accounts)['expense'];
@@ -87,6 +89,9 @@ class Dashboard extends Component
         $cashOn = $period->to->greaterThan($today) ? $today : $period->to;
 
         $totals = Analysis::totals($period, $accounts);
+        // Read once, used by every reading below that needs them — never kept beyond this page.
+        $starts = Analysis::dataStarts($accounts);
+        $todo = $this->todo();
         $filters = array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]);
 
         return view('livewire.dashboard', [
@@ -96,14 +101,17 @@ class Dashboard extends Component
             // Not named "period": that is the choice made in the list, a public property the view receives too.
             'span' => $period,
             'months' => $this->monthChoice($period),
-            'gaps' => Analysis::gaps($period, $accounts, $today),
+            'gaps' => Analysis::gaps($period, $accounts, $today, $starts),
             'totals' => $totals,
-            'compared' => $this->compared($period, $accounts, $today, $totals),
-            'cash' => Analysis::liquidity($cashOn, $accounts),
+            'compared' => $this->compared($period, $accounts, $today, $totals, $starts),
+            // The balances of today, already read for the list of the accounts, when cash is read today.
+            'cash' => Analysis::liquidity($cashOn, $accounts, $cashOn->equalTo($today) ? $balances : []),
+            'balances' => $balances,
             'cashOn' => $cashOn,
             'expenses' => $expenses,
             // What is followed or waits, on the same accounts (R-22, R-26).
-            'pending' => Recurrence::query()->where('state', RecurrenceState::Proposed)->when($accounts !== null, fn ($query) => $query->whereIn('account_id', $accounts->modelKeys()))->count(),
+            // With no account ticked, the count of « À traiter ».
+            'pending' => $accounts === null ? $todo[4][1] : Recurrence::query()->where('state', RecurrenceState::Proposed)->whereIn('account_id', $accounts->modelKeys())->count(),
             'subscriptionsMonthly' => (int) collect(Overview::of($accounts, $today, subscriptionsOnly: true))->sum('monthly'),
             // What the medical expenses of the period cost once the refunds the reader sees are deducted (App\Health\Coverage).
             'healthRemaining' => Coverage::of($period, $accounts)['totals']['remaining'],
@@ -116,8 +124,8 @@ class Dashboard extends Component
             'household' => Sharing::shares($period),
             // The register, on the same accounts and days: the lines behind a figure.
             'filters' => $filters,
-            'todo' => $this->todo(),
-            'chart' => $this->chart($period, $accounts, $today),
+            'todo' => $todo,
+            'chart' => $this->chart($period, $accounts, $today, $starts),
         ]);
     }
 
@@ -149,15 +157,16 @@ class Dashboard extends Component
      *
      * @param  iterable<Account>|null  $accounts
      * @param  array{income: int, expense: int}  $totals
+     * @param  list<array{0: string, 1: ?string}>  $starts  Analysis::dataStarts() of these accounts
      * @return list<array{period: Period, income: int, expense: int, incomeChange: ?int, expenseChange: ?int, incomplete: bool}>
      */
-    private function compared(Period $period, ?iterable $accounts, CarbonImmutable $today, array $totals): array
+    private function compared(Period $period, ?iterable $accounts, CarbonImmutable $today, array $totals, array $starts): array
     {
         if (! $period->isMonth() || $period->isUnfinished($today)) {
             return [];
         }
 
-        return array_map(function (Period $reference) use ($accounts, $today, $totals) {
+        return array_map(function (Period $reference) use ($accounts, $today, $totals, $starts) {
             $sums = Analysis::totals($reference, $accounts);
 
             return [
@@ -167,7 +176,7 @@ class Dashboard extends Component
                 'expense' => -$sums['expense'],
                 'incomeChange' => Analysis::variation($sums['income'], $totals['income']),
                 'expenseChange' => Analysis::variation(-$sums['expense'], -$totals['expense']),
-                'incomplete' => Analysis::gaps($reference, $accounts, $today) !== [],
+                'incomplete' => Analysis::gaps($reference, $accounts, $today, $starts) !== [],
             ];
         }, [$period->before(), $period->yearBefore()]);
     }
@@ -199,13 +208,13 @@ class Dashboard extends Component
      * one that ends before any data is known has no amount at all — having no data is not having no expense (R-21).
      *
      * @param  iterable<Account>|null  $accounts
+     * @param  list<array{0: string, 1: ?string}>  $starts  Analysis::dataStarts() of these accounts
      * @return array{studied: array{0: Period, 1: Period}, earlier: array{0: Period, 1: Period}, months: list<array{period: Period, expense: ?int, partial: ?string, earlier: array{period: Period, expense: ?int, partial: ?string}}>}
      */
-    private function chart(Period $period, ?iterable $accounts, CarbonImmutable $today): array
+    private function chart(Period $period, ?iterable $accounts, CarbonImmutable $today, array $starts): array
     {
         $to = $period->to->startOfMonth();
         $from = $to->subMonthsNoOverflow(11);
-        $starts = Analysis::dataStarts($accounts);
         $known = array_filter(array_column($starts, 1));
         $knownSince = $known === [] ? null : min($known);
         // A month still to come, or ended before any account has data, has no amount: it is never

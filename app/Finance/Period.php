@@ -32,7 +32,7 @@ final readonly class Period
     public static function between(string $from, string $to): self
     {
         foreach ([$from, $to] as $day) {
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) !== 1 || ! checkdate((int) substr($day, 5, 2), (int) substr($day, 8, 2), (int) substr($day, 0, 4))) {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}\z/', $day) !== 1 || ! checkdate((int) substr($day, 5, 2), (int) substr($day, 8, 2), (int) substr($day, 0, 4))) {
                 throw new InvalidArgumentException('Une période va d’un jour à un autre, tous deux valides.');
             }
         }

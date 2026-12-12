@@ -170,12 +170,13 @@ final class Analysis
      * reported, and the total is then partial. Like any balance, it holds no line dated after today.
      *
      * @param  iterable<Account>|null  $accounts
+     * @param  array<int, ?int>  $known  balances on that day already read, by account id
      * @return array{total: int, accounts: list<array{account: Account, balance: ?int}>, unknown: int}
      */
-    public static function liquidity(CarbonImmutable $day, ?iterable $accounts = null): array
+    public static function liquidity(CarbonImmutable $day, ?iterable $accounts = null, array $known = []): array
     {
         $balances = Account::query()->whereIn('accounts.id', Flows::perimeter($accounts))->where('available', true)->orderBy('name')->get()
-            ->map(fn (Account $account) => ['account' => $account, 'balance' => $account->balanceOn($day)])->values()->all();
+            ->map(fn (Account $account) => ['account' => $account, 'balance' => array_key_exists($account->id, $known) ? $known[$account->id] : $account->balanceOn($day)])->values()->all();
 
         return [
             'total' => array_sum(array_map(fn (array $entry) => $entry['balance'] ?? 0, $balances)),
@@ -190,16 +191,17 @@ final class Analysis
      * not having no expense.
      *
      * @param  iterable<Account>|null  $accounts
+     * @param  list<array{0: string, 1: ?string}>|null  $dataStarts  what dataStarts() gives for these accounts, when already read
      * @return list<string> one sentence per reason; none when the period is complete
      */
-    public static function gaps(Period $period, ?iterable $accounts, CarbonImmutable $today): array
+    public static function gaps(Period $period, ?iterable $accounts, CarbonImmutable $today, ?array $dataStarts = null): array
     {
         $gaps = [];
         if ($period->isUnfinished($today)) {
             $gaps[] = 'La période n’est pas terminée : elle va jusqu’au '.$period->to->format('d/m/Y').'.';
         }
         [$late, $empty] = [[], []];
-        foreach (self::dataStarts($accounts) as [$name, $day]) {
+        foreach ($dataStarts ?? self::dataStarts($accounts) as [$name, $day]) {
             if ($day === null) {
                 $empty[] = $name;
             } elseif ($period->from->toDateString() < $day) {

@@ -654,6 +654,47 @@ class SynthesisPagesTest extends TestCase
         $this->dashboard($this->alice, ['comptes' => $this->joint->id])->assertSeeHtml('href="'.route('analyses', ['comptes' => $this->joint->id]).'"');
     }
 
+    public function test_a_custom_period_is_read_at_its_limits_or_refused_in_words(): void
+    {
+        $bounds = 'Choisissez une période comprise entre 1900 et 2199.';
+        $invalid = 'Une période va d’un jour à un autre, tous deux valides.';
+        $reversed = 'Une période finit le jour où elle commence, ou après.';
+        // Refused, each in words and without any figure — never an error page.
+        foreach ([
+            [['0001-01-01', '0001-12-31'], $bounds], [['1899-12-31', '1900-01-01'], $bounds], [['2199-12-31', '2200-01-01'], $bounds],
+            [['9999-12-31', '9999-12-31'], $bounds], [['2026-02-29', '2026-03-31'], $invalid], [['2026-02-01', '2026-13-01'], $invalid],
+            [['2026-2-1', '2026-02-28'], $invalid], [['2026-02-01', 'demain'], $invalid],
+            [['2026-03-01', '2026-02-28'], $reversed],
+        ] as [[$from, $to], $refusal]) {
+            $this->dashboard($this->alice, ['periode' => 'custom', 'du' => $from, 'au' => $to])
+                ->assertHasErrors('period')->assertSee($refusal)->assertDontSee('Solde des flux')->assertDontSee('Dépenses sur douze mois');
+            $this->actingAs($this->alice)->get(route('home', ['periode' => 'custom', 'du' => $from, 'au' => $to]))->assertOk()->assertSee($refusal);
+        }
+        // A day followed by a line break is not a day; over HTTP, the request trims it first: February.
+        $this->dashboard($this->alice, ['periode' => 'custom', 'du' => '2026-02-01'."\n", 'au' => '2026-02-28'])->assertHasErrors('period')->assertSee($invalid);
+        $this->actingAs($this->alice)->get(route('home', ['periode' => 'custom', 'du' => '2026-02-01'."\n", 'au' => '2026-02-28']))->assertOk()
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('810,50')]);
+        // One day missing: nothing is computed yet, and nothing is refused.
+        $this->dashboard($this->alice, ['periode' => 'custom', 'du' => '2026-02-01'])->assertHasNoErrors()->assertDontSee('Solde des flux');
+        // The first and the last days that may be chosen, a single day, and the whole span: read, with the month to come said so.
+        foreach ([['1900-01-01', '1900-01-31'], ['2199-12-01', '2199-12-31'], ['2026-02-10', '2026-02-10'], ['1900-01-01', '2199-12-31']] as [$from, $to]) {
+            $this->dashboard($this->alice, ['periode' => 'custom', 'du' => $from, 'au' => $to])->assertHasNoErrors()->assertSee('Solde des flux')->assertSee('Dépenses sur douze mois');
+            $this->actingAs($this->alice)->get(route('home', ['periode' => 'custom', 'du' => $from, 'au' => $to]))->assertOk();
+        }
+        // January 1900, a month that is over: beside December 1899 and January 1899, before any data.
+        $this->dashboard($this->alice, ['periode' => 'custom', 'du' => '1900-01-01', 'au' => '1900-01-31'])
+            ->assertSee('par rapport à déc. 1899')->assertSee('par rapport à janv. 1899');
+        // All the days from 1900 to 2199: everything Alice sees: 2 000,00 + 2 100,00 = 4 100,00 received;
+        // 50,00 + 810,50 + 725,75 = 1 586,25 spent.
+        $this->dashboard($this->alice, ['periode' => 'custom', 'du' => '1900-01-01', 'au' => '2199-12-31'])
+            ->assertSeeInOrder(['Revenus encaissés', $this->euros('4 100,00'), 'Dépenses effectuées', $this->euros('1 586,25')])
+            ->assertSeeInOrder(['Décembre 2199', 'à venir']);
+        // A month written out of the years that may be shown is not a month: the month in progress.
+        foreach (['1899-12', '2200-01', '0000-00', '2026-13', '2026-00'] as $month) {
+            $this->dashboard($this->alice, ['periode' => $month])->assertSee('Mars 2026')->assertHasNoErrors();
+        }
+    }
+
     public function test_the_arrows_lead_from_one_month_to_the_next_and_never_beyond_the_month_in_progress(): void
     {
         $arrow = fn (string $name, array $query): string => '<a class="icon-btn" href="'.e(route('home', $query)).'" aria-label="'.$name.'">';
