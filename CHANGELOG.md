@@ -10,6 +10,32 @@ jour et les limites connues de la version courante sont dans
 
 Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de version n'est pas modifié.
 
+### Modifié (UX-03, catégorisation)
+
+- **Changer la catégorie d'une opération en deux gestes** : un clic sur la catégorie de la ligne ouvre une
+  recherche ; quelques lettres, et la première catégorie trouvée se valide d'un clic ou par « Entrée ». Sur
+  téléphone aussi, sans passer par le détail de la ligne. Sans rien taper, toute la liste est proposée,
+  catégories et sous-catégories.
+- **Nouveau : la file « À catégoriser »**, sous l'onglet du même nom. Les opérations sans catégorie y sont
+  regroupées par libellé et par sens (sorties et entrées séparées), du groupe le plus nombreux au plus rare,
+  avec leur nombre, leur montant total, leurs dates et leurs comptes. « Classer les N opérations » fait de
+  chacune un choix fait à la main. Une catégorie n'est proposée d'avance qu'à la personne qui l'a déjà choisie
+  pour ce libellé sur l'un de ses comptes privés, et n'est jamais appliquée sans validation.
+- **Ce qu'un choix fera est annoncé avant d'être enregistré**, pour une ligne, pour des lignes cochées et
+  dans la file comme à la saisie : combien d'autres opérations prendront la catégorie, combien seront
+  classées autrement ou redeviendront non catégorisées, combien garderont leur catégorie avec une autre
+  provenance. Le message d'après donne les mêmes nombres — l'ancien « N autre(s) ont suivi » les confondait —
+  et un lien liste les opérations modifiées. Si ces opérations ont changé entre-temps, rien n'est écrit :
+  l'annonce est mise à jour et il faut valider de nouveau.
+- **Opération saisie sans catégorie** : le message d'enregistrement nomme la catégorie que les règles lui ont
+  donnée et sa provenance, et dit ce que l'opération est réellement quand cette catégorie est de l'autre
+  genre (un remboursement, par exemple).
+- **Écran « Catégories » réorganisé** : par genre, chaque catégorie suivie de ses sous-catégories, pastilles
+  « Commune », « Privée », « Archivée » ; création derrière « Nouvelle catégorie ». Aucune fonction retirée.
+- **Deux membres qui classent au même instant** des opérations de même libellé ne se bloquent plus l'un
+  l'autre : l'un attend l'autre. Aucune règle de catégorisation n'est modifiée, aucun calcul non plus ; aucune
+  migration.
+
 ### Modifié (UX-02, registre des opérations)
 
 - **Écran « Opérations » redessiné** : une opération par ligne — date, libellé, catégorie, compte, montant —,
