@@ -68,13 +68,19 @@ final class Choice
 
             $others = self::NONE;
             $changed = [];
+            // A line given back to the rules that the rules classify at once is one of the lines they changed.
+            $classifiedAgain = 0;
             foreach ($states() as $id => $now) {
                 $was = $before->get($id);
+                $chosen = in_array($id, $ids, true);
+                if ($chosen && $category === null && $now->category_id !== null) {
+                    $classifiedAgain++;
+                }
                 if ($was === null || [$was->category_id, $was->category_source] === [$now->category_id, $now->category_source]) {
                     continue;
                 }
                 $changed[] = (string) $id;
-                if (! in_array($id, $ids, true)) {
+                if (! $chosen) {
                     $others[match (true) {
                         $now->category_id === $was->category_id => 2,
                         $category !== null && $now->category_id === $category->id => 0,
@@ -82,7 +88,7 @@ final class Choice
                     }]++;
                 }
             }
-            if (array_sum($others) !== $followed) {
+            if (array_sum($others) + $classifiedAgain !== $followed) {
                 throw new DomainException(self::MOVED);
             }
 

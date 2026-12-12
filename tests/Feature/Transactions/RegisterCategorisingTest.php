@@ -1,0 +1,280 @@
+<?php
+
+namespace Tests\Feature\Transactions;
+
+use App\Enums\CategoryKind;
+use App\Livewire\Transactions;
+use App\Models\Account;
+use App\Models\Category;
+use App\Models\Household;
+use App\Models\Scopes\VisibleToCurrentUser;
+use App\Models\Transaction;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Tests\TestCase;
+
+/**
+ * Choosing a category from the register (DESIGN.md §4.2, §7.2; docs/FINANCE.md R-17, R-18; AD-034): the search of
+ * a line, what a choice does to the other lines — told before it is made, for one line and for the lines ticked —,
+ * the lines a choice changed, and what a forged request cannot do. Synthetic data only.
+ */
+class RegisterCategorisingTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Household $household;
+
+    private User $alice;
+
+    private User $bob;
+
+    private Account $courant;
+
+    private Account $joint;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->household = Household::factory()->create();
+        $this->alice = User::factory()->inHousehold($this->household)->create(['name' => 'Alice Martin']);
+        $this->bob = User::factory()->inHousehold($this->household)->create(['name' => 'Bob Martin']);
+        $this->courant = Account::factory()->ownedBy($this->alice)->opening(100000, '2026-01-01')->create(['name' => 'Courant Alice']);
+        $this->joint = Account::factory()->ownedBy($this->alice)->joint()->opening(0, '2026-01-01')->create(['name' => 'Compte joint']);
+    }
+
+    private function common(string $code): Category
+    {
+        return Category::withoutGlobalScope(VisibleToCurrentUser::class)->where('household_id', $this->household->id)->where('code', $code)->sole();
+    }
+
+    private function line(Account $account, string $label, int $cents = -1000, ?User $by = null): Transaction
+    {
+        $this->actingAs($by ?? $this->alice);
+
+        return Transaction::factory()->on($account)->create(['label' => $label, 'amount_cents' => $cents, 'booked_on' => '2026-02-03']);
+    }
+
+    /**
+     * @param  array<string, string>  $query
+     */
+    private function register(User $reader, array $query = []): Testable
+    {
+        return Livewire::actingAs($reader)->withQueryParams($query)->test(Transactions::class);
+    }
+
+    /**
+     * @return array{0: ?string, 1: ?string} the code — or the name — of the category of the line as stored, and its source
+     */
+    private function stored(Transaction $line): array
+    {
+        $row = DB::table('transactions')->leftJoin('categories', 'categories.id', '=', 'transactions.category_id')
+            ->where('transactions.id', $line->id)->first(['categories.code', 'categories.name', 'transactions.category_source']);
+
+        return [$row->code ?? $row->name, $row->category_source];
+    }
+
+    public function test_three_letters_bring_any_category_of_the_nomenclature_among_the_first_eight_found(): void
+    {
+        $this->actingAs($this->alice);
+        $all = Category::query()->inService()->with('parent')->get();
+        $this->assertCount(60, $all, 'The nomenclature a household starts with.');
+
+        $beyond = [];
+        foreach ($all as $wanted) {
+            // The first three letters of its name, as a person types them: no capital, no accent.
+            $typed = Str::lower(Str::ascii(mb_substr($wanted->name, 0, 3)));
+            $found = Category::matching($all, $typed, $wanted->kind === CategoryKind::Expense ? -1000 : 1000)->take(8);
+            if (! $found->contains('id', $wanted->id)) {
+                $beyond[] = "{$wanted->path()} ({$typed})";
+            }
+        }
+        $this->assertSame([], $beyond);
+    }
+
+    public function test_the_search_of_a_line_puts_a_category_forward_and_the_key_validates_it(): void
+    {
+        $line = $this->line($this->courant, 'ZED BOUTIQUE');
+        $other = $this->line($this->courant, 'ZED BOUTIQUE', -2000);
+        $elsewhere = $this->line($this->courant, 'ATELIER QUARTZ');
+
+        // Typed: the first category found is put forward with what choosing it does; the others follow, each once.
+        $page = $this->register($this->alice)->set("categorySearch.{$line->id}", 'cou')
+            ->assertSet('categorisingId', $line->id)
+            ->assertSee('Classer en « Alimentation › Courses »')
+            ->assertSee('1 autre(s) opération(s) de même libellé prendront cette catégorie.');
+        $this->assertSame([1, 0], [substr_count($page->html(), 'Classer en « Alimentation › Courses »'), substr_count($page->html(), '>Alimentation › Courses</button>')]);
+        $this->assertSame([null, null], $this->stored($line));
+
+        // « Entrée »: the choice is made as told — no second question.
+        $page->call('pick', $line->id)->assertHasNoErrors()
+            ->assertSet('notice', 'Opération classée en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont pris cette catégorie.')
+            ->assertSee('Voir les 2 opération(s) modifiée(s)')
+            ->assertSet('categorisingId', null)->assertSet('categorySearch', []);
+        $this->assertSame(['food.groceries', 'manual'], $this->stored($line));
+        $this->assertSame(['food.groceries', 'learned'], $this->stored($other));
+
+        // A choice that changes no other line says so, and is made at once.
+        $page->set("categorySearch.{$elsewhere->id}", 'restau')
+            ->assertSee('Classer en « Alimentation › Restaurants et cafés »')->assertSee('Aucune autre opération ne changera.')
+            ->call('pick', $elsewhere->id)->assertHasNoErrors()
+            ->assertSet('notice', 'Opération classée en « Alimentation › Restaurants et cafés ».');
+        $this->assertSame(['food.restaurants', 'manual'], $this->stored($elsewhere));
+
+        // Nothing found: said, and the key validates nothing. Nothing typed: the key opens the whole list.
+        $page->set("categorySearch.{$elsewhere->id}", 'zzzz')->assertSee('Aucune catégorie utilisable ici ne correspond à « zzzz ».')
+            ->call('pick', $elsewhere->id);
+        $this->assertSame(['food.restaurants', 'manual'], $this->stored($elsewhere));
+        $page->set("categorySearch.{$elsewhere->id}", '')->call('pick', $elsewhere->id)->assertSet('categorisingId', $elsewhere->id)
+            ->assertSee('Catégories de dépenses')->assertSee('Rendre le choix aux règles automatiques');
+        $this->assertSame(['food.restaurants', 'manual'], $this->stored($elsewhere));
+    }
+
+    public function test_each_of_the_three_things_the_choice_of_one_line_does_is_told_then_done(): void
+    {
+        // The dictionary gives « Courses » to the three lines of this label.
+        [$first, $second, $third] = [$this->line($this->courant, 'CARREFOUR MARKET'), $this->line($this->courant, 'CARREFOUR MARKET'), $this->line($this->courant, 'CARREFOUR MARKET')];
+        $this->assertSame(['food.groceries', 'dictionary'], $this->stored($third));
+        $page = $this->register($this->alice);
+
+        // The same category, chosen by hand: the two others keep it, and now hold it from this choice.
+        $page->set("categorySearch.{$first->id}", 'courses')
+            ->assertSee('2 autre(s) opération(s) de même libellé garderont leur catégorie : seule la provenance de leur classement changera.')
+            ->call('pick', $first->id)->assertHasNoErrors()
+            ->assertSet('notice', 'Opération classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont gardé leur catégorie : seule la provenance de leur classement a changé.');
+        $this->assertSame([['food.groceries', 'manual'], ['food.groceries', 'learned'], ['food.groceries', 'learned']], [$this->stored($first), $this->stored($second), $this->stored($third)]);
+
+        // Another category for that line: the two others take it.
+        $page->set("categorySearch.{$first->id}", 'restaurants')
+            ->assertSee('2 autre(s) opération(s) de même libellé prendront cette catégorie.')
+            ->call('pick', $first->id)->assertHasNoErrors()
+            ->assertSet('notice', 'Opération classée en « Alimentation › Restaurants et cafés ». 2 autre(s) opération(s) de même libellé ont pris cette catégorie.');
+        $this->assertSame([['food.restaurants', 'manual'], ['food.restaurants', 'learned'], ['food.restaurants', 'learned']], [$this->stored($first), $this->stored($second), $this->stored($third)]);
+
+        // A different category chosen by hand for the second: two choices for one label, the third has nothing to follow.
+        $page->set("categorySearch.{$second->id}", 'courses')
+            ->assertSee('1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées.')
+            ->call('pick', $second->id)->assertHasNoErrors()
+            ->assertSet('notice', 'Opération classée en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
+        $this->assertSame([['food.restaurants', 'manual'], ['food.groceries', 'manual'], [null, null]], [$this->stored($first), $this->stored($second), $this->stored($third)]);
+
+        // The second given back to the rules, from the whole list: a click that was told nothing writes nothing, tells
+        // what it does — the third line is classified again —, and is validated again.
+        $page->call('startCategorising', $second->id)->call('categorise', $second->id, 'rules')->assertHasErrors('register')
+            ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées. Validez de nouveau pour l’enregistrer.')
+            ->assertSee('Rendre le choix aux règles');
+        $this->assertSame([['food.groceries', 'manual'], [null, null]], [$this->stored($second), $this->stored($third)]);
+        $page->call('categorise', $second->id, 'rules')->assertHasNoErrors()
+            ->assertSet('notice', 'Catégorie rendue aux règles automatiques. 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
+        $this->assertSame([['food.restaurants', 'manual'], ['food.restaurants', 'learned'], ['food.restaurants', 'learned']], [$this->stored($first), $this->stored($second), $this->stored($third)]);
+    }
+
+    public function test_the_three_things_a_choice_for_the_lines_ticked_does_are_told_apart_then_done_and_its_lines_listed(): void
+    {
+        // One label the dictionary knows; one nobody classified; one of which a line was classified by hand.
+        [$known, $knownOther] = [$this->line($this->courant, 'CARREFOUR MARKET'), $this->line($this->courant, 'CARREFOUR MARKET')];
+        [$plain, $plainOther] = [$this->line($this->courant, 'ZED BOUTIQUE'), $this->line($this->courant, 'ZED BOUTIQUE')];
+        [$byHand, $learnt, $learntOther] = [$this->line($this->courant, 'ATELIER QUARTZ'), $this->line($this->courant, 'ATELIER QUARTZ'), $this->line($this->courant, 'ATELIER QUARTZ')];
+        $byHand->categorise($this->common('food.restaurants'));
+        $untouched = $this->line($this->courant, 'KIOSQUE VERT');
+        $this->assertSame([['food.groceries', 'dictionary'], [null, null], ['food.restaurants', 'learned']], [$this->stored($knownOther), $this->stored($plainOther), $this->stored($learntOther)]);
+
+        // One line of each label is ticked and classified in « Courses »: the other line the dictionary had classified
+        // keeps the category; the other line nobody classified takes it; the line that had learnt « Restaurants »
+        // reads two different choices and is left without a category.
+        $told = ' 1 autre(s) opération(s) de même libellé prendront cette catégorie.'
+            .' 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées.'
+            .' 1 autre(s) opération(s) de même libellé garderont leur catégorie : seule la provenance de leur classement changera.';
+        $page = $this->register($this->alice)->set('selected', [$known->id, $plain->id, $learnt->id])->set('bulkCategory', $this->common('food.groceries')->id)
+            ->assertSee('3 opération(s) seront classée(s) en « Alimentation › Courses ».'.$told);
+        $this->assertSame([['food.groceries', 'dictionary'], [null, null], ['food.restaurants', 'learned']], [$this->stored($known), $this->stored($plain), $this->stored($learnt)]);
+
+        $page->call('categoriseSelected')->assertHasNoErrors()
+            ->assertSet('notice', '3 opération(s) classée(s) en « Alimentation › Courses ».'
+                .' 1 autre(s) opération(s) de même libellé ont pris cette catégorie.'
+                .' 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.'
+                .' 1 autre(s) opération(s) de même libellé ont gardé leur catégorie : seule la provenance de leur classement a changé.')
+            ->assertSee('Voir les 6 opération(s) modifiée(s)');
+        // Each line ticked is a choice made by hand.
+        foreach ([$known, $plain, $learnt] as $ticked) {
+            $this->assertSame(['food.groceries', 'manual'], $this->stored($ticked));
+        }
+        $this->assertSame([['food.groceries', 'learned'], ['food.groceries', 'learned'], [null, null]], [$this->stored($knownOther), $this->stored($plainOther), $this->stored($learntOther)]);
+        // What was chosen by hand before stays.
+        $this->assertSame(['food.restaurants', 'manual'], $this->stored($byHand));
+        $this->assertSame([null, null], $this->stored($untouched));
+
+        // The lines the choice changed — the three ticked and the three others —, and no other line.
+        $changed = $this->register($this->alice, ['modifiees' => '1'])->assertSee('Seules les opérations modifiées par votre dernier classement sont listées.');
+        $this->assertEqualsCanonicalizing(
+            [$known->id, $knownOther->id, $plain->id, $plainOther->id, $learnt->id, $learntOther->id],
+            $changed->viewData('lines')->pluck('id')->all(),
+        );
+    }
+
+    public function test_the_lines_a_choice_changed_are_listed_to_their_reader_only(): void
+    {
+        $mine = $this->line($this->courant, 'ZED BOUTIQUE');
+        $shared = $this->line($this->joint, 'ZED BOUTIQUE');
+
+        // A session that names lines its member does not see lists none of them.
+        session(['register.changed' => [$mine->id, $shared->id, 'x', ['y']]]);
+        $this->assertSame([$shared->id], $this->register($this->bob, ['modifiees' => '1'])->assertDontSee('Courant Alice')->viewData('lines')->pluck('id')->all());
+        $this->assertEqualsCanonicalizing([$mine->id, $shared->id], $this->register($this->alice, ['modifiees' => '1'])->viewData('lines')->pluck('id')->all());
+        // Nothing kept: nothing listed.
+        session()->forget('register.changed');
+        $this->assertSame(0, $this->register($this->alice, ['modifiees' => '1'])->viewData('lines')->total());
+    }
+
+    public function test_a_forged_request_makes_no_choice_that_was_not_told(): void
+    {
+        [$line, $other] = [$this->line($this->courant, 'ZED BOUTIQUE'), $this->line($this->courant, 'ZED BOUTIQUE', -2000)];
+        $courses = $this->common('food.groceries');
+        $restaurants = $this->common('food.restaurants');
+        $ofBob = $this->line(Account::factory()->ownedBy($this->bob)->create(), 'ZED BOUTIQUE', -500, $this->bob);
+
+        // A category clicked in the list while another was told: nothing is written, the one clicked is told.
+        $page = $this->register($this->alice)->set("categorySearch.{$line->id}", 'cou');
+        $page->call('categorise', $line->id, $restaurants->id)->assertHasErrors('register')
+            ->assertSee('1 opération(s) seront classée(s) en « Alimentation › Restaurants et cafés ». 1 autre(s) opération(s) de même libellé prendront cette catégorie. Validez de nouveau pour l’enregistrer.')
+            ->assertSet('categoryPicked', $restaurants->id);
+        $this->assertSame([[null, null], [null, null]], [$this->stored($line), $this->stored($other)]);
+
+        // The same click twice in one request, with no answer of the page in between: refused twice.
+        $page = $this->register($this->alice);
+        $click = ['method' => 'categorise', 'params' => [$line->id, $courses->id], 'path' => ''];
+        $page->update(calls: [$click, $click]);
+        $page->assertHasErrors('register');
+        $this->assertSame([[null, null], [null, null]], [$this->stored($line), $this->stored($other)]);
+
+        // The lines ticked: a category set and validated in one request was told by no answer of the page.
+        $page = $this->register($this->alice)->set('selected', [$line->id])->set('bulkCategory', $courses->id);
+        $page->update(calls: [['method' => 'categoriseSelected', 'params' => [], 'path' => '']], updates: ['bulkCategory' => $restaurants->id]);
+        $page->assertHasErrors('register')->assertSee('Validez de nouveau pour l’enregistrer.');
+        $this->assertSame([null, null], $this->stored($line));
+
+        // What the page told is not something a browser writes.
+        try {
+            $page->set('told', ['bulk' => ['for' => 'x', 'does' => [1, [0, 0, 0]]]]);
+            $this->fail('The page let a browser write what it had told.');
+        } catch (CannotUpdateLockedPropertyException) {
+            $this->assertSame([null, null], $this->stored($line));
+        }
+
+        // A search, a category put forward or a line named by anything but what the page sends: nothing is chosen, and
+        // nothing of a line its sender does not see is found.
+        foreach ([['x'], 12, true, str_repeat('a', 5000)] as $forged) {
+            $this->register($this->alice)->set("categorySearch.{$line->id}", $forged)->assertOk();
+        }
+        $this->register($this->alice)->set('categoryPicked', 'x')->call('pick', $line->id)->assertOk();
+        $this->register($this->alice)->set("categorySearch.{$ofBob->id}", 'cou')->assertDontSee('Classer en');
+        $this->register($this->alice)->call('pick', $ofBob->id)->assertNotFound();
+        $this->register($this->alice)->call('categorise', $ofBob->id, $courses->id)->assertNotFound();
+        $this->assertSame([[null, null], [null, null], [null, null]], [$this->stored($line), $this->stored($other), $this->stored($ofBob)]);
+    }
+}
