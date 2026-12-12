@@ -133,32 +133,43 @@ présente le solde des flux, puis les liquidités, puis le reste à vivre).
 **R-18 est conservée intégralement.** L'apprentissage reste automatique et systématique : ni case à cocher,
 ni réglage, ni moyen de s'y soustraire.
 
-- Catégorie modifiable depuis la ligne, avec recherche dans les catégories.
+- **Catégorie modifiable depuis la ligne, avec recherche dans les catégories** : le nom de la catégorie d'une
+  ligne mène au champ où l'on en cherche une, à sa place. La première trouvée est mise en avant, avec ce que
+  la choisir fera ; « Entrée » ou un clic la valide. « Entrée » dans le champ vide ouvre la liste entière,
+  par genre, une ligne par catégorie et ses sous-catégories. Sous 720 px, le champ est dans le détail de la
+  ligne. Réalisé en UX-03 (§10.3).
 - **File « À catégoriser », regroupée par libellé** (Q3, ajout 1) : les opérations sans catégorie que la
   personne voit, regroupées par clé de libellé et par sens, du groupe le plus nombreux au plus rare ; chaque
-  groupe donne son nombre d'opérations, leurs dates et leurs comptes, puis un choix de catégorie. Les
-  maquettes y ajoutent la somme des montants du groupe, que le rapport décrivait avec l'ajout 1 (« un nombre
-  et une somme par libellé »). Les nouveaux totaux du registre étant reportés (§4.1), cette somme est **à
-  confirmer par le porteur avant UX-03**.
+  groupe donne son libellé, son sens, son nombre d'opérations, leur montant total, leurs dates et leurs
+  comptes, puis un choix de catégorie. Entrées et sorties ne sont jamais dans un même groupe.
+  **Montant du groupe : arbitré par le porteur** (mandat UX-03 du 2026-12-12, Q2) — en centimes entiers, sur
+  les seules opérations visibles du groupe ; les nouveaux totaux du registre et de sa sélection restent
+  reportés (§4.1).
 - Une catégorie n'est proposée d'avance dans la file que dans un cas : la personne a déjà fait ce choix sur
   l'un de ses comptes privés, là où R-18 interdit de l'appliquer seule. La proposition n'est visible que
-  d'elle et n'est jamais appliquée sans un geste.
+  d'elle et n'est jamais appliquée sans un geste. **Arbitré (Q3)** : la file dit d'où vient la proposition,
+  sans décompte des opérations qui y ont contribué ; aucun nouvel algorithme de suggestion.
 - **Choix manuels** (arbitrage du porteur) : les opérations explicitement sélectionnées et classées sont des
   choix manuels ; les autres suivent automatiquement selon R-18.
-- **Bouton « Classer les N » d'un groupe de la file** : deux lectures restent possibles. Lecture proposée,
-  celle du rapport : le bouton appelle l'action groupée actuelle sur les N lignes du groupe, qui deviennent
-  N choix manuels. Variante que le rapport laissait à trancher : un seul choix manuel, les N − 1 autres
-  lignes devenant « apprises ». Un choix manuel n'est jamais remplacé par un recalcul, une ligne apprise
-  peut l'être (R-18) : la différence n'est donc pas que d'affichage. **À confirmer par le porteur avant
-  UX-03**, avec la revue financière.
+- **Bouton « Classer les N opérations » d'un groupe de la file : arbitré (Q1)** — les N opérations du groupe
+  deviennent N choix manuels ; les autres opérations de même libellé suivent selon R-18. La variante d'un
+  seul choix manuel suivi de N − 1 lignes apprises est écartée.
 - Sont préservés : les choix manuels existants, les provenances (manuelle, apprise, dictionnaire), le sens
   des opérations (une sortie n'enseigne rien à une entrée) et la confidentialité (un choix fait sur un compte
   privé n'enseigne rien aux comptes joints ni aux autres personnes).
-- **Avant de valider**, les conséquences sont annoncées : le nombre d'opérations qui suivront, « jamais
-  classées à la main ». C'est une information, pas une question. **Après**, le résultat s'affiche à l'endroit
-  où l'on vient d'agir, avec un lien vers les opérations modifiées.
-- Le nombre annoncé est une lecture nouvelle : il doit être exactement le nombre de lignes que le recalcul
-  modifiera (un test compare l'annonce au résultat) et ne rien révéler d'un compte privé (test négatif).
+- **Avant de valider**, les conséquences sont annoncées, en trois cas jamais additionnés (AD-033, AD-034) :
+  les opérations qui prendront la catégorie choisie ; celles qui seront classées autrement ou redeviendront
+  non catégorisées ; celles qui garderont leur catégorie et dont seule la provenance changera. C'est une
+  information, pas une question : aucune confirmation ne s'y ajoute. Une annonce devenue fausse entre son
+  affichage et la validation fait refuser le choix en entier ; la page annonce de nouveau et attend une
+  nouvelle validation. **Après**, le résultat s'affiche à l'endroit où l'on vient d'agir, dans les mêmes
+  trois cas, avec un lien vers les opérations effectivement modifiées.
+- Le nombre annoncé est exactement le nombre de lignes que le recalcul modifie (des tests comparent
+  l'annonce au résultat) et ne révèle rien d'un compte privé (tests négatifs).
+- **Catégorie donnée par les règles à une saisie de l'autre genre** (dernier arbitrage d'UX-02) : ni
+  confirmation ni avertissement préalable ; le message qui suit l'enregistrement nomme la catégorie donnée,
+  sa provenance et la nature financière réelle de l'opération (R-19). Les avertissements obligatoires des
+  catégories explicitement choisies sont inchangés.
 
 ### 4.3 Analyses (UX-05, Q8)
 
@@ -311,8 +322,8 @@ l'application. Ils ne se réalisent pas sans arbitrage du porteur, à demander a
 | `analyses.html` | « Plus forte hausse », « Plus forte baisse » | Mise en avant nouvelle, tirée du tableau des écarts | UX-05 |
 | `import.html` | Colonne « Catégorie proposée », « 34 catégorisées d'après vos choix · 7 à catégoriser » | Catégorisation calculée avant la confirmation : comportement nouveau de l'import | UX-06 |
 | `accueil.html`, `plus.html` | « 9 libellés · 196,00 € en novembre » ; « Remboursements de santé attendus · Depuis plus de 30 jours » | Somme et critère d'ancienneté nouveaux ; le rapport compte les « remboursements à rattacher », que l'écran « Santé » liste déjà | UX-04 |
-| `operations-categorie.html` | « Suggestion… d'après 14 opérations » | Lecture nouvelle : une proposition et un décompte tirés de choix antérieurs, là où R-18 n'a pas classé la ligne | UX-03 |
-| `categoriser.html` | Somme des montants de chaque groupe | Décrite avec l'ajout 1, mais les nouveaux totaux du registre sont reportés : à confirmer (§4.2) | UX-03 |
+| `operations-categorie.html` | « Suggestion… d'après 14 opérations » | Lecture nouvelle : une proposition et un décompte tirés de choix antérieurs, là où R-18 n'a pas classé la ligne. **Arbitré le 2026-12-12 (Q3)** : la provenance est dite, sans décompte ; aucun nouvel algorithme ; la proposition reste celle de §4.2, dans la file | UX-03 (§10.3) |
+| `categoriser.html` | Somme des montants de chaque groupe | Décrite avec l'ajout 1, mais les nouveaux totaux du registre sont reportés. **Arbitré le 2026-12-12 (Q2)** : le montant par groupe est autorisé, en centimes entiers, sur les seules opérations visibles du groupe (§4.2) | UX-03 (§10.3) |
 | toutes | Compteur à côté de « Santé » dans le menu | Le rapport ne prévoit dans le menu que le compteur d'« Opérations » | UX-01 |
 
 Ce que les maquettes ne montrent pas : la sélection de plusieurs lignes sur téléphone (non dessinée) ; les
