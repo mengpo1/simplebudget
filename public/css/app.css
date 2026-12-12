@@ -55,8 +55,6 @@ main:focus { outline: none; }
 .nav a, .nav form button, .menu a, .menu form button { display: flex; align-items: center; gap: 10px; justify-content: flex-start; width: 100%; min-height: var(--target); margin: 0; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink-2); font: 500 var(--fs-md)/1.3 var(--font); text-align: left; text-decoration: none; cursor: pointer; }
 .nav a:hover, .nav form button:hover, .menu a:hover, .menu form button:hover { background: var(--surface-2); color: var(--ink); }
 .nav a[aria-current="page"], .menu a[aria-current="page"] { background: var(--primary-soft); color: var(--primary); font-weight: 600; }
-.nav a.sub { padding-left: 40px; font-size: var(--fs-sm); }
-.nav a.sub svg { display: none; }
 .nav form, .menu form { margin: 0; }
 .count { margin-left: auto; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--r-pill); background: var(--surface-2); color: var(--ink-2); font-size: var(--fs-xs); font-weight: 600; line-height: 20px; }
 .count.hot { background: var(--warning-soft); border-color: #F5D98A; color: var(--warning); }
@@ -128,7 +126,7 @@ td.actions button, td.actions a { margin-right: var(--s3); }
 .codes { columns: 2; list-style: none; padding: 0; }
 
 /* Tables: from 720 px a table keeps its columns, and one that is wider than its frame scrolls inside it — the
-   page itself never does. Below, each row is a pile (section 6). */
+   page itself never does. Below, each row is a pile (section 7). */
 table { width: 100%; border-collapse: collapse; border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); }
 th, td { padding: 9px var(--s3); border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-size: var(--fs-sm); }
 th { background: var(--surface-2); color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
@@ -199,7 +197,130 @@ svg.chart a:hover .col, svg.chart a:focus .col { fill: var(--series-hover); }
 svg.chart a:hover .hit, svg.chart a:focus .hit { fill: rgba(30, 64, 175, 0.06); }
 svg.chart a:focus { outline: none; }
 
-/* ---------- 6. Tablet and phone: bottom bar, « Plus » panel, touch targets ---------- */
+/* ---------- 6. Register of the operations (DESIGN.md §4.1) ---------- */
+/* A button stands 16 px under what precedes it; in a bar, a row of chips or a line of the register it does not. */
+.page-head button, .page-head .btn, .toolbar button, .chips button, .foot button, .tools button, .selection button, .panel-head button, .register button, .row-actions button, .row-actions .btn { margin: 0; }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); margin-bottom: var(--s4); }
+.page-head h1 { margin: 0; }
+.tabs { display: flex; gap: var(--s1); margin: 0 0 var(--s4); border-bottom: 1px solid var(--line); overflow-x: auto; }
+.tabs a { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; padding: 0 var(--s3); border-bottom: 2px solid transparent; color: var(--ink-2); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.tabs a:hover { color: var(--ink); }
+.tabs a[aria-current="page"] { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
+.tabs a:focus-visible { outline-offset: -3px; }
+.tabs .count { margin-left: 0; }
+/* Under 1 100 px the five views of the register are wider than their column: written smaller, they fit from 720 px,
+   and the strip only scrolls on a phone. */
+@media (max-width: 1099px) {
+  .tabs a { padding: 0 var(--s2); font-size: var(--fs-sm); }
+}
+
+.register-card { padding: 0; }
+.register-card table { border: 0; border-radius: 0; }
+.register-card .note { margin: 0; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s3); border-bottom: 1px solid var(--line); }
+.toolbar .search { flex: 1 1 220px; max-width: 340px; }
+.toolbar .found { margin: 0 0 0 auto; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.toolbar .count { margin-left: 0; }
+.period { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--fs-sm); white-space: nowrap; }
+.period strong, .period span { padding: 0 var(--s1); }
+.chips { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; padding: var(--s1) var(--s3); border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+/* A chip and the name of a category in a line are 40 px high to the hand (DESIGN.md §5.2) and drawn 32 px high, so
+   that two of them never touch: what is drawn is a box behind the text. */
+button.chip, button.cat { position: relative; isolation: isolate; min-height: 40px; border: 0; background: none; text-align: left; }
+button.chip::before, button.cat::before { content: ""; position: absolute; inset: 4px 0; z-index: -1; border: 1px solid transparent; border-radius: var(--r1); }
+button.chip { padding: 0 10px; color: var(--primary-hover); font-weight: 500; overflow-wrap: anywhere; }
+button.chip::before { border-radius: var(--r-pill); background: var(--primary-soft); }
+button.chip:hover { background: none; color: var(--primary-hover); }
+button.chip:hover::before { background: #D5E0F7; }
+.chip svg { width: 14px; height: 14px; }
+
+/* One line a row: the label gives way and ends with an ellipsis — it is whole in the detail of the line. */
+.register th, .register td { vertical-align: middle; }
+.register > thead th { padding: 0 var(--s3); white-space: nowrap; }
+/* What one acts with in the table and among the chips stands 40 px high: a tick box by its label, the rest by itself. */
+.register button.link, .chips button.link { display: inline-flex; align-items: center; min-height: 40px; }
+.register > tbody > tr > td { height: 40px; padding: 0 var(--s3); }
+.register > tbody > tr:hover { background: var(--surface-2); }
+.register > tbody > tr.open { background: var(--primary-soft); }
+.register > * > tr > .c { width: 40px; padding: 0; text-align: center; }
+.tick { display: grid; place-items: center; width: 40px; height: 40px; margin: 0; cursor: pointer; }
+.register td.date { width: 6.5rem; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.register td.label { width: 42%; max-width: 0; }
+/* What marks the line stands after its label, or under it when both do not fit — never over the next column. */
+.register .line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s2); min-width: 0; }
+.register .text { flex: 1 1 0; min-width: 5rem; overflow: hidden; color: var(--ink); font-size: var(--fs-md); font-weight: 500; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.register .marks { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 2px var(--s1); min-width: 0; }
+.register .marks:empty { display: none; }
+.register .marks .badge.long { white-space: normal; }
+/* A removed line has no detail to give its label whole: its row does. */
+.register tr.gone .text { padding: var(--s1) 0; overflow: visible; overflow-wrap: anywhere; white-space: normal; }
+/* The name of a category starts under the heading of its column, in the button that changes it or without one. */
+.register td.category { width: 26%; max-width: 0; padding-left: 3px; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+.register td.category .nature { padding-left: 9px; }
+.register td.category .from-720 { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.register td.category select { max-width: 100%; }
+button.cat { display: block; min-width: 0; padding: 0 var(--s2); overflow: hidden; color: var(--ink-2); font: 500 var(--fs-sm)/1.2 var(--font); text-overflow: ellipsis; white-space: nowrap; }
+button.cat:hover { background: none; color: var(--ink); }
+button.cat:hover::before { border-color: var(--control); background: var(--surface); }
+button.cat.none, button.cat.none:hover { color: var(--warning); }
+button.cat.none::before { border: 1px dashed #D9A441; background: #FFFBEB; }
+/* The cell cuts what goes beyond it: the ring of the focus is drawn inside the button. */
+button.cat:focus-visible { outline-offset: -3px; }
+.register td.account { max-width: 9rem; overflow: hidden; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+.register td.amount { font-size: var(--fs-md); font-weight: 600; }
+.register td.amount.in { color: var(--positive); }
+.register > * > tr > .more { width: 48px; padding: 0 var(--s1) 0 0; text-align: right; white-space: nowrap; }
+
+/* A narrow register — a tablet held upright, a small window beside the menu — gives its room to the label: the
+   frame of the table is measured, not the window. */
+.register-card > .scroll { container-type: inline-size; }
+@container (max-width: 900px) {
+  .register > thead th, .register > tbody > tr > td { padding: 0 var(--s2); }
+  .register td.date { width: 5.5rem; }
+  .register td.account { max-width: 6.5rem; }
+  .register td.category { width: 20%; }
+  .register td.category .hint { display: none; }
+}
+
+/* The detail of a line, under it. */
+.register > tbody > tr.detail, .register > tbody > tr.detail:hover { background: var(--surface-2); }
+/* No width of its own: what is opened in it — the history of a line is a table — never widens the register. */
+.register > tbody > tr.detail > td { max-width: 0; height: auto; padding: var(--s3) var(--s4) var(--s4); white-space: normal; }
+.detail dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--s3) var(--s4); margin: 0; }
+.detail .full { grid-column: 1 / -1; }
+.detail dt { color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.detail dt label { margin: 0; font-size: inherit; }
+.detail dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.detail dd select { max-width: 100%; }
+.detail .origin { display: block; }
+.row-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin: var(--s4) 0 0; }
+
+.foot, .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); padding: var(--s3); border-top: 1px solid var(--line); }
+.foot { color: var(--muted); font-size: var(--fs-sm); }
+.foot p { margin: 0; }
+.foot .pager { display: flex; gap: var(--s2); margin-left: auto; }
+.tools .hint { flex: 1 1 18rem; margin: 0; }
+
+/* A panel the browser opens over the page and closes by itself (popover): the filters, the export, the other
+   actions on ticked lines. */
+.panel { width: min(46rem, calc(100vw - 2 * var(--s4))); max-height: calc(100dvh - 2 * var(--s4)); margin: auto; padding: var(--s4) var(--s5) var(--s5); overflow: auto; border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); color: var(--ink); box-shadow: var(--shadow); font-size: var(--fs-md); }
+.panel::backdrop { background: rgba(15, 23, 42, 0.45); }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.panel-head h2 { margin: 0; }
+.panel .actions { margin-top: var(--s3); }
+.panel .actions button { margin: 0; }
+
+/* What can be done with the ticked lines: a bar that stays at the bottom of the window while there are some. */
+.selection { position: sticky; bottom: var(--s4); z-index: 16; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); width: fit-content; max-width: 100%; margin: var(--s4) auto 0; padding: var(--s2) var(--s3); border-radius: 14px; background: var(--ink); color: #fff; box-shadow: var(--shadow); font-size: var(--fs-sm); }
+.selection > select { flex: 1 1 12rem; width: auto; max-width: 18rem; }
+.selection > button { border-color: #fff; background: #fff; color: var(--ink); }
+.selection > button:hover { border-color: var(--line); background: var(--line); color: var(--ink); }
+.selection > button.secondary, .selection > .icon-btn { border: 1px solid #475569; background: #1E293B; color: #fff; }
+.selection > button.secondary:hover, .selection > .icon-btn:hover { border-color: #64748B; background: #334155; color: #fff; }
+.selection :focus-visible { outline-color: #fff; }
+.selection .panel :focus-visible { outline-color: var(--primary); }
+
+/* ---------- 7. Tablet and phone: bottom bar, « Plus » panel, touch targets ---------- */
 @media (min-width: 1024px) {
   .narrow-only { display: none !important; }
   /* The menu is a panel to open only below this width: here it is a column of the page, always shown. */
@@ -236,8 +357,6 @@ svg.chart a:focus { outline: none; }
   .nav ul, .nav .narrow-only { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s2); }
   .nav .narrow-only .nav-title { grid-column: 1 / -1; }
   .nav .nav-title { padding-top: var(--s3); }
-  .nav a.sub { padding-left: 10px; font-size: var(--fs-md); }
-  .nav a.sub svg { display: block; }
 
   /* Touch: 44 px for what one acts with, 40 px for the lesser targets, and never less than 24 px in a row. */
   button.link { display: inline-flex; align-items: center; min-width: 24px; min-height: 40px; }
@@ -247,6 +366,13 @@ svg.chart a:focus { outline: none; }
   summary { min-height: 44px; display: flex; align-items: center; }
   th, td { padding-top: var(--s3); padding-bottom: var(--s3); }
   .msg .icon-btn { width: 44px; height: 44px; margin: -11px -12px -11px 0; }
+
+  /* The register at touch: lines of 46 px, and 44 px for what one acts with in them. */
+  .register > tbody > tr > td { height: 46px; padding: 0 var(--s2); }
+  .register > tbody > tr > td.category { padding-left: 0; }
+  .register > * > tr > .c { width: 48px; }
+  .tick { width: 44px; height: 44px; }
+  .selection { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom, 0px) + var(--s2)); }
 }
 @media (max-width: 719px) {
   h1 { font-size: var(--fs-lg); }
@@ -327,8 +453,55 @@ svg.chart a:focus { outline: none; }
   .labelled > * > tr:has(> [colspan]) > td::before, .labelled > * > tr > td.actions::before { content: none; }
   /* The report of an import pairs each figure with its name on the same line. */
   table.summary tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s3); }
+
+  /* The register is no pile: two lines a row — the label and the amount, then the date, the category, the account
+     and what marks the line. The category is a word here, changed in the detail; the tick boxes are folded away
+     until asked for. The same cells, laid out anew: nothing is written twice but the name of the category. */
+  .from-720 { display: none !important; }
+  /* The head of the page holds « Saisir », 44 px high: what is under it stands closer, and the number of lines
+     found is written small enough to stay beside the month — the first line of the list is no lower for it. */
+  .page-head { margin-bottom: var(--s2); }
+  .tabs { margin-bottom: var(--s2); }
+  .toolbar { padding: var(--s2) var(--s3); }
+  .toolbar .found { font-size: var(--fs-xs); }
+  .toolbar .search { flex-basis: 10rem; max-width: none; }
+  .register > tbody > tr { position: relative; display: grid; grid-template-columns: max-content minmax(0, max-content) minmax(0, 1fr) max-content; align-content: center; align-items: baseline; column-gap: var(--s2); min-height: 64px; padding: var(--s2) 52px var(--s2) var(--s3); }
+  .register.labelled > tbody > tr > td { display: block; width: auto; max-width: none; height: auto; padding: 0; overflow: hidden; color: var(--muted); font-size: var(--fs-xs); text-overflow: ellipsis; white-space: nowrap; }
+  .register.labelled > tbody > tr > td::before { content: none; float: none; width: auto; margin: 0; color: inherit; font: inherit; white-space: inherit; }
+  .register.labelled > tbody > tr > td.label, .register .line { display: contents; }
+  .register .text { grid-area: 1 / 1 / 2 / 4; }
+  /* An amount and a date are never cut: their columns have their width, the label and the names give way. */
+  .register.labelled > tbody > tr > td.amount { grid-area: 1 / 4; overflow: visible; color: var(--ink); font-size: var(--fs-md); }
+  .register.labelled > tbody > tr > td.amount.in { color: var(--positive); }
+  .register.labelled > tbody > tr > td.date { grid-area: 2 / 1; overflow: visible; }
+  .register.labelled > tbody > tr > td.category { grid-area: 2 / 2; }
+  .register.labelled > tbody > tr > td.account { grid-area: 2 / 3 / 3 / 5; }
+  .register.labelled > tbody > tr > td.category::before, .register.labelled > tbody > tr > td.account::before { content: "·"; margin-right: var(--s2); }
+  .register td.category .nature { padding-left: 0; }
+  .register td.category .todo { color: var(--warning); font-weight: 600; }
+  .register .marks { grid-area: 3 / 1 / 4 / 5; }
+  .register .marks .badge { margin-top: 2px; }
+  .register.labelled > tbody > tr > td.c { display: none; }
+  /* While lines are being ticked the tick box takes the room of the account, which the detail of the line gives:
+     what is left is for the category, the reason for most selections. */
+  .register.selecting > tbody > tr { padding-left: 52px; }
+  .register.labelled.selecting > tbody > tr > td.account { display: none; }
+  .register.labelled.selecting > tbody > tr > td.category { grid-area: 2 / 2 / 3 / 5; }
+  .register.labelled.selecting > tbody > tr > td.c { position: absolute; top: 50%; left: var(--s1); display: block; width: 44px; overflow: visible; transform: translateY(-50%); }
+  .register.labelled > tbody > tr > td.more { position: absolute; top: 50%; right: var(--s1); width: auto; overflow: visible; transform: translateY(-50%); }
+  /* « Restaurer » is wider than the button of the detail: a removed line leaves it its room. */
+  .register > tbody > tr.gone { padding-right: 5.5rem; }
+  .register > tbody > tr.detail { display: block; min-height: 0; padding: 0; }
+  .register.labelled > tbody > tr.detail > td { padding: var(--s3); overflow: visible; color: var(--ink); font-size: var(--fs-sm); white-space: normal; }
+  .detail dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row-actions > * { flex: 1 1 40%; }
+  .foot .pager { margin-left: 0; }
+  /* A panel is a sheet that comes from the bottom of the window. */
+  .panel { inset: auto 0 0 0; width: auto; max-width: none; max-height: 85dvh; margin: 0; padding: var(--s3) var(--s4) var(--s5); border-radius: 18px 18px 0 0; }
+  .selection { width: auto; }
 }
 @media (min-width: 720px) {
+  .under-720 { display: none !important; }
   table.summary th { width: 30%; }
   table.ranked td:first-child, table.plain td:first-child { min-width: 12rem; }
   tr.sub td:first-child { padding-left: var(--s6); }

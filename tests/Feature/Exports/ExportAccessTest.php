@@ -183,7 +183,6 @@ class ExportAccessTest extends TestCase
         $page = Livewire::actingAs($this->zoe)->withQueryParams(['type' => 'expense', 'q' => 'ligne', 'tri' => 'amount'])->test(Transactions::class);
 
         $page->assertSeeHtml('action="'.route('exports.transactions').'"')
-            ->assertSee('Exporter les opérations cochées')
             ->assertSee('Exporter toutes les opérations filtrées (1)')
             // The filters of the page go with the form, under the names they have in its address.
             ->assertSeeHtml('<input type="hidden" name="type" value="expense">')
@@ -191,11 +190,21 @@ class ExportAccessTest extends TestCase
             ->assertSeeHtml('<input type="hidden" name="tri" value="amount">')
             ->assertSeeHtml('<input type="hidden" name="sens" value="desc">')
             ->assertSeeHtml('<input type="hidden" name="compte" value="">')
-            ->assertSeeHtml('name="ids"')
             ->assertSeeHtml('name="format" value="csv"')
-            ->assertSeeHtml('name="format" value="json"');
-        // Each of the two forms carries the token of the session.
+            ->assertSeeHtml('name="format" value="json"')
+            // Nothing is ticked yet: the export of the ticked lines comes with the bar of the selection.
+            ->assertDontSee('Exporter les opérations cochées')->assertDontSeeHtml('name="ids"');
+        $this->assertSame(1, substr_count($page->html(), 'name="_token"'));
+
+        // A line is ticked: the bar offers the export of the ticked lines, which the page writes in one field.
+        $page->set('selected', [$this->line->id])
+            ->assertSee('Exporter les opérations cochées')
+            ->assertSeeHtml('<input type="hidden" name="ids" value="'.$this->line->id.'">')
+            ->assertSeeHtml('<input type="hidden" name="q" value="ligne">');
+        // Each of the two forms carries the token of the session, and offers both formats.
         $this->assertSame(2, substr_count($page->html(), 'name="_token"'));
+        $this->assertSame(2, substr_count($page->html(), 'name="format" value="csv"'));
+        $this->assertSame(2, substr_count($page->html(), 'name="format" value="json"'));
     }
 
     public function test_the_page_of_the_exports_offers_the_whole_file(): void

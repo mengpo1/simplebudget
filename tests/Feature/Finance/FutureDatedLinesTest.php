@@ -300,7 +300,8 @@ class FutureDatedLinesTest extends TestCase
 
     public function test_no_line_is_entered_on_a_day_after_today(): void
     {
-        $page = $this->register($this->alice);
+        // The form of an entry is open, as « Saisir » opens it: a refusal is read beside its field.
+        $page = $this->register($this->alice, ['saisir' => '1']);
 
         // Tomorrow, next month, next year: an expense, an income and a transfer are refused on their date.
         foreach (['2026-06-16', '2026-07-01', '2027-01-01'] as $day) {

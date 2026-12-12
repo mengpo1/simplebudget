@@ -53,7 +53,7 @@ class ForgedLivewireStateTest extends TestCase
         return [
             'dashboard' => ['/', ['period', 'accounts']],
             'transactions' => ['/transactions', [
-                'account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'exceptional', 'future', 'sharing', 'label', 'search', 'sort', 'direction',
+                'account', 'from', 'to', 'min', 'max', 'type', 'category', 'fixed', 'exceptional', 'future', 'sharing', 'label', 'search', 'sort', 'direction', 'entering',
             ]],
             'transfers' => ['/virements', ['line']],
             'analyses' => ['/analyses', ['unit', 'studied', 'reference', 'equal', 'accounts']],

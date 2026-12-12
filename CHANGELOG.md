@@ -10,6 +10,38 @@ jour et les limites connues de la version courante sont dans
 
 Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de version n'est pas modifié.
 
+### Modifié (UX-02, registre des opérations)
+
+- **Écran « Opérations » redessiné** : une opération par ligne — date, libellé, catégorie, compte, montant —,
+  quatorze opérations à l'écran sur un ordinateur au lieu d'aucune en entier, six sur un téléphone, où chaque
+  opération tient sur deux lignes. Aucune adresse ne change, aucune fonction n'est retirée, aucun calcul n'est
+  modifié.
+- **Onglets** : « Toutes », « À catégoriser », « Virements à confirmer », « Charges fixes », « Datées dans le
+  futur ». « Virements » quitte le menu : la page des virements est l'onglet « Virements à confirmer », à la
+  même adresse.
+- **Retrouver une opération** : la recherche trouve un mot du libellé ou un montant exact (« 45,90 », avec ou
+  sans signe, avec ou sans « € »), sur l'écran « Opérations » comme depuis l'en-tête ; l'export des opérations
+  filtrées suit la même recherche. Un filtre écrit dans l'adresse est lu comme le texte qu'il est.
+  Les flèches font défiler les mois ; les autres filtres sont derrière « Filtres », et chaque filtre en
+  vigueur est une pastille que l'on retire d'un clic. Le nombre d'opérations trouvées est écrit en tête.
+- **Saisie d'une opération** : le formulaire s'ouvre par « Saisir », à toutes les largeurs (ou par le « + » de
+  la barre du bas), et reste ouvert pour l'opération suivante. **Nouveau** : une catégorie facultative. Une
+  catégorie choisie à la saisie est un choix fait à la main ; le formulaire dit, avant l'enregistrement, ce
+  qu'il fera aux autres opérations de même libellé — combien prendront cette catégorie, combien seront
+  classées autrement ou redeviendront non catégorisées, combien garderont leur catégorie avec une autre
+  provenance — et rien n'est enregistré qui n'ait été annoncé : si l'annonce ne vaut plus, elle est mise à
+  jour et il faut valider de nouveau. Une catégorie de l'autre genre est annoncée pour ce qu'elle fait — un
+  remboursement, ou un revenu diminué — et l'opération n'est enregistrée qu'après cet avertissement ; une
+  opération de montant nul, qui ne compte dans aucun total, n'est annoncée ni comme l'un ni comme l'autre.
+- **Détail d'une ligne** : le bouton « … » ouvre le libellé en entier, la nature, la catégorie et qui l'a
+  choisie, la répartition, l'origine de la ligne — le relevé importé qui l'a créée, même annulé depuis, ceux
+  qui l'ont retrouvée, et le libellé donné par la banque, ou la saisie dans l'application — et toutes les
+  actions de la ligne (modifier, charge fixe, suivre, exceptionnelle, corriger la répartition, supprimer).
+- **Plusieurs lignes à la fois** : cocher des lignes fait apparaître une barre — catégoriser, marquer,
+  exporter. Sur téléphone, un bouton montre les cases à cocher.
+- **Cibles** : dans une ligne du registre, la case à cocher, la catégorie et le bouton « … » offrent 40 px au
+  moins, 44 px au toucher.
+
 ### Modifié (UX-01, premier lot de la refonte de l'interface)
 
 - **Nouvelle structure de toutes les pages** : menu à gauche sur un écran large ; sur tablette et téléphone,
