@@ -79,7 +79,10 @@ class Dashboard extends Component
         $accounts = $this->perimeter($listed);
         $period = $this->chosenPeriod($today);
         // The balances of today of the accounts listed, whatever the period: read once.
-        $balances = $listed->mapWithKeys(fn (Account $account) => [$account->id => $account->balanceOn($today)])->all();
+        $balances = [];
+        foreach ($listed as $account) {
+            $balances[$account->id] = $account->balanceOn($today);
+        }
         if ($visible->isEmpty() || $period === null) {
             return view('livewire.dashboard', ['visible' => $visible, 'listed' => $listed, 'chosen' => $accounts, 'span' => null, 'months' => $this->monthChoice($period), 'balances' => $balances]);
         }
@@ -92,7 +95,6 @@ class Dashboard extends Component
         // Read once, used by every reading below that needs them — never kept beyond this page.
         $starts = Analysis::dataStarts($accounts);
         $todo = $this->todo();
-        $proposed = collect($todo)->firstWhere(2, route('recurrences'))[1];
         $filters = array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]);
 
         return view('livewire.dashboard', [
@@ -112,7 +114,7 @@ class Dashboard extends Component
             'expenses' => $expenses,
             // What is followed or waits, on the same accounts (R-22, R-26).
             // With no account ticked, the count of « À traiter ».
-            'pending' => $accounts === null ? $proposed : Recurrence::query()->where('state', RecurrenceState::Proposed)->whereIn('account_id', $accounts->modelKeys())->count(),
+            'pending' => $accounts === null ? $todo['recurrences'][1] : Recurrence::query()->where('state', RecurrenceState::Proposed)->whereIn('account_id', $accounts->modelKeys())->count(),
             'subscriptionsMonthly' => (int) collect(Overview::of($accounts, $today, subscriptionsOnly: true))->sum('monthly'),
             // What the medical expenses of the period cost once the refunds the reader sees are deducted (App\Health\Coverage).
             'healthRemaining' => Coverage::of($period, $accounts)['totals']['remaining'],
@@ -186,20 +188,20 @@ class Dashboard extends Component
      * What waits for a decision, each count read like the list of the page it leads to — that page opened without
      * any choice: every account the reader sees, whatever the accounts ticked here. No rule of its own.
      *
-     * @return list<array{0: string, 1: int, 2: string}> name, count, address
+     * @return array<string, array{0: string, 1: int, 2: string}> name, count, address — by the route they lead to
      */
     private function todo(): array
     {
         return [
             // What the register lists as uncategorised: the figure of the menu and of the tab (UX-02, UX-03).
-            ['Opérations à catégoriser', (new RegisterFilter(category: 'none'))->query()->reorder()->count(), route('uncategorised')],
-            ['Alertes ouvertes', Alert::query()->standing()->where('state', AlertState::Open)->count(), route('alerts')],
+            'uncategorised' => ['Opérations à catégoriser', (new RegisterFilter(category: 'none'))->query()->reorder()->count(), route('uncategorised')],
+            'alerts' => ['Alertes ouvertes', Alert::query()->standing()->where('state', AlertState::Open)->count(), route('alerts')],
             // The suspected transfers that still have a line the reader sees: those the page of the transfers asks about.
-            ['Virements supposés', Transfer::query()->whereNull('removed_at')->whereNull('confirmed_at')->whereHas('transactions')->count(), route('transfers')],
-            ['Imports à terminer', Import::query()->withoutFile()->where('status', 'draft')->where('created_at', '>=', Import::draftsKeptSince())->count(), route('imports')],
+            'transfers' => ['Virements supposés', Transfer::query()->whereNull('removed_at')->whereNull('confirmed_at')->whereHas('transactions')->count(), route('transfers')],
+            'imports' => ['Imports à terminer', Import::query()->withoutFile()->where('status', 'draft')->where('created_at', '>=', Import::draftsKeptSince())->count(), route('imports')],
             // The proposals the page of the recurring expenses lists to confirm (Overview::of() reads every recurrence the reader sees).
-            ['Dépenses récurrentes proposées', Recurrence::query()->where('state', RecurrenceState::Proposed)->count(), route('recurrences')],
-            ['Remboursements de santé à rattacher', count(Coverage::refunds()), route('health')],
+            'recurrences' => ['Dépenses récurrentes proposées', Recurrence::query()->where('state', RecurrenceState::Proposed)->count(), route('recurrences')],
+            'health' => ['Remboursements de santé à rattacher', count(Coverage::refunds()), route('health')],
         ];
     }
 

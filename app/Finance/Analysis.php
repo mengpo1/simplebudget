@@ -170,7 +170,7 @@ final class Analysis
      * reported, and the total is then partial. Like any balance, it holds no line dated after today.
      *
      * @param  iterable<Account>|null  $accounts
-     * @param  array<int, ?int>  $known  balances on that day already read, by account id
+     * @param  array<string, ?int>  $known  balances on that day already read, by account id (a UUID)
      * @return array{total: int, accounts: list<array{account: Account, balance: ?int}>, unknown: int}
      */
     public static function liquidity(CarbonImmutable $day, ?iterable $accounts = null, array $known = []): array
