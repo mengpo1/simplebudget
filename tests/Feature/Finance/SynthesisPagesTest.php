@@ -731,7 +731,9 @@ class SynthesisPagesTest extends TestCase
         $this->assertStringContainsString('à venir', $april);
         $this->assertStringNotContainsString('0,00', $april);
         $year->assertDontSeeHtml('href="'.e(route('transactions', ['du' => '2026-04-01', 'au' => '2026-04-30', 'type' => 'expense'])).'"')
-            ->assertDontSeeHtml('aria-label="Avril 2026 : 0,00');
+            ->assertSeeHtml('<title>Avril 2026 : à venir ; ');
+        // Its target in the chart is not a link.
+        $this->assertStringEndsWith('<g><!--[if ENDBLOCK]><![endif]-->', rtrim(Str::before($year->html(), '<title>Avril 2026 : à venir ; ')));
     }
 
     public function test_what_waits_is_counted_like_the_pages_it_leads_to(): void
