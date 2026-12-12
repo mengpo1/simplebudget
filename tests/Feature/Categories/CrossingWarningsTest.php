@@ -230,6 +230,32 @@ class CrossingWarningsTest extends TestCase
             ->assertSet('notice', 'Opération classée en « Shopping › Habillement ».');
     }
 
+    public function test_the_warning_is_drawn_and_checked_while_the_line_is_being_corrected_or_split(): void
+    {
+        // The search of the row stays while the form that corrects the line is open: what it puts forward is drawn
+        // with its warning — once —, and only then is it chosen.
+        $received = $this->line($this->courant, 'ZED BOUTIQUE', 1200);
+        $page = $this->register($this->alice)->call('startEditing', $received->id)->set("categorySearch.{$received->id}", 'habillement')
+            ->assertSee('Classer en « Shopping › Habillement »')->assertSee(self::refunds(1));
+        $this->assertSame(1, substr_count($page->html(), 'Classer en «'));
+        $this->assertSame([[null, null, 1200]], $this->stored($received));
+        $page->call('pick', $received->id)->assertHasNoErrors()->assertSet('notice', 'Opération classée en « Shopping › Habillement ». '.self::refunds(1));
+        $this->assertSame([['shopping.clothing', 'manual', 1200]], $this->stored($received));
+
+        // The same while a common expense is being split between the members.
+        $paid = $this->line($this->joint, 'ATELIER QUARTZ', -4000);
+        $page = $this->register($this->alice)->call('startSplitting', $paid->id)->assertHasNoErrors()->set("categorySearch.{$paid->id}", 'salaire')
+            ->assertSee('Classer en « Revenus d\'activité › Salaire »')->assertSee(self::less(1));
+        $this->assertSame(1, substr_count($page->html(), 'Classer en «'));
+        $page->call('pick', $paid->id)->assertHasNoErrors()->assertSet('notice', 'Opération classée en « Revenus d\'activité › Salaire ». '.self::less(1));
+        $this->assertSame([['work.salary', 'manual', -4000]], $this->stored($paid));
+
+        // And in the detail of a line, where the chooser was already drawn: once.
+        $other = $this->line($this->courant, 'KIOSQUE VERT', 300);
+        $page = $this->register($this->alice)->call('toggleDetail', $other->id)->set("categorySearch.{$other->id}", 'habillement')->assertSee(self::refunds(1));
+        $this->assertSame(1, substr_count($page->html(), 'Classer en «'));
+    }
+
     public function test_lines_ticked_that_go_different_ways_are_each_told_for_what_they_become(): void
     {
         $out = $this->line($this->courant, 'ZED BOUTIQUE', -5000);
@@ -241,6 +267,8 @@ class CrossingWarningsTest extends TestCase
         $stays = $this->line($this->courant, 'KIOSQUE VERT', -60);
         // 700 + 250 + 90 received, 5000 + 60 paid; the nil amount counts nowhere.
         $this->assertSame(['expense' => ['—' => -5060], 'income' => ['—' => 1040], 'totals' => ['income' => 1040, 'expense' => -5060]], $this->figures());
+        // Whatever the categories, each line counts once: income and expenses add up to the six amounts, −4020.
+        $this->assertSame(-4020, array_sum($this->figures()['totals']));
         $written = $this->written();
 
         // Four lines ticked for a category of expenses: two are money received, one is of a nil amount; the expense is
@@ -261,6 +289,7 @@ class CrossingWarningsTest extends TestCase
         // 5000 spent, 700 + 250 + 90 given back: 3960 under « Alimentation »; the 60 paid stay an expense without a
         // category. The sum of income and expenses is what it was: 1040 − 5060 = 0 − 4020.
         $this->assertSame(['expense' => ['Alimentation' => -3960, '—' => -60], 'income' => [], 'totals' => ['income' => 0, 'expense' => -4020]], $this->figures());
+        $this->assertSame(-4020, array_sum($this->figures()['totals']));
 
         // The same lines under a category of income: the expense now makes that income smaller, the money received is
         // income like any other — the line that follows too, of which no warning is given —, the nil amount still
@@ -276,6 +305,7 @@ class CrossingWarningsTest extends TestCase
         );
         // 700 + 250 + 90 received, 5000 taken back: −3960 of income under « Autres revenus ».
         $this->assertSame(['expense' => ['—' => -60], 'income' => ['Autres revenus' => -3960], 'totals' => ['income' => -3960, 'expense' => -60]], $this->figures());
+        $this->assertSame(-4020, array_sum($this->figures()['totals']));
     }
 
     public function test_a_group_of_the_queue_classified_under_the_other_kind_is_told_how_its_lines_will_count(): void

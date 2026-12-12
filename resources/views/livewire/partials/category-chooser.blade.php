@@ -14,9 +14,9 @@
 <div class="chooser" role="group" aria-label="Catégories pour l'opération {{ $line->label }}">
     @if ($put !== null)
         <div class="put">
-            <button type="button" wire:click="categorise('{{ $line->id }}', '{{ $put === 'rules' ? 'rules' : $put->id }}')">{{ $put === 'rules' ? 'Rendre le choix aux règles' : 'Classer en « '.$put->path().' »' }}</button>
+            <button type="button" wire:click="categorise('{{ $line->id }}', '{{ $put === 'rules' ? 'rules' : $put->id }}')" aria-describedby="line-told{{ $lineCounted !== '' ? ' line-counted' : '' }}">{{ $put === 'rules' ? 'Rendre le choix aux règles' : 'Classer en « '.$put->path().' »' }}</button>
             {{-- What this choice does to the other lines of the label, before it is made (R-18). --}}
-            <p class="hint" role="status">
+            <p class="hint" role="status" id="line-told">
                 @if ($lineTold === null)
                     S'il change d'autres opérations de même libellé, ce sera dit à la validation, avant tout enregistrement.
                 @elseif ($lineTold === '')
@@ -25,9 +25,10 @@
                     <strong>{{ $lineTold }}</strong>
                 @endif
             </p>
-            {{-- A category of the other kind changes how the line counts (R-19): read before the choice is validated. --}}
+            {{-- A category of the other kind changes how the line counts (R-19), and a choice of an archived category
+                 taken back cannot be made again (R-17): read before the choice is validated. --}}
             @if ($lineCounted !== '')
-                <x-message type="warning" role="status" class="crossing">{{ $lineCounted }}</x-message>
+                <x-message type="warning" role="status" class="crossing" id="line-counted">{{ $lineCounted }}</x-message>
             @endif
         </div>
     @endif

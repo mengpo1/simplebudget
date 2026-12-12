@@ -394,6 +394,11 @@
                                     @else
                                         @include('livewire.partials.transaction-detail')
                                     @endif
+                                    {{-- The search of the row stays while the line is corrected or split: what it finds, and what
+                                         choosing it does, is drawn here — nothing is chosen that the page did not show (TellsChoices). --}}
+                                    @if ((($editing && $editing->id === $line->id) || ($splitting && $splitting->id === $line->id)) && $chooser !== null && $chooser['line']->id === $line->id)
+                                        @include('livewire.partials.category-chooser')
+                                    @endif
                                 </td>
                             </tr>
                         @endif

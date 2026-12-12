@@ -5,11 +5,13 @@ namespace App\Categories;
 use App\Enums\CategoryKind;
 use App\Enums\CategorySource;
 use App\Models\Category;
+use App\Models\Scopes\VisibleToCurrentUser;
 use App\Models\Transaction;
 use DomainException;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Facades\DB;
 use PDOException;
+use stdClass;
 
 /**
  * A category chosen by hand on a screen — for one line, for the lines ticked, for a group of the lines to
@@ -31,6 +33,9 @@ use PDOException;
  * category of expenses is a refund, money paid under a category of income makes that income smaller, and a nil
  * amount counts nowhere. So are the other lines that take the category and count that way. That is told with the
  * rest, before the choice is validated.
+ *
+ * A choice made by hand that is taken back is given back to the rules, which give an archived category to no line
+ * (R-17): lines that lose such a category that way are counted too, and told before it is done.
  */
 final class Choice
 {
@@ -66,7 +71,7 @@ final class Choice
      *
      * @param  iterable<Transaction>  $lines
      * @param  bool  $unclassified  the lines are chosen for having no category
-     * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, crossing: array{0: int, 1: int, 2: int}, alike: array{0: int, 1: int, 2: int}, changed: list<string>} how many lines were chosen; what became of the other lines; how many of the lines chosen are refunds, make an income smaller, or are of a nil amount; how many of the other lines that take the category are refunds, or make an income smaller; every line whose category or provenance changed
+     * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, crossing: array{0: int, 1: int, 2: int}, alike: array{0: int, 1: int, 2: int}, archived: int, changed: list<string>} how many lines were chosen; what became of the other lines; how many of the lines chosen are refunds, make an income smaller, or are of a nil amount; how many of the other lines that take the category are refunds, or make an income smaller; how many choices made by hand of an archived category are taken back; every line whose category or provenance changed
      */
     public static function make(iterable $lines, ?Category $category, bool $unclassified = false): array
     {
@@ -90,6 +95,11 @@ final class Choice
                     $crossing[$as]++;
                 }
             }
+            // Given back to the rules, a choice made by hand of a category since archived is lost for good while that
+            // category is archived: nobody can choose it again for the line (R-17).
+            $byHand = $category !== null ? collect() : $before->only($ids)->where('category_source', CategorySource::Manual->value)->pluck('category_id')->filter();
+            $archived = $byHand->isEmpty() ? 0 : $byHand->intersect(Category::withoutGlobalScope(VisibleToCurrentUser::class)
+                ->whereNotNull('archived_at')->whereKey($byHand->unique()->values()->all())->pluck('id'))->count();
             $followed = Transaction::choose($lines, $category);
 
             $others = $alike = self::NONE;
@@ -97,7 +107,7 @@ final class Choice
             // A line given back to the rules that the rules then write is one of the lines they changed: they find
             // nothing on it when a choice made by hand was taken back, and what they had decided themselves otherwise.
             $classifiedAgain = 0;
-            $state = fn (?object $line): array => [$line?->category_id, $line?->category_source];
+            $state = fn (?stdClass $line): array => [$line?->category_id, $line?->category_source];
             foreach ($states() as $id => $now) {
                 $was = $before->get($id);
                 $chosen = in_array($id, $ids, true);
@@ -125,7 +135,7 @@ final class Choice
                 throw new DomainException(self::MOVED);
             }
 
-            return ['chosen' => count($ids), 'others' => $others, 'crossing' => $crossing, 'alike' => $alike, 'changed' => $changed];
+            return ['chosen' => count($ids), 'others' => $others, 'crossing' => $crossing, 'alike' => $alike, 'archived' => $archived, 'changed' => $changed];
         });
     }
 
@@ -229,8 +239,8 @@ final class Choice
     }
 
     /**
-     * How lines count where it is not as their amount says (R-19), in words: the same before the choice and once
-     * made. Each line is counted for what it becomes and for nothing else — lines going different ways are told
+     * How lines count where it is not as their amount says (R-19), and what a choice taken back loses for good
+     * (R-17), in words: the same before the choice and once made. Each line is counted for what it becomes and for nothing else — lines going different ways are told
      * apart, and those that count as their amount says are not mentioned. Nothing when none is counted.
      *
      * The other lines that take the category are of the label and of the direction of a line chosen (R-18): those
@@ -238,8 +248,9 @@ final class Choice
      *
      * @param  array{0: int, 1: int, 2: int}  $crossing  of the lines chosen: how many are refunds, how many make an income smaller, how many are of a nil amount
      * @param  array{0: int, 1: int, 2: int}  $alike  of the other lines that take the category: how many are refunds, how many make an income smaller
+     * @param  int  $archived  of the lines given back to the rules: how many lose a choice made by hand of an archived category
      */
-    public static function counted(array $crossing, array $alike = self::NONE): string
+    public static function counted(array $crossing, array $alike = self::NONE, int $archived = 0): string
     {
         [$refunds, $less, $nil] = $crossing;
         $others = fn (int $count): string => "{$count} autre(s) opération(s) de même libellé qui prennent cette catégorie sont ";
@@ -250,6 +261,7 @@ final class Choice
             $less > 0 ? "{$less} sortie(s) d’argent : sous cette catégorie de revenus, chacune diminue les revenus de la catégorie, et n’est pas comptée dans les dépenses." : '',
             $alike[1] > 0 ? $others($alike[1]).'des sorties d’argent : chacune diminue les revenus de la catégorie.' : '',
             $nil > 0 ? "{$nil} opération(s) de montant nul : un montant nul ne compte dans aucun total." : '',
+            $archived > 0 ? "{$archived} opération(s) classée(s) à la main sous une catégorie archivée : ce choix retiré, cette catégorie ne pourra plus leur être donnée tant qu’elle n’est pas remise en service." : '',
         ]));
     }
 

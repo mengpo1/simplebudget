@@ -58,6 +58,12 @@ class ArchivedCategoriesTest extends TestCase
         return Category::withoutGlobalScope(VisibleToCurrentUser::class)->where('household_id', $this->household->id)->where('code', $code)->sole();
     }
 
+    /** What the page says of choices made by hand that are taken back although their category is archived. */
+    private static function lost(int $lines): string
+    {
+        return "{$lines} opération(s) classée(s) à la main sous une catégorie archivée : ce choix retiré, cette catégorie ne pourra plus leur être donnée tant qu’elle n’est pas remise en service.";
+    }
+
     private function line(Account $account, string $label, int $cents, ?User $by = null): Transaction
     {
         $this->actingAs($by ?? $this->alice);
@@ -231,10 +237,18 @@ class ArchivedCategoriesTest extends TestCase
         $this->archive('leisure.outings');
         [$historyOfManual, $historyOfLearned] = $this->history($manual, $learned);
 
-        // The chooser of the line offers it: the choice is taken back, the rules name nothing in service for the
-        // label, and the line is left without a category. The line that had learnt the archived category keeps it.
-        $this->register($this->alice)->call('startCategorising', $manual->id)->assertSee('Rendre le choix aux règles automatiques')
-            ->call('categorise', $manual->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
+        // The chooser of the line offers it. Taken back, the choice cannot be made again while the category is
+        // archived: that is told first, and nothing is written.
+        $page = $this->register($this->alice)->call('startCategorising', $manual->id)->assertSee('Rendre le choix aux règles automatiques')
+            ->assertDontSee('sous une catégorie archivée')
+            ->call('categorise', $manual->id, 'rules')->assertHasErrors('register')
+            ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. Aucune autre opération ne changera. '.self::lost(1).' Validez de nouveau pour l’enregistrer.');
+        $this->assertSame([['leisure.outings', 'manual', -2500], ['leisure.outings', 'learned', -1500]], $this->stored($manual, $learned));
+        $this->assertSame([$historyOfManual, $historyOfLearned], $this->history($manual, $learned));
+
+        // Validated again: the choice is taken back, the rules name nothing in service for the label, and the line is
+        // left without a category. The line that had learnt the archived category keeps it.
+        $page->call('categorise', $manual->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques. '.self::lost(1));
 
         $this->assertSame([[null, null, -2500], ['leisure.outings', 'learned', -1500]], $this->stored($manual, $learned));
         $this->assertSame([$historyOfManual + 1, $historyOfLearned], $this->history($manual, $learned));
@@ -255,14 +269,40 @@ class ArchivedCategoriesTest extends TestCase
         // The first choice taken back, « Cadeaux » is the only one left: the line that followed will follow it. That
         // is told before anything is written, and validated again.
         $page = $this->register($this->alice)->call('startCategorising', $manual->id)->call('categorise', $manual->id, 'rules')->assertHasErrors('register')
-            ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées. Validez de nouveau pour l’enregistrer.');
+            ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées. '.self::lost(1).' Validez de nouveau pour l’enregistrer.');
         $this->assertSame([['leisure.outings', 'manual', -2500], ['leisure.outings', 'learned', -1500], ['shopping.gifts', 'manual', -700]], $this->stored($manual, $learned, $second));
 
         $page->call('categorise', $manual->id, 'rules')->assertHasNoErrors()
-            ->assertSet('notice', 'Catégorie rendue aux règles automatiques. 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
+            ->assertSet('notice', 'Catégorie rendue aux règles automatiques. 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées. '.self::lost(1));
         $this->assertSame([['shopping.gifts', 'learned', -2500], ['shopping.gifts', 'learned', -1500], ['shopping.gifts', 'manual', -700]], $this->stored($manual, $learned, $second));
         // 2500 + 1500 + 700 under « Shopping ».
         $this->assertSame([['Alimentation' => -4100, 'Shopping' => -4700], ['income' => 0, 'expense' => -8800]], $this->figures());
+    }
+
+    public function test_lines_ticked_given_back_to_the_rules_are_told_which_of_them_lose_an_archived_category(): void
+    {
+        [$manual, $learned, $dictionary] = $this->scene();
+        $this->archive('leisure.outings');
+        $history = $this->history($manual, $learned, $dictionary);
+
+        // A choice made by hand and a category learnt, both of the archived category, and a line of the dictionary:
+        // only the choice made by hand is lost, and it is the only line counted.
+        $page = $this->register($this->alice)->set('selected', [$manual->id, $learned->id, $dictionary->id])->set('bulkCategory', 'rules')
+            ->assertSee('3 opération(s) seront rendue(s) aux règles automatiques. Aucune autre opération ne changera.')
+            ->assertSee(self::lost(1))->assertDontSee('2 opération(s) classée(s) à la main');
+        $this->assertSame($history, $this->history($manual, $learned, $dictionary));
+
+        $page->call('categoriseSelected')->assertHasNoErrors()->assertSet('notice', '3 opération(s) rendue(s) aux règles automatiques. '.self::lost(1));
+        $this->assertSame([[null, null, -2500], ['leisure.outings', 'learned', -1500], ['food.groceries', 'dictionary', -4100]], $this->stored($manual, $learned, $dictionary));
+        $this->assertSame([$history[0] + 1, $history[1], $history[2]], $this->history($manual, $learned, $dictionary));
+        // 2500 without a category, 1500 still under « Loisirs et vacances », 4100 under « Alimentation »: 8100 as before.
+        $this->assertSame([['Alimentation' => -4100, 'Loisirs et vacances' => -1500, '—' => -2500], ['income' => 0, 'expense' => -8100]], $this->figures());
+
+        // A choice made by hand of a category in service is taken back at once, as before: there is nothing to tell.
+        $other = $this->line($this->courant, 'KIOSQUE VERT', -300);
+        $other->categorise($this->common('shopping.gifts'));
+        $this->register($this->alice)->call('categorise', $other->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
+        $this->assertSame([[null, null, -300]], $this->stored($other));
     }
 
     public function test_an_archived_category_is_given_to_no_new_line_and_can_no_longer_be_chosen(): void

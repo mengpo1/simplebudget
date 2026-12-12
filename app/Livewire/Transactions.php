@@ -518,9 +518,9 @@ class Transactions extends Component
         }
 
         $this->stopCategorising();
-        // Said as the line counts under this category, not as its amount alone would have it (R-19).
+        // Said as the line counts under this category, not as its amount alone would have it (R-19); and what a choice taken back loses (R-17).
         $this->notice = ($category === null ? 'Catégorie rendue aux règles automatiques.' : "Opération classée en « {$category->path()} ».")
-            .rtrim(' '.Choice::said($done['others'], done: true)).rtrim(' '.Choice::counted($done['crossing'], $done['alike']));
+            .rtrim(' '.Choice::said($done['others'], done: true)).rtrim(' '.Choice::counted($done['crossing'], $done['alike'], $done['archived']));
         $this->changedCount = count($done['changed']);
     }
 
@@ -555,7 +555,7 @@ class Transactions extends Component
         $this->selected = [];
         $this->bulkCategory = '';
         $this->notice = self::classifying($done['chosen'], $category, done: true).rtrim(' '.Choice::said($done['others'], done: true))
-            .rtrim(' '.Choice::counted($done['crossing'], $done['alike']))
+            .rtrim(' '.Choice::counted($done['crossing'], $done['alike'], $done['archived']))
             .($left > 0 ? " {$left} laissée(s) : cette catégorie n’y est pas utilisable." : '');
         $this->changedCount = count($done['changed']);
     }
