@@ -69,6 +69,9 @@ class Transaction extends Model
     /** Said on every path that would write a line on a day after today (AD-022). */
     public const NOT_AFTER_TODAY = 'La date d’une opération ne peut pas être postérieure à aujourd’hui : SimpleBudget suit les opérations réelles, pas les prévisions.';
 
+    /** What a choice answers when one of its lines was removed while it waited for its turn. */
+    public const GONE = 'L’une de ces opérations n’existe plus : rien n’a été modifié.';
+
     /** @var array<string, mixed> */
     protected $attributes = ['kind' => TransactionKind::Ordinary->value, 'exceptional' => false];
 
@@ -319,12 +322,20 @@ class Transaction extends Model
      */
     public static function choose(iterable $lines, ?Category $category): int
     {
-        $lines = collect($lines);
-        if ($lines->contains(fn (Transaction $line) => ! $line->mayTake($category))) {
-            throw new DomainException('Cette catégorie n’est pas utilisable ici : une opération ordinaire prend une catégorie en service que voient tous ceux qui voient son compte ; un ajustement et une ligne de virement confirmé n’en ont pas.');
-        }
+        $chosen = collect($lines);
+        $ids = $chosen->map(fn (Transaction $line) => $line->id)->unique()->values()->all();
 
-        return DB::transaction(function () use ($lines, $category) {
+        return DB::transaction(function () use ($chosen, $ids, $category) {
+            // Everything this choice may write is held first, in the order everybody follows (AD-034). The lines
+            // are then read again: what was read before they were held may be older than what is held.
+            Categorizer::hold($chosen->map(fn (Transaction $line) => (string) $line->label_key)->unique()->values()->all(), $ids);
+            $lines = self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($ids)->get();
+            if ($lines->count() !== count($ids)) {
+                throw new DomainException(self::GONE);
+            }
+            if ($lines->contains(fn (Transaction $line) => ! $line->mayTake($category))) {
+                throw new DomainException('Cette catégorie n’est pas utilisable ici : une opération ordinaire prend une catégorie en service que voient tous ceux qui voient son compte ; un ajustement et une ligne de virement confirmé n’en ont pas.');
+            }
             self::categoriseMany($lines, $category?->id, $category === null ? null : CategorySource::Manual);
             $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($lines->pluck('account_id')->unique()->all())->get()->keyBy('id');
 

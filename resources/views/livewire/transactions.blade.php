@@ -21,7 +21,8 @@
 
     <x-register-tabs :current="match (true) { $this->category === 'none' => 'uncategorised', $this->fixed === '1' => 'fixed', $this->future === '1' => 'future', default => 'all' }" />
 
-    <x-result :message="$notice" :error="$errors->first('register')" />
+    <x-result :message="$notice" :error="$errors->first('register')"
+        :href="$changedCount > 0 ? route('transactions', ['modifiees' => '1']) : null" :more="'Voir les '.$changedCount.' opération(s) modifiée(s)'" />
 
     @if ($inService->isEmpty())
         <p class="card">Pour saisir des opérations, <a href="{{ route('accounts') }}">créez d'abord un compte</a>.</p>
@@ -278,6 +279,9 @@
 
         @error('min') <p class="error note" role="alert">Montant minimal : {{ $message }}</p> @enderror
         @error('max') <p class="error note" role="alert">Montant maximal : {{ $message }}</p> @enderror
+        @if ($this->changed === '1')
+            <p class="hint note">Seules les opérations modifiées par votre dernier classement sont listées.</p>
+        @endif
         @if ($this->label !== '')
             <p class="hint note">Seules les opérations du libellé « {{ $this->label }} » sont listées.</p>
         @endif
@@ -350,26 +354,16 @@
                             <td class="category">
                                 @if (! $categorisable)
                                     <span class="nature">{{ $natureSaid }}</span>
-                                @elseif ($categorisingId === $line->id)
-                                    <select wire:change="categorise('{{ $line->id }}', $event.target.value)" aria-label="Catégorie de l'opération {{ $line->label }}">
-                                        <option value="" @selected($line->category === null)>Automatique</option>
-                                        @foreach ($categoryGroups as $kind => $title)
-                                            <optgroup label="{{ $title }}">
-                                                {{-- On a joint account, only what every member sees. --}}
-                                                @foreach (($choices[$kind] ?? collect())->filter(fn ($option) => $option->isCommon() || ! $line->account->isJoint()) as $option)
-                                                    <option value="{{ $option->id }}" @selected($line->category_id === $option->id)>{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</option>
-                                                @endforeach
-                                            </optgroup>
-                                        @endforeach
-                                    </select>
-                                    <button type="button" class="link" wire:click="$set('categorisingId', null)">Fermer</button>
                                 @else
-                                    {{-- From 720 px the category is the button that changes it; below, a word of the second line: it is changed in the detail. --}}
-                                    <span class="from-720">
-                                        <button type="button" @class(['cat', 'none' => $line->category === null]) wire:click="$set('categorisingId', '{{ $line->id }}')" title="{{ $line->category ? 'Catégorie '.$line->category_source->label().' : la changer' : 'Choisir une catégorie' }}">{{ $line->category?->path() ?? 'À catégoriser' }}</button>
+                                    {{-- The category is what changes it: a click on it goes to the field in which a category is searched,
+                                         in its place (DESIGN.md §4.2). From 720 px it is a column; below, a word of the second line. --}}
+                                    <span @class(['pick', 'open' => $chooser !== null && $chooser['line']->id === $line->id && ! $open])>
+                                        <label for="category-of-{{ $line->id }}" @class(['from-720', 'cat', 'none' => $line->category === null]) title="{{ $line->category ? 'Catégorie '.$line->category_source->label().' : la changer' : 'Choisir une catégorie' }}">{{ $line->category?->path() ?? 'À catégoriser' }}</label>
+                                        <input id="category-of-{{ $line->id }}" type="search" class="cat-search" wire:model.live.debounce.250ms="categorySearch.{{ $line->id }}" wire:keydown.enter="pick('{{ $line->id }}')"
+                                            placeholder="Chercher une catégorie" autocomplete="off" aria-label="Catégorie de l'opération du {{ $named }} : chercher pour la changer, Entrée pour valider la première trouvée">
                                         @if ($line->category && $line->category_source->value !== 'manual') <span class="hint wide-only">auto</span> @endif
                                     </span>
-                                    <span @class(['under-720', 'todo' => $line->category === null])>{{ $line->category?->name ?? 'À catégoriser' }}</span>
+                                    <label for="category-of-{{ $line->id }}" @class(['under-720', 'todo' => $line->category === null])>{{ $line->category?->name ?? 'À catégoriser' }}</label>
                                 @endif
                             </td>
                             <td class="account">{{ $line->account->name }}</td>
@@ -382,6 +376,11 @@
                                 @endif
                             </td>
                         </tr>
+                        @if ($chooser !== null && $chooser['line']->id === $line->id && ! $open)
+                            <tr class="detail" wire:key="chooser-{{ $line->id }}">
+                                <td colspan="7">@include('livewire.partials.category-chooser')</td>
+                            </tr>
+                        @endif
                         @if ($open)
                             <tr class="detail" wire:key="detail-{{ $line->id }}">
                                 <td colspan="7">
@@ -427,15 +426,20 @@
                     <h2>Exporter</h2>
                     <button type="button" class="icon-btn" popovertarget="exporter" popovertargetaction="hide" aria-label="Fermer l'export"><x-icon name="x" /></button>
                 </div>
-                <form method="POST" action="{{ route('exports.transactions') }}" class="actions">
-                    @csrf
-                    @foreach (RegisterFilter::ADDRESS as $filter => $as)
-                        <input type="hidden" name="{{ $as }}" value="{{ $this->{$filter} }}">
-                    @endforeach
-                    <span>Exporter toutes les opérations filtrées ({{ $lines->total() }}) :</span>
-                    <button type="submit" class="secondary" name="format" value="csv">CSV</button>
-                    <button type="submit" class="secondary" name="format" value="json">JSON</button>
-                </form>
+                {{-- The lines changed by a choice are no filter of the address: they are exported like any lines ticked. --}}
+                @if ($this->changed === '1')
+                    <p class="hint">Les opérations modifiées par un classement ne s'exportent pas d'un bloc : cochez-les, la barre de sélection propose leur export.</p>
+                @else
+                    <form method="POST" action="{{ route('exports.transactions') }}" class="actions">
+                        @csrf
+                        @foreach (RegisterFilter::ADDRESS as $filter => $as)
+                            <input type="hidden" name="{{ $as }}" value="{{ $this->{$filter} }}">
+                        @endforeach
+                        <span>Exporter toutes les opérations filtrées ({{ $lines->total() }}) :</span>
+                        <button type="submit" class="secondary" name="format" value="csv">CSV</button>
+                        <button type="submit" class="secondary" name="format" value="json">JSON</button>
+                    </form>
+                @endif
                 <p class="hint">CSV pour un tableur, JSON pour un autre programme. Le fichier contient ce que cette page vous montre de ces opérations, dans le même ordre.
                     Pour n'exporter que certaines opérations, cochez-les : la barre de sélection propose leur export.
                     <a href="{{ route('exports') }}">Exporter toutes mes données</a></p>
@@ -447,8 +451,9 @@
         <section class="selection" aria-label="Actions sur la sélection">
             <strong>{{ count($selected) }} sélectionnée(s)</strong>
             <label class="sr" for="bulk-category">Catégorie à donner aux opérations sélectionnées</label>
-            <select id="bulk-category" wire:model="bulkCategory">
-                <option value="">Automatique (rendre le choix aux règles)</option>
+            <select id="bulk-category" wire:model.live="bulkCategory" aria-describedby="bulk-told">
+                <option value="">Choisir une catégorie…</option>
+                <option value="rules">Automatique (rendre le choix aux règles)</option>
                 @foreach ($categoryGroups as $kind => $title)
                     <optgroup label="{{ $title }}">
                         @foreach ($choices[$kind] ?? [] as $option)
@@ -483,6 +488,20 @@
                     <button type="submit" class="secondary" name="format" value="json">JSON</button>
                 </form>
             </div>
-        </section>
+                {{-- What the category chosen does to the ticked lines and to the other lines of their labels, before it is validated (R-18). --}}
+            <p class="told" id="bulk-told" role="status">
+                @if ($bulkCategory !== '' && $bulkReady)
+                    @if ($bulkTold === null)
+                        Ce que ce choix fera sera dit à la validation, avant tout enregistrement.
+                    @else
+                        {{ $bulkTold }}@if (! str_contains($bulkTold, 'autre(s)')) Aucune autre opération ne changera.@endif
+                    @endif
+                    @if ($bulkLeft > 0) {{ $bulkLeft }} laissée(s) : cette catégorie n'y est pas utilisable. @endif
+                    Chaque opération cochée devient un choix fait à la main.
+                @elseif ($bulkCategory !== '')
+                    Aucune opération cochée ne peut prendre cette catégorie.
+                @endif
+            </p>
+    </section>
     @endif
 </div>

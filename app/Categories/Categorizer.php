@@ -9,6 +9,7 @@ use App\Models\Category;
 use App\Models\Scopes\VisibleToCurrentUser;
 use App\Models\Transaction;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
@@ -99,37 +100,75 @@ final class Categorizer
     public static function recompute(?string $key = null, ?iterable $chosenOn = null): int
     {
         $jointToo = $chosenOn === null || collect($chosenOn)->contains(fn (Account $account) => $account->isJoint());
-        $changed = 0;
-        foreach (Account::query()->when(! $jointToo, fn ($accounts) => $accounts->whereNull('household_id'))->get() as $account) {
-            Transaction::query()
-                ->where('account_id', $account->id)
-                ->ordinary()
-                ->where(fn ($line) => $line->whereNull('category_source')->orWhere('category_source', '!=', CategorySource::Manual))
-                ->when($key !== null, fn ($line) => $line->where('label_key', $key))
-                ->chunkById(2000, function (Collection $lines) use ($account, &$changed) {
-                    $wanted = self::forLines($account, $lines->map(fn (Transaction $line) => [$line->label_key, $line->amount_cents])->all());
-                    $archived = Category::withoutGlobalScope(VisibleToCurrentUser::class)->whereNotNull('archived_at')
-                        ->whereKey($lines->pluck('category_id')->filter()->unique()->all())->pluck('id')->flip();
-                    $groups = [];
-                    foreach ($lines->values() as $at => $line) {
-                        [$category, $source] = $wanted[$at];
-                        // Archiving a category changes nothing to the lines that carry it (R-17): the
-                        // rules no longer give it to a line, and do not take it away from one.
-                        if ($category === null && $line->category_id !== null && $archived->has($line->category_id)) {
-                            continue;
-                        }
-                        if ($line->category_id !== $category || $line->category_source !== $source) {
-                            $groups[($category ?? '').'|'.($source->value ?? '')][] = $line;
-                        }
-                    }
-                    foreach ($groups as $group => $members) {
-                        [$category, $source] = explode('|', (string) $group);
-                        $changed += Transaction::categoriseMany($members, $category === '' ? null : $category, CategorySource::tryFrom($source));
-                    }
-                });
-        }
 
-        return $changed;
+        // All or nothing. After a choice, what is written is already held (Transaction::choose()); on request,
+        // for everything, it is held here first, like any choice.
+        return DB::transaction(function () use ($key, $jointToo) {
+            if ($key === null) {
+                self::hold(null);
+            }
+            $changed = 0;
+            foreach (Account::query()->when(! $jointToo, fn ($accounts) => $accounts->whereNull('household_id'))->orderBy('id')->get() as $account) {
+                self::unchosen()
+                    ->where('account_id', $account->id)
+                    ->when($key !== null, fn ($line) => $line->where('label_key', $key))
+                    ->chunkById(2000, function (Collection $lines) use ($account, &$changed) {
+                        $wanted = self::forLines($account, $lines->map(fn (Transaction $line) => [$line->label_key, $line->amount_cents])->all());
+                        $archived = Category::withoutGlobalScope(VisibleToCurrentUser::class)->whereNotNull('archived_at')
+                            ->whereKey($lines->pluck('category_id')->filter()->unique()->all())->pluck('id')->flip();
+                        $groups = [];
+                        foreach ($lines->values() as $at => $line) {
+                            [$category, $source] = $wanted[$at];
+                            // Archiving a category changes nothing to the lines that carry it (R-17): the
+                            // rules no longer give it to a line, and do not take it away from one.
+                            if ($category === null && $line->category_id !== null && $archived->has($line->category_id)) {
+                                continue;
+                            }
+                            if ($line->category_id !== $category || $line->category_source !== $source) {
+                                $groups[($category ?? '').'|'.($source->value ?? '')][] = $line;
+                            }
+                        }
+                        foreach ($groups as $group => $members) {
+                            [$category, $source] = explode('|', (string) $group);
+                            $changed += Transaction::categoriseMany($members, $category === '' ? null : $category, CategorySource::tryFrom($source));
+                        }
+                    });
+            }
+
+            return $changed;
+        });
+    }
+
+    /**
+     * Holds everything a choice may write, before any of it is written, in the one order everybody follows: the
+     * lines by identifier, then their accounts by identifier (AD-034). Two people who classify lines of one
+     * label, or selections that overlap, then wait for each other — instead of each holding what the other asks
+     * for, which the database ends by giving one of them up. To be called first in the transaction that writes.
+     *
+     * Held: the lines the current user sees of these label keys — every line whose category the rules decide,
+     * when no key is given — and these lines; then the accounts of all of them, and these accounts. A change of
+     * one line, anywhere else, comes in the same order: the line, then its account (Detector::due()).
+     *
+     * @param  list<string>|null  $keys
+     * @param  list<string>  $lineIds  lines chosen, whatever their label
+     * @param  list<string>  $accountIds  accounts that will be written although none of these lines is on them yet
+     */
+    public static function hold(?array $keys, array $lineIds = [], array $accountIds = []): void
+    {
+        $lines = $keys === null ? self::unchosen() : Transaction::query()->where(fn ($held) => $held
+            ->whereIn('label_key', array_values(array_filter($keys, fn (string $key) => $key !== '')))->orWhereIn('id', $lineIds));
+        $held = $lines->reorder('id')->lock('for no key update')->toBase()->pluck('account_id')->all();
+        DB::table('accounts')->whereIn('id', array_values(array_unique([...$held, ...$accountIds])))->orderBy('id')->lock('for no key update')->pluck('id');
+    }
+
+    /**
+     * The lines the current user sees whose category the rules decide: ordinary ones nobody chose by hand.
+     *
+     * @return Builder<Transaction>
+     */
+    private static function unchosen(): Builder
+    {
+        return Transaction::query()->ordinary()->where(fn ($line) => $line->whereNull('category_source')->orWhere('category_source', '!=', CategorySource::Manual));
     }
 
     /**

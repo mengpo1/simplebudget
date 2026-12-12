@@ -20,17 +20,20 @@ use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use RuntimeException;
+use Tests\Concerns\RunsAnotherProcess;
 use Tests\TestCase;
 use Throwable;
 
 /**
- * UX-02 (C06; docs/FINANCE.md R-18): the entry form says what a category chosen in it would do to the other
- * lines of the label by recording the entry and undoing it (Transactions::followers()), then records it for
- * real (Transactions::add()). Both hold what an entry holds: the account, then the lines of the label. A member
- * who classifies one of those lines by hand at that very moment holds the line, then the account: each would
- * wait for the other, and the database would give one of them up — the form, or what the member was doing. The
- * form is the one that gives way: it waits for nobody for long, writes nothing, and says so — the announcement
- * by saying nothing yet, the entry by asking to be validated again.
+ * UX-02 (C06) and UX-03 (docs/DECISIONS.md AD-034; docs/FINANCE.md R-18): the entry form says what a category
+ * chosen in it would do to the other lines of the label by recording the entry and undoing it (Choice::trying()),
+ * then records it for real (Transactions::add()). Both hold what any choice holds, in the order everybody
+ * follows (Categorizer::hold()): the lines of the label, then their accounts and the one of the entry — before
+ * anything is written. A member who classifies one of those lines at that very moment holds them the same way:
+ * whoever comes second waits for the first, and the database gives neither up.
+ *
+ * The form waits for nobody for long (Choice::writing()): behind a member who holds the lines it writes nothing
+ * and says so — the announcement by saying nothing yet, the entry by asking to be validated again.
  *
  * Synthetic, read on 15 June 2026: two members of a household, their joint account whose recurring expenses
  * were worked out, and two lines of one label on it — − 35,00 and − 12,00 — that nobody classified.
@@ -41,6 +44,8 @@ use Throwable;
  */
 class ConcurrentEntryAnnouncementTest extends TestCase
 {
+    use RunsAnotherProcess;
+
     private const LABEL = 'Zorglub Exemple';
 
     /** What the form says of a complete entry of which nothing could be said yet. */
@@ -110,23 +115,6 @@ class ConcurrentEntryAnnouncementTest extends TestCase
         return [$row->category_id === null ? null : DB::table('categories')->where('id', $row->category_id)->value('name'), $row->category_source];
     }
 
-    /**
-     * Every table of the database but the list of its migrations, as another connection reads it: how many rows
-     * it holds, and a digest of all of them. Only what was committed is seen from there.
-     *
-     * @return array<string, string>
-     */
-    private function committed(): array
-    {
-        DB::reconnect();
-        $stored = [];
-        foreach (DB::select("select tablename from pg_tables where schemaname = current_schema() and tablename <> 'migrations' order by tablename") as $table) {
-            $stored[$table->tablename] = DB::selectOne('select count(*) || \' row(s) \' || coalesce(md5(string_agg(t::text, \'|\' order by t::text)), \'\') as digest from "'.$table->tablename.'" t')->digest;
-        }
-
-        return $stored;
-    }
-
     /** The entry form of Alice, open on the joint account, with a category and an amount: only its label is missing. */
     private function entry(): Testable
     {
@@ -137,131 +125,54 @@ class ConcurrentEntryAnnouncementTest extends TestCase
 
     /**
      * Starts a second process in which Bob classifies the first line by hand, as the register does it
-     * (Transaction::categorise()): the line, then the account, then the other lines of the label.
+     * (Transaction::categorise()): he holds the lines of the label, then the account, then writes.
      *
-     * @param  bool  $afterTheAccountIsHeld  Bob starts once another connection holds the account — the announcement —, and so comes to wait for it first
-     * @param  bool  $onceTheLineIsAwaited  Bob holds the line, then stands still until another connection waits for a lock — the announcement, behind that line —, which so waits first
+     * @param  bool  $afterTheAccountIsHeld  Bob starts once another connection holds the account — the form, which held the lines of the label first —, and so comes to wait for those lines
+     * @param  bool  $onceTheLineIsAwaited  Bob writes his line, then stands still until another connection waits for a lock — the form, behind the lines he holds
+     * @param  float  $thenFor  and then for that many seconds again
      * @return int the process started
      */
-    private function bobClassifies(bool $afterTheAccountIsHeld = false, bool $onceTheLineIsAwaited = false): int
+    private function bobClassifies(bool $afterTheAccountIsHeld = false, bool $onceTheLineIsAwaited = false, float $thenFor = 0.0): int
     {
-        DB::disconnect();   // a connection must not be shared across a fork
-        $pid = pcntl_fork();
-        $this->assertNotSame(-1, $pid, 'Could not start a process.');
-        if ($pid === 0) {
-            $signal = SIGKILL;
-            try {
-                Auth::setUser(User::query()->findOrFail($this->bob->id));
-                if ($afterTheAccountIsHeld && ! $this->isHeld('accounts', $this->joint->id)) {
-                    throw new RuntimeException('The announcement never held the account. '.$this->others());
-                }
-                $held = false;
-                DB::listen(function (QueryExecuted $query) use (&$held, $onceTheLineIsAwaited): void {
-                    if ($onceTheLineIsAwaited && ! $held && str_starts_with($query->sql, 'update "transactions"')) {
-                        $held = true;
-                        if (! $this->anotherWaits()) {
-                            throw new RuntimeException('The announcement never waited for the line. '.$this->others());
-                        }
-                    }
-                });
-                Transaction::query()->findOrFail($this->first->id)->categorise(Category::query()->findOrFail($this->restaurants->id));
-                $signal = SIGUSR1;
-            } catch (Throwable $stopped) {
-                $signal = $this->tells($stopped);
-            } finally {
-                // Leaves at once, without running the end of the test in the child.
-                posix_kill(posix_getpid(), $signal);
+        $pid = $this->elsewhere(function () use ($afterTheAccountIsHeld, $onceTheLineIsAwaited, $thenFor): void {
+            Auth::setUser(User::query()->findOrFail($this->bob->id));
+            if ($afterTheAccountIsHeld && ! $this->isHeld('accounts', $this->joint->id)) {
+                throw new RuntimeException('The form never held the account. '.$this->others());
             }
-        }
-        DB::reconnect();
+            $held = false;
+            DB::listen(function (QueryExecuted $query) use (&$held, $onceTheLineIsAwaited, $thenFor): void {
+                if ($onceTheLineIsAwaited && ! $held && str_starts_with($query->sql, 'update "transactions"')) {
+                    $held = true;
+                    if (! $this->anotherWaits()) {
+                        throw new RuntimeException('The form never waited for the line. '.$this->others());
+                    }
+                    usleep((int) ($thenFor * 1_000_000));
+                }
+            });
+            Transaction::query()->findOrFail($this->first->id)->categorise(Category::query()->findOrFail($this->restaurants->id));
+        });
+        $this->assertGreaterThan(0, $pid, 'The second process was not started.');
 
         return $pid;
     }
 
-    /** The file in which a second process says what stopped it: outcome() reads it into the message of a failure. */
-    private function reason(int $pid): string
-    {
-        return sys_get_temp_dir().'/simplebudget-concurrent-'.$pid.'.txt';
-    }
-
     /**
-     * In the second process: writes down what stopped it, and answers the signal it ends with — the
-     * database giving it up (SIGUSR2), or anything else (SIGKILL).
+     * The form stands still once it holds everything it writes — the first time it writes the account —, until Bob
+     * waits behind it, then for that many seconds again.
+     *
+     * @param  bool  $held  set once the form stood still
      */
-    private function tells(Throwable $stopped): int
+    private function theFormStandsStillUntilBobWaits(bool &$held, float $thenFor = 0.0): void
     {
-        file_put_contents($this->reason(posix_getpid()), $stopped::class.': '.$stopped->getMessage());
-
-        return $stopped instanceof \PDOException ? SIGUSR2 : SIGKILL;
-    }
-
-    /** What the other connections to this database are doing, for a process that waited in vain. */
-    private function others(): string
-    {
-        DB::statement('select pg_stat_clear_snapshot()');
-        $seen = DB::select('select pid, state, wait_event_type, wait_event, round(extract(epoch from clock_timestamp() - state_change)::numeric, 1) as seconds, left(query, 90) as query from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid()');
-
-        return 'Other connections: '.($seen === [] ? 'none' : implode(' | ', array_map(
-            fn (object $one) => "{$one->pid} {$one->state} ".($one->wait_event_type ?? '-').'/'.($one->wait_event ?? '-')." for {$one->seconds} s [{$one->query}]", $seen,
-        ))).'.';
-    }
-
-    /** Whether another connection holds this row, asked for up to ten seconds. */
-    private function isHeld(string $table, string $id): bool
-    {
-        $until = microtime(true) + 10;
-        do {
-            try {
-                DB::select("select id from {$table} where id = ? for update nowait", [$id]);
-            } catch (QueryException $busy) {
-                if ($busy->getCode() === '55P03') {   // lock_not_available
-                    return true;
+        DB::listen(function (QueryExecuted $query) use (&$held, $thenFor): void {
+            if (! $held && str_starts_with($query->sql, 'update "accounts" set "detected_on"')) {
+                $held = true;
+                if (! $this->anotherWaits()) {
+                    throw new RuntimeException('Bob never waited for the form. '.$this->others());
                 }
-                throw $busy;
+                usleep((int) ($thenFor * 1_000_000));
             }
-            usleep(20000);
-        } while (microtime(true) < $until);
-
-        return false;
-    }
-
-    /** Whether another connection to this database is waiting for a lock, asked for up to ten seconds. */
-    private function anotherWaits(): bool
-    {
-        $until = microtime(true) + 10;
-        do {
-            // Inside a transaction PostgreSQL shows the connections as they were at the first look: a process that
-            // reached the database after it — the other one, on a busy machine — would never be seen waiting.
-            DB::statement('select pg_stat_clear_snapshot()');
-            $waiting = DB::selectOne("select count(*) as n from pg_stat_activity where datname = current_database() and pid <> pg_backend_pid() and wait_event_type = 'Lock'")->n;
-            if ($waiting > 0) {
-                return true;
-            }
-            usleep(20000);
-        } while (microtime(true) < $until);
-
-        return false;
-    }
-
-    /**
-     * How the second process ended: "done", "given up" by the database, or "failed" — and then how it
-     * left (signal or exit code) and what it said had stopped it, so that a failure names its cause.
-     */
-    private function outcome(int $pid): string
-    {
-        pcntl_waitpid($pid, $status);
-        $why = '';
-        if (is_file($this->reason($pid))) {
-            $why = ' — '.file_get_contents($this->reason($pid));
-            unlink($this->reason($pid));
-        }
-        $left = pcntl_wifsignaled($status) ? 'signal '.pcntl_wtermsig($status) : 'exit code '.pcntl_wexitstatus($status);
-
-        return match (pcntl_wtermsig($status)) {
-            SIGUSR1 => 'done',
-            SIGUSR2 => 'given up'.$why,
-            default => "failed ({$left})".$why,
-        };
+        });
     }
 
     /**
@@ -308,14 +219,15 @@ class ConcurrentEntryAnnouncementTest extends TestCase
     public function test_a_member_classifying_a_line_is_not_given_up_for_an_announcement_that_waits_for_that_line(): void
     {
         $page = $this->entry();
-        // Bob holds the line, and goes on to the account only once the announcement waits behind him.
-        $pid = $this->bobClassifies(onceTheLineIsAwaited: true);
+        // Bob holds the lines of the label, and goes on only once the announcement waits behind him — then stands
+        // still 850 ms more: longer than an announcement waits for anybody.
+        $pid = $this->bobClassifies(onceTheLineIsAwaited: true, thenFor: 0.85);
 
         $thrown = null;
         try {
             $this->assertTrue($this->isHeld('transactions', $this->first->id), 'Bob never held the line.');
             try {
-                // The label completes the entry: the announcement holds the account, then asks for the line.
+                // The label completes the entry: the announcement asks for the lines of the label, which Bob holds.
                 $page->set('entry.label', self::LABEL);
             } catch (Throwable $caught) {
                 $thrown = $caught;
@@ -331,21 +243,15 @@ class ConcurrentEntryAnnouncementTest extends TestCase
         $this->assertBobWasNotStoppedAndTheEntrySaysWhatItDoes($page);
     }
 
-    public function test_a_member_classifying_a_line_is_not_given_up_for_an_announcement_that_holds_the_account(): void
+    public function test_a_member_classifying_a_line_waits_for_an_announcement_that_holds_its_lines(): void
     {
         $page = $this->entry();
-        // Bob starts once the announcement holds the account: he holds the line, then waits for the account.
+        // Bob starts once the announcement holds the account, and so the lines of the label, which it held first: he
+        // asks for those lines, and waits. Before AD-034 he held his line and waited for the account, the announcement
+        // held the account and came to ask for that line: one of the two had to give way.
         $pid = $this->bobClassifies(afterTheAccountIsHeld: true);
-        // The announcement holds the account, then stands still until Bob waits behind it; then it asks for the line.
         $held = false;
-        DB::listen(function (QueryExecuted $query) use (&$held): void {
-            if (! $held && str_starts_with($query->sql, 'update "accounts" set "detected_on"')) {
-                $held = true;
-                if (! $this->anotherWaits()) {
-                    throw new RuntimeException('Bob never waited for the account. '.$this->others());
-                }
-            }
-        });
+        $this->theFormStandsStillUntilBobWaits($held);
 
         $thrown = null;
         try {
@@ -358,11 +264,12 @@ class ConcurrentEntryAnnouncementTest extends TestCase
             $outcome = $this->outcome($pid);
         }
 
-        // Bob waited first: the one the database would give up, were they to wait for each other. He is not.
+        // Neither was given up, and the announcement did not give way: it said what the entry did at that moment.
         $this->assertTrue($held, 'The announcement never held the account.');
         $this->assertNull($thrown, 'The page of the entry failed: '.($thrown === null ? '' : $thrown::class.': '.$thrown->getMessage()));
         $this->assertSame('done', $outcome);
-        $page->assertSet('announced', null)->assertSee(self::SAID_LATER, false)->assertDontSee('prendront cette catégorie');
+        $page->assertSet('announced', [2, 0, 0])->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>')->assertDontSee(self::SAID_LATER, false);
+        // Bob classified his line since: what was said is no longer what the entry does, and it says so first.
         $this->assertBobWasNotStoppedAndTheEntrySaysWhatItDoes($page);
     }
 
@@ -394,43 +301,43 @@ class ConcurrentEntryAnnouncementTest extends TestCase
     public function test_a_member_classifying_a_line_is_not_given_up_for_an_entry_that_waits_for_that_line(): void
     {
         $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
-        // Bob holds the line, and goes on to the account only once the entry, validated for real, waits behind him.
-        $pid = $this->bobClassifies(onceTheLineIsAwaited: true);
+        // Bob holds the lines of the label, and goes on only once the entry, validated for real, waits behind him —
+        // then stands still 850 ms more: longer than the entry waits, as in the trial that showed the defect in UX-02.
+        $pid = $this->bobClassifies(onceTheLineIsAwaited: true, thenFor: 0.85);
 
         $thrown = null;
         try {
             $this->assertTrue($this->isHeld('transactions', $this->first->id), 'Bob never held the line.');
+            $started = microtime(true);
             try {
                 $page->call('add');
             } catch (Throwable $caught) {
                 $thrown = $caught;
             }
+            $waited = microtime(true) - $started;
         } finally {
             $outcome = $this->outcome($pid);
         }
 
-        // The entry gave way: it wrote nothing, says so, and what it had announced is still what the page says.
+        // The entry gave way after a quarter of a second, well before Bob was done: it wrote nothing, says so, and
+        // what it had announced is still what the page says.
         $this->assertNull($thrown, 'The page of the entry failed: '.($thrown === null ? '' : $thrown::class.': '.$thrown->getMessage()));
         $this->assertSame('done', $outcome);
+        $this->assertGreaterThan(0.25, $waited, 'The entry did not wait for the lines.');
+        $this->assertLessThan(0.85, $waited, 'The entry waited until Bob was done.');
         $page->assertHasErrors('entry.category')->assertSee(self::GAVE_WAY)->assertSet('announced', [2, 0, 0]);
         $this->assertBobWasNotStoppedAndTheEntrySaysWhatItDoes($page);
     }
 
-    public function test_a_member_classifying_a_line_is_not_given_up_for_an_entry_that_holds_the_account(): void
+    public function test_a_member_classifying_a_line_waits_for_an_entry_that_holds_its_lines_for_long(): void
     {
         $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
-        // Bob starts once the entry, validated for real, holds the account: he holds the line, then waits for the account.
+        // Bob starts once the entry, validated for real, holds the account, and so the lines of the label: he waits
+        // for them. The entry then stands still 850 ms — longer than it would wait itself, and nearly as long as the
+        // database lets two writes wait for each other — and goes on.
         $pid = $this->bobClassifies(afterTheAccountIsHeld: true);
-        // The entry holds the account, then stands still until Bob waits behind it; then it asks for the line.
         $held = false;
-        DB::listen(function (QueryExecuted $query) use (&$held): void {
-            if (! $held && str_starts_with($query->sql, 'update "accounts" set "detected_on"')) {
-                $held = true;
-                if (! $this->anotherWaits()) {
-                    throw new RuntimeException('Bob never waited for the account. '.$this->others());
-                }
-            }
-        });
+        $this->theFormStandsStillUntilBobWaits($held, thenFor: 0.85);
 
         $thrown = null;
         try {
@@ -443,12 +350,20 @@ class ConcurrentEntryAnnouncementTest extends TestCase
             $outcome = $this->outcome($pid);
         }
 
-        // Bob waited first: the one the database would give up, were they to wait for each other. He is not.
+        // The entry held everything it writes before Bob asked for any of it: it is written as announced, without
+        // giving way, and Bob, who waited, is not given up.
         $this->assertTrue($held, 'The entry never held the account.');
         $this->assertNull($thrown, 'The page of the entry failed: '.($thrown === null ? '' : $thrown::class.': '.$thrown->getMessage()));
         $this->assertSame('done', $outcome);
-        $page->assertHasErrors('entry.category')->assertSee(self::GAVE_WAY)->assertSet('announced', [2, 0, 0]);
-        $this->assertBobWasNotStoppedAndTheEntrySaysWhatItDoes($page);
+        $page->assertHasNoErrors()
+            ->assertSee('Dépense enregistrée sur « Compte joint », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont pris cette catégorie.');
+        // Bob classified his line after the entry: two different choices made by hand for one label teach nothing
+        // (R-18), and the line that had followed the entry is left without a category.
+        $entered = Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->where('amount_cents', -840)->sole();
+        $this->assertSame(
+            [['Restaurants et cafés', 'manual'], [null, null], ['Courses', 'manual'], 3, null],
+            [$this->classified($this->first), $this->classified($this->second), $this->classified($entered), DB::table('transactions')->count(), DB::table('accounts')->where('id', $this->joint->id)->value('detected_on')],
+        );
     }
 
     public function test_an_entry_the_database_gives_up_writes_nothing_and_is_validated_again(): void
@@ -536,38 +451,51 @@ class ConcurrentEntryAnnouncementTest extends TestCase
         $this->assertSame([[-3500, 'Courses', 'learned'], [-1500, 'Courses', 'learned'], [-1200, 'Courses', 'learned'], [-840, 'Courses', 'manual']], $lines());
     }
 
-    public function test_a_line_classified_by_somebody_else_during_the_validation_is_not_counted_unsaid(): void
+    public function test_nobody_classifies_a_line_of_the_label_while_the_entry_is_validated(): void
     {
         config(['database.connections.other' => config('database.connections.'.DB::getDefaultConnection())]);
         $page = $this->entry()->set('entry.label', self::LABEL)->assertSet('announced', [2, 0, 0]);
-        $before = $this->committed();
         // Once the entry has looked at the lines of the label, and before its choice is taught, another connection
-        // commits a choice made by hand for the first line — restaurants —, as a member classifying it at that very
-        // moment would.
-        $classified = 0;
-        DB::listen(function (QueryExecuted $query) use (&$classified): void {
-            if ($classified === 0 && str_starts_with($query->sql, 'update "transactions" set "category_id"')) {
-                $classified++;
-                DB::connection('other')->update("update transactions set category_id = ?, category_source = 'manual' where id = ?", [$this->restaurants->id, $this->first->id]);
+        // tries to commit a choice made by hand for the first line — restaurants —, as a member classifying it at
+        // that very moment would. The entry holds that line since before its first look (AD-034): the other
+        // connection waits, here a fifth of a second, and writes nothing.
+        $answered = [];
+        DB::listen(function (QueryExecuted $query) use (&$answered): void {
+            if ($answered === [] && str_starts_with($query->sql, 'update "transactions" set "category_id"')) {
+                try {
+                    DB::connection('other')->transaction(function (): void {
+                        DB::connection('other')->statement("set local lock_timeout = '200ms'");
+                        DB::connection('other')->update("update transactions set category_id = ?, category_source = 'manual' where id = ?", [$this->restaurants->id, $this->first->id]);
+                    });
+                    $answered[] = 'written';
+                } catch (QueryException $busy) {
+                    $answered[] = $busy->getCode();
+                }
             }
         });
 
-        // Two choices made by hand that differ teach nothing (R-18): the rules change no line, and the form sees one
-        // that changed between its two looks. Nothing of the entry is written, and it says why.
-        $page->call('add')->assertHasErrors('entry.category')
-            ->assertSee('Des opérations de même libellé ont changé pendant l’enregistrement : rien n’a été enregistré. Validez de nouveau.');
+        // No line changed between the two looks of the entry: it does what it announced, and nothing else.
+        $page->call('add')->assertHasNoErrors()
+            ->assertSee('Dépense enregistrée sur « Compte joint », classée en « Alimentation › Courses ». 2 autre(s) opération(s) de même libellé ont pris cette catégorie.');
         DB::disconnect('other');
-        $after = $this->committed();
-        $this->assertSame(1, $classified);
-        $this->assertSame(Arr::except($before, 'transactions'), Arr::except($after, 'transactions'));
+        $this->assertSame(['55P03'], $answered);   // lock_not_available
         $lines = fn (): array => DB::table('transactions')->orderBy('amount_cents')->get()->map(fn (object $row) => [(int) $row->amount_cents, ...$this->classified(Transaction::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($row->id))])->all();
-        $this->assertSame([[-3500, 'Restaurants et cafés', 'manual'], [-1200, null, null]], $lines());
+        $this->assertSame([[-3500, 'Courses', 'learned'], [-1200, 'Courses', 'learned'], [-840, 'Courses', 'manual']], $lines());
 
-        // Validated again: no line would change any more, two had been announced. Said first, then done.
-        $page->call('add')->assertHasErrors('entry.category')->assertSee('Aucune autre opération ne changera, contrairement à ce qui était annoncé. Validez de nouveau pour l’enregistrer.');
-        $this->assertSame($after, $this->committed());
-        $page->call('add')->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Compte joint », classée en « Alimentation › Courses ».')->assertDontSee('autre(s) opération(s)');
-        $this->assertSame([[-3500, 'Restaurants et cafés', 'manual'], [-1200, null, null], [-840, 'Courses', 'manual']], $lines());
+        // A member who classified the line before the entry was validated is another matter: what the form said is
+        // no longer what the entry does — two choices made by hand that differ teach nothing (R-18) —, and it says so
+        // before anything is written.
+        $next = $this->entry()->set('entry.label', 'Krapotin Exemple')->assertSet('announced', [0, 0, 0]);
+        $other = Transaction::factory()->on($this->joint)->create(['booked_on' => '2026-03-03', 'amount_cents' => -700, 'label' => 'Krapotin Exemple']);
+        $before = $this->committed();
+        $next->call('add')->assertHasErrors('entry.category')->assertSee('1 autre(s) opération(s) de même libellé prendront cette catégorie. Validez de nouveau pour l’enregistrer.');
+        $this->assertSame($before, $this->committed());
+        DB::table('transactions')->where('id', $other->id)->update(['category_id' => $this->restaurants->id, 'category_source' => 'manual']);
+        $before = $this->committed();
+        $next->call('add')->assertHasErrors('entry.category')->assertSee('Aucune autre opération ne changera, contrairement à ce qui était annoncé. Validez de nouveau pour l’enregistrer.');
+        $this->assertSame($before, $this->committed());
+        $next->call('add')->assertHasNoErrors()->assertSee('Dépense enregistrée sur « Compte joint », classée en « Alimentation › Courses ».')->assertDontSee('autre(s) opération(s)');
+        $this->assertSame([-700, 'Restaurants et cafés', 'manual'], [(int) DB::table('transactions')->where('id', $other->id)->value('amount_cents'), ...$this->classified($other)]);
     }
 
     public function test_only_an_entry_with_a_category_gives_way_and_only_while_it_is_written(): void
