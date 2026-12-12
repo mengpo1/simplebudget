@@ -143,6 +143,41 @@ class RegisterViewsTest extends TestCase
     }
 
     /**
+     * Two choices made by hand on the current account of Alice, each for money going one way (R-18): money spent
+     * under « Krapotin Exemple » classified as income, money received under « Zorglub Exemple » classified as an
+     * expense — a refund (R-19).
+     */
+    private function teachBothWays(): void
+    {
+        $spent = $this->line($this->alice, $this->courant, -1000, 'Krapotin Exemple');
+        $spent->categorise($this->common('work.salary'));
+        $received = $this->line($this->alice, $this->courant, 700, 'Zorglub Exemple');
+        $received->categorise($this->common('food.groceries'));
+        $this->assertSame([['Salaire', 'manual'], ['Courses', 'manual']], [$this->stored($spent), $this->stored($received)]);
+    }
+
+    /**
+     * Alice enters a line on her current account and leaves its category to the rules. Nothing is said beforehand of
+     * how it will count, and nothing is asked: it is validated once (DESIGN.md §4.2). It writes its own line, and
+     * changes no other.
+     *
+     * @return array{0: Testable, 1: array{0: int, 1: ?string, 2: ?string, 3: TransactionNature}} the answer of the page, and the line as the database keeps it — its amount in whole cents with its sign, its category and the provenance of it — with how it counts for Alice (R-19)
+     */
+    private function leftToTheRules(string $type, string $amount, string $label): array
+    {
+        $before = $this->written()[0];
+        $known = array_column($before, 'id');
+        $page = $this->register($this->alice, ['saisir' => '1'])->set('entry.account', $this->courant->id)->set('entry.type', $type)->set('entry.amount', $amount)->set('entry.label', $label)
+            ->assertSet('entry.category', '')->assertDontSee('Sous une catégorie de')
+            ->call('add')->assertHasNoErrors();
+        $this->assertSame($before, array_values(array_filter($this->written()[0], fn (array $row) => in_array($row['id'], $known, true))));
+        $row = DB::table('transactions')->whereNotIn('id', $known)->sole();
+        $line = Transaction::query()->withNature()->findOrFail($row->id);
+
+        return [$page, [$row->amount_cents, ...$this->stored($line), $line->nature()]];
+    }
+
+    /**
      * @return list<string>
      */
     private function labels(Testable $page): array
@@ -1016,6 +1051,63 @@ class RegisterViewsTest extends TestCase
         $this->assertSame([2, 1], [substr_count($rows, '<span class="badge">Remboursement</span>'), substr_count($rows, '<span class="badge">Revenu</span>')]);
         // Closed, the form says nothing of a category left in the state of the page.
         $this->register($this->alice)->set('entry.type', 'income')->set('entry.category', $groceries->id)->assertDontSee($refund);
+    }
+
+    public function test_an_expense_that_learns_a_category_of_income_is_said_to_be_an_income_made_smaller(): void
+    {
+        $less = 'Sous une catégorie de revenus, de l’argent dépensé diminue les revenus de cette catégorie, et n’est pas compté dans les dépenses.';
+        $this->teachBothWays();
+
+        // Money spent under the label whose money spent was classified as income, typed as an expense and left to the
+        // rules: it learns that choice, made for money going the same way (R-18), and so counts as income, which it
+        // makes smaller (R-19). The message names the category learnt, where it comes from, and what the line is.
+        [$page, $wrote] = $this->leftToTheRules('expense', '5', 'Krapotin Exemple');
+        $said = 'Revenu négatif enregistré sur « Courant Alice », classé en « Revenus d\'activité › Salaire » (auto, d’après vos choix). '.$less;
+        $page->assertSet('notice', $said)->assertSee($said)->assertDontSee('Dépense enregistrée');
+        // 5 € spent are 500 cents out: the category changes how the line counts, never its amount nor its sign.
+        $this->assertSame([-500, 'Salaire', 'learned', TransactionNature::Income], $wrote);
+    }
+
+    public function test_an_entry_learns_nothing_from_a_choice_made_for_money_going_the_other_way(): void
+    {
+        $this->teachBothWays();
+
+        // Money received under the label taught for money spent: that choice teaches it nothing (R-18). Left without
+        // a category, the line counts by its sign (R-19) — an income, said as such; no category is named, no provenance.
+        [$page, $wrote] = $this->leftToTheRules('income', '6', 'Krapotin Exemple');
+        $said = 'Revenu enregistré sur « Courant Alice ».';
+        $page->assertSet('notice', $said)->assertSee($said)->assertDontSee('Revenu négatif enregistré')->assertDontSee('d’après vos choix');
+        $this->assertSame([600, null, null, TransactionNature::Income], $wrote);
+
+        // The reverse: money spent under the label taught for money received is not classified as the refund was. An expense.
+        [$page, $wrote] = $this->leftToTheRules('expense', '4', 'Zorglub Exemple');
+        $said = 'Dépense enregistrée sur « Courant Alice ».';
+        $page->assertSet('notice', $said)->assertSee($said)->assertDontSee('Remboursement enregistré')->assertDontSee('d’après vos choix');
+        $this->assertSame([-400, null, null, TransactionNature::Expense], $wrote);
+
+        // Both labels were taught, each for the way its money went: entered that way, the same amounts of money learn.
+        $this->assertSame([-600, 'Salaire', 'learned', TransactionNature::Income], $this->leftToTheRules('expense', '6', 'Krapotin Exemple')[1]);
+        $this->assertSame([400, 'Courses', 'learned', TransactionNature::Expense], $this->leftToTheRules('income', '4', 'Zorglub Exemple')[1]);
+    }
+
+    public function test_an_entry_of_a_nil_amount_learns_nothing_and_is_said_to_be_nil(): void
+    {
+        $said = 'Opération de montant nul enregistrée sur « Courant Alice ».';
+        $this->teachBothWays();
+
+        // A nil amount follows nothing (R-18) and counts nowhere (R-19), whichever way it is typed and whatever its
+        // label taught: it is left without a category, and said to be what it is — neither an expense nor an income.
+        [$page, $wrote] = $this->leftToTheRules('expense', '0', 'Krapotin Exemple');
+        $page->assertSet('notice', $said)->assertSee($said)->assertDontSee('Dépense enregistrée')->assertDontSee('Revenu négatif enregistré')->assertDontSee('d’après vos choix');
+        $this->assertSame([0, null, null, TransactionNature::Nil], $wrote);
+
+        [$page, $wrote] = $this->leftToTheRules('income', '0,00', 'Zorglub Exemple');
+        $page->assertSet('notice', $said)->assertSee($said)->assertDontSee('Revenu enregistré')->assertDontSee('Remboursement enregistré')->assertDontSee('d’après vos choix');
+        $this->assertSame([0, null, null, TransactionNature::Nil], $wrote);
+
+        // Both labels were taught: typed the same way, an amount that is not nil learns.
+        $this->assertSame([-1, 'Salaire', 'learned', TransactionNature::Income], $this->leftToTheRules('expense', '0,01', 'Krapotin Exemple')[1]);
+        $this->assertSame([1, 'Courses', 'learned', TransactionNature::Expense], $this->leftToTheRules('income', '0,01', 'Zorglub Exemple')[1]);
     }
 
     public function test_a_line_never_counts_another_way_than_the_form_warned(): void

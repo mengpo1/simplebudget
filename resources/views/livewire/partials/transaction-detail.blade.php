@@ -33,7 +33,7 @@
                 @if ($line->category) <span class="hint">{{ $line->category_source->label() }}</span> @endif
                 {{-- What is typed here finds a category, as in the row; the whole list is one click away. --}}
                 <span class="detail-pick">
-                    <input id="detail-category" type="search" wire:model.live.debounce.250ms="categorySearch.{{ $line->id }}" wire:keydown.enter="pick('{{ $line->id }}')" placeholder="Chercher une catégorie" autocomplete="off">
+                    <input id="detail-category" type="search" wire:model.live.debounce.250ms="categorySearch.{{ $line->id }}" wire:keydown.enter="pick('{{ $line->id }}')" placeholder="Chercher une catégorie" autocomplete="off" maxlength="80">
                     <button type="button" class="secondary" wire:click="startCategorising('{{ $line->id }}')">Toute la liste</button>
                 </span>
                 @if ($chooser !== null && $chooser['line']->id === $line->id)

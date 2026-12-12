@@ -374,6 +374,32 @@ class UncategorisedQueueTest extends TestCase
             ->assertSee('Proposition')->assertDontSee('Projet secret')->assertSet("picked.{$zed}", null);
     }
 
+    public function test_a_category_learnt_from_a_choice_made_on_the_joint_account_is_not_put_forward_as_a_choice_of_the_reader(): void
+    {
+        // Bob classifies a line of the joint account by hand, removes it, records another line of the label there —
+        // no choice teaches it then —, and brings the first one back: the second is left without a category, while
+        // the rules now give « Courses » to any line of the label, on the private account of Alice too.
+        $chosen = $this->line($this->bob, $this->joint, 'ZED BOUTIQUE', -1000);
+        $this->chosen($this->bob, $chosen, $this->common('food.groceries'));
+        $chosen->delete();
+        $left = $this->line($this->bob, $this->joint, 'ZED BOUTIQUE', -400);
+        Transaction::withTrashed()->findOrFail($chosen->id)->restore();
+        $this->assertSame([['food.groceries', 'manual'], [null, null]], [$this->stored($chosen), $this->stored($left)]);
+        $out = self::group('ZED BOUTIQUE', -1);
+        $proposal = 'Proposition : vous avez déjà choisi cette catégorie';
+
+        // Neither Alice nor Bob chose anything for the label on a private account: nothing is put forward to them.
+        foreach ([$this->alice, $this->bob] as $reader) {
+            $this->queue($reader)->assertSee('ZED BOUTIQUE')->assertSet("picked.{$out}", null)->assertDontSee($proposal)->assertDontSee('seront classée(s)');
+        }
+
+        // Once Alice makes that choice on her private account, it is put forward to her — and to her alone.
+        $this->chosen($this->alice, $this->line($this->alice, $this->courant, 'ZED BOUTIQUE', -2000), $this->common('food.groceries'));
+        $this->queue($this->alice)->assertSet("picked.{$out}", $this->common('food.groceries')->id)->assertSee($proposal);
+        $this->queue($this->bob)->assertSet("picked.{$out}", null)->assertDontSee($proposal);
+        $this->assertSame([null, null], $this->stored($left));
+    }
+
     public function test_a_group_that_changed_since_it_was_told_is_told_again_before_anything_is_written(): void
     {
         $first = $this->line($this->alice, $this->courant, 'ZED BOUTIQUE', -1000);

@@ -6,7 +6,6 @@ use App\Models\Category;
 use App\Models\Transaction;
 use DomainException;
 use Illuminate\Database\DeadlockException;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use PDOException;
 
@@ -48,22 +47,28 @@ final class Choice
      * none, and tells what it did. To be called in a transaction: writing() or trying().
      *
      * A line that was not there at the first look — somebody recorded it meanwhile — cannot be said to have
-     * changed: when the rules changed a line that was not looked at, nothing is written (MOVED).
+     * changed: when the rules changed a line that was not looked at, nothing is written (MOVED). Nor is anything
+     * written when lines chosen because they had no category — a group of the lines to classify — have one once
+     * they are held: somebody classified them meanwhile, and their choice is not undone unsaid.
      *
      * @param  iterable<Transaction>  $lines
+     * @param  bool  $unclassified  the lines are chosen for having no category
      * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, changed: list<string>} how many lines were chosen; what became of the other lines; every line whose category or provenance changed
      */
-    public static function make(iterable $lines, ?Category $category): array
+    public static function make(iterable $lines, ?Category $category, bool $unclassified = false): array
     {
         $lines = collect($lines);
         $ids = $lines->map(fn (Transaction $line) => $line->id)->unique()->values()->all();
-        $keys = $lines->map(fn (Transaction $line) => (string) $line->label_key)->filter()->unique()->values()->all();
+        $keys = $lines->map(fn (Transaction $line) => (string) $line->label_key)->filter(fn (string $key) => $key !== '')->unique()->values()->all();
 
-        return DB::transaction(function () use ($lines, $ids, $keys, $category) {
+        return DB::transaction(function () use ($lines, $ids, $keys, $category, $unclassified) {
             Categorizer::hold($keys, $ids);
-            $states = fn () => Transaction::query()->where(fn (Builder $seen) => $seen->whereIn('label_key', $keys)->orWhereIn('id', $ids))
-                ->toBase()->get(['id', 'category_id', 'category_source'])->keyBy('id');
+            // What the choice may write, and nothing else: the lines it holds.
+            $states = fn () => Categorizer::reach($keys, $ids)->toBase()->get(['id', 'category_id', 'category_source'])->keyBy('id');
             $before = $states();
+            if ($unclassified && $before->only($ids)->contains(fn (object $was) => $was->category_id !== null)) {
+                throw new DomainException(self::MOVED);
+            }
             $followed = Transaction::choose($lines, $category);
 
             $others = self::NONE;

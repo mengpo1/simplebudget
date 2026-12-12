@@ -234,6 +234,50 @@ class RegisterCategorisingTest extends TestCase
         );
     }
 
+    public function test_lines_ticked_and_given_back_to_the_rules_are_told_and_done_as_such_and_not_as_choices_made_by_hand(): void
+    {
+        // A label of which one line was classified by hand, which the other followed; another of which two were.
+        [$byHand, $followed] = [$this->line($this->courant, 'ZED BOUTIQUE'), $this->line($this->courant, 'ZED BOUTIQUE')];
+        $byHand->categorise($this->common('food.restaurants'));
+        [$first, $second] = [$this->line($this->courant, 'ATELIER QUARTZ'), $this->line($this->courant, 'ATELIER QUARTZ')];
+        $first->categorise($this->common('food.groceries'));
+        $second->categorise($this->common('food.groceries'));
+        $this->assertSame([['food.restaurants', 'manual'], ['food.restaurants', 'learned']], [$this->stored($byHand), $this->stored($followed)]);
+        $byHandToo = 'Chaque opération cochée devient un choix fait à la main.';
+
+        // A category chosen for the lines ticked makes each of them a choice made by hand, and the page says so.
+        $page = $this->register($this->alice)->set('selected', [$byHand->id])->set('bulkCategory', $this->common('food.groceries')->id)->assertSee($byHandToo);
+
+        // Given back to the rules, the only choice made by hand for the label is no more: the line is left without
+        // a category, and so is the one that followed it. No choice is made by hand, and the page does not say one is.
+        $page->set('bulkCategory', 'rules')
+            ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées.')
+            ->assertDontSee($byHandToo);
+        $page->call('categoriseSelected')->assertHasNoErrors()
+            ->assertSet('notice', '1 opération(s) rendue(s) aux règles automatiques. 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
+        $this->assertSame([[null, null], [null, null]], [$this->stored($byHand), $this->stored($followed)]);
+
+        // A line given back to the rules while another choice made by hand still teaches its label is classified by
+        // them at once, in the same category: no other line changes, and that is said.
+        $page->set('selected', [$first->id])->set('bulkCategory', 'rules')
+            ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. Aucune autre opération ne changera.')->assertDontSee($byHandToo);
+        $page->call('categoriseSelected')->assertHasNoErrors()->assertSet('notice', '1 opération(s) rendue(s) aux règles automatiques.');
+        $this->assertSame([['food.groceries', 'learned'], ['food.groceries', 'manual']], [$this->stored($first), $this->stored($second)]);
+    }
+
+    public function test_a_label_whose_key_is_a_single_zero_is_classified_like_any_other(): void
+    {
+        [$line, $other] = [$this->line($this->courant, '0'), $this->line($this->courant, '0')];
+        $this->assertSame(['0', '0'], DB::table('transactions')->whereIn('id', [$line->id, $other->id])->pluck('label_key')->all());
+
+        // The other line of the label follows, and is told to: the key « 0 » is a key like any other.
+        $page = $this->register($this->alice)->set("categorySearch.{$line->id}", 'courses')
+            ->assertSee('1 autre(s) opération(s) de même libellé prendront cette catégorie.');
+        $page->call('pick', $line->id)->assertHasNoErrors()
+            ->assertSet('notice', 'Opération classée en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont pris cette catégorie.');
+        $this->assertSame([['food.groceries', 'manual'], ['food.groceries', 'learned']], [$this->stored($line), $this->stored($other)]);
+    }
+
     public function test_the_lines_a_choice_changed_are_listed_to_their_reader_only(): void
     {
         $mine = $this->line($this->courant, 'ZED BOUTIQUE');

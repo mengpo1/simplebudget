@@ -363,7 +363,7 @@
                                     <span @class(['pick', 'open' => $chooser !== null && $chooser['line']->id === $line->id && ! $open])>
                                         <label for="category-of-{{ $line->id }}" @class(['from-720', 'cat', 'none' => $line->category === null]) title="{{ $line->category ? 'Catégorie '.$line->category_source->label().' : la changer' : 'Choisir une catégorie' }}">{{ $line->category?->path() ?? 'À catégoriser' }}</label>
                                         <input id="category-of-{{ $line->id }}" type="search" class="cat-search" wire:model.live.debounce.250ms="categorySearch.{{ $line->id }}" wire:keydown.enter="pick('{{ $line->id }}')"
-                                            placeholder="Chercher une catégorie" autocomplete="off" aria-label="Catégorie de l'opération du {{ $named }} : chercher pour la changer, Entrée pour valider la première trouvée">
+                                            placeholder="Chercher une catégorie" autocomplete="off" maxlength="80" aria-label="Catégorie de l'opération du {{ $named }} : {{ $line->category?->path() ?? 'À catégoriser' }}. Chercher pour la changer, Entrée pour valider la première trouvée">
                                         @if ($line->category && $line->category_source->value !== 'manual') <span class="hint wide-only">auto</span> @endif
                                     </span>
                                     <label for="category-of-{{ $line->id }}" @class(['under-720', 'todo' => $line->category === null])>{{ $line->category?->name ?? 'À catégoriser' }}</label>
@@ -497,10 +497,10 @@
                     @if ($bulkTold === null)
                         Ce que ce choix fera sera dit à la validation, avant tout enregistrement.
                     @else
-                        {{ $bulkTold }}@if (! str_contains($bulkTold, 'autre(s)')) Aucune autre opération ne changera.@endif
+                        {{ $bulkTold }}
                     @endif
                     @if ($bulkLeft > 0) {{ $bulkLeft }} laissée(s) : cette catégorie n'y est pas utilisable. @endif
-                    Chaque opération cochée devient un choix fait à la main.
+                    @if ($bulkCategory !== 'rules') Chaque opération cochée devient un choix fait à la main. @endif
                 @elseif ($bulkCategory !== '')
                     Aucune opération cochée ne peut prendre cette catégorie.
                 @endif

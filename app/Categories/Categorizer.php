@@ -145,9 +145,9 @@ final class Categorizer
      * label, or selections that overlap, then wait for each other — instead of each holding what the other asks
      * for, which the database ends by giving one of them up. To be called first in the transaction that writes.
      *
-     * Held: the lines the current user sees of these label keys — every line whose category the rules decide,
-     * when no key is given — and these lines; then the accounts of all of them, and these accounts. A change of
-     * one line, anywhere else, comes in the same order: the line, then its account (Detector::due()).
+     * Held: the lines the choice reaches (reach()) — every line whose category the rules decide, when no key is
+     * given — and these lines; then the accounts of all of them, and these accounts. A change of one line,
+     * anywhere else, comes in the same order: the line, then its account (Detector::due()).
      *
      * @param  list<string>|null  $keys
      * @param  list<string>  $lineIds  lines chosen, whatever their label
@@ -155,10 +155,32 @@ final class Categorizer
      */
     public static function hold(?array $keys, array $lineIds = [], array $accountIds = []): void
     {
-        $lines = $keys === null ? self::unchosen() : Transaction::query()->where(fn ($held) => $held
-            ->whereIn('label_key', array_values(array_filter($keys, fn (string $key) => $key !== '')))->orWhereIn('id', $lineIds));
+        $lines = $keys === null ? self::unchosen() : self::reach($keys, $lineIds, $accountIds);
         $held = $lines->reorder('id')->lock('for no key update')->toBase()->pluck('account_id')->all();
         DB::table('accounts')->whereIn('id', array_values(array_unique([...$held, ...$accountIds])))->orderBy('id')->lock('for no key update')->pluck('id');
+    }
+
+    /**
+     * The lines a choice made for these lines may write: the lines chosen, and the lines of these label keys the
+     * current user sees where the choice teaches — on private accounts alone when every line chosen is on a
+     * private account: such a choice writes nothing on a joint account (recompute()). It holds and looks at
+     * nothing there either, so that nobody else waits for, or is told anything of, a choice they cannot see.
+     *
+     * @param  list<string>  $keys
+     * @param  list<string>  $lineIds  lines chosen, whatever their label
+     * @param  list<string>  $accountIds  accounts a line is chosen on that is not recorded yet
+     * @return Builder<Transaction>
+     */
+    public static function reach(array $keys, array $lineIds = [], array $accountIds = []): Builder
+    {
+        $keys = array_values(array_filter($keys, fn (string $key) => $key !== ''));
+        $jointToo = Account::query()->whereNotNull('household_id')->where(fn ($chosenOn) => $chosenOn
+            ->whereIn('id', $accountIds)->orWhereIn('id', DB::table('transactions')->whereIn('id', $lineIds)->select('account_id')))->exists();
+
+        return Transaction::query()->where(fn ($reached) => $reached
+            ->where(fn ($sameLabel) => $sameLabel->whereIn('label_key', $keys)
+                ->when(! $jointToo, fn ($private) => $private->whereIn('account_id', DB::table('accounts')->whereNull('household_id')->select('id'))))
+            ->orWhereIn('id', $lineIds));
     }
 
     /**

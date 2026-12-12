@@ -75,16 +75,17 @@ trait TellsChoices
      *
      * @param  Collection<int, Transaction>  $lines
      * @param  bool  $toldFirst  whether the page tells every such choice before it is validated — the lines ticked, a group —, and not only those that change other lines — one line
+     * @param  bool  $unclassified  whether the lines are chosen for having no category — a group of the lines to classify: should one have a category once held, nothing is written
      * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, changed: list<string>} what Choice::make() did; the lines changed are those the register will list — none beyond LISTED
      */
-    protected function choose(string $place, string $field, Collection $lines, ?Category $category, bool $toldFirst): array
+    protected function choose(string $place, string $field, Collection $lines, ?Category $category, bool $toldFirst, bool $unclassified = false): array
     {
         $for = self::choiceOf($lines, $category);
         $told = ($this->told[$place]['for'] ?? null) === $for ? $this->told[$place]['does'] : null;
         $found = null;
         try {
-            $done = Choice::writing(function () use ($lines, $category, $told, $toldFirst, &$found) {
-                $done = Choice::make($lines, $category);
+            $done = Choice::writing(function () use ($lines, $category, $told, $toldFirst, $unclassified, &$found) {
+                $done = Choice::make($lines, $category, $unclassified);
                 if (self::does($done) !== ($told ?? ($toldFirst ? null : [1, Choice::NONE]))) {
                     $found = self::does($done);
                     throw new DomainException('Told first.');

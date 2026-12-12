@@ -744,7 +744,7 @@ class Transactions extends Component
             'chooser' => $chooser,
             // What the chooser of a line and the bar of the ticked lines tell of the choice they show: null while nothing can be told of it.
             'lineTold' => isset($this->told['line']) ? Choice::said($this->told['line']['does'][1], done: false) : null,
-            'bulkTold' => isset($this->told['bulk']) ? trim(self::classifying($this->told['bulk']['does'][0], $bulk).' '.Choice::said($this->told['bulk']['does'][1], done: false)) : null,
+            'bulkTold' => isset($this->told['bulk']) ? self::classifying($this->told['bulk']['does'][0], $bulk).' '.(Choice::said($this->told['bulk']['does'][1], done: false) ?: 'Aucune autre opération ne changera.') : null,
             'bulkLeft' => $left,
             'bulkReady' => $taking !== null && $taking->isNotEmpty(),
             'crossing' => $this->warned === null ? null : self::CROSSING[$this->warned],

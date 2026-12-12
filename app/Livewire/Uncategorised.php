@@ -85,7 +85,7 @@ class Uncategorised extends Component
             throw ValidationException::withMessages([$field => 'Aucune opération de ce groupe ne peut prendre cette catégorie.']);
         }
         $taking->each(fn (Transaction $line) => Gate::authorize('update', $line->account));
-        $done = $this->choose('group:'.$group, $field, $taking, $category, toldFirst: true);
+        $done = $this->choose('group:'.$group, $field, $taking, $category, toldFirst: true, unclassified: true);
 
         unset($this->picked[$group]);
         $this->notice = self::classifying($done['chosen'], $category, done: true).rtrim(' '.Choice::said($done['others'], done: true)).self::left($left);
@@ -133,8 +133,14 @@ class Uncategorised extends Component
             ];
         }
         $this->tellChoices($shown);
-        // Only what this page shows is kept of what was chosen: a group that is gone leaves nothing behind.
+        // Only what this page shows is kept of what was chosen: a group that is gone leaves nothing behind — but
+        // what was refused of it, which is then said at the top of the page.
         $this->picked = array_intersect_key($this->picked, array_flip(array_column($listed, 'name')));
+        foreach ($this->getErrorBag()->keys() as $field) {
+            if (str_starts_with($field, 'group.') && ! in_array(substr($field, 6), array_column($listed, 'name'), true)) {
+                $this->addError('queue', $this->getErrorBag()->first($field));
+            }
+        }
 
         return view('livewire.uncategorised', [
             'groups' => $groups,
@@ -221,8 +227,9 @@ class Uncategorised extends Component
 
     /**
      * For each group that has lines on a joint account: the category the rules give a line of that label going
-     * that way on a private account of the reader, when they learnt it from choices made by hand (R-18) and it
-     * can be given on a joint account. Read from the choices the reader sees; nothing of anybody else's.
+     * that way on a private account of the reader, when they learnt it from choices made by hand (R-18), the
+     * reader made that choice on a private account of theirs, and it can be given on a joint account. Read from
+     * the choices the reader sees; nothing of anybody else's.
      *
      * @param  Items<int, object>  $groups
      * @param  Items<int, Category>  $categories
@@ -240,13 +247,20 @@ class Uncategorised extends Component
             ->select(DB::raw('distinct transactions.label_key as key, sign(transactions.amount_cents)::int as direction'))->get()
             ->mapWithKeys(fn (object $group) => [self::named($group->key, $group->direction) => true]);
         $learnt = Categorizer::forLines($private, $asked->map(fn (object $group) => [$group->key, $group->direction])->all());
+        // What the reader chose by hand on a private account of theirs for these labels. A choice made on a joint
+        // account teaches the private accounts too: a category learnt from one is not put forward as the reader's.
+        $chosenPrivately = Transaction::query()->where('transactions.category_source', CategorySource::Manual)
+            ->whereIn('transactions.label_key', $asked->pluck('key')->unique()->all())
+            ->whereIn('transactions.account_id', Account::query()->whereNull('household_id')->where('owner_id', auth()->id())->select('id'))->toBase()
+            ->select(DB::raw('distinct transactions.label_key as key, sign(transactions.amount_cents)::int as direction, transactions.category_id'))->get()
+            ->mapWithKeys(fn (object $choice) => [self::named($choice->key, $choice->direction).'|'.$choice->category_id => true]);
 
         $proposed = [];
         foreach ($asked as $at => $group) {
             $name = self::named($group->key, $group->direction);
             [$id, $source] = $learnt[$at];
             $category = $source === CategorySource::Learned ? $categories->firstWhere('id', $id) : null;
-            if ($category !== null && $category->isCommon() && $jointHere->has($name)) {
+            if ($category !== null && $category->isCommon() && $jointHere->has($name) && $chosenPrivately->has($name.'|'.$category->id)) {
                 $proposed[$name] = $category;
             }
         }

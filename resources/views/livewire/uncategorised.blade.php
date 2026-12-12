@@ -61,7 +61,7 @@
                                     </optgroup>
                                 @endforeach
                             </select>
-                            <button type="button" @class(['secondary' => $group['category'] === null]) wire:click="classify(@js($group['key']), {{ $group['direction'] }})">{{ $acting > 1 ? 'Classer les '.$acting.' opérations' : 'Classer l\'opération' }}</button>
+                            <button type="button" @class(['secondary' => $group['category'] === null]) wire:click="classify(@js($group['key']), {{ $group['direction'] }})">{{ $acting > 1 ? 'Classer les '.$acting.' opérations' : 'Classer l\'opération' }}<span class="sr"> du libellé {{ $group['key'] }}</span></button>
                         </div>
                         {{-- What the choice does, before it is made (R-18); where a proposal comes from, without any count. --}}
                         <p class="told" id="told-{{ $group['name'] }}" role="status">

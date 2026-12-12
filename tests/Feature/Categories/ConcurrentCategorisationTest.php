@@ -317,4 +317,30 @@ class ConcurrentCategorisationTest extends TestCase
         $this->assertSame(0, DB::transactionLevel());
         $this->assertSame($before, $this->committed());
     }
+
+    public function test_the_rules_applied_again_to_everything_that_fail_midway_leave_nothing_behind(): void
+    {
+        // Choices the rules have not been applied to yet, so that applying them again writes lines of both accounts.
+        DB::table('transactions')->whereIn('id', [$this->lines['zorglub 1']->id, $this->lines['krapotin 1']->id])->update(['category_id' => $this->groceries->id, 'category_source' => 'manual']);
+        $before = $this->committed();
+        Auth::setUser(User::query()->findOrFail($this->alice->id));
+        $written = 0;
+        DB::listen(function (QueryExecuted $query) use (&$written): void {
+            // The lines of one account are written, with their versions: at those of the other, the database fails.
+            if (str_starts_with($query->sql, 'insert into "transaction_versions"') && ++$written === 2) {
+                throw new RuntimeException('The database failed midway.');
+            }
+        });
+
+        try {
+            Categorizer::recompute();
+            $this->fail('The rules were applied.');
+        } catch (RuntimeException $failed) {
+            $this->assertSame('The database failed midway.', $failed->getMessage());
+        }
+
+        $this->assertSame(2, $written);
+        $this->assertSame(0, DB::transactionLevel());
+        $this->assertSame($before, $this->committed());
+    }
 }

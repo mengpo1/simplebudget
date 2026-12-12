@@ -302,15 +302,32 @@ class Transaction extends Model
      */
     public function mayTake(?Category $category): bool
     {
-        if ($this->kind !== TransactionKind::Ordinary || self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)->inConfirmedTransfer()->exists()) {
+        return self::mayAllTake(new Collection([$this]), $category);
+    }
+
+    /**
+     * Whether every one of these lines may take this category (mayTake()), asked once for all of them: a group of
+     * thousands of lines is not asked about line by line.
+     *
+     * @param  Collection<int, Transaction>  $lines
+     */
+    private static function mayAllTake(Collection $lines, ?Category $category): bool
+    {
+        if ($lines->contains(fn (Transaction $line) => $line->kind !== TransactionKind::Ordinary)) {
             return false;
+        }
+        foreach ($lines->pluck('id')->chunk(5000) as $ids) {
+            if (self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($ids->all())->inConfirmedTransfer()->exists()) {
+                return false;
+            }
         }
         if ($category === null) {
             return true;
         }
-        $account = Account::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($this->account_id);
+        $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($lines->pluck('account_id')->unique()->values()->all());
 
-        return ! $category->isArchived() && Category::withoutGlobalScope(VisibleToCurrentUser::class)->usableOn($account)->whereKey($category->id)->exists();
+        return ! $category->isArchived()
+            && $accounts->every(fn (Account $account) => Category::withoutGlobalScope(VisibleToCurrentUser::class)->usableOn($account)->whereKey($category->id)->exists());
     }
 
     /**
@@ -333,7 +350,7 @@ class Transaction extends Model
             if ($lines->count() !== count($ids)) {
                 throw new DomainException(self::GONE);
             }
-            if ($lines->contains(fn (Transaction $line) => ! $line->mayTake($category))) {
+            if (! self::mayAllTake($lines, $category)) {
                 throw new DomainException('Cette catégorie n’est pas utilisable ici : une opération ordinaire prend une catégorie en service que voient tous ceux qui voient son compte ; un ajustement et une ligne de virement confirmé n’en ont pas.');
             }
             self::categoriseMany($lines, $category?->id, $category === null ? null : CategorySource::Manual);
