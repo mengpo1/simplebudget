@@ -14,7 +14,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * A category of expenses or of income, or a sub-category of one (docs/FINANCE.md R-17).
@@ -110,6 +112,40 @@ class Category extends Model
     public function path(): string
     {
         return $this->parent_id === null ? $this->name : ($this->parent->name ?? '…').' › '.$this->name;
+    }
+
+    /**
+     * Among these categories, those a person means by what was typed, the likeliest first. Each word typed is
+     * in the name of the category or of its parent, whatever the case and the accents. A name that starts with
+     * what was typed comes first, then a name of which a word starts with it, then a name that holds it, then
+     * the sub-categories found by the name of their parent. Among equals: the kind that counts as the money
+     * goes — expenses for money going out —, then the alphabet.
+     *
+     * @param  Collection<int, Category>  $categories  with their parent
+     * @return Collection<int, Category>
+     */
+    public static function matching(Collection $categories, string $typed, int $cents = 0): Collection
+    {
+        $plain = fn (string $text): string => Str::lower(Str::ascii($text));
+        $words = preg_split('/\s+/', $plain(trim($typed)), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        if ($words === []) {
+            return new Collection;
+        }
+
+        return $categories->map(function (Category $category) use ($plain, $words, $cents) {
+            [$name, $path] = [$plain($category->name), $plain($category->path())];
+            if (array_filter($words, fn (string $word) => ! str_contains($path, $word)) !== []) {
+                return null;
+            }
+            $rank = match (true) {
+                str_starts_with($name, implode(' ', $words)) => 0,
+                preg_match('/(^|[^a-z0-9])'.preg_quote($words[0], '/').'/', $name) === 1 => 1,
+                str_contains($name, $words[0]) => 2,
+                default => 3,
+            };
+
+            return [$category, [$rank, (int) ($cents !== 0 && ($category->kind === CategoryKind::Expense) !== ($cents < 0)), $path]];
+        })->filter()->sortBy(fn (array $found) => $found[1])->map(fn (array $found) => $found[0])->values();
     }
 
     /**

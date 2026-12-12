@@ -413,6 +413,20 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     proxy et dans l'historique du navigateur. « Aucune donnée bancaire dans les journaux » (§1) vaut pour le
     journal de l'application, pas pour les journaux d'accès : ne jamais en transmettre un sans l'avoir relu.
     `Referrer-Policy: same-origin` empêche qu'une telle adresse parte vers un autre site ;
+  - catégorisation (UX-03, AD-034) : la file « À catégoriser » (`/transactions/a-categoriser`) lit les
+    opérations à travers le même filtre de visibilité que le registre — nombres, totaux, dates et comptes
+    d'un groupe ne portent que sur ce que voit son lecteur (`UncategorisedQueueTest`). Après un choix, la
+    session garde les identifiants des opérations qu'il a modifiées (5 000 au plus, jusqu'au choix suivant ;
+    ni montant ni libellé), relus à travers ce filtre : un identifiant glissé là ne montre rien de plus. Ce
+    qu'une page a annoncé d'un choix est un état verrouillé, que le navigateur ne peut pas écrire
+    (`ForgedLivewireStateTest`). Les nombres des avertissements d'une catégorie de l'autre genre (R-19) et
+    des catégories archivées perdues, annoncés avant un choix puis redits après, ne comptent que les
+    opérations que voit la personne ; les opérations privées d'un autre membre n'y entrent pas et ne sont
+    pas écrites (`CrossingWarningsTest`). Limites : chaque annonce fait le choix dans une transaction annulée, et en
+    prend les verrous le temps de l'essai, un quart de seconde d'attente au plus ; un membre peut ainsi
+    retarder d'autant, ou faire refuser, le choix d'un autre sur les opérations qu'ils voient tous deux ;
+    comme les actions d'avant le lot, une action de ces écrans appelée sans ses arguments répond par une
+    erreur 500, pour un membre connecté seulement et sans rien révéler ;
   - journaux : bornés dans `compose.production.yaml` seulement ; `compose.yaml` (développement, CI) garde le
     comportement de Docker, sans rotation ;
   - en-têtes de sécurité : posés par l'application, donc absents des fichiers que le serveur web sert

@@ -118,14 +118,18 @@ Menu « Comptes ». Un compte représente un compte bancaire réel : il porte se
 Menu « Opérations » : c'est le registre, la liste de toutes les opérations des comptes que vous voyez.
 
 - **Onglets.** « Toutes », « À catégoriser », « Virements à confirmer », « Charges fixes », « Datées dans
-  le futur » : chacun ouvre la même liste, déjà filtrée, ou la page des virements. « À catégoriser » et
-  « Virements à confirmer » portent le nombre de ce qui attend une décision de votre part.
+  le futur » : chacun ouvre la même liste, déjà filtrée, la file des opérations à catégoriser (§5) ou la
+  page des virements. « À catégoriser » et « Virements à confirmer » portent le nombre de ce qui attend une
+  décision de votre part.
 - **Saisie rapide.** Bouton « Saisir », en haut de la page (sur tablette et téléphone, le « + » de la barre
   du bas y mène aussi, sans les filtres en cours) : il ouvre le bloc « Nouvelle opération » — « Type »
   (« Dépense », « Revenu » ou « Virement »), « Date », « Compte », « Montant », « Libellé », « Catégorie
   (facultative) », puis « Ajouter ». Le montant se saisit sans signe : le sens vient du type. Le bloc reste
   ouvert, avec le type, la date et le compte, pour l'opération suivante ; « Fermer » le replie. Sans
-  catégorie, l'opération est classée automatiquement d'après son libellé, quand c'est possible. Une
+  catégorie, l'opération est classée automatiquement d'après son libellé, quand c'est possible : le message
+  d'enregistrement nomme alors la catégorie donnée et d'où elle vient (« auto, d'après vos choix » ou « auto,
+  dictionnaire »), et, si elle est de l'autre genre — une somme reçue classée en dépense, par exemple —, ce
+  que l'opération est réellement (« Remboursement »). Une
   catégorie choisie ici est un choix fait à la main (§5) : le bloc dit, avant « Ajouter », ce qu'il fera aux
   autres opérations de même libellé — combien « prendront cette catégorie », combien « seront classées
   autrement ou redeviendront non catégorisées » quand vous aviez déjà choisi à la main une autre catégorie
@@ -262,17 +266,61 @@ Menu « Catégories » pour gérer la liste ; le classement des opérations se f
 
 - **Catégories et sous-catégories.** Deux niveaux, pas plus ; chaque catégorie est de « Dépenses » ou de
   « Revenus ». Une opération porte une seule catégorie, ou aucune : elle est alors « Non catégorisée ».
-  Une liste de départ est fournie. Vous pouvez créer (« Nouvelle catégorie »), « Renommer » et
-  « Archiver » : une catégorie archivée n'est plus proposée, et les opérations qui la portent la gardent.
-  Une catégorie ne se supprime pas.
+  Une liste de départ est fournie. L'écran « Catégories » les liste par genre, chaque catégorie suivie de
+  ses sous-catégories, avec une pastille « Commune » ou « Privée ». Vous pouvez créer (« Nouvelle
+  catégorie », qui déplie le formulaire), « Renommer » et « Archiver » : une catégorie archivée n'est plus
+  proposée, et les opérations qui la portent la gardent ; « Montrer aussi les catégories archivées » les
+  montre, avec « Remettre en service ». Une catégorie ne se supprime pas.
 - **Privées et communes.** Une catégorie « Commune au foyer » est vue et modifiable par tous les membres :
   c'est la seule utilisable sur un compte joint. Une catégorie « Privée » n'est vue que de vous et ne sert
   que sur vos comptes privés.
-- **Choix à la main.** Cliquez sur la catégorie de la ligne (ou sur « À catégoriser ») et choisissez ; sur
-  téléphone, la catégorie se change dans le détail de la ligne (bouton « … »). Pour plusieurs lignes :
-  cochez-les, choisissez la catégorie dans la barre de sélection, puis « Catégoriser ». Une catégorie
-  choisie à la saisie d'une opération est aussi un choix fait à la main. Un choix fait à la main n'est
-  jamais remplacé automatiquement.
+- **Choix à la main, depuis une ligne.** Cliquez (ou touchez) la catégorie de la ligne — ou « À
+  catégoriser » : un champ de recherche s'ouvre. Tapez quelques lettres : la première catégorie trouvée est
+  proposée par un bouton « Classer en « … » », avec ce que ce choix fera aux autres opérations de même
+  libellé ; cliquez-le, ou appuyez sur « Entrée ». Les autres catégories trouvées suivent ; sans rien taper,
+  « Entrée » ouvre toute la liste, catégories et sous-catégories. Le détail d'une ligne (bouton « … ») porte
+  la même recherche. Seules les catégories utilisables sur le compte de la ligne sont proposées.
+- **Plusieurs lignes.** Cochez-les, choisissez la catégorie dans la barre de sélection, puis
+  « Catégoriser » : chaque opération cochée devient un choix fait à la main. Une catégorie choisie à la
+  saisie d'une opération est aussi un choix fait à la main. Un choix fait à la main n'est jamais remplacé
+  automatiquement.
+- **File « À catégoriser ».** L'onglet « À catégoriser » regroupe vos opérations sans catégorie par libellé
+  et par sens — les sorties et les entrées d'argent d'un même libellé forment deux groupes —, du groupe le
+  plus nombreux au plus rare. Chaque groupe donne son nombre d'opérations, leur montant total, leurs dates et
+  leurs comptes ; « voir » les liste. Choisissez la catégorie du groupe, puis « Classer les N opérations » :
+  chacune devient un choix fait à la main. Une catégorie privée ne va qu'aux opérations de vos comptes
+  privés : celles d'un compte joint sont laissées, et le message le dit. Une catégorie n'est proposée
+  d'avance que dans un cas — vous l'avez déjà choisie pour ce libellé sur l'un de vos comptes privés — ;
+  elle n'est proposée qu'à vous, et rien n'est classé tant que vous ne validez pas. « Voir ces opérations
+  une à une » rouvre la liste du registre.
+- **Annonce et résultat.** Avant d'enregistrer, l'écran dit ce que votre choix fera aux autres opérations
+  de même libellé, en trois cas jamais additionnés : celles qui « prendront cette catégorie », celles qui
+  « seront classées autrement ou redeviendront non catégorisées » (deux choix différents faits à la main
+  pour un même libellé n'enseignent plus rien) et celles qui « garderont leur catégorie », seule la
+  provenance de leur classement changeant. Rien n'est enregistré qui n'ait été annoncé : si ces opérations
+  ont changé entre-temps, rien n'est écrit, l'annonce est mise à jour et il faut valider de nouveau. Il en
+  va de même si quelqu'un d'autre modifie au même instant ces opérations ou leur compte : rien n'est écrit,
+  et l'écran vous demande de valider de nouveau ; dans la file, un groupe qu'une autre personne vient de
+  classer n'est pas classé une seconde fois. Après l'enregistrement, le message donne les mêmes trois
+  nombres, et « Voir les N opération(s) modifiée(s) » liste les opérations que ce choix a changées.
+- **Catégorie de l'autre genre.** Vous pouvez classer une somme reçue sous une catégorie de dépenses, ou une
+  somme payée sous une catégorie de revenus — depuis une ligne, pour des lignes cochées ou pour un groupe de
+  la file. Avant d'enregistrer, un avertissement placé sous la catégorie choisie dit combien d'opérations
+  sont concernées et ce qu'elles deviennent : une entrée d'argent sous une catégorie de dépenses « compte
+  comme un remboursement », qui diminue les dépenses de la catégorie et n'est pas un revenu ; une sortie
+  d'argent sous une catégorie de revenus « diminue les revenus de la catégorie » et n'est pas comptée dans
+  les dépenses ; une opération de montant nul « ne compte dans aucun total ». Seules les opérations
+  concernées sont comptées : si vous cochez des entrées et des sorties, chaque phrase donne son propre
+  nombre. Si l'avertissement n'a pas encore été affiché — vous cliquez une catégorie dans la liste entière —
+  ou ne vaut plus, rien n'est enregistré : il s'affiche, et vous validez de nouveau. Le message d'après
+  reprend les mêmes phrases.
+- **Catégorie archivée.** Une opération garde la catégorie archivée qu'elle porte. « Classer automatiquement
+  » ne la lui retire pas ; il ne la remplace que si vos choix ou le dictionnaire désignent une catégorie en
+  service. Rendre aux règles (« Automatique ») des opérations qu'elles classaient déjà ne leur retire pas
+  non plus leur catégorie archivée. Si vous retirez un choix fait à la main sous une catégorie archivée,
+  l'écran vous prévient d'abord : ce choix retiré, cette catégorie ne pourra plus être donnée à l'opération
+  tant qu'elle n'est pas remise en service (écran « Catégories ») ; l'opération prend alors ce que les
+  règles désignent, ou reste « Non catégorisée ».
 - **Règles automatiques.** Vous n'écrivez pas de règles. Classer une opération classe aussi les autres
   opérations de même libellé et de même sens (sortie ou entrée d'argent) que personne n'a classées à la
   main. À défaut de tel choix, un dictionnaire de mots-clés intégré propose une catégorie. Tout est calculé

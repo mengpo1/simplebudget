@@ -69,6 +69,9 @@ class Transaction extends Model
     /** Said on every path that would write a line on a day after today (AD-022). */
     public const NOT_AFTER_TODAY = 'La date d’une opération ne peut pas être postérieure à aujourd’hui : SimpleBudget suit les opérations réelles, pas les prévisions.';
 
+    /** What a choice answers when one of its lines was removed while it waited for its turn. */
+    public const GONE = 'L’une de ces opérations n’existe plus : rien n’a été modifié.';
+
     /** @var array<string, mixed> */
     protected $attributes = ['kind' => TransactionKind::Ordinary->value, 'exceptional' => false];
 
@@ -299,15 +302,33 @@ class Transaction extends Model
      */
     public function mayTake(?Category $category): bool
     {
-        if ($this->kind !== TransactionKind::Ordinary || self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($this->id)->inConfirmedTransfer()->exists()) {
+        return self::mayAllTake([$this], $category);
+    }
+
+    /**
+     * Whether every one of these lines may take this category (mayTake()), asked once for all of them: a group of
+     * thousands of lines is not asked about line by line.
+     *
+     * @param  iterable<Transaction>  $lines
+     */
+    private static function mayAllTake(iterable $lines, ?Category $category): bool
+    {
+        $lines = collect($lines);
+        if ($lines->contains(fn (Transaction $line) => $line->kind !== TransactionKind::Ordinary)) {
             return false;
+        }
+        foreach ($lines->pluck('id')->chunk(5000) as $ids) {
+            if (self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($ids->all())->inConfirmedTransfer()->exists()) {
+                return false;
+            }
         }
         if ($category === null) {
             return true;
         }
-        $account = Account::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($this->account_id);
+        $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->findOrFail($lines->pluck('account_id')->unique()->values()->all());
 
-        return ! $category->isArchived() && Category::withoutGlobalScope(VisibleToCurrentUser::class)->usableOn($account)->whereKey($category->id)->exists();
+        return ! $category->isArchived()
+            && $accounts->every(fn (Account $account) => Category::withoutGlobalScope(VisibleToCurrentUser::class)->usableOn($account)->whereKey($category->id)->exists());
     }
 
     /**
@@ -319,13 +340,27 @@ class Transaction extends Model
      */
     public static function choose(iterable $lines, ?Category $category): int
     {
-        $lines = collect($lines);
-        if ($lines->contains(fn (Transaction $line) => ! $line->mayTake($category))) {
-            throw new DomainException('Cette catégorie n’est pas utilisable ici : une opération ordinaire prend une catégorie en service que voient tous ceux qui voient son compte ; un ajustement et une ligne de virement confirmé n’en ont pas.');
-        }
+        $chosen = collect($lines);
+        $ids = $chosen->map(fn (Transaction $line) => $line->id)->unique()->values()->all();
 
-        return DB::transaction(function () use ($lines, $category) {
-            self::categoriseMany($lines, $category?->id, $category === null ? null : CategorySource::Manual);
+        return DB::transaction(function () use ($chosen, $ids, $category) {
+            // Everything this choice may write is held first, in the order everybody follows (AD-034). The lines
+            // are then read again: what was read before they were held may be older than what is held.
+            Categorizer::hold($chosen->map(fn (Transaction $line) => (string) $line->label_key)->unique()->values()->all(), $ids);
+            $lines = self::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($ids)->get();
+            if ($lines->count() !== count($ids)) {
+                throw new DomainException(self::GONE);
+            }
+            if (! self::mayAllTake($lines, $category)) {
+                throw new DomainException('Cette catégorie n’est pas utilisable ici : une opération ordinaire prend une catégorie en service que voient tous ceux qui voient son compte ; un ajustement et une ligne de virement confirmé n’en ont pas.');
+            }
+            // Given back to the rules, a choice made by hand is taken back. A line the rules already decide has
+            // nothing to take back: they work it out again with the others of its label, and take an archived
+            // category from no line (R-17, R-18).
+            self::categoriseMany(
+                $category === null ? $lines->filter(fn (Transaction $line) => $line->category_source === CategorySource::Manual) : $lines,
+                $category?->id, $category === null ? null : CategorySource::Manual,
+            );
             $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($lines->pluck('account_id')->unique()->all())->get()->keyBy('id');
 
             // Label by label, where the accounts these lines are on teach.

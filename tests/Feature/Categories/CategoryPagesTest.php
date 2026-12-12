@@ -121,7 +121,7 @@ class CategoryPagesTest extends TestCase
         $this->assertNotNull($market->fresh()->archived_at);
         $this->assertNotNull($this->common('food.restaurants')->archived_at);
         $this->assertSame(['Marché du dimanche', 'manual', null], $this->stored($line));
-        $page->set('showArchived', true)->assertSee('Marché du dimanche')->assertSee('(archivée)');
+        $page->set('showArchived', true)->assertSee('Marché du dimanche')->assertSeeHtml('<span class="badge">Archivée</span>');
         // A sub-category brought back brings its category back; the others stay archived.
         $page->call('bringBack', $market->id)->assertHasNoErrors();
         $this->assertSame([null, null], [$market->fresh()->archived_at, $this->common('food')->archived_at]);
@@ -167,18 +167,29 @@ class CategoryPagesTest extends TestCase
         $second = $this->line($this->courant, 'CARTE 09/02/26 LIBRAIRIE EXEMPLE');
         $books = $this->common('leisure.outings');
 
-        // The category the dictionary gave is shown as automatic; a line without category says so, on the button that gives it one.
+        // The category the dictionary gave is shown as automatic; a line without category says so, on what gives it one:
+        // the name of the field in which a category is searched — a column from 720 px, a word of the row below.
         $page = $this->register($this->alice)->assertSee('Alimentation › Courses')->assertSeeHtml('<span class="hint wide-only">auto</span>');
-        $this->assertSame(2, substr_count($page->html(), '>À catégoriser</button>'));
-        $this->assertSame(1, substr_count($page->html(), '>Alimentation › Courses</button>'));
-        // One line corrected in place: the other line of that label follows, and the page says so.
-        $page->set('categorisingId', $first->id)->assertSee('Automatique')
-            ->call('categorise', $first->id, $books->id)->assertHasNoErrors()
-            ->assertSee('Loisirs et vacances › Sorties et culture')->assertSee('1 autre(s) opération(s) de même libellé ont suivi');
+        $this->assertSame(4, substr_count($page->html(), '>À catégoriser</label>'));
+        $this->assertSame(1, substr_count($page->html(), '>Alimentation › Courses</label>'));
+        // One line corrected in place. The other line of that label would follow: nothing is written before the
+        // page has said so, then the choice is made as said, and the page links to the two lines it changed.
+        $page->call('startCategorising', $first->id)->assertSee('Sorties et culture')
+            ->call('categorise', $first->id, $books->id)->assertHasErrors('register')
+            ->assertSee('1 opération(s) seront classée(s) en « Loisirs et vacances › Sorties et culture ». 1 autre(s) opération(s) de même libellé prendront cette catégorie. Validez de nouveau pour l’enregistrer.');
+        $this->assertSame([[null, null, null], [null, null, null]], [$this->stored($first), $this->stored($second)]);
+        $page->call('categorise', $first->id, $books->id)->assertHasNoErrors()
+            ->assertSee('Opération classée en « Loisirs et vacances › Sorties et culture ». 1 autre(s) opération(s) de même libellé ont pris cette catégorie.')
+            ->assertSee('Voir les 2 opération(s) modifiée(s)');
         $this->assertSame(['Sorties et culture', 'manual', null], $this->stored($first));
         $this->assertSame(['Sorties et culture', 'learned', null], $this->stored($second));
-        // The choice given back to the rules: no manual choice is left for that label.
-        $page->call('categorise', $first->id, '')->assertHasNoErrors();
+        // The choice given back to the rules: no manual choice is left for that label, and the line that had learnt
+        // it loses it — said first, as any choice that changes another line.
+        $page->call('categorise', $first->id, '')->assertHasErrors('register')
+            ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées. Validez de nouveau pour l’enregistrer.');
+        $this->assertSame(['Sorties et culture', 'manual', null], $this->stored($first));
+        $page->call('categorise', $first->id, '')->assertHasNoErrors()
+            ->assertSee('Catégorie rendue aux règles automatiques. 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
         $this->assertSame([[null, null, null], [null, null, null]], [$this->stored($first), $this->stored($second)]);
 
         // Filters: a category with its sub-categories, a sub-category, what has no category.

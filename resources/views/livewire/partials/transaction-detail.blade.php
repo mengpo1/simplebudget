@@ -23,23 +23,22 @@
         <dt>Nature</dt>
         <dd>{{ $natureSaid }}</dd>
     </div>
-    <div>
+    {{-- A category that can be changed has a line of its own: the field in which one is searched, and what is found. --}}
+    <div @class(['full' => $categorisable])>
         {{-- The name of the field it is, when there is one. --}}
         <dt>@if ($categorisable)<label for="detail-category">Catégorie</label>@else Catégorie @endif</dt>
         <dd>
             @if ($categorisable)
-                <select id="detail-category" wire:change="categorise('{{ $line->id }}', $event.target.value)">
-                    <option value="" @selected($line->category === null)>{{ $line->category === null ? 'Non catégorisée' : 'Automatique (rendre le choix aux règles)' }}</option>
-                    @foreach ($categoryGroups as $kind => $title)
-                        <optgroup label="{{ $title }}">
-                            {{-- On a joint account, only what every member sees. --}}
-                            @foreach (($choices[$kind] ?? collect())->filter(fn ($option) => $option->isCommon() || ! $line->account->isJoint()) as $option)
-                                <option value="{{ $option->id }}" @selected($line->category_id === $option->id)>{{ $option->path() }}{{ $option->isCommon() ? '' : ' (privée)' }}</option>
-                            @endforeach
-                        </optgroup>
-                    @endforeach
-                </select>
+                <span @class(['todo' => $line->category === null])>{{ $line->category?->path() ?? 'Non catégorisée' }}</span>
                 @if ($line->category) <span class="hint">{{ $line->category_source->label() }}</span> @endif
+                {{-- What is typed here finds a category, as in the row; the whole list is one click away. --}}
+                <span class="detail-pick">
+                    <input id="detail-category" type="search" wire:model.live.debounce.250ms="categorySearch.{{ $line->id }}" wire:keydown.enter="pick('{{ $line->id }}')" placeholder="Chercher une catégorie" autocomplete="off" maxlength="80">
+                    <button type="button" class="secondary" wire:click="startCategorising('{{ $line->id }}')">Toute la liste</button>
+                </span>
+                @if ($chooser !== null && $chooser['line']->id === $line->id)
+                    @include('livewire.partials.category-chooser')
+                @endif
             @else
                 <span class="unknown">Sans catégorie : {{ mb_strtolower($natureSaid) }}</span>
             @endif

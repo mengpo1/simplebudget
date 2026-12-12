@@ -174,12 +174,13 @@ class LayoutTest extends TestCase
             $this->links($page, self::MENU.'/ul[@aria-labelledby="nav-organisation"]//a'),
         );
         // The eleven entries and no other link: « Virements » is no entry (DESIGN.md §2). Its page keeps its address
-        // and is reached from the register, of which it is a view — the same tabs stand on both pages.
+        // and is reached from the register, of which it is a view, as is the page of the lines to categorise
+        // (DESIGN.md §4.2) — the same tabs stand on the three pages.
         $this->assertSame(11, $page->query(self::MENU.'/ul//a')->length);
         $this->assertNotContains('/virements', array_column($this->links($page, self::MENU.'//a'), 1));
-        foreach (['/transactions', '/virements'] as $address) {
+        foreach (['/transactions', '/transactions/a-categoriser', '/virements'] as $address) {
             $this->assertSame(
-                [['Toutes', '/transactions'], ['À catégoriser', '/transactions?categorie=none'], ['Virements à confirmer', '/virements'], ['Charges fixes', '/transactions?fixe=1'], ['Datées dans le futur', '/transactions?futur=1']],
+                [['Toutes', '/transactions'], ['À catégoriser', '/transactions/a-categoriser'], ['Virements à confirmer', '/virements'], ['Charges fixes', '/transactions?fixe=1'], ['Datées dans le futur', '/transactions?futur=1']],
                 array_map(
                     fn (DOMElement $tab) => [$this->said($tab), $this->target($tab->getAttribute('href')).(($asked = parse_url($tab->getAttribute('href'), PHP_URL_QUERY)) ? '?'.$asked : '')],
                     iterator_to_array($this->page($this->member, $address)->query('//main//nav[@aria-label="Vues du registre"]/a') ?: []),
