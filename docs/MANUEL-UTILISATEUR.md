@@ -298,9 +298,11 @@ Menu « Catégories » pour gérer la liste ; le classement des opérations se f
   « seront classées autrement ou redeviendront non catégorisées » (deux choix différents faits à la main
   pour un même libellé n'enseignent plus rien) et celles qui « garderont leur catégorie », seule la
   provenance de leur classement changeant. Rien n'est enregistré qui n'ait été annoncé : si ces opérations
-  ont changé entre-temps, rien n'est écrit, l'annonce est mise à jour et il faut valider de nouveau. Après
-  l'enregistrement, le message donne les mêmes trois nombres, et « Voir les N opération(s) modifiée(s) »
-  liste les opérations que ce choix a changées.
+  ont changé entre-temps, rien n'est écrit, l'annonce est mise à jour et il faut valider de nouveau. Il en
+  va de même si quelqu'un d'autre modifie au même instant ces opérations ou leur compte : rien n'est écrit,
+  et l'écran vous demande de valider de nouveau ; dans la file, un groupe qu'une autre personne vient de
+  classer n'est pas classé une seconde fois. Après l'enregistrement, le message donne les mêmes trois
+  nombres, et « Voir les N opération(s) modifiée(s) » liste les opérations que ce choix a changées.
 - **Règles automatiques.** Vous n'écrivez pas de règles. Classer une opération classe aussi les autres
   opérations de même libellé et de même sens (sortie ou entrée d'argent) que personne n'a classées à la
   main. À défaut de tel choix, un dictionnaire de mots-clés intégré propose une catégorie. Tout est calculé

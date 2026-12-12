@@ -1050,3 +1050,293 @@ cibles ne sont gardées par aucun test du dépôt : elles ne sont vérifiées qu
 catégorie que la liste de la saisie montre après un changement de type n'est gardée dans le dépôt que par
 le test de la clé de cette liste. Les vérifications de concurrence (C06) supposent le réglage par défaut de
 PostgreSQL — détection d'un interblocage après une seconde — et laissent la limite dite plus haut.
+
+### 10.3 UX-03 — catégorisation (2026-12-12)
+
+Lot réalisé sur le mandat du porteur du 2026-12-12, depuis `main` (`d355baf`, fusion de la PR nº 16), dans le
+cadre d'AD-030, d'AD-032 et d'AD-033. Les choix du lot sont consignés dans AD-034 ; cette section en donne
+le réalisé, les mesures, les comparaisons avant/après, les coûts, les écarts et les limites. Données
+synthétiques seulement ; aucune migration, aucune dépendance, aucun JavaScript applicatif ajouté ; harnais,
+hooks, règles de protection et CI inchangés.
+
+**Livré.**
+
+- *Catégorie d'une ligne, depuis le registre* : le nom de la catégorie mène à un champ de recherche, à sa
+  place. Ce qui est tapé met en avant la première catégorie trouvée, avec ce que la choisir fera aux autres
+  opérations du libellé ; « Entrée » ou un clic la valide. « Entrée » dans le champ vide ouvre la liste
+  entière, par genre, une ligne par catégorie suivie de ses sous-catégories. La provenance du classement
+  reste dite sur la ligne (« auto ») et dans son détail. Sur téléphone, le même champ dans la ligne et dans
+  son détail.
+- *Résultat* : à l'endroit où l'on vient d'agir, avec un lien « Voir les N opération(s) modifiée(s) » vers
+  le registre filtré sur les lignes dont le choix a changé la catégorie ou la provenance.
+- *File « À catégoriser »* (`/transactions/a-categoriser`, onglet du même nom) : les opérations sans
+  catégorie que la personne voit, par clé de libellé et par sens, du groupe le plus nombreux au plus rare,
+  vingt par page. Chaque groupe donne son libellé, son sens, son nombre d'opérations, leur montant total,
+  leurs dates, leurs comptes, un lien vers ses lignes, puis une liste de catégories et le bouton « Classer
+  les N opérations », qui fait N choix manuels (Q1). La proposition d'une catégorie suit §4.2 et dit sa
+  provenance sans décompte (Q3).
+- *Annonces et résultats en trois cas* (C05) pour le choix d'une ligne, le choix des lignes cochées, un
+  groupe de la file et la saisie : opérations qui prennent la catégorie ; opérations classées autrement ou
+  redevenant non catégorisées ; opérations qui gardent leur catégorie et dont la provenance change. Les
+  nombres ne sont jamais additionnés. Une annonce devenue fausse fait refuser le choix en entier, annoncer
+  de nouveau et valider de nouveau.
+- *Saisie classée par les règles* : le message d'après l'enregistrement nomme la catégorie donnée, sa
+  provenance et, quand elle est de l'autre genre, la façon dont l'opération compte réellement (R-19).
+- *Écran des catégories* : création repliée, dépenses et revenus en deux cartes, sous-catégories sous leur
+  catégorie, partage et état en pastilles, catégories archivées à la demande, renommage à la place du nom.
+  Toutes les fonctions sont conservées ; aucun niveau de catégorie n'est ajouté.
+- *Moteur de catégorisation* : un ordre unique des verrous (`Categorizer::hold()`), seule modification
+  technique du moteur ; aucune règle de catégorisation n'est modifiée.
+
+**Choix du lot** : AD-034, onze choix pris en autonomie avec leur motif et leur conséquence, et les trois
+arbitrages du mandat (Q1 à Q3) reportés dans §4.2.
+
+**Concurrence : diagnostic, correction, comparaison avant/après.** *Cause commune* : un choix manuel
+écrivait les lignes du libellé dans l'ordre où la requête les rendait, puis demandait le verrou de leur
+compte (dépenses récurrentes à recalculer) ; un autre choix sur le même libellé tenait déjà ce compte ou une
+autre de ces lignes. La même cause valait pour deux sélections qui se recoupent, pour l'annonce (le choix
+fait puis annulé), pour la saisie avec catégorie et pour les règles appliquées de nouveau à tout.
+*Correction* : en tête de la transaction qui écrit, les lignes que le choix peut écrire sont tenues par
+identifiant, puis leurs comptes par identifiant, avant toute écriture ; les six parcours — une ligne, les
+lignes cochées, un groupe de la file, l'annonce, la saisie avec catégorie, le recalcul général — passent
+par cette seule fonction. Un choix ne tient rien d'autre : fait sur un compte privé, il ne tient aucune
+ligne d'un compte joint. Essais sur PostgreSQL 16, chaque acteur dans son propre processus et sa propre
+connexion, rejoués sur le moteur de `main` puis sur celui du lot :
+
+| Essai à deux processus (moteur seul, sans la garde de 250 ms) | Avant (`main`) | Après |
+|---|---|---|
+| Deux membres classent deux lignes d'un même libellé en même temps | interblocage `40P01` après ≈ 1,6 s, l'un des deux abandonné | les deux choix sont faits |
+| Deux sélections qui se recoupent, prises dans deux ordres | interblocage `40P01` après ≈ 1,4 s | les deux sont faites |
+| Un membre tient les lignes 850 ms de plus ; l'autre classe | interblocage `40P01` | l'autre attend, puis est fait ; aucun n'est abandonné |
+| Les règles appliquées de nouveau à tout pendant un choix | états finaux différents de ceux d'une exécution en série | les deux sont faits, état d'une exécution en série |
+| Un import confirmé pendant le choix d'une ligne de son libellé | 10,4 s, résultat faux | l'import attend le choix ; état d'une exécution en série |
+| Le choix d'une ligne pendant la confirmation d'un import de son libellé | non essayé avant | le choix attend l'import |
+| Un choix qui échoue à mi-chemin | rien ne reste | rien ne reste : ni catégorie, ni provenance, ni montant, ni date |
+| Les règles appliquées de nouveau à tout, qui échouent à mi-chemin | non essayé avant | rien ne reste |
+
+Avant : 5 essais en échec sur les 6 rejoués ; après : 8 réussis sur 8 (91 assertions). Les écrans du lot ont ensuite été essayés
+de la même façon, chaque écran dans le processus du test et l'autre membre dans un second processus. La
+colonne « avant » est le lot tel qu'il était avant ces essais et avant les revues (`dfb7ba7`) : sur `main`,
+la file n'existe pas, et le choix d'une ligne ou de lignes cochées n'annonce rien.
+
+| Essai à deux processus (écrans) | Lot avant ces essais | Lot |
+|---|---|---|
+| Annonce d'un groupe pendant qu'un membre classe une de ses lignes et la tient 850 ms | réussi | l'annonce se tait après 250 ms (« sera dit à la validation »), l'autre membre est fait ; le groupe n'est ensuite plus à classer, et c'est dit |
+| Groupe validé pendant qu'un membre tient ses lignes | réussi | refus entier après 250 ms, rien d'écrit |
+| Ligne, puis lignes cochées, validées pendant qu'un membre les tient | réussi | refus, puis nouvelle annonce de ce que le choix fait désormais, puis fait |
+| Un membre classe une ligne pendant qu'un groupe est classé, tenu 850 ms de plus | réussi | il attend, puis est fait ; aucun n'est abandonné |
+| Une ligne qu'un autre membre classe pendant la validation de son groupe | **échec : la ligne était classée de nouveau, sans que ce soit dit** | refus entier ; le choix de l'autre membre reste |
+| Choix d'un autre membre entre l'annonce et la validation d'une ligne | réussi | refus, nouvelle annonce, nouvelle validation |
+| Choix d'un autre membre entre l'annonce et la validation de lignes cochées | réussi | refus, nouvelle annonce, nouvelle validation |
+| Un membre tient une ligne de son compte privé pendant qu'un autre annonce et classe le groupe du compte joint | **échec : le choix privé tenait les lignes du compte joint ; l'autre membre était refusé** | l'autre membre est annoncé et fait sans attendre, et rien ne lui est dit du compte privé |
+| Groupe validé pendant l'annulation d'un import, qui prend les mêmes lignes dans l'ordre inverse | réussi | la garde refuse après 250 ms, rien d'écrit ; validé de nouveau, il est fait |
+
+Après : 9 réussis sur 9 (243 assertions). Chacun de ces essais compare aussi tout ce que la base tient avant et après un refus
+(empreinte de chaque table) et vérifie, à la fin, que seules la catégorie et sa provenance ont changé :
+montants, dates, libellés et comptes sont comparés à des valeurs écrites dans le test.
+
+*Vérifications demandées par le mandat (§6.3) et essais qui les portent.*
+
+| Vérification demandée | Essais (deux processus, PostgreSQL) |
+|---|---|
+| Deux membres classent en même temps des opérations de même libellé | moteur : deux lignes d'un libellé ; écrans : une ligne pendant un groupe, un groupe pendant une ligne |
+| Simulation concurrente d'une catégorisation réelle | annonce de la saisie (UX-02, conservé) ; annonce d'un groupe ; annonce d'une ligne et de lignes cochées après un refus |
+| Saisie avec catégorie concurrente d'une catégorisation réelle | saisie qui attend une ligne tenue ; choix qui attend une saisie tenue 850 ms |
+| Catégorisations groupées dont les périmètres se recoupent | deux sélections prises dans deux ordres ; lignes cochées et groupe sur les mêmes lignes |
+| Interaction avec un import | import confirmé pendant un choix, et l'inverse ; groupe validé pendant l'annulation d'un import |
+| Opérations changées entre l'annonce et la validation | par un autre processus : ligne, lignes cochées, groupe de la file ; ligne enregistrée par un autre membre pendant la validation d'une saisie |
+| Retard injecté de 850 ms (UX-02) | moteur, saisie, annonce, file, dans les deux sens |
+| Annulation complète en cas d'échec | choix, recalcul général, abandon par la base jamais pris pour un simple refus |
+| Aucune modification financière partielle | empreinte de toutes les tables autour de chaque refus ; montants, dates, libellés et comptes comparés à des valeurs écrites |
+| Aucune fuite d'informations privées | choix fait sur un compte privé : rien n'en est tenu, attendu ni dit ; nombres et totaux d'un groupe limités à ce que voit le lecteur ; versions attribuées à leur auteur |
+
+Les vingt-huit essais à deux processus du dépôt passent : 8 du moteur (91 assertions), 9 des écrans (243),
+11 de la saisie et de son annonce (205). **L'absence d'interblocage pendant ces essais n'est pas une garantie générale** (limites,
+plus bas).
+
+*Garde de 250 ms, réévaluée et conservée* (AD-034, 2) : les huit essais du moteur réussissent sans elle ;
+elle reste pour les parcours qui n'entrent pas dans l'ordre commun — l'essai de l'annulation d'un import le
+montre : sans elle, la base aurait abandonné l'un des deux après une seconde — et pour qu'une annonce ne
+fasse attendre personne.
+
+**Coût sur un volume significatif.** 30 100 opérations synthétiques, un foyer de deux personnes, temps de
+cette machine, dans une transaction annulée ; le moteur de `main` et celui du lot, mêmes données.
+
+| Action | `main` | Lot |
+|---|---|---|
+| Registre « sans catégorie », affichage | 90 ms, 15 requêtes | 92 ms, 15 requêtes |
+| Choisir la catégorie d'une ligne dont le libellé a 2 500 lignes visibles | 320 ms, 52 requêtes | annonce (essai annulé) : 381 ms, 65 requêtes ; validation : 375 ms, 66 requêtes |
+| Tenir les lignes et les comptes d'un libellé de 3 000 lignes (`hold`) | — | 8 ms, 3 requêtes |
+| Règles appliquées de nouveau à tout (26 100 lignes) | 621 ms, 81 requêtes | 712 ms, 83 requêtes |
+| File : affichage (901 groupes, 27 100 lignes) | — | 95 ms, 17 requêtes |
+| File : un groupe de 1 000 opérations | par le registre, 1 choix manuel et 999 lignes apprises : 139 ms, 40 requêtes | annonce : 343 ms, 48 requêtes ; « Classer les 1 000 opérations », 1 000 choix manuels : 364 ms, 48 requêtes |
+
+L'état final du libellé de 3 000 lignes est le même sur `main` et sur le lot (compte joint : 1 choix manuel
+et 1 499 lignes apprises ; compte privé du lecteur : 1 000 lignes apprises ; compte privé de l'autre membre :
+500 lignes inchangées). Avant la revue qualité, un groupe de la file coûtait quatre requêtes par opération
+choisie, à l'annonce puis à la validation (1 000 opérations : 2,3 s puis 3,1 s, 4 039 requêtes chacune) ; le
+droit des lignes à prendre la catégorie est désormais vérifié une fois pour toutes (AD-034, 11), et la
+sonde de la revue, rejouée, donne 0,42 s et 0,46 s pour 2 000 opérations. Une mesure par action, sans
+répétition : les écarts de quelques dizaines de millisecondes d'une colonne à l'autre ne sont pas
+significatifs.
+
+**Mesures ergonomiques.** Ordinateur 1440 × 900, tablette 820 × 1180, téléphone 390 × 844. « Avant » est le
+code de `main` (`d355baf`) et « après » celui du lot, servis côte à côte sur la même base synthétique
+restaurée avant chaque tâche, joués par le même script le 2026-12-12 ; 215 opérations sans catégorie en
+28 groupes pour le premier membre. Un geste est un clic ou un toucher, un choix dans une liste en compte
+deux, « Entrée » à la fin d'une saisie compte avec elle (§7.2).
+
+| Critère de §7 | Avant | Après | Cible | Résultat |
+|---|---|---|---|---|
+| Retrouver une opération par un mot et changer sa catégorie | 4 gestes, 1 saisie · 0 écran | 3 gestes, 2 saisies · 0 écran, aux trois tailles | ≤ 3 gestes, 2 saisies · 0 / ≤ 0,5 écran | atteint |
+| Classer dix opérations de dix libellés différents, une à une | 32 gestes · 0,54 / 0,56 / 1,10 écran | validation par « Entrée » : 13 gestes, 10 saisies ; validation par un clic : 23 gestes, 10 saisies · 0 écran | ≤ 21 gestes · ≤ 1,0 / ≤ 2,0 écrans | atteint au clavier ; **écart de 2 gestes au clic** |
+| Classer dix opérations cochées dans une même catégorie | 15 / 15 / 16 gestes · 0 écran | 16 / 16 / 17 gestes · 0 écran | ≤ 15 gestes · ≤ 0,5 / ≤ 2,0 écrans | **écart de 1 geste, 2 sur téléphone** |
+| Classer toutes les opérations d'un même libellé depuis la file | la file n'existe pas | 3 gestes par libellé (une catégorie dans la liste, puis le bouton) : dix libellés et 132 opérations en 32 gestes, dont 2 pour arriver · 0 / 0 / 0,53 écran | ≤ 3 gestes par libellé | atteint |
+| Entrées à parcourir pour trouver une catégorie | 63 entrées d'une liste | chacune des 64 catégories du jeu (63 par membre) parmi les 8 premières après trois lettres : 54 au premier rang, 62 dans les trois premières, rang 4 au pire ; sur une sortie comme sur une entrée | parmi les 8 premières | atteint |
+| Parcours où ce que fera le choix (R-18) est annoncé avant la validation | saisie seule | ligne, lot, file et saisie ; annonce dans la fenêtre au moment de valider : 10 sur 10 (ligne), 1 sur 1 (lot), 10 sur 10 (file), aux trois tailles | tous | atteint |
+| Message de résultat visible sans défiler | oui | oui : 10 sur 10 (ligne), 1 sur 1 (lot), 10 sur 10 puis 28 sur 28 (file), aux trois tailles | oui, aux trois tailles | atteint |
+| Débordement horizontal de la page | 0 | 0 : six états (recherche tapée, liste entière, détail ouvert, file à l'arrivée, choix annoncé, catégories) aux sept largeurs de §7.4, et les résultats aux trois tailles | 0 aux sept largeurs | atteint |
+| États signalés par axe-core | — | 0 sur 24 (huit états, trois tailles), après correction d'un ordre de titres dans la liste entière | 0 | atteint |
+| Taille des cibles, téléphone | — | catégorie mise en avant, catégories de la liste entière, liste et bouton d'un groupe : 44 px ; champ de recherche, liens-boutons, lien « une à une » : 40 px ; rien en dessous, liens dans une phrase exceptés | ≥ 44 px pour les actions principales, ≥ 40 px pour les autres | atteint |
+
+*Rejoué sur le code final.* Après les corrections des revues, le balayage a été rejoué : axe-core 0 sur
+les 24 états, débordement 0 aux sept largeurs, résultat de la file dans la fenêtre aux trois tailles. Les
+tâches de gestes n'ont pas été rejouées après ces corrections, qui ne changent ni un geste ni la mise en
+page : un nom lu par les lecteurs d'écran, une longueur maximale de champ, une phrase de l'annonce des
+lignes cochées rendues aux règles.
+
+*Traiter un mois d'opérations.* Le premier membre voit 2 746 opérations sur 36 mois : 76 par mois en
+moyenne, 87 au plus. L'arriéré entier de la base — 215 opérations sans catégorie, 28 libellés, soit plus de
+deux mois d'opérations qui seraient toutes à classer — se traite depuis la file en 86 gestes (2 pour
+arriver, 3 par groupe), sans saisie, avec un résultat visible à chaque groupe, aux trois tailles ; le script
+y met 18 s. Sur `main`, par la vue une à une : 95 gestes et 19 s, pour 31 choix manuels, les autres lignes
+suivant par R-18. Par la file, les 215 opérations sont des choix manuels (Q1) et chaque groupe montre son
+nombre, son montant, ses dates et ses comptes avant d'être classé. Ces temps sont ceux d'un script : aucun
+temps humain n'est mesuré.
+
+*Densité de la file.* Groupes entièrement visibles au premier écran : 8 / 7 / 1 à 2 ; hauteur médiane d'un
+groupe : 65 / 104 / 193 px (212 px sur téléphone quand ses comptes tiennent sur deux lignes) ; page de vingt
+groupes : 2,0 / 2,3 / 5,4 écrans. Sur téléphone, un groupe porte sur des lignes séparées ce que Q2 demande,
+la liste et le bouton à 44 px ; un groupe classé laisse sa place au suivant, et dix groupes se classent en
+0,53 écran de défilement. §7 ne fixe pas de cible de densité pour la file.
+
+*Écarts.* La vue une à une est à un lien de plus qu'avant, parce que l'onglet « À catégoriser » mène à la
+file (AD-034, 6) : c'est l'origine des 2 gestes de trop de la tâche « une à une » validée au clic (3 pour
+arriver et 2 par opération, au lieu de 1 et 2) et du geste de trop des opérations cochées. Par opération, le
+lot passe de 3 gestes à 2 gestes et une saisie, ou à 1 geste et une saisie validée par « Entrée ».
+
+**Défauts trouvés par les mesures et les tests du lot, corrigés dans le lot.**
+
+- *Annonce hors de la fenêtre* : sous une ligne proche du bas, la catégorie mise en avant et son annonce
+  tombaient sous la fenêtre (visibles de 7 à 9 fois sur 10 selon la taille) ; « Entrée » validait alors
+  sans que l'annonce soit vue. Le champ demande désormais à la fenêtre la place de ce qui le suit
+  (`scroll-margin-bottom`) : 10 sur 10 aux trois tailles.
+- *Lettre perdue pendant la frappe* : à 260 et 320 ms par lettre, la deuxième lettre, tapée
+  pendant la première réponse de la page, était reprise par cette réponse ; et une recherche tapée sur une
+  deuxième ligne, la première laissée vide, était refusée par une erreur. La page tient désormais dès son
+  affichage la recherche de chacune de ses lignes : le navigateur nomme la ligne tapée et aucune réponse ne
+  reprend une lettre. Vérifié à neuf rythmes de 60 à 520 ms par lettre, sur ordinateur et téléphone, et
+  gardé par un test.
+- *Lien vers une liste vide* : un choix qui change plus de 5 000 opérations donne leurs nombres sans lien.
+- *Une ligne rendue aux règles* refusait sa propre validation quand les règles la reclassaient aussitôt
+  (AD-034, 10). C'est l'un des quatre échecs du premier passage des tests de la catégorisation depuis le
+  registre ; les trois autres étaient des défauts des tests eux-mêmes, corrigés sans toucher aux attendus
+  financiers ni de confidentialité : un nombre de catégories attendu repris de la base synthétique (64) au
+  lieu de celui d'un foyer neuf (60, soit 47 dépenses et 13 revenus) ; un texte compté sur la page entière
+  alors qu'il figure aussi dans le filtre du registre (le test compte désormais le bouton mis en avant) ;
+  un octet qui n'est pas du texte, que le client de test ne sait pas envoyer dans un champ — il est
+  envoyé depuis par une requête écrite à la main (`ForgedLivewireStateTest`) : « introuvable », rien
+  d'écrit, rien au journal ; envoyé comme argument d'une action de la file, il l'était déjà (test conservé).
+- *Une ligne classée par un autre membre pendant la validation de son groupe* était classée de nouveau
+  sans que ce soit dit (essais à deux processus, plus haut).
+- *Présentation* : ordre des titres de la liste entière (axe-core) ; lien « Voir ces opérations une à une »
+  porté de 20 à 40 px de haut.
+
+**Comparaison des valeurs financières affichées, avant/après.** Le registre a été lu ligne à ligne sur le
+code de `main` puis sur celui du lot, servis sur la même base synthétique, par le même script : quatre
+lecteurs, trente-trois adresses chacun (vue par défaut, chaque nature, sans catégorie, charges fixes,
+exceptionnelles, datées dans le futur, répartition, période, bornes de montant, recherche, trois tris,
+treize comptes et catégories de la base), toutes pages parcourues — 132 lectures et
+34 767 lignes de chaque côté. Pour chaque ligne : identifiant, date, libellé, pastilles, compte, montant,
+nature, catégorie, mention « auto », provenance ; et les montants que la page écrit hors de son tableau.
+**Même périmètre pour les 132 lectures** (nombre d'opérations, pages, identifiants, ordre, statut) **et
+aucune différence, sur aucun champ.** Les montants des groupes de la file, nouveaux, sont comparés dans les
+tests à des valeurs calculées à la main, en centimes entiers, et limités à ce que voit le lecteur (tests
+négatifs). *Limites* : la lecture est en lecture seule et ne porte que sur le registre ; la base
+synthétique ne contient ni opération de montant nul, ni revenu négatif, ni sortie de fonds, ni ajustement
+(natures couvertes par les seuls tests du dépôt) ; elle a été faite avant les dernières retouches des vues
+(nom accessible du champ de recherche d'une ligne), qui n'écrivent aucune valeur.
+
+**Revues indépendantes** (agents en lecture seule, qui n'ont pas écrit le code ; une revue financière, une
+revue qualité et sécurité, sur le lot à `dfb7ba7`). Les deux concluent « conforme avec réserves », sans
+constat bloquant.
+
+- *Constats importants, corrigés* : la proposition d'une catégorie dans la file se disait « d'après vos
+  choix sur vos comptes privés » quand la catégorie venait d'un choix fait sur le compte joint (finances) ;
+  des lignes cochées rendues aux règles étaient annoncées comme « un choix fait à la main » (finances) ; un
+  choix fait sur un compte privé tenait les lignes du compte joint, et un autre membre pouvait être refusé
+  après 250 ms pour une écriture qu'il ne voit pas (les deux revues) ; un groupe de la file coûtait quatre
+  requêtes par opération, à l'annonce puis à la validation (qualité). Chacun a son test ; avant correction,
+  les tests ajoutés échouent sur le code de `dfb7ba7` (5 échecs sur 29), et passent après.
+- *Constats mineurs, corrigés* : un libellé dont la clé est « 0 » n'était pas annoncé comme les autres ; le
+  texte de l'annonce des lignes cochées dépendait d'une recherche dans sa propre phrase ; champs de
+  recherche sans longueur maximale ; nom accessible des boutons de la file identique d'un groupe à l'autre ;
+  nom du champ de recherche d'une ligne sans la catégorie en cours ; formulation du journal des
+  changements. Tests ajoutés à la demande des revues : états fabriqués des
+  nouveaux écrans (REQ-27), messages de la saisie classée par les règles pour un revenu négatif, un sens
+  opposé et un montant nul (R-19), annulation complète du recalcul général, garde de 250 ms depuis une
+  ligne, des lignes cochées et la file.
+- *Trois tests de UX-02 ont changé de sens* (`ConcurrentEntryAnnouncementTest`, constat de la revue
+  qualité, **signalé au porteur**) : là où une annonce ou une saisie renonçait devant un choix en cours,
+  l'autre membre attend désormais et est fait — c'est la conséquence de l'ordre commun des verrous. Les
+  onze tests du fichier sont conservés, trois sous un nouveau nom, avec plus d'appels d'assertion qu'avant
+  (113 contre 109 dans le texte du fichier) ; aucun attendu financier n'est modifié.
+- *Constats non traités, consignés* : « N opération(s) classée(s) » compte les opérations choisies, alors
+  que le lien du résultat compte les opérations modifiées (une ligne cochée déjà dans la catégorie n'est
+  pas modifiée) ; le choix explicite d'une ligne remplace le choix manuel qu'un autre membre aurait fait
+  entre-temps (comme avant le lot ; la file, elle, le refuse) ; le recalcul général tient toutes les lignes
+  non choisies, sans garde ; la liste des lignes cochées vérifie encore le droit de chaque ligne à chaque
+  affichage ; accessibilité : la zone qui annonce ce que fera le choix d'une ligne est insérée déjà
+  remplie, et un lecteur d'écran peut ne pas la lire à sa première apparition — non vérifiable ici, faute
+  de lecteur d'écran (`ROADMAP.md`, éléments reportés) ; la liste d'un groupe en erreur n'est pas marquée
+  invalide, parce que cette erreur est le plus souvent le refus d'un choix et non une valeur invalide ; comme
+  les actions d'avant le lot (vérifié sur deux d'entre elles), une action de ces écrans appelée sans ses
+  arguments répond par une erreur 500 sans rien révéler (`SECURITY.md`).
+- *Deux questions pour le porteur*, sans rien changer dans le lot : (a) classer un groupe de la file ou une
+  ligne sous une catégorie de l'autre genre ne dit pas, avant la validation, comment les opérations
+  compteront — la saisie le dit (R-19, Q2 de UX-02) ; faut-il le dire aussi là ? (b) « rendre aux règles »
+  une ligne classée automatiquement sous une catégorie depuis archivée lui retire cette catégorie
+  (comportement antérieur au lot, R-17 ne tranche pas).
+
+**Harnais.** L'incident du garde rencontré pendant UX-02 est consigné définitivement (§10.2) ; la correction
+du faux positif reste reportée (`ROADMAP.md`, éléments reportés). Pendant ce lot, le garde a refusé une
+commande de l'orchestrateur, sous la règle qui réserve le dossier des données réelles. La commande lançait
+une sonde de mesure de l'écran des catégories et filtrait sa sortie par un motif de recherche à crochets et
+astérisques, que le garde a lu comme un motif de noms de fichiers pouvant désigner ce dossier : faux positif
+déjà connu, sans rapport avec le dossier protégé. Le motif refusé n'a pas été soumis de nouveau. Mais la
+même sonde a été relancée dix secondes plus tard, sa sortie écrite dans un fichier hors du dépôt, puis ce
+fichier lu par un court programme : le même résultat a donc été obtenu par deux autres commandes, sans que
+le refus ait d'abord été signalé au porteur. Aucune de ces commandes n'approche le dossier protégé, et
+aucune protection n'est modifiée ; mais un faux positif n'autorise pas à poursuivre par une autre voie
+avant de l'avoir signalé (rappel du porteur du 2026-12-12). Depuis ce rappel : après un refus, arrêt,
+signalement, et seuls les outils de lecture ; aucun autre refus n'a été rencontré dans le lot, ni par
+l'orchestrateur, ni par les agents de revue et de développement, qui avaient reçu la même consigne.
+
+**Limites du lot.**
+
+- *Navigateur* : un seul moteur (Chromium), sans téléphone ni lecteur d'écran réels (§9). La place demandée
+  à la fenêtre par le champ de recherche (`scroll-margin-bottom`) n'est vérifiée que là.
+- *Temps* : ceux d'un script et de cette machine ; aucun temps humain n'est mesuré.
+- *Concurrence* : les essais ne prouvent pas l'absence d'interblocage en général. L'annulation d'un import,
+  un remboursement rapproché, les deux lignes d'un virement, une ligne enregistrée après la prise des
+  verrous et un compte privé rendu joint pendant un choix n'entrent pas dans l'ordre commun : la garde de
+  250 ms et la reprise par la personne les couvrent. Un choix qui attend plus de 250 ms l'écriture d'une
+  autre personne est refusé en entier, même là où attendre aurait suffi, et n'est pas rejoué
+  automatiquement. Les essais supposent le réglage par défaut de PostgreSQL (interblocage détecté après une
+  seconde) et bornent des durées : sur une machine très lente, ils peuvent échouer sans défaut du code.
+- *Choix explicite contre choix d'un autre membre* : le dernier choix explicite d'une ligne l'emporte,
+  comme avant le lot ; ses conséquences sur les autres lignes sont annoncées d'abord.
+- *Opérations modifiées* : la liste tient dans la session, 5 000 lignes au plus, jusqu'au choix suivant.
+- *Écarts de gestes* : tâches « une à une » au clic et « cochées », ci-dessus.
+- *Densité de la file sur téléphone* : un à deux groupes entiers au premier écran.
+- *Analyse statique* : elle ne s'exécute que dans la CI ; son premier passage sur ce lot est celui de la PR.

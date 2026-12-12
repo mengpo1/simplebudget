@@ -33,8 +33,9 @@ Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de vers
 - **Écran « Catégories » réorganisé** : par genre, chaque catégorie suivie de ses sous-catégories, pastilles
   « Commune », « Privée », « Archivée » ; création derrière « Nouvelle catégorie ». Aucune fonction retirée.
 - **Deux membres qui classent au même instant** des opérations de même libellé ne se bloquent plus l'un
-  l'autre : l'un attend l'autre. Aucune règle de catégorisation n'est modifiée, aucun calcul non plus ; aucune
-  migration.
+  l'autre : le second attend le premier un quart de seconde au plus ; au-delà, rien n'est écrit pour lui et
+  l'écran lui demande de valider de nouveau. Un choix fait sur un compte privé ne retient rien de ce que voient
+  les autres membres. Aucune règle de catégorisation n'est modifiée, aucun calcul non plus ; aucune migration.
 
 ### Modifié (UX-02, registre des opérations)
 
