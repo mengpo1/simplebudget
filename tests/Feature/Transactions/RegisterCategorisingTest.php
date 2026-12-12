@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Transactions;
 
+use App\Categories\LabelKey;
 use App\Enums\CategoryKind;
 use App\Livewire\Transactions;
 use App\Models\Account;
@@ -115,7 +116,7 @@ class RegisterCategorisingTest extends TestCase
         $page->call('pick', $line->id)->assertHasNoErrors()
             ->assertSet('notice', 'Opération classée en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont pris cette catégorie.')
             ->assertSee('Voir les 2 opération(s) modifiée(s)')
-            ->assertSet('categorisingId', null)->assertSet('categorySearch', []);
+            ->assertSet('categorisingId', null)->assertSet("categorySearch.{$line->id}", '');
         $this->assertSame(['food.groceries', 'manual'], $this->stored($line));
         $this->assertSame(['food.groceries', 'learned'], $this->stored($other));
 
@@ -133,6 +134,22 @@ class RegisterCategorisingTest extends TestCase
         $page->set("categorySearch.{$elsewhere->id}", '')->call('pick', $elsewhere->id)->assertSet('categorisingId', $elsewhere->id)
             ->assertSee('Catégories de dépenses')->assertSee('Rendre le choix aux règles automatiques');
         $this->assertSame(['food.restaurants', 'manual'], $this->stored($elsewhere));
+
+        // The page holds the search of each of its lines from the start, and of no other: a browser then names the
+        // line typed for, and no answer of the page takes back a letter typed meanwhile. A search typed for another
+        // line opens the chooser of that line; what was typed for the first stays in its field, unread.
+        $page->assertSet('categorySearch', [$line->id => '', $other->id => '', $elsewhere->id => ''])
+            ->set("categorySearch.{$elsewhere->id}", 'cou ')->assertSet('categorySearch', [$line->id => '', $other->id => '', $elsewhere->id => 'cou '])
+            ->set("categorySearch.{$other->id}", 'restau')
+            ->assertSet('categorisingId', $other->id)->assertSet('categorySearch', [$line->id => '', $other->id => 'restau', $elsewhere->id => 'cou '])
+            // The only other line of its label holds a choice made by hand, which nothing changes.
+            ->assertSee('Classer en « Alimentation › Restaurants et cafés »')->assertSee('Aucune autre opération ne changera.')
+            ->assertDontSee('Classer en « Alimentation › Courses »');
+        // Searches sent without naming a line, or for lines that are not of the page, open nothing and are not kept.
+        $page->set('categorySearch', [$other->id => 'restau', $elsewhere->id => 'cou', 'x' => 'cou', 12 => 'cou'])->assertOk()
+            ->assertSet('categorisingId', null)->assertSet('categorySearch', [$line->id => '', $other->id => 'restau', $elsewhere->id => 'cou'])
+            ->assertDontSee('Classer en');
+        $this->assertSame([['food.groceries', 'manual'], ['food.groceries', 'learned'], ['food.restaurants', 'manual']], [$this->stored($line), $this->stored($other), $this->stored($elsewhere)]);
     }
 
     public function test_each_of_the_three_things_the_choice_of_one_line_does_is_told_then_done(): void
@@ -229,6 +246,36 @@ class RegisterCategorisingTest extends TestCase
         // Nothing kept: nothing listed.
         session()->forget('register.changed');
         $this->assertSame(0, $this->register($this->alice, ['modifiees' => '1'])->viewData('lines')->total());
+    }
+
+    public function test_a_choice_that_changes_more_lines_than_the_register_lists_says_how_many_and_links_to_no_list(): void
+    {
+        // 5 001 lines of one label that nobody classified, on one account: one is chosen, the 5 000 others follow.
+        $key = LabelKey::of('ZED BOUTIQUE');
+        $rows = [];
+        for ($n = 0; $n < 5001; $n++) {
+            $rows[] = ['id' => (string) Str::uuid7(), 'account_id' => $this->courant->id, 'amount_cents' => -100 - $n, 'booked_on' => '2026-02-03',
+                'label' => 'ZED BOUTIQUE', 'label_key' => $key, 'created_at' => '2026-02-03 10:00:00', 'updated_at' => '2026-02-03 10:00:00'];
+        }
+        foreach (array_chunk($rows, 1000) as $chunk) {
+            DB::table('transactions')->insert($chunk);
+        }
+        // What an earlier choice left to list.
+        session(['register.changed' => [$rows[0]['id']]]);
+
+        $page = $this->register($this->alice, ['libelle' => $key]);
+        $chosen = $page->viewData('lines')->first()->id;
+        $page->set('categorySearch.'.$chosen, 'courses')->assertSee('5000 autre(s) opération(s) de même libellé prendront cette catégorie.')
+            ->call('pick', $chosen)->assertHasNoErrors()
+            ->assertSet('notice', 'Opération classée en « Alimentation › Courses ». 5000 autre(s) opération(s) de même libellé ont pris cette catégorie.')
+            // More lines than the register lists after a choice: the result gives the numbers, and no link to a list that would be empty.
+            ->assertSet('changedCount', 0)
+            ->assertDontSee('opération(s) modifiée(s)');
+        $this->assertSame([], session('register.changed'));
+        $this->assertSame(0, $this->register($this->alice, ['modifiees' => '1'])->viewData('lines')->total());
+        $groceries = $this->common('food.groceries')->id;
+        $this->assertSame(1, DB::table('transactions')->where('label_key', $key)->where('category_id', $groceries)->where('category_source', 'manual')->count());
+        $this->assertSame(5000, DB::table('transactions')->where('label_key', $key)->where('category_id', $groceries)->where('category_source', 'learned')->count());
     }
 
     public function test_a_forged_request_makes_no_choice_that_was_not_told(): void

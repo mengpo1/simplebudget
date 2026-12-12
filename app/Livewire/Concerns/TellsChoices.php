@@ -24,6 +24,9 @@ use Livewire\Attributes\Locked;
  */
 trait TellsChoices
 {
+    /** How many changed lines the register lists after a choice, at most. */
+    private const LISTED = 5000;
+
     /**
      * What the page told each choice it shows would do, by place on the page: for which choice — its lines and
      * its category, as choiceOf() names them —, how many lines it classifies, and what becomes of the other
@@ -72,7 +75,7 @@ trait TellsChoices
      *
      * @param  Collection<int, Transaction>  $lines
      * @param  bool  $toldFirst  whether the page tells every such choice before it is validated — the lines ticked, a group —, and not only those that change other lines — one line
-     * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, changed: list<string>} what Choice::make() did
+     * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, changed: list<string>} what Choice::make() did; the lines changed are those the register will list — none beyond LISTED
      */
     protected function choose(string $place, string $field, Collection $lines, ?Category $category, bool $toldFirst): array
     {
@@ -101,8 +104,12 @@ trait TellsChoices
             ]))]);
         }
         unset($this->told[$place]);
-        // The lines this choice changed, for the register to list them (« opérations modifiées »): at most what a session holds comfortably.
-        session(['register.changed' => count($done['changed']) <= 5000 ? $done['changed'] : []]);
+        // The lines this choice changed, for the register to list them (« opérations modifiées »): at most what a
+        // session holds comfortably — beyond, the result says how many lines changed and links to no list.
+        if (count($done['changed']) > self::LISTED) {
+            $done['changed'] = [];
+        }
+        session(['register.changed' => $done['changed']]);
 
         return $done;
     }

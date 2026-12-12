@@ -560,7 +560,9 @@ button.chip:hover::before { background: #D5E0F7; }
    out of sight, and takes its place once it has the focus, holds a text, or its chooser is open. */
 label.cat { margin: 0; line-height: 40px; cursor: pointer; }
 .register td.category .pick { position: relative; }
-.pick > .cat-search { position: absolute; top: 50%; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; }
+/* Taking the focus, the field asks the window for room under its line: what is put forward, and what choosing it
+   does to the other lines, come there — in sight before they are validated, by a click or by the key Entrée. */
+.pick > .cat-search { position: absolute; top: 50%; left: 0; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; scroll-margin-bottom: 12rem; }
 .pick:focus-within > label.cat, .pick.open > label.cat, .pick:focus-within > .hint, .pick.open > .hint { display: none; }
 .pick:focus-within > .cat-search, .pick.open > .cat-search { position: static; flex: 1 1 auto; width: 100%; min-width: 0; height: 32px; min-height: 32px; padding: 0 var(--s2); border: 1px solid var(--control); opacity: 1; font-size: var(--fs-sm); }
 /* Below 720 px the category is a word of the second line of the row: touched, it gives its line to the field. */
@@ -574,6 +576,8 @@ label.under-720 { display: inline; margin: 0; padding: 15px 0; color: inherit; f
   .register > tbody > tr:has(.pick:focus-within), .register > tbody > tr:has(.pick.open) { padding-bottom: calc(var(--s2) + 48px); }
   /* 16 px: a phone does not zoom on a field whose text is that large. */
   .pick:focus-within > .cat-search, .pick.open > .cat-search { height: 40px; background: var(--surface); font-size: 16px; }
+  /* More room is asked for: the button and its sentence are one above the other, over the bar of the bottom. */
+  .pick > .cat-search { scroll-margin-bottom: 17rem; }
 }
 /* The categories found: the one put forward first, with what choosing it does; then the others, each a button. */
 .chooser { display: grid; gap: var(--s2); }

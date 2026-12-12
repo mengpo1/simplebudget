@@ -183,7 +183,13 @@ class Transactions extends Component
     /** The line whose category is being chosen, one at a time. */
     public ?string $categorisingId = null;
 
-    /** @var array<array-key, mixed> what is typed to find a category, by line, as the browser sends it: only the text typed for the line whose category is being chosen is read */
+    /**
+     * What is typed to find a category, by line of the page — every line has its entry from the start, so that the
+     * page never takes back a letter typed while it answers. Only the text typed for the line whose category is
+     * being chosen is read.
+     *
+     * @var array<array-key, mixed>
+     */
     public array $categorySearch = [];
 
     /** The category the chooser puts forward whatever is typed — the one a choice told first named —, or « rules »; '' for the first one found. */
@@ -473,10 +479,13 @@ class Transactions extends Component
         $this->categorySearch = array_intersect_key($this->categorySearch, [$line->id => true]);
     }
 
-    /** What is typed in the chooser of a line opens it, and puts forward the first category found again. */
-    public function updatedCategorySearch(mixed $typed, string $id): void
+    /**
+     * What is typed in the chooser of a line opens it, and puts forward the first category found again. A browser
+     * names the line typed for; searches sent without naming one open nothing.
+     */
+    public function updatedCategorySearch(mixed $typed, ?string $id = null): void
     {
-        $this->categorisingId = Str::isUuid($id) ? $id : null;
+        $this->categorisingId = $id !== null && Str::isUuid($id) ? $id : null;
         $this->categoryPicked = '';
     }
 
@@ -668,6 +677,10 @@ class Transactions extends Component
             $this->resetPage();
             $lines = $this->filtered()->paginate(self::PER_PAGE);
         }
+
+        // The search of each line of the page, as typed, and of no other line (see the property).
+        $this->categorySearch = $lines->getCollection()
+            ->mapWithKeys(fn (Transaction $line) => [$line->id => is_string($typed = $this->categorySearch[$line->id] ?? '') ? $typed : ''])->all();
 
         $categories = Category::query()->with('parent')->get()->sortBy(fn (Category $category) => mb_strtolower($category->path()))->values();
         [$month, $period, $starting] = $this->period();
