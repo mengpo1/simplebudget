@@ -538,8 +538,8 @@ button.chip:hover::before { background: #D5E0F7; }
 /* What one acts with in a row stands 40 px high at every width (DESIGN.md §5.2), with no room kept above a button. */
 .categories button { margin: 0; }
 .categories button.link { display: inline-flex; align-items: center; min-height: 40px; }
-/* A category being renamed: the field takes the room of the row, its buttons follow it, its refusal is under it. */
-.categories form { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s1) 0; }
+/* A category being renamed: the field takes a line of its own under the row, its buttons follow it, its refusal is under it. */
+.categories form { display: flex; flex: 1 1 100%; flex-wrap: wrap; align-items: center; gap: var(--s2); padding: var(--s1) 0 var(--s2); }
 .categories form input { flex: 1 1 12rem; width: auto; }
 .categories form .error { flex-basis: 100%; margin: 0; }
 @media (max-width: 1023px) {
