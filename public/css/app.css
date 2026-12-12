@@ -583,7 +583,7 @@ label.under-720 { display: inline; margin: 0; padding: 15px 0; color: inherit; f
 .chooser { display: grid; gap: var(--s2); }
 .chooser .put { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); }
 .chooser .put p { flex: 1 1 16rem; margin: 0; }
-.chooser h3 { margin: var(--s1) 0 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
+.chooser .kind { margin: var(--s1) 0 0; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; }
 .chooser .found { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
 .chooser .found button, .chooser .families button { font-weight: 500; }
 .chooser :is(.found, .families) button[aria-current] { border-color: var(--primary); color: var(--primary); font-weight: 600; }
@@ -601,7 +601,8 @@ label.under-720 { display: inline; margin: 0; padding: 15px 0; color: inherit; f
 .queue { padding: 0; }
 .queue > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s4); padding: var(--s3) var(--s4) 0; }
 .queue > header h2 { margin: 0; }
-.queue > header a { font-size: var(--fs-sm); }
+/* A link on a line of its own stands 40 px high to the hand (DESIGN.md §5.2), without taking the room of a group. */
+.queue > header a { margin: -10px 0; padding: 10px 0; font-size: var(--fs-sm); }
 .queue > .hint { margin: var(--s1) 0 var(--s3); padding: 0 var(--s4); }
 .queue .groups { margin: 0; padding: 0; list-style: none; }
 .queue .groups > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s1) var(--s4); padding: var(--s2) var(--s4); border-top: 1px solid var(--line); }

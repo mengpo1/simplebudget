@@ -47,7 +47,8 @@
         @foreach ($kinds as $kind => $title)
             @php($families = $chooser['found']->where('kind.value', $kind)->groupBy(fn ($option) => $option->parent_id ?? $option->id))
             @if ($families->isNotEmpty())
-                <h3>{{ $title }}</h3>
+                {{-- Not a title of the page: the list under it carries the name of what it holds. --}}
+                <p class="kind">{{ $title }}</p>
                 <ul class="families" aria-label="Catégories de {{ mb_strtolower($title) }}">
                     @foreach ($families as $family)
                         {{-- A sub-category whose category cannot be chosen here is named whole. --}}
