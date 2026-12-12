@@ -302,17 +302,18 @@ class Transaction extends Model
      */
     public function mayTake(?Category $category): bool
     {
-        return self::mayAllTake(new Collection([$this]), $category);
+        return self::mayAllTake([$this], $category);
     }
 
     /**
      * Whether every one of these lines may take this category (mayTake()), asked once for all of them: a group of
      * thousands of lines is not asked about line by line.
      *
-     * @param  Collection<int, Transaction>  $lines
+     * @param  iterable<Transaction>  $lines
      */
-    private static function mayAllTake(Collection $lines, ?Category $category): bool
+    private static function mayAllTake(iterable $lines, ?Category $category): bool
     {
+        $lines = collect($lines);
         if ($lines->contains(fn (Transaction $line) => $line->kind !== TransactionKind::Ordinary)) {
             return false;
         }

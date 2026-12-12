@@ -24,6 +24,7 @@ use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
+use stdClass;
 
 /**
  * The lines to categorise, label by label (DESIGN.md §4.2; docs/FINANCE.md R-17, R-18; AD-034): the lines without
@@ -231,7 +232,7 @@ class Uncategorised extends Component
      * reader made that choice on a private account of theirs, and it can be given on a joint account. Read from
      * the choices the reader sees; nothing of anybody else's.
      *
-     * @param  Items<int, object>  $groups
+     * @param  Items<int, stdClass>  $groups  rows of the database
      * @param  Items<int, Category>  $categories
      * @return array<string, Category> by name of group
      */
