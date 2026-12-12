@@ -10,6 +10,30 @@ jour et les limites connues de la version courante sont dans
 
 Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de version n'est pas modifié.
 
+### Modifié (UX-04, accueil)
+
+- **Le mois en tête, entre deux flèches** : « Mois précédent » et « Mois suivant » (pas de flèche au-delà du
+  mois en cours). « Période et comptes » est replié et s'ouvre d'un clic ; les choix de période et de comptes
+  sont les mêmes qu'avant.
+- **Cinq indicateurs sur une rangée** (deux puis trois sur tablette, deux, deux puis un sur téléphone) :
+  revenus encaissés, dépenses effectuées, solde des flux, reste à vivre après charges fixes, liquidités
+  disponibles. Les entrées et sorties de fonds et les ajustements ne sont plus des tuiles à part : ils sont
+  sous le solde des flux. Chaque définition s'ouvre par le bouton « ? » à côté du nom. Aucun calcul ne change.
+- **Écarts sous les revenus et les dépenses d'un mois terminé** : le pourcentage par rapport au mois précédent
+  et au même mois un an plus tôt, avec le montant de ce mois-là, et « — période incomplète » quand ses
+  données le sont. Un écart depuis 0 n'est pas calculé. Pendant le mois en cours, pour une année ou une
+  période personnalisée, une phrase renvoie à la comparaison des analyses.
+- **Nouveau : le bloc « À traiter »**, qui remplace la tuile « Alertes à traiter » : six nombres, chacun lien
+  vers sa page (opérations à catégoriser, alertes ouvertes, virements supposés, imports à terminer, dépenses
+  récurrentes proposées, remboursements de santé à rattacher). Ils comptent tous les comptes que vous voyez,
+  quels que soient les comptes cochés.
+- **Nouveau : « Dépenses sur douze mois »**, les douze mois qui finissent par le mois affiché, à côté des
+  mêmes mois un an plus tôt. Un mois non terminé ou antérieur aux premières données d'un compte est
+  « partiel » ; un mois sans aucune donnée n'a pas de barre et le tableau dit « aucune donnée » (ce n'est pas
+  zéro dépense). Chaque barre mène aux dépenses du mois ; « Voir les chiffres » ouvre le tableau.
+- **Ordre de la page** : puis « Où va l'argent », « Mes comptes » et « Suivis » (abonnements, dépenses
+  exceptionnelles, reste à charge santé, capital restant dû, patrimoine net, quote-part des dépenses communes).
+
 ### Modifié (UX-03, catégorisation)
 
 - **Changer la catégorie d'une opération en deux gestes** : un clic sur la catégorie de la ligne ouvre une

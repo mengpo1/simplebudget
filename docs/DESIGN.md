@@ -83,8 +83,8 @@ Cinq liens quittent le menu, sans que leur page ni leur adresse change :
 L'accueil s'ouvre sur le mois en cours ; le mois précédent est à un geste, par une flèche. L'avis de période
 incomplète (R-21) reste au-dessus des chiffres. **Cinq indicateurs prioritaires** ouvrent l'écran. Leurs noms,
 leurs définitions et leurs liens vers les opérations sont inchangés (R-19, R-20) ; seul leur rang change.
-L'ordre ci-dessous est celui des maquettes : une proposition, que le mandat ne fixe pas (l'écran actuel
-présente le solde des flux, puis les liquidités, puis le reste à vivre).
+L'ordre ci-dessous est celui des maquettes, retenu par le mandat de UX-04 (avant ce lot, l'écran présentait le
+solde des flux, puis les liquidités, puis le reste à vivre). Réalisation : AD-035 et §10.4.
 
 | Rang | Indicateur | Ce qui reste affiché, définition repliée ou non |
 |---|---|---|

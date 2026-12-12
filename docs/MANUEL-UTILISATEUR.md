@@ -18,7 +18,7 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 5. [Catégorisation](#5-catégorisation)
 6. [Virements entre comptes](#6-virements-entre-comptes)
 7. [Rapprochement bancaire](#7-rapprochement-bancaire)
-8. [Accueil et les trois indicateurs](#8-accueil-et-les-trois-indicateurs)
+8. [Accueil et ses indicateurs](#8-accueil-et-ses-indicateurs)
 9. [Analyses](#9-analyses)
 10. [Charges fixes, abonnements et alertes](#10-charges-fixes-abonnements-et-alertes)
 11. [Remboursements de santé](#11-remboursements-de-santé)
@@ -368,28 +368,48 @@ Le rapprochement vérifie que le solde calculé par SimpleBudget est bien celui 
 - **Avec un écart**, cherchez d'abord l'opération manquante, en trop ou mal saisie. S'il reste inexpliqué,
   saisissez un « Motif de l'ajustement », puis « Enregistrer un ajustement de … ».
 - **L'ajustement** est une ligne à part, ni revenu ni dépense, datée du jour comparé. L'accueil la
-  compte dans la tuile « Ajustements ». Elle ne se modifie pas : supprimez-la et refaites le rapprochement.
+  compte à part, sous le solde des flux. Elle ne se modifie pas : supprimez-la et refaites le rapprochement.
 - **Pièges.** La comparaison n'est possible qu'après la date du solde initial, jamais pour un jour à
   venir. Un ajustement masque une erreur sans la corriger : gardez-le pour les écarts vraiment inexpliqués.
 
-## 8. Accueil et les trois indicateurs
+## 8. Accueil et ses indicateurs
 
-L'accueil est la première page après la connexion. Choisissez la « Période » (du « Mois en cours » à la « Période
-personnalisée ») et cochez les « Comptes » à prendre en compte ; aucun coché, tous vos comptes le sont.
+L'accueil est la première page après la connexion. En tête, le mois affiché (« Décembre 2026 ») figure entre
+deux flèches, « Mois précédent » et « Mois suivant » ; il n'y a pas de flèche au-delà du mois en cours, ni
+pour une année ou une période personnalisée. « Période et comptes », replié, s'ouvre d'un clic : choisissez la
+« Période » (mois en cours, mois précédent, année en cours, année précédente, période personnalisée) et cochez
+les « Comptes » à prendre en compte ; aucun coché, tous vos comptes le sont. L'avis « Période incomplète. »
+reste au-dessus des chiffres (section 16).
 
-La première rangée donne les totaux de la période : « Revenus encaissés », « Dépenses effectuées »
-(remboursements déduits), « Entrées de fonds », « Sorties de fonds » et « Ajustements ». Viennent ensuite
-« Trois indicateurs, trois questions », toujours affichés séparément :
+Cinq indicateurs se suivent, sur une rangée sur ordinateur, par deux puis trois sur tablette, par deux, deux
+puis un sur téléphone. Le bouton « ? » à côté de chaque nom ouvre sa définition :
 
+- **Revenus encaissés**, puis **Dépenses effectuées** (remboursements déduits).
 - **Solde des flux** = revenus − dépenses + entrées de fonds − sorties de fonds. Il mesure ce qui est entré
   moins ce qui est sorti sur la période. Les virements internes et les ajustements n'y entrent pas. Ce
-  n'est ni un solde de compte, ni un reste à dépenser.
-- **Liquidités disponibles** = somme des soldes des comptes retenus comme disponibles (section 2), au
-  dernier jour de la période, ou aujourd'hui si elle n'est pas finie. C'est un état à une date : il dépend
-  de tout l'historique, pas de la seule période. L'épargne mise à part n'y figure pas.
+  n'est ni un solde de compte, ni un reste à dépenser. Dessous figurent les « Entrées de fonds », les
+  « Sorties de fonds » et les « Ajustements, comptés à part ».
 - **Reste à vivre après charges fixes** = revenus encaissés − charges fixes payées dans la période. Seules
   comptent les charges confirmées ou marquées (section 10) : s'il en manque, ce reste est surestimé. Il
-  ignore les autres dépenses et les soldes, et ne prévoit rien.
+  ignore les autres dépenses et les soldes, et ne prévoit rien. Dessous : le nombre de charges fixes payées
+  et leur total, puis les récurrences détectées qui attendent votre décision. Sans charge fixe, la tuile
+  affiche « incomplet ».
+- **Liquidités disponibles** au JJ/MM/AAAA = somme des soldes des comptes retenus comme disponibles (section
+  2), au dernier jour de la période, ou aujourd'hui si elle n'est pas finie. C'est un état à une date : il
+  dépend de tout l'historique, pas de la seule période. L'épargne mise à part n'y figure pas. Un solde
+  inconnu n'est pas compté pour zéro : le total est alors « partiel ».
+
+Le solde des flux, les liquidités et le reste à vivre répondent à trois questions : ils restent séparés.
+
+**Écarts.** Pour un mois terminé seulement, sous les revenus et sous les dépenses, l'écart en pourcentage
+« par rapport à » le mois précédent et au même mois un an plus tôt est donné avec le montant de ce mois-là, et
+suivi de « — période incomplète » quand les données de ce mois de référence le sont. Un écart depuis 0 n'est
+pas calculé : un tiret « — ». Pendant le mois en cours, ou pour une année ou une période personnalisée, aucun
+écart n'est donné : une phrase le dit et renvoie à « comparer dans les analyses » (section 9).
+
+**À traiter.** Six nombres, chacun un lien vers sa page : opérations à catégoriser, alertes ouvertes,
+virements supposés, imports à terminer, dépenses récurrentes proposées, remboursements de santé à rattacher.
+Chacun compte ce que sa page liste : tous les comptes que vous voyez, quels que soient les comptes cochés.
 
 **Exemple (inventé).** En mars, Alice a un compte courant et un livret non retenu comme disponible.
 
@@ -416,9 +436,16 @@ sortie de fonds : le solde des flux tombe à 300 €, et les deux autres ne boug
 **Pourquoi ils ne s'additionnent pas.** Le salaire de mars est dans les trois : les additionner le
 compterait trois fois. 600 + 1 300 + 1 200 = 3 100 € ne correspond à rien.
 
-Le reste de la page est donné à part : abonnements payés, dépenses exceptionnelles, alertes à traiter,
-reste à charge santé, capital restant dû, patrimoine net et, pour un membre d'un foyer, « Ma quote-part des
-dépenses communes ». Piège : l'encadré « Période incomplète. » signale des données manquantes (section 16).
+**Dépenses sur douze mois.** Les douze mois qui finissent par le mois affiché (le dernier mois de la
+période) sont en foncé, à côté des mêmes mois un an plus tôt, en clair. Un mois non terminé, ou antérieur aux
+premières données d'un compte, est « partiel » : son contour est en pointillés. Un mois sans aucune donnée n'a
+pas de barre, et le tableau dit « aucune donnée » : ce n'est pas zéro dépense. Chaque barre mène aux dépenses
+du mois ; « Voir les chiffres » ouvre le tableau des deux séries, avec un lien par montant.
+
+Le reste de la page est donné à part : « Où va l'argent » (les catégories), « Mes comptes » (le solde
+d'aujourd'hui) puis « Suivis » : abonnements payés, dépenses exceptionnelles, reste à charge santé, capital
+restant dû, patrimoine net et, pour un membre d'un foyer, « Ma quote-part des dépenses communes ». Piège :
+l'encadré « Période incomplète. » signale des données manquantes (section 16).
 
 ## 9. Analyses
 
@@ -580,7 +607,7 @@ foyer au plus.
   chiffre), « Dépenses communes entières », « Ma quote-part des dépenses communes », « Total individuel
   des dépenses réparties » et « Dépenses communes non réparties », puis la part de chaque membre.
 - **Ce qu'une répartition n'est pas.** Ni un virement, ni une dette. Aucune opération n'est créée, aucun
-  solde ne change, et personne ne doit rien à personne du fait de ce calcul. Les trois indicateurs de
+  solde ne change, et personne ne doit rien à personne du fait de ce calcul. Les indicateurs de
   l'accueil n'en tiennent aucun compte.
 - **Arrivée d'un membre.** Elle passe par l'administrateur. La personne voit tout l'historique des comptes
   joints, et rien de privé des autres. Les membres en sont avertis par leur journal (section 1).
