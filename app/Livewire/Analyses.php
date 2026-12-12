@@ -130,7 +130,7 @@ class Analyses extends Component
      */
     private function periodOf(string $text, bool $byYear): ?Period
     {
-        if (preg_match($byYear ? '/^(\d{4})$/' : '/^(\d{4})-(\d{2})$/', $text, $parts) !== 1) {
+        if (preg_match($byYear ? '/^(\d{4})\z/' : '/^(\d{4})-(\d{2})\z/', $text, $parts) !== 1) {
             return null;
         }
         [$year, $month] = [(int) $parts[1], (int) ($parts[2] ?? 1)];

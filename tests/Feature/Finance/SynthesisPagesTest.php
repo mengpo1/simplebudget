@@ -410,6 +410,8 @@ class SynthesisPagesTest extends TestCase
         // The month before, by default.
         $page->set('reference', '')->assertSee('Février 2026 comparé à janvier 2026')
             ->assertSeeInOrder(['Dépenses effectuées', $this->euros('0,00'), $this->euros('810,50'), $this->euros('810,50'), '—']);
+        // A month written with a line break after it is not a month: the month before, as by default.
+        $page->set('reference', "2026-03\n")->assertSee('Février 2026 comparé à janvier 2026')->assertDontSee('comparé à mars 2026');
 
         // Two years: a year is not compared with a month, the choices start again.
         $page->set('unit', 'year')->assertSet('studied', '')->assertSet('reference', '')

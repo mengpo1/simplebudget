@@ -47,7 +47,7 @@ class Dashboard extends Component
         'custom' => 'Période personnalisée',
     ];
 
-    /** The years a period may cover: the twelve months of the chart a year earlier stay within the calendar of the database. */
+    /** The years a period may cover; the chart reads the twelve months before it a year earlier, back to 1898. */
     private const FIRST_YEAR = 1900;
 
     private const LAST_YEAR = 2199;
@@ -92,6 +92,7 @@ class Dashboard extends Component
         // Read once, used by every reading below that needs them — never kept beyond this page.
         $starts = Analysis::dataStarts($accounts);
         $todo = $this->todo();
+        $proposed = collect($todo)->firstWhere(2, route('recurrences'))[1];
         $filters = array_filter(['compte' => $accounts === null ? null : implode(',', $accounts->modelKeys()), 'du' => $period->from->toDateString(), 'au' => $period->to->toDateString()]);
 
         return view('livewire.dashboard', [
@@ -111,7 +112,7 @@ class Dashboard extends Component
             'expenses' => $expenses,
             // What is followed or waits, on the same accounts (R-22, R-26).
             // With no account ticked, the count of « À traiter ».
-            'pending' => $accounts === null ? $todo[4][1] : Recurrence::query()->where('state', RecurrenceState::Proposed)->whereIn('account_id', $accounts->modelKeys())->count(),
+            'pending' => $accounts === null ? $proposed : Recurrence::query()->where('state', RecurrenceState::Proposed)->whereIn('account_id', $accounts->modelKeys())->count(),
             'subscriptionsMonthly' => (int) collect(Overview::of($accounts, $today, subscriptionsOnly: true))->sum('monthly'),
             // What the medical expenses of the period cost once the refunds the reader sees are deducted (App\Health\Coverage).
             'healthRemaining' => Coverage::of($period, $accounts)['totals']['remaining'],

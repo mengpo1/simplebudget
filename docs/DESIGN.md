@@ -1531,22 +1531,30 @@ tests existants touchés par le nouvel ordre ont été réordonnées ou renforc�
   Deux constats importants, corrigés et testés : les mois à venir étaient écrits « 0,00 € » dans le
   graphique (ils sont « à venir », sans montant ni lien) ; « Imports à terminer » comptait les brouillons
   périmés que la page des imports efface à son ouverture (la limite est désormais lue au même endroit que
-  pour l'effacement, `Import::draftsKeptSince()`). Deux points soumis au porteur (AD-035, 3 et 4) ;
+  pour l'effacement, `Import::draftsKeptSince()` ; un brouillon d'exactement `DRAFT_DAYS` jours est gardé
+  et compté, testé à un instant figé). Deux points soumis au porteur (AD-035, 3 et 4) ;
   l'alignement des analyses sur « aucune donnée » et « à venir » est proposé pour UX-05.
 - *Revue qualité et sécurité* : un constat important (I-1), des mineurs corrigés (M-1 à M-4, M-6), un
-  constat de performance (M-5) et un constat d'interface maintenue (M-7), détaillés ci-dessous.
+  constat de performance (M-5) et un constat d'interface maintenue (M-7), détaillés ci-dessous. Une
+  contre-revue ciblée des corrections, sans revue générale, n'a relevé aucun constat important ; ses trois
+  mineurs sont corrigés (saut de ligne dans les analyses, brouillon à la limite exacte, formulations et
+  nombre de récurrences pris par l'adresse de son écran plutôt que par sa position).
 - *I-1, périodes personnalisées hors bornes* : une période de l'an 1 faisait échouer la page. Les périodes
   sont bornées aux années 1900 à 2199, puis les autres valeurs limites ont été vérifiées une à une, à
-  l'arbitrage du porteur. Refusées en mots, sans chiffre et sans page d'erreur : an 1, 1899 et 1900, 2199 et
-  2200, l'an 9999, le 29 février d'une année non bissextile, un mois 13, une date sans zéros, un texte, une
+  l'arbitrage du porteur. Refusées en mots, sans chiffre et sans page d'erreur : l'an 1, une période à cheval
+  sur 1899 et 1900 ou sur 2199 et 2200, l'an 9999, le 29 février d'une année non bissextile, un mois 13, une date sans zéros, un texte, une
   fin avant le début, un jour suivi d'un saut de ligne. Lues : le premier et le dernier mois permis (janvier
   1900 comparé à décembre et janvier 1899, sans donnée ; décembre 2199, à venir), un seul jour, et toute la
   plage de 1900 à 2199. Un seul jour saisi : rien n'est calculé ni refusé. Un mois hors bornes ou mal écrit
-  dans l'adresse (`1899-12`, `2200-01`, `2026-13`, `2026-00`, `0000-00`) donne le mois en cours. Défaut
-  trouvé par ces tests et corrigé : `Period::between()` acceptait un jour suivi d'un saut de ligne (fin
-  d'expression `$` au lieu de `\z`), sur l'accueil comme dans les analyses ; par HTTP, la requête retire ce
-  saut de ligne avant lecture et la période est lue normalement. Tests de régression : accueil (composant et
-  HTTP) et test unitaire de `Period`.
+  dans l'adresse (`1899-12`, `2200-01`, `2026-13`, `2026-00`, `0000-00`) donne le mois en cours. Défauts
+  trouvés par ces tests et par la contre-revue, corrigés : `Period::between()` — qui lit les périodes
+  personnalisées de l'accueil, de la santé et du foyer — acceptait un jour suivi d'un saut de ligne (fin
+  d'expression `$` au lieu de `\z`) ; les analyses acceptaient de même un mois ou une année suivis d'un saut
+  de ligne. Par HTTP, la requête retire ce saut de ligne avant lecture et la période est lue normalement ;
+  seule une requête Livewire pouvait le transmettre. Tests de régression : accueil (composant et HTTP),
+  analyses et test unitaire de `Period`. La santé et le foyer ne bornent pas les années, comme avant le lot,
+  sans erreur (an 1, an 9999 et période à cheval sur 1899 et 1900 vérifiés par la contre-revue : réponse
+  200).
 - *M-5, lectures en double* : mutualisées simplement, sans mécanisme de cache. Les débuts de données sont
   lus une fois et passés aux avertissements de la période, aux deux périodes de référence et au graphique
   (`Analysis::gaps()` et `Analysis::months()` les acceptent) ; les soldes d'aujourd'hui des comptes listés
