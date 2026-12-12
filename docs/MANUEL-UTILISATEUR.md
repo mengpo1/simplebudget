@@ -303,6 +303,24 @@ Menu « Catégories » pour gérer la liste ; le classement des opérations se f
   et l'écran vous demande de valider de nouveau ; dans la file, un groupe qu'une autre personne vient de
   classer n'est pas classé une seconde fois. Après l'enregistrement, le message donne les mêmes trois
   nombres, et « Voir les N opération(s) modifiée(s) » liste les opérations que ce choix a changées.
+- **Catégorie de l'autre genre.** Vous pouvez classer une somme reçue sous une catégorie de dépenses, ou une
+  somme payée sous une catégorie de revenus — depuis une ligne, pour des lignes cochées ou pour un groupe de
+  la file. Avant d'enregistrer, un avertissement placé sous la catégorie choisie dit combien d'opérations
+  sont concernées et ce qu'elles deviennent : une entrée d'argent sous une catégorie de dépenses « compte
+  comme un remboursement », qui diminue les dépenses de la catégorie et n'est pas un revenu ; une sortie
+  d'argent sous une catégorie de revenus « diminue les revenus de la catégorie » et n'est pas comptée dans
+  les dépenses ; une opération de montant nul « ne compte dans aucun total ». Seules les opérations
+  concernées sont comptées : si vous cochez des entrées et des sorties, chaque phrase donne son propre
+  nombre. Si l'avertissement n'a pas encore été affiché — vous cliquez une catégorie dans la liste entière —
+  ou ne vaut plus, rien n'est enregistré : il s'affiche, et vous validez de nouveau. Le message d'après
+  reprend les mêmes phrases.
+- **Catégorie archivée.** Une opération garde la catégorie archivée qu'elle porte. « Classer automatiquement
+  » ne la lui retire pas ; il ne la remplace que si vos choix ou le dictionnaire désignent une catégorie en
+  service. Rendre aux règles (« Automatique ») des opérations qu'elles classaient déjà ne leur retire pas
+  non plus leur catégorie archivée. Si vous retirez un choix fait à la main sous une catégorie archivée,
+  l'écran vous prévient d'abord : ce choix retiré, cette catégorie ne pourra plus être donnée à l'opération
+  tant qu'elle n'est pas remise en service (écran « Catégories ») ; l'opération prend alors ce que les
+  règles désignent, ou reste « Non catégorisée ».
 - **Règles automatiques.** Vous n'écrivez pas de règles. Classer une opération classe aussi les autres
   opérations de même libellé et de même sens (sortie ou entrée d'argent) que personne n'a classées à la
   main. À défaut de tel choix, un dictionnaire de mots-clés intégré propose une catégorie. Tout est calculé

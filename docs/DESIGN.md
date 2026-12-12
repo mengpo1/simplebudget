@@ -170,6 +170,16 @@ ni réglage, ni moyen de s'y soustraire.
   confirmation ni avertissement préalable ; le message qui suit l'enregistrement nomme la catégorie donnée,
   sa provenance et la nature financière réelle de l'opération (R-19). Les avertissements obligatoires des
   catégories explicitement choisies sont inchangés.
+- **Catégorie de l'autre genre choisie à la main** (arbitrage du 2026-12-12 rendu après la PR de UX-03 ;
+  AD-034, 12) : depuis une ligne, pour des lignes cochées ou pour un groupe de la file, la conséquence
+  financière est annoncée avec le reste, avant la validation, par un avertissement placé sous la catégorie
+  choisie — combien d'entrées d'argent compteront comme des remboursements, combien de sorties d'argent
+  diminueront les revenus de la catégorie, combien d'opérations de montant nul ne compteront dans aucun
+  total, chacune pour ce qu'elle devient ; les autres opérations qui prennent la catégorie et comptent de
+  même sont dénombrées à part. Les opérations qui comptent comme leur montant le dit ne sont pas
+  mentionnées : jamais d'avertissement global sur une sélection de sens différents. Un choix dont
+  l'avertissement n'a pas été affiché, ou ne vaut plus, n'écrit rien et se valide de nouveau ; aucune
+  confirmation ne s'y ajoute. Le résultat reprend les mêmes phrases.
 
 ### 4.3 Analyses (UX-05, Q8)
 
@@ -1306,7 +1316,113 @@ constat bloquant.
   ligne sous une catégorie de l'autre genre ne dit pas, avant la validation, comment les opérations
   compteront — la saisie le dit (R-19, Q2 de UX-02) ; faut-il le dire aussi là ? (b) « rendre aux règles »
   une ligne classée automatiquement sous une catégorie depuis archivée lui retire cette catégorie
-  (comportement antérieur au lot, R-17 ne tranche pas).
+  (comportement antérieur au lot, R-17 ne tranche pas). **Arbitrées par le porteur le 2026-12-12** : (a) oui,
+  sur les trois parcours ; (b) la catégorie archivée est gardée — « Corrections finales », ci-dessous.
+
+**Corrections finales après les arbitrages du porteur (2026-12-12).** Le porteur a rendu, après la PR, six
+arbitrages (C01 à C06 ; AD-034, « Arbitrages rendus après la PR »). Ils sont traités sur la même branche et
+la même PR, sans migration, sans dépendance, sans JavaScript ajouté, sans modifier R-17, R-18 ni R-19, le
+harnais ou la CI.
+
+- *C01 — avertissements R-19 sur les trois parcours* (AD-034, 12 ; §4.2). Depuis une ligne, pour des lignes
+  cochées et pour un groupe de la file, une catégorie de l'autre genre choisie à la main est annoncée avec
+  sa conséquence, avant la validation, sous la catégorie choisie : « N entrée(s) d'argent : sous cette
+  catégorie de dépenses, chacune compte comme un remboursement — elle diminue les dépenses de la catégorie,
+  et n'est pas un revenu. », « N sortie(s) d'argent : sous cette catégorie de revenus, chacune diminue les
+  revenus de la catégorie, et n'est pas comptée dans les dépenses. », « N opération(s) de montant nul : un
+  montant nul ne compte dans aucun total. », et, à part, les autres opérations de même libellé qui prennent
+  la catégorie et comptent de même. Les nombres sont comptés par le choix lui-même (`Choice::make()`), sur
+  les lignes qu'il tient, et comparés par le serveur à ce que la page a affiché (`TellsChoices`) : c'est la
+  mécanique d'annonce du lot, sans mécanique nouvelle. Une sélection de sens différents reçoit un nombre par
+  conséquence, jamais un avertissement global. Premier essai des tests : la phrase sur les « autres
+  opérations » paraissait aussi pour des opérations qui comptent normalement — imprécision réelle, corrigée
+  par un compte exact avant la première publication de la correction.
+- *C02 — catégories archivées* (AD-034, 13 ; `FINANCE.md`, R-17 et R-18). Comportement constaté d'abord, par
+  huit tests écrits avant toute correction et exécutés sur le code de `a9749ed` : cinq réussis — l'archivage
+  ne change aucune opération, le recalcul garde une catégorie archivée sans remplaçante, la remplace par une
+  catégorie en service que les règles désignent, une catégorie archivée n'est ni proposée ni acceptée pour
+  une nouvelle opération — et trois en échec, dont deux défauts réels (une opération classée par les règles,
+  d'après vos choix ou par le dictionnaire, perdait sa catégorie archivée quand elle était rendue aux règles
+  ; une opération automatique reclassée laissait deux versions pour un changement) et une erreur du test
+  lui-même, corrigée sans rien retirer. Correction limitée à `Transaction::choose()` : au retour aux règles,
+  seul un choix fait à la main est retiré. Le moteur de catégorisation n'est pas modifié.
+- *C03 — écarts de gestes acceptés.* Les objectifs de §7 sont conservés tels quels ; ils ne sont **pas
+  atteints** sur deux tâches — opérations classées une à une au clic, opérations cochées (mesures ci-dessus)
+  — et ne sont pas présentés autrement. Les corrections finales ajoutent un geste dans deux cas précis,
+  depuis une ligne : une catégorie de l'autre genre cliquée dans la liste entière sans avoir été mise en
+  avant par la recherche, et un choix fait à la main sous une catégorie archivée rendu aux règles, sont
+  refusés une fois avec leur annonce, puis validés. Par la recherche, par des lignes cochées et depuis la
+  file, le nombre de gestes ne change pas.
+- *C04 — concurrence.* Aucune étude nouvelle. C01 et C02 n'ajoutent aucun verrou : les nombres des
+  avertissements sont lus sur les lignes que le choix tient déjà ; le compte des catégories archivées
+  perdues ajoute une lecture simple des catégories, sans verrou, au seul retour aux règles de choix manuels
+  ; refus et écritures restent dans la même transaction. Les 28 tests de concurrence du lot
+  (`ConcurrentCategorisationTest` 8, `ConcurrentScreensTest` 9, `ConcurrentEntryAnnouncementTest` 11) sont
+  rejoués après les corrections : 28 réussis, 539 assertions. Limite : aucun essai à deux processus ne vise
+  spécifiquement les nouveaux avertissements ; l'avertissement devenu obsolète est éprouvé dans un seul
+  processus (un montant corrigé entre l'annonce et la validation).
+- *C05 — harnais.* Aucun refus du garde pendant ces corrections, ni pour l'orchestrateur, ni — d'après leurs
+  comptes rendus — pour les deux agents de contre-revue, qui avaient reçu la consigne du porteur (arrêt,
+  signalement, aucune reformulation, seuls les travaux indépendants autorisés). Ni le garde ni le harnais ne
+  sont modifiés.
+- *C06 — test au nombre d'assertions variable.* Sur un code identique (`a9749ed`), la suite entière a compté
+  270 971, 270 964, 270 965 et 270 959 assertions ici, et 270 967 dans la CI, pour 1 275 tests chaque fois.
+  Deux exécutions comparées test par test ne diffèrent que par
+  `LedgerOracleTest::test_a_random_register_adds_up_like_a_plain_reading_of_its_rows` (1 117 contre 1 111
+  assertions), écrit au LOT-04 et jamais modifié depuis. **Hypothèse non démontrée** : ce test prend six
+  lignes d'un compte joint dans l'ordre de leurs identifiants (des UUID), hors de sa graine fixe. Son étude
+  et sa stabilisation sont inscrites dans UX-08 (`ROADMAP.md`) ; il n'est pas modifié dans ce lot.
+- *Tests ajoutés* (deux fichiers ; aucun test existant modifié, retiré ou affaibli). `CrossingWarningsTest`,
+  dix tests : entrée d'argent classée en dépense depuis une ligne, avec une opération de même libellé qui
+  suit ; sortie d'argent classée en revenu ; catégorie cliquée sans avertissement préalable, refusée puis
+  validée ; avertissement dessiné pendant la correction ou la répartition de la ligne ; lignes cochées de
+  sens différents ; groupes de la file ; montant nul sur les trois parcours ; avertissement devenu obsolète
+  sur les trois parcours ; requêtes fabriquées, deux validations dans une même requête et état verrouillé ;
+  confidentialité des annonces et des nombres (les opérations privées d'un autre membre ne sont ni comptées
+  ni écrites). `ArchivedCategoriesTest`, neuf tests : classement manuel, appris, issu du dictionnaire ;
+  recalcul sans et avec catégorie de remplacement ; retour explicite aux règles, depuis une ligne et pour
+  des lignes cochées, avec l'annonce de la catégorie archivée perdue ; impossibilité de donner une catégorie
+  archivée à une nouvelle opération (liste, recherche, lignes cochées, file, saisie, règles). Montants,
+  catégories, provenances, historiques et indicateurs y sont vérifiés, les attendus étant calculés à la main
+  ; absence d'écriture après chaque refus. Ensemble : 19 tests, 346 assertions ; suites des catégories, des
+  opérations et des états fabriqués : 147 réussis, 3 488 assertions.
+- *Contre-revue indépendante*, limitée à C01, à C02 et à leurs interactions avec la concurrence et les
+  annonces existantes, par deux agents en lecture seule qui n'ont pas écrit le code. *Finances* : aucun
+  constat bloquant ; avertissements exacts ligne par ligne sur les trois parcours ; C02 tient sur tous les
+  chemins examinés ; attendus de sept tests recalculés à la main sans écart. *Qualité et sécurité* : aucune
+  fuite de confidentialité, aucune régression d'atomicité ni d'ordre des verrous, aucun test existant
+  modifié. **Constats corrigés** : la recherche d'une ligne restait utilisable pendant que son formulaire de
+  correction ou de répartition était ouvert, l'annonce y était tenue pour affichée sans être dessinée, et un
+  choix de l'autre genre pouvait alors être enregistré sans avertissement visible (vérifié par la revue ; la
+  catégorie trouvée et son avertissement sont désormais dessinés sous la ligne, test ajouté) ; un typage que
+  l'analyse statique aurait refusé (déduit par la revue) ; le retrait d'un choix manuel fait sous une
+  catégorie archivée ne disait pas la perte (désormais annoncée et vérifiée comme les autres nombres) ;
+  l'avertissement d'une ligne n'était pas relié au bouton pour un lecteur d'écran (`aria-describedby`) ;
+  l'égalité des totaux avant et après n'était affirmée que dans des commentaires (assertions explicites
+  ajoutées). **Constats non traités, consignés** (`ROADMAP.md`, éléments reportés) : une opération rendue
+  aux règles, ou « classée autrement » par un choix, que les règles reclassent sous une catégorie de l'autre
+  genre n'est annoncée ni avant ni après avec sa nature — catégorisation automatique, sans avertissement
+  préalable par arbitrage (AD-034, 8), question laissée au porteur pour le message de résultat ; un choix
+  manuel rendu aux règles puis reclassé par elles laisse deux versions pour un seul geste (antérieur au lot)
+  ; « N opération(s) rendue(s) aux règles automatiques » est dit même quand aucune des lignes cochées
+  n'était classée à la main et que rien n'est écrit ; une opération datée dans le futur est annoncée comme
+  un remboursement alors qu'elle ne compte nulle part avant son jour ; les phrases de la saisie (UX-02) et
+  celles de ces parcours disent la même règle en des mots différents ; une page ouverte avant la mise à jour
+  est refusée une fois, puis annoncée (sans risque).
+- *Navigateur*, aux trois tailles de référence (1440 × 900, 820 × 1180, 390 × 844), sur la base synthétique
+  restaurée avant et après chaque passage : une ligne par la recherche (entrée d'argent vers une catégorie
+  de dépenses), une catégorie cliquée dans la liste entière (refusée une fois avec son annonce, puis
+  validée), 32 lignes cochées de sens différents (« 3 entrée(s) d'argent… »), deux groupes de la file (13
+  opérations reçues vers une catégorie de dépenses ; 21 payées vers une catégorie de revenus), la recherche
+  d'une ligne pendant sa correction, un choix manuel sous une catégorie archivée rendu aux règles. Dans
+  chaque état : débordement horizontal 0 ; axe-core (WCAG 2.0 et 2.1, niveaux A et AA) 0 violation ;
+  avertissement dans la largeur de la fenêtre (1 078, 754 et 300 à 334 px), texte de 13 px, contraste 16,03
+  : 1, pictogramme présent ; message de résultat dans la fenêtre ; aucune erreur de console. Sur téléphone,
+  la recherche de la ligne, cachée à la vue sous 720 px, reste atteinte au clavier et se montre en prenant
+  le focus : la catégorie trouvée et son avertissement viennent sous la ligne. Après un clic refusé dans la
+  liste entière, l'annonce est lue dans l'alerte fixée en haut de la fenêtre ; l'avertissement placé sous le
+  bouton peut alors être hors de la fenêtre (mesuré pour le retour aux règles sous catégorie archivée, aux
+  trois tailles) et porte le même texte.
 
 **Harnais.** L'incident du garde rencontré pendant UX-02 est consigné définitivement (§10.2) ; la correction
 du faux positif reste reportée (`ROADMAP.md`, éléments reportés). Pendant ce lot, le garde a refusé une
@@ -1337,6 +1453,15 @@ l'orchestrateur, ni par les agents de revue et de développement, qui avaient re
 - *Choix explicite contre choix d'un autre membre* : le dernier choix explicite d'une ligne l'emporte,
   comme avant le lot ; ses conséquences sur les autres lignes sont annoncées d'abord.
 - *Opérations modifiées* : la liste tient dans la session, 5 000 lignes au plus, jusqu'au choix suivant.
-- *Écarts de gestes* : tâches « une à une » au clic et « cochées », ci-dessus.
+- *Écarts de gestes* : tâches « une à une » au clic et « cochées », ci-dessus, acceptés par le porteur (C03)
+  ; un geste de plus pour une catégorie de l'autre genre cliquée dans la liste entière et pour un choix
+  manuel sous une catégorie archivée rendu aux règles.
+- *Avertissements R-19* : ils portent sur les opérations que la personne voit au moment du choix. Celles qui
+  suivront plus tard par les règles — un recalcul, un import, le registre d'un autre membre — le feront sans
+  avertissement préalable, comme l'arbitrage sur la catégorisation automatique le prévoit (AD-034, 8).
+- *Catégorie archivée retirée à la main* : l'opération reste sans catégorie quand les règles n'en désignent
+  aucune, et cette catégorie ne peut lui être rendue qu'une fois remise en service — c'est annoncé avant la
+  validation.
 - *Densité de la file sur téléphone* : un à deux groupes entiers au premier écran.
-- *Analyse statique* : elle ne s'exécute que dans la CI ; son premier passage sur ce lot est celui de la PR.
+- *Analyse statique* : elle ne s'exécute que dans la CI ; son premier passage sur ce lot est celui de la PR,
+  et son premier passage sur les corrections finales celui de leur publication.

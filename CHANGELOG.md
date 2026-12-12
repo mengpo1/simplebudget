@@ -27,6 +27,16 @@ Modifications faites après la validation de la `1.0.0-rc.1`. Le numéro de vers
   provenance. Le message d'après donne les mêmes nombres — l'ancien « N autre(s) ont suivi » les confondait —
   et un lien liste les opérations modifiées. Si ces opérations ont changé entre-temps, rien n'est écrit :
   l'annonce est mise à jour et il faut valider de nouveau.
+- **Catégorie de l'autre genre choisie à la main** : depuis une ligne, pour des lignes cochées et pour un
+  groupe de la file, un avertissement dit avant l'enregistrement combien d'entrées d'argent compteront comme
+  des remboursements, combien de sorties d'argent diminueront les revenus de la catégorie et combien
+  d'opérations de montant nul ne compteront dans aucun total — un nombre par cas, jamais un avertissement
+  global. Un choix dont l'avertissement n'a pas été affiché, ou ne vaut plus, n'est pas enregistré : il
+  s'affiche, et il faut valider de nouveau. La saisie avertissait déjà ; la règle (R-19) ne change pas.
+- **Catégories archivées** : rendre aux règles une opération qu'elles classaient déjà sous une catégorie
+  depuis archivée ne lui retire plus cette catégorie (elle la perdait). Retirer un choix fait à la main sous
+  une catégorie archivée reste possible : l'écran prévient d'abord que cette catégorie ne pourra plus lui
+  être donnée tant qu'elle n'est pas remise en service.
 - **Opération saisie sans catégorie** : le message d'enregistrement nomme la catégorie que les règles lui ont
   donnée et sa provenance, et dit ce que l'opération est réellement quand cette catégorie est de l'autre
   genre (un remboursement, par exemple).
