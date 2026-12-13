@@ -681,3 +681,8 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
   .dash-pair > .card { padding: var(--s3); }
 }
 .dash-choose > summary, .dash-pair details > summary { display: flex; align-items: center; min-height: var(--target); }
+
+/* Analyses (UX-05): the reference and the days compared, each a row of tabs under the period studied. */
+.compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); margin: 0 0 var(--s2); }
+.compare-bar > span { color: var(--muted); font-size: var(--fs-sm); }
+.compare-bar .tabs, .dash-head .tabs { margin: 0; }

@@ -86,6 +86,17 @@ class VariationTest extends TestCase
         // Too large to be exact: no share, rather than a wrong one or an error.
         $this->assertNull(Analysis::share(50000000000000000, 99999999999999999));
         $this->assertNull(Analysis::share(PHP_INT_MAX, PHP_INT_MAX));
+        // A whole above half the integers is never doubled (UX-05): 1 500 000 000 000 000 of 6 000 000 000 000 000 000
+        // is 0,25 tenth of a percent, rounded down to 0; nothing of the largest integer is 0; 1 of it can no longer be exact.
+        $this->assertSame([0, 0, 0], [Analysis::share(1500000000000000, 6000000000000000000), Analysis::share(0, PHP_INT_MAX), Analysis::length(5000, 4699999999999999953)]);
+        $this->assertNull(Analysis::share(1, PHP_INT_MAX));
+        // Ordinary shares are those of the rule: tenths of a percent, half up, worked out here by another way —
+        // ten thousand times the part, over the whole, plus five, in tenths of tenths.
+        for ($whole = 1; $whole <= 60; $whole++) {
+            for ($part = 0; $part <= 2 * $whole; $part++) {
+                $this->assertSame(intdiv(intdiv($part * 10000, $whole) + 5, 10), Analysis::share($part, $whole), "{$part} / {$whole}");
+            }
+        }
 
         // A bar is a drawing: thousandths of the longest, nothing below zero, never longer than the longest.
         $this->assertSame([1000, 500, 333, 0, 0, 1000], [Analysis::length(10, 10), Analysis::length(5, 10), Analysis::length(1, 3), Analysis::length(0, 10), Analysis::length(-5, 10), Analysis::length(30, 10)]);
