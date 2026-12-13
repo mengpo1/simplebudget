@@ -495,7 +495,7 @@ class HealthPagesTest extends HealthCase
         $march = ['periode' => 'custom', 'du' => '2026-03-01', 'au' => '2026-03-31'];
 
         // 100,00 - 70,00 + 45,00 = 75,00 left for the expenses of March, with the way to the page that details them.
-        $dashboard($march)->assertSeeInOrder(['Alertes à traiter', 'Reste à charge santé', $this->euros('75,00'), 'remboursements reçus déduits', 'Santé et remboursements'])
+        $dashboard($march)->assertSeeInOrder(['Alertes ouvertes', 'Reste à charge santé', $this->euros('75,00'), 'remboursements reçus déduits', 'Santé et remboursements'])
             ->assertSeeHtml('/sante?periode=custom&amp;du=2026-03-01&amp;au=2026-03-31"');
         // On her own account alone: 30,00; and the link keeps the accounts.
         $dashboard($march + ['comptes' => $this->courant->id])->assertSeeInOrder(['Reste à charge santé', $this->euros('30,00')])

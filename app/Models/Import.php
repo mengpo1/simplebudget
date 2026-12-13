@@ -147,7 +147,16 @@ class Import extends Model
     public static function purgeStaleDrafts(): void
     {
         self::withoutGlobalScope(VisibleToCurrentUser::class)->where('status', 'draft')
-            ->where('created_at', '<', CarbonImmutable::now()->subDays(self::DRAFT_DAYS))->delete();
+            ->where('created_at', '<', self::draftsKeptSince())->delete();
+    }
+
+    /**
+     * The moment before which a draft is stale: the page of the imports erases it when opened,
+     * so nothing that leads there counts it.
+     */
+    public static function draftsKeptSince(): CarbonImmutable
+    {
+        return CarbonImmutable::now()->subDays(self::DRAFT_DAYS);
     }
 
     /**

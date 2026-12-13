@@ -79,18 +79,7 @@ class Analyses extends Component
         // Twelve months to see where the period stands: those of the year, or those that end with the month.
         [$from, $to] = $byYear ? [$studiedWhole->from, $studiedWhole->to] : [$studiedWhole->from->subMonthsNoOverflow(11), $studiedWhole->to];
         // A month is known only in part while it lasts, and before the data of an account of the perimeter start (R-21).
-        $starts = array_column(Analysis::dataStarts($accounts), 1);
-        $knownFrom = $starts === [] || in_array(null, $starts, true) ? null : max($starts);
-        $months = [];
-        foreach (Analysis::monthly($from, $to, $accounts) as $month => $sums) {
-            $period = Period::month((int) substr($month, 0, 4), (int) substr($month, 5, 2));
-            $partial = match (true) {
-                $period->isUnfinished($today) => 'mois non terminé',
-                $knownFrom === null || $period->from->toDateString() < $knownFrom => 'données incomplètes',
-                default => null,
-            };
-            $months[] = ['period' => $period, 'income' => $sums['income'], 'expense' => -$sums['expense'], 'partial' => $partial, 'filters' => $filters($period)];
-        }
+        $months = array_map(fn (array $month) => $month + ['filters' => $filters($month['period'])], Analysis::months($from, $to, $accounts, $today));
 
         return view('livewire.analyses', [
             'visible' => $visible,
@@ -141,7 +130,7 @@ class Analyses extends Component
      */
     private function periodOf(string $text, bool $byYear): ?Period
     {
-        if (preg_match($byYear ? '/^(\d{4})$/' : '/^(\d{4})-(\d{2})$/', $text, $parts) !== 1) {
+        if (preg_match($byYear ? '/^(\d{4})\z/' : '/^(\d{4})-(\d{2})\z/', $text, $parts) !== 1) {
             return null;
         }
         [$year, $month] = [(int) $parts[1], (int) ($parts[2] ?? 1)];

@@ -628,3 +628,56 @@ label.under-720 { display: inline; margin: 0; padding: 15px 0; color: inherit; f
 /* What the category chosen for the ticked lines does, on a line of its own in their bar. */
 .selection .told { flex-basis: 100%; margin: 0; font-size: var(--fs-sm); }
 .selection .told:empty { display: none; }
+/* Read by screen readers, not shown. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+/* The home page (DESIGN.md §3). Its head: the month between its two arrows, and the other periods and the accounts
+   folded away (details). Five indicators: one row on a computer, two then three on a tablet, two, two then one on a
+   phone. A definition opens under its « ? » by HTML alone. */
+.dash-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); margin: 0 0 var(--s2); }
+.dash-head h2 { margin: 0; min-width: 0; }
+.dash-choose { margin-left: auto; }
+.dash-choose > summary { font-size: var(--fs-sm); }
+.dash-choose[open] { flex-basis: 100%; margin-left: 0; }
+.dash-choose .perimeter { margin-bottom: 0; }
+.dash-gaps { margin: 0 0 var(--s2); padding: var(--s2) var(--s3); font-size: var(--fs-sm); }
+.dash-gaps ul { margin: 2px 0 0; padding-left: var(--s5); }
+div.notice.dash-gaps ul { margin: 2px 0 0; }
+.tiles.five { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); margin: 0 0 var(--s2); }
+.tiles.five .tile { min-width: 0; padding: var(--s2) var(--s3); }
+.tiles.five .hint { font-size: var(--fs-xs); line-height: 1.4; }
+.tiles.five .hint + .hint { margin-top: 2px; }
+.tile .label { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s1); }
+.help { position: relative; flex: none; }
+.help > summary { display: grid; place-items: center; width: 24px; height: 24px; min-height: 0; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; list-style: none; }
+.help > summary::-webkit-details-marker { display: none; }
+.help > p { position: absolute; z-index: 5; right: 0; width: min(18rem, 80vw); margin: var(--s1) 0 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r1); background: var(--surface); box-shadow: var(--shadow); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 400; }
+.dash-compare { margin: 0 0 var(--s3); }
+.dash-pair { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr); gap: var(--s3); align-items: start; }
+.dash-pair > .card { margin: 0; min-width: 0; }
+.todo-list { margin: 0 0 var(--s2); padding: 0; list-style: none; }
+.todo-list a { display: flex; align-items: center; gap: var(--s2); min-height: var(--target); color: var(--ink-2); text-decoration: none; }
+.todo-list a:hover { color: var(--primary); }
+.todo-list .count { margin-left: 0; min-width: 2.25rem; text-align: center; }
+.swatch.earlier { background: var(--series-soft); }
+.swatch.partial { background: var(--surface); border: 1px dashed var(--series); }
+svg.chart .col.earlier { fill: var(--series-soft); }
+svg.chart.paired .col.soft { fill: var(--surface); stroke: var(--series); stroke-width: 1; stroke-dasharray: 3 2; }
+svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
+@media (max-width: 1099px) {
+  .tiles.five { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .tiles.five .tile { grid-column: span 2; }
+  .tiles.five .tile:nth-child(-n+2) { grid-column: span 3; }
+  .dash-pair { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 719px) {
+  .tiles.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles.five .tile, .tiles.five .tile:nth-child(-n+2) { grid-column: span 1; }
+  .tiles.five .tile:last-child { grid-column: 1 / -1; }
+  .tiles.five .tile .value { font-size: var(--fs-lg); }
+  .help > summary { width: 32px; height: 32px; margin: -4px -6px -4px 0; }
+  .todo-list a { min-height: 44px; }
+  /* Twelve months on a phone: the narrower padding gives each month about 24 px to touch on a 390 px screen,
+     a little less on narrower ones — the table under the chart has the same links. */
+  .dash-pair > .card { padding: var(--s3); }
+}
+.dash-choose > summary, .dash-pair details > summary { display: flex; align-items: center; min-height: var(--target); }

@@ -138,17 +138,45 @@ final class Analysis
     }
 
     /**
+     * Income and expenses of each month the two days span, each month with why its amounts are only
+     * known in part (R-21): it is not over, or it starts before the first data of an account of the
+     * perimeter. Expenses as amounts spent: positive, refunds deducted.
+     *
+     * @param  iterable<Account>|null  $accounts
+     * @param  list<array{0: string, 1: ?string}>|null  $dataStarts  what dataStarts() gives for these accounts, when already read
+     * @return list<array{period: Period, income: int, expense: int, partial: ?string}>
+     */
+    public static function months(CarbonImmutable $from, CarbonImmutable $to, ?iterable $accounts, CarbonImmutable $today, ?array $dataStarts = null): array
+    {
+        $starts = array_column($dataStarts ?? self::dataStarts($accounts), 1);
+        $knownFrom = $starts === [] || in_array(null, $starts, true) ? null : max($starts);
+        $months = [];
+        foreach (self::monthly($from, $to, $accounts) as $month => $sums) {
+            $period = Period::month((int) substr($month, 0, 4), (int) substr($month, 5, 2));
+            $partial = match (true) {
+                $period->isUnfinished($today) => 'mois non terminé',
+                $knownFrom === null || $period->from->toDateString() < $knownFrom => 'données incomplètes',
+                default => null,
+            };
+            $months[] = ['period' => $period, 'income' => $sums['income'], 'expense' => -$sums['expense'], 'partial' => $partial];
+        }
+
+        return $months;
+    }
+
+    /**
      * Available cash at the end of a day: the balances of the accounts of the perimeter that their
      * owner counts as available (R-20). A balance that is not known is not counted as zero: it is
      * reported, and the total is then partial. Like any balance, it holds no line dated after today.
      *
      * @param  iterable<Account>|null  $accounts
+     * @param  array<string, ?int>  $known  balances on that day already read, by account id (a UUID)
      * @return array{total: int, accounts: list<array{account: Account, balance: ?int}>, unknown: int}
      */
-    public static function liquidity(CarbonImmutable $day, ?iterable $accounts = null): array
+    public static function liquidity(CarbonImmutable $day, ?iterable $accounts = null, array $known = []): array
     {
         $balances = Account::query()->whereIn('accounts.id', Flows::perimeter($accounts))->where('available', true)->orderBy('name')->get()
-            ->map(fn (Account $account) => ['account' => $account, 'balance' => $account->balanceOn($day)])->values()->all();
+            ->map(fn (Account $account) => ['account' => $account, 'balance' => array_key_exists($account->id, $known) ? $known[$account->id] : $account->balanceOn($day)])->values()->all();
 
         return [
             'total' => array_sum(array_map(fn (array $entry) => $entry['balance'] ?? 0, $balances)),
@@ -163,16 +191,17 @@ final class Analysis
      * not having no expense.
      *
      * @param  iterable<Account>|null  $accounts
+     * @param  list<array{0: string, 1: ?string}>|null  $dataStarts  what dataStarts() gives for these accounts, when already read
      * @return list<string> one sentence per reason; none when the period is complete
      */
-    public static function gaps(Period $period, ?iterable $accounts, CarbonImmutable $today): array
+    public static function gaps(Period $period, ?iterable $accounts, CarbonImmutable $today, ?array $dataStarts = null): array
     {
         $gaps = [];
         if ($period->isUnfinished($today)) {
             $gaps[] = 'La période n’est pas terminée : elle va jusqu’au '.$period->to->format('d/m/Y').'.';
         }
         [$late, $empty] = [[], []];
-        foreach (self::dataStarts($accounts) as [$name, $day]) {
+        foreach ($dataStarts ?? self::dataStarts($accounts) as [$name, $day]) {
             if ($day === null) {
                 $empty[] = $name;
             } elseif ($period->from->toDateString() < $day) {
@@ -250,13 +279,31 @@ final class Analysis
     }
 
     /**
+     * The second amount minus the first, in cents (R-21). Not given when it leaves the range of
+     * integers, where PHP would make it an inexact float: no figure is better than a wrong one.
+     */
+    public static function gap(int $first, int $second): ?int
+    {
+        // The difference leaves the integers exactly when one of these bounds is passed (PHP would make it a float).
+        if (($first < 0 && $second > PHP_INT_MAX + $first) || ($first > 0 && $second < PHP_INT_MIN + $first)) {
+            return null;
+        }
+
+        return $second - $first;
+    }
+
+    /**
      * The change from one amount to another, in tenths of a percent of the absolute value of the
      * first, rounded half away from zero. Not computed when the first is zero: no percentage is
      * made up (R-21).
      */
     public static function variation(int $first, int $second): ?int
     {
-        $tenths = self::share(abs($second - $first), abs($first));
+        $gap = self::gap($first, $second);
+        if ($gap === null || $gap === PHP_INT_MIN || $first === PHP_INT_MIN) {
+            return null;
+        }
+        $tenths = self::share(abs($gap), abs($first));
 
         return $tenths === null ? null : ($second < $first ? -$tenths : $tenths);
     }

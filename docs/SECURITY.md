@@ -427,6 +427,12 @@ Trois niveaux : garde-fou Claude Code (`harness/scripts/guard.py`, hook `PreTool
     retarder d'autant, ou faire refuser, le choix d'un autre sur les opérations qu'ils voient tous deux ;
     comme les actions d'avant le lot, une action de ces écrans appelée sans ses arguments répond par une
     erreur 500, pour un membre connecté seulement et sans rien révéler ;
+  - accueil (UX-04, AD-035) : les six compteurs de « À traiter » lisent à travers la même portée de
+    visibilité que les pages où ils mènent — aucun compte privé d'un autre membre n'y entre, agrégats compris
+    (tests négatifs dans `SynthesisPagesTest`, `ImportPagesTest`, `HealthPrivacyTest` et
+    `RecurringPagesTest`). Le graphique « Dépenses sur douze mois » et les écarts reprennent les calculs des
+    analyses sur les comptes que la personne voit. Le paramètre d'adresse `periode` accepte désormais un mois
+    `AAAA-MM` (année de 1900 à 2199) ; une valeur invalide revient au mois en cours ;
   - journaux : bornés dans `compose.production.yaml` seulement ; `compose.yaml` (développement, CI) garde le
     comportement de Docker, sans rotation ;
   - en-têtes de sécurité : posés par l'application, donc absents des fichiers que le serveur web sert

@@ -3,6 +3,7 @@
 namespace Tests\Feature\Imports;
 
 use App\Imports\CsvProfile;
+use App\Livewire\Dashboard;
 use App\Livewire\ImportPage;
 use App\Livewire\Imports;
 use App\Models\Account;
@@ -328,9 +329,16 @@ class ImportPagesTest extends TestCase
         $cancelled->cancel();
         DB::table('imports')->whereIn('id', [$kept->id, $cancelled->id])->update(['created_at' => now()->subYear()]);
 
+        // Exactly DRAFT_DAYS days old, at a frozen instant: kept by the page, and counted.
+        $this->travelTo(now()->startOfSecond());
+        $limit = Import::start($this->courant, 'limite.csv', self::CSV);
+        DB::table('imports')->where('id', $limit->id)->update(['created_at' => now()->subDays(Import::DRAFT_DAYS)]);
+        // Before the page is opened, the home page already counts only the drafts the page will keep.
+        Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Imports à terminer</a>');
         // Opening the page, by anybody, erases the drafts that are too old, and nothing else.
         Livewire::actingAs($this->bob)->test(Imports::class);
-        $this->assertSame(['annule.csv', 'confirme.csv', 'recent.csv'], DB::table('imports')->orderBy('filename')->pluck('filename')->all());
+        Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Imports à terminer</a>');
+        $this->assertSame(['annule.csv', 'confirme.csv', 'limite.csv', 'recent.csv'], DB::table('imports')->orderBy('filename')->pluck('filename')->all());
         $this->assertSame(5, DB::table('import_rows')->count());
     }
 
@@ -348,6 +356,10 @@ class ImportPagesTest extends TestCase
         Livewire::actingAs($this->bob)->test(Imports::class)
             ->assertSee('joint.csv')->assertSee('Alice Martin')
             ->assertDontSee('prive-alice.csv')->assertDontSee('brouillon-joint.csv')->assertDontSee('Courant Alice')->assertDontSee('Imports à terminer');
+        // The home page counts the drafts as the page of the imports lists them: Alice's two, none for Bob.
+        Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('Imports à terminer')->assertSee('brouillon-joint.csv')->assertSee('prive-alice.csv');
+        Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Imports à terminer</a>');
+        Livewire::actingAs($this->bob)->test(Dashboard::class)->assertSeeHtml('<span class="count">0</span>Imports à terminer</a>');
         $this->page($this->bob, $confirmed)->assertOk()->assertSee('CB BOULANGERIE');
         // A private import, a draft of somebody else, an unknown or malformed identifier: the same "not found".
         foreach ([$private->id, $draftOnJoint->id, (string) Str::uuid(), 'x'] as $id) {

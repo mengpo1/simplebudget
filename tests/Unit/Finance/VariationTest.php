@@ -47,6 +47,9 @@ class VariationTest extends TestCase
             'a gap too large to be exact' => [1, 10000000000000000, null, '—'],
             'amounts at the limit of what is entered' => [-99999999999999999, 99999999999999999, null, '—'],
             'huge amounts, small gap' => [99999999999999999, 99999999999999998, 0, "0,0\u{00A0}%"],
+            // A gap beyond the range of integers (PHP would make it a float): neither a gap nor a variation.
+            'a gap beyond the integers' => [-4700000000000000000, 4700000000000000000, null, '—'],
+            'the smallest integer as reference' => [PHP_INT_MIN, -1, null, '—'],
         ];
     }
 
@@ -55,6 +58,21 @@ class VariationTest extends TestCase
     {
         $this->assertSame($tenths, Analysis::variation($first, $second));
         $this->assertSame($text, Analysis::percent(Analysis::variation($first, $second)));
+    }
+
+    public function test_the_gap_between_two_amounts_is_exact_or_not_given(): void
+    {
+        // The second minus the first, in cents.
+        $this->assertSame([2500, -2500, 0, 760, 9999999999999999], [Analysis::gap(10000, 12500), Analysis::gap(10000, 7500), Analysis::gap(4200, 4200), Analysis::gap(-3000, -2240), Analysis::gap(1, 10000000000000000)]);
+        // At the edges of the integers: the exact gap when it is one, nothing otherwise.
+        $this->assertSame(PHP_INT_MAX, Analysis::gap(0, PHP_INT_MAX));
+        $this->assertSame(PHP_INT_MIN, Analysis::gap(1, PHP_INT_MIN + 1));
+        $this->assertNull(Analysis::gap(-1, PHP_INT_MAX));
+        $this->assertSame(PHP_INT_MAX, Analysis::gap(PHP_INT_MIN, -1));
+        $this->assertNull(Analysis::gap(PHP_INT_MIN, 0));
+        $this->assertNull(Analysis::gap(1, PHP_INT_MIN));
+        $this->assertNull(Analysis::gap(-4700000000000000000, 4700000000000000000));
+        $this->assertNull(Analysis::gap(4700000000000000000, -4700000000000000000));
     }
 
     public function test_the_share_of_a_whole_and_the_length_of_a_bar(): void

@@ -83,8 +83,8 @@ Cinq liens quittent le menu, sans que leur page ni leur adresse change :
 L'accueil s'ouvre sur le mois en cours ; le mois précédent est à un geste, par une flèche. L'avis de période
 incomplète (R-21) reste au-dessus des chiffres. **Cinq indicateurs prioritaires** ouvrent l'écran. Leurs noms,
 leurs définitions et leurs liens vers les opérations sont inchangés (R-19, R-20) ; seul leur rang change.
-L'ordre ci-dessous est celui des maquettes : une proposition, que le mandat ne fixe pas (l'écran actuel
-présente le solde des flux, puis les liquidités, puis le reste à vivre).
+L'ordre ci-dessous est celui des maquettes, retenu par le mandat de UX-04 (avant ce lot, l'écran présentait le
+solde des flux, puis les liquidités, puis le reste à vivre). Réalisation : AD-035 et §10.4.
 
 | Rang | Indicateur | Ce qui reste affiché, définition repliée ou non |
 |---|---|---|
@@ -1465,3 +1465,195 @@ l'orchestrateur, ni par les agents de revue et de développement, qui avaient re
 - *Densité de la file sur téléphone* : un à deux groupes entiers au premier écran.
 - *Analyse statique* : elle ne s'exécute que dans la CI ; son premier passage sur ce lot est celui de la PR,
   et son premier passage sur les corrections finales celui de leur publication.
+
+### 10.4 UX-04 — accueil et tableau de bord (2026-12-12)
+
+Lot réalisé sur le mandat du porteur du 2026-12-12, depuis `main` (`bf3b3fc`, fusion de la PR nº 17), dans le
+cadre d'AD-030 et du §3. Les choix du lot sont consignés dans AD-035 ; cette section en donne les mesures, la
+comparaison financière, les corrections des revues, les écarts et les limites. Données synthétiques
+seulement ; aucune migration, aucune dépendance, aucun JavaScript applicatif, aucune règle financière
+modifiée ; harnais, hooks et règles de protection inchangés ; la limite du job `checks` (15 → 30 minutes) est
+dans la PR distincte nº 18.
+
+**Livré.** En tête, le mois et ses flèches, puis les cinq indicateurs (AD-035, 1) ; leurs écarts pour un mois
+terminé (2, 3) ; « À traiter » et ses six compteurs à côté du graphique des dépenses sur douze mois (4, 5) ;
+puis où va l'argent, mes comptes et la bande « Suivis » (6).
+
+**Mesures**, sur la base synthétique de UX-01 (3 585 opérations, 37 imports), Chromium, aux tailles
+1440 × 900 (ordinateur), 820 × 1180 (tablette) et 390 × 844 (téléphone), mois en cours (décembre 2026), avant
+(`main`) et après (dernière mesure, après les corrections des revues). « Premier chiffre » : bas du premier
+montant, en fraction de la hauteur de l'écran (objectif ≤ 0,30). « Reste à vivre » : ce qu'il faut faire
+défiler, en écrans, pour lire le reste à vivre et sa composition (objectif 0 sur ordinateur, ≤ 0,5 sur
+téléphone). Un tiret : valeur non relevée avant le lot pour cette personne.
+
+| Personne, taille | Premier chiffre | Cinq indicateurs au premier écran | Reste à vivre |
+|---|---|---|---|
+| Alice, ordinateur | 0,73 → 0,40 | 2/5 → 5/5 | 0,14 → 0 |
+| Alice, tablette | 0,67 → 0,38 | 2/5 → 5/5 | 0,30 → 0 |
+| Alice, téléphone | 1,24 → 0,66 | 0/5 → 2/5 | 1,69 → 0,21 |
+| Bob, ordinateur | 0,70 → 0,38 | — → 5/5 | — → 0 |
+| Bob, tablette | 0,59 → 0,34 | — → 5/5 | — → 0 |
+| Bob, téléphone | 1,08 → 0,55 | — → 2/5 | 1,53 → 0,12 |
+| Carol, ordinateur | 0,70 → 0,38 | — → 5/5 | — → 0 |
+| Carol, tablette | 0,57 → 0,32 | — → 5/5 | — → 0 |
+| Carol, téléphone | 0,97 → 0,55 | — → 2/5 | 1,39 → 0,12 |
+
+Longueur de la page d'Alice : 2,70 → 2,58 écrans sur ordinateur, 6,23 → 5,75 sur téléphone. Aucun
+débordement horizontal et aucune violation axe-core, aux trois tailles, pour les trois personnes et les
+quatre périodes lues (mois en cours, mois précédent, octobre 2026, année précédente). Cibles de moins de
+24 px restantes : sur téléphone, le seul lien « Voir tout le journal » de l'avis DF-023 ; sur ordinateur, les
+cases du périmètre (18 × 18, antérieures au lot) et ce même lien. Entre la mesure faite avant les corrections
+des revues et la mesure finale, seules des positions changent (12 px plus bas pour la bande « Suivis ») :
+aucun chiffre lu n'a changé.
+
+**Comparaison financière** `main` / UX-04, sur la même base restaurée, Alice, Bob et Carol, quatre périodes :
+les 128 valeurs communes aux deux pages sont identiques ; les 48 chiffres déplacés (entrées et sorties de
+fonds, ajustements, alertes) sont retrouvés avec les mêmes valeurs ; les barres des catégories sont
+identiques ; les liens des tuiles sont conservés. Les six compteurs sont égaux aux pages où ils mènent pour
+les trois personnes (Alice : 215, 18, 2, 1, 8, 7 ; Bob : 132, 17, 0, 0, 5, 0 ; Carol : 10, 4, 0, 0, 3, 0). Les
+colonnes du graphique égalent les tuiles des dépenses de décembre, novembre et octobre 2026, avec les mêmes
+liens. Écarts recalculés à la main (Alice, novembre 2026 : −25,4 %, +52,9 %, +138,6 %). Les attendus des
+tests sont calculés à la main depuis leurs données (par exemple 50,00 → 810,50 : +760,50 / 50,00 = +1521,0 % ;
+du 01/01/1900 au 31/12/2199, 2 000,00 + 2 100,00 = 4 100,00 reçus et 50,00 + 810,50 + 725,75 = 1 586,25
+dépensés).
+
+**Tests ajoutés ou étendus** : écarts d'un mois terminé, période de référence complète ou incomplète ;
+période qui n'est pas un mois terminé ; flèches, mois mal écrits ; valeurs limites des périodes
+personnalisées (ci-dessous) ; douze mois et un an plus tôt, « aucune donnée », mois à venir, cible sans
+lien ; compteurs égaux aux pages, avec ou sans compte coché ; brouillons d'import, dont un brouillon
+périmé ; remboursements de santé à rattacher ; dépenses récurrentes proposées ; négatifs pour Bob, Carol et
+l'administrateur (comptes privés, brouillons, virements supposés, débuts de données). Les assertions des
+tests existants touchés par le nouvel ordre ont été réordonnées ou renforcées, jamais retirées.
+
+**Revues indépendantes et corrections.**
+
+- *Revue financière* : conformes les cinq indicateurs, les écarts, la confidentialité, l'argent en entiers.
+  Deux constats importants, corrigés et testés : les mois à venir étaient écrits « 0,00 € » dans le
+  graphique (ils sont « à venir », sans montant ni lien) ; « Imports à terminer » comptait les brouillons
+  périmés que la page des imports efface à son ouverture (la limite est désormais lue au même endroit que
+  pour l'effacement, `Import::draftsKeptSince()` ; un brouillon d'exactement `DRAFT_DAYS` jours est gardé
+  et compté, testé à un instant figé). Deux points soumis au porteur (AD-035, 3 et 4) ;
+  l'alignement des analyses sur « aucune donnée » et « à venir » est proposé pour UX-05.
+- *Revue qualité et sécurité* : un constat important (I-1), des mineurs corrigés (M-1 à M-4, M-6), un
+  constat de performance (M-5) et un constat d'interface maintenue (M-7), détaillés ci-dessous. Une
+  contre-revue ciblée des corrections, sans revue générale, n'a relevé aucun constat important ; ses trois
+  mineurs sont corrigés (saut de ligne dans les analyses, brouillon à la limite exacte, formulations et
+  nombre de récurrences pris par l'adresse de son écran plutôt que par sa position).
+- *I-1, périodes personnalisées hors bornes* : une période de l'an 1 faisait échouer la page. Les périodes
+  sont bornées aux années 1900 à 2199, puis les autres valeurs limites ont été vérifiées une à une, à
+  l'arbitrage du porteur. Refusées en mots, sans chiffre et sans page d'erreur : l'an 1, une période à cheval
+  sur 1899 et 1900 ou sur 2199 et 2200, l'an 9999, le 29 février d'une année non bissextile, un mois 13, une date sans zéros, un texte, une
+  fin avant le début, un jour suivi d'un saut de ligne. Lues : le premier et le dernier mois permis (janvier
+  1900 comparé à décembre et janvier 1899, sans donnée ; décembre 2199, à venir), un seul jour, et toute la
+  plage de 1900 à 2199. Un seul jour saisi : rien n'est calculé ni refusé. Un mois hors bornes ou mal écrit
+  dans l'adresse (`1899-12`, `2200-01`, `2026-13`, `2026-00`, `0000-00`) donne le mois en cours. Défauts
+  trouvés par ces tests et par la contre-revue, corrigés : `Period::between()` — qui lit les périodes
+  personnalisées de l'accueil, de la santé et du foyer — acceptait un jour suivi d'un saut de ligne (fin
+  d'expression `$` au lieu de `\z`) ; les analyses acceptaient de même un mois ou une année suivis d'un saut
+  de ligne. Par HTTP, la requête retire ce saut de ligne avant lecture et la période est lue normalement ;
+  seule une requête Livewire pouvait le transmettre. Tests de régression : accueil (composant et HTTP),
+  analyses et test unitaire de `Period`. La santé et le foyer ne bornent pas les années, comme avant le lot,
+  sans erreur (an 1, an 9999 et période à cheval sur 1899 et 1900 vérifiés par la contre-revue : réponse
+  200).
+- *M-5, lectures en double* : mutualisées simplement, sans mécanisme de cache. Les débuts de données sont
+  lus une fois et passés aux avertissements de la période, aux deux périodes de référence et au graphique
+  (`Analysis::gaps()` et `Analysis::months()` les acceptent) ; les soldes d'aujourd'hui des comptes listés
+  sont lus une fois, pour « Mes comptes » et pour les liquidités quand elles sont lues aujourd'hui
+  (`Analysis::liquidity()` les accepte) ; sans compte coché, le nombre de dépenses récurrentes proposées est
+  celui de « À traiter ». Requêtes d'un affichage, mesurées sur une base de test : mois terminé avec deux
+  comptes 75 → 68, mois en cours avec deux comptes 53 → 48, mois terminé avec huit comptes 87 → 80, mois en
+  cours avec huit comptes 65 → 54 (un solde par compte au lieu de deux). Les lectures répétées qui restent
+  portent sur des périodes ou des jours différents (la période et ses deux références, deux séries de douze
+  mois, les soldes de fin de période et d'aujourd'hui) ; aucune valeur affichée n'a changé. Le cadre
+  de l'application compte aussi, sur chaque page, les opérations à catégoriser et les alertes ouvertes,
+  comme « À traiter » : les partager demanderait de faire passer ces nombres entre le cadre et le
+  composant, ce qui dépasse une mutualisation simple ; ils restent lus deux fois sur l'accueil.
+- *M-7, « À traiter » masqué pendant la saisie d'une période personnalisée* : interface maintenue.
+  *Constat* : tant qu'un des deux jours manque ou que la période est refusée, l'accueil n'affiche que le choix
+  de la période, son message et « Mes comptes » ; les cinq indicateurs, « À traiter », le graphique,
+  les catégories et « Suivis » ne le sont pas. *Justification* : c'est le comportement de `main` pour tout ce
+  qui dépend de la période, que le lot conserve ; « À traiter » est placé à côté du graphique, dans la partie
+  qui dépend de la période, et l'en sortir pour ce seul état déplacerait la liste ou dédoublerait la
+  disposition. L'état est transitoire : il n'existe que pendant la saisie des deux jours, et il ne survient
+  jamais à l'ouverture de l'accueil (mois en cours). *Conséquences ergonomiques* : pendant cette saisie, les
+  six nombres ne sont pas lisibles sur l'accueil ; deux restent visibles dans la navigation (le nombre
+  d'opérations à catégoriser sur l'entrée « Opérations » du menu, et la cloche des alertes) ; un geste les rend (choisir
+  un mois, une période nommée ou une flèche, ou compléter la période). *Conformité aux objectifs validés* :
+  les objectifs du §7.3 et les critères du mandat se mesurent sur l'accueil par défaut, où « À traiter » est
+  toujours affiché ; le §3 ne prévoit pas cet état ; aucun objectif validé n'est donc touché.
+
+**Corrections finales (mandat du porteur du 2026-12-13, UX04-C01 à C03).** AD-035 est validée sous réserve
+de ces corrections ; `main` a été intégré par une fusion normale après la PR nº 18 (limite du job `checks` à
+30 minutes), et la modification de la CI ne figure plus dans la différence propre à UX-04.
+
+- *C01, périmètre des compteurs.* Comportement validé : les six compteurs « À traiter », la cloche et
+  « Alertes ouvertes » portent sur tous les comptes visibles, chacun égal à l'écran où il mène ; les indicateurs
+  financiers, le nombre de récurrences proposées du reste à vivre compris, sur les comptes choisis. R-20 le dit
+  désormais (`FINANCE.md`). Quand des comptes sont cochés, l'écran le rappelle : « …, quels que soient les
+  comptes cochés : ceux-ci ne valent que pour les montants » sous « À traiter », et « N dépense(s)
+  récurrente(s) détectée(s) sur les comptes cochés » sous le reste à vivre. Aucune règle de confidentialité,
+  de détection ni de calcul n'est modifiée.
+- *C02, écarts en euros.* Pour un mois terminé, chaque ligne de comparaison des revenus et des dépenses dit
+  l'écart signé en euros, la variation entre parenthèses quand elle est calculable, le mois de référence et son
+  montant, et « — période incomplète » s'il y a lieu : « -2 050,18 € (-25,4 %) par rapport à oct. 2026
+  (8 080,10 €) ». Calculs et conventions des analyses (R-21) : écart = mois affiché − référence, en centimes ;
+  variation par `Analysis::variation` (rapportée à la valeur absolue de la référence, non calculée depuis zéro ni
+  au-delà de la limite des entiers) ; dépenses remboursements déduits. Aucun écart pour le mois en cours. Tests à
+  attendus calculés à la main : écarts positifs, négatifs et nuls, référence nulle (pas de pourcentage), revenu
+  négatif en référence (variation de +6766,7 %, comme dans les analyses), remboursements, référence incomplète,
+  compte joint seul, Bob sans les montants d'Alice, concordance avec les analyses sur trois mois.
+- *Effet mesuré des écarts en euros* (mois terminé, novembre 2026, avant → après) : sur ordinateur et tablette,
+  hauteur des cartes, premier chiffre et page inchangés (la ligne tient sur sa largeur) ; sur téléphone, les
+  cartes des revenus et des dépenses passent de 194 à 228 px (deux lignes de plus), le reste à vivre se lit en
+  0,29 écran au lieu de 0,25 pour Alice (0,18 au lieu de 0,14 pour Bob, 0,20 pour Carol ; objectif ≤ 0,5),
+  premier chiffre inchangé (0,51–0,61). Débordement horizontal 0, axe-core 0 violation, aux trois tailles, pour
+  Alice, Bob et Carol. Aucune mention financière obligatoire n'est retirée.
+- *C03, densité.* Les écarts ci-dessous sont acceptés par le porteur ; les objectifs du §7.3 sont conservés.
+  L'étude de la réduction de l'emprise de l'avis « Actions récentes vous concernant » est inscrite dans UX-08,
+  sans retirer d'information obligatoire ni changer les règles de confidentialité ; l'avis n'est pas modifié
+  dans UX-04.
+
+- *Contre-revue indépendante des corrections* (qualité et sécurité, limitée au commit `af0fee8`) : aucun constat
+  important ; attendus des tests recalculés à la main, tous justes ; aucune assertion retirée ni affaiblie ;
+  aucune lecture nouvelle. Mineur 1 — un écart en euros hors des nombres entiers (par exemple 47 revenus au
+  montant maximal saisissable en février et 47 retirés en janvier) devenait un nombre flottant et faisait échouer
+  l'accueil : corrigé par `Analysis::gap()`, qui ne donne pas d'écart hors des entiers (« — »), et dont
+  `Analysis::variation()` se sert désormais — elle échouait elle aussi dans ce cas, protection de R-21
+  complétée sans changer aucun résultat représentable ; tests unitaires et de page ajoutés. Mineur 2 — le
+  manuel rangeait tous les suivis parmi les montants des comptes cochés, alors que le patrimoine net et la
+  quote-part du foyer ne les suivent pas : corrigé (manuel et R-20). Remarques : formulation des écarts dans
+  R-20 précisée ; compte rendu de la contre-revue ajouté ici ; signe « + » propre à l'accueil, conforme au mandat.
+
+**Écarts aux objectifs du mandat** (acceptés par le porteur le 2026-12-13).
+
+- *Téléphone* : deux des cinq indicateurs au premier écran, pas cinq ; premier chiffre à 0,55–0,66 écran.
+  L'en-tête de l'application, l'avis « Actions récentes vous concernant » (DF-023, environ 280 px sur
+  téléphone, hors lot) et le choix du mois précèdent les tuiles, dont les mentions obligatoires font la
+  hauteur (écart déjà annoncé au §7.6 : les mentions obligatoires priment sur la cible). Le reste à vivre et
+  sa composition sont lus en 0,12 à 0,21 écran : objectif atteint.
+- *Ordinateur et tablette* : premier chiffre à 0,32–0,40 écran au lieu de 0,30, principalement à cause du
+  même avis (environ 136 px sur ordinateur) ; sans lui, environ 0,25. Cinq indicateurs sur cinq et reste à
+  vivre sans défilement : objectifs atteints.
+
+**Limites.**
+
+- Les analyses par année écrivent toujours « 0,00 € » pour un mois à venir ou antérieur à toute donnée,
+  comme avant le lot ; l'accueil ne le fait plus. L'harmonisation est inscrite dans UX-05.
+- « À traiter » n'est pas affiché pendant la saisie d'une période personnalisée (M-7, ci-dessus).
+- Quand des comptes sont cochés, le reste à vivre et « À traiter » peuvent donner deux nombres différents de
+  récurrences proposées : voulu (C01), et dit à l'écran.
+- *Défaut antérieur au lot, constaté pendant la contre-revue, non corrigé* : quand deux mois des comptes lus
+  s'écartent de plus d'environ 92 millions de milliards d'euros (au moins 47 lignes au montant maximal de
+  chaque côté), les colonnes mensuelles (`partials/columns.blade.php`, graphique de l'accueil et évolution des
+  analyses) et les cellules « Écart » des analyses sortent des nombres entiers et la page échoue. L'écart et la
+  variation de l'accueil sont protégés ; le reste est inscrit dans les éléments reportés (`ROADMAP.md`).
+- Sur un téléphone plus étroit que 390 px, la cible d'un mois du graphique fait moins de 24 px de large ;
+  le tableau « Voir les chiffres » donne les mêmes liens.
+- Mesures faites avec Chromium seul ; nombres de requêtes mesurés sur une base de test, non sur la base
+  synthétique complète.
+- *Harnais* : deux commandes ont été refusées par le garde pendant le lot, chaque fois parce que leur texte
+  contenait le nom du répertoire réservé aux données bancaires réelles (faux positif : ni l'une ni l'autre
+  n'y accédait) — une recherche `grep` pendant le cadrage, puis l'écriture de cette section par une
+  commande du terminal, dont le texte décrivait le premier refus. Chaque fois, l'action a été arrêtée et
+  signalée, sans reformulation ; cette section a été écrite ensuite par l'outil d'édition, sur autorisation
+  du porteur, sans ce nom. Aucun refus pour les agents de revue. Le garde et le harnais ne sont pas modifiés.
