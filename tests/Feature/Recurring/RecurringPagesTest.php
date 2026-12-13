@@ -125,6 +125,41 @@ class RecurringPagesTest extends TestCase
         return Recurrence::withoutGlobalScope(VisibleToCurrentUser::class)->where('label_key', $key)->sole();
     }
 
+    public function test_what_waits_comes_first_and_a_recent_rise_names_nothing_of_another_member(): void
+    {
+        // Bob's gym goes from 29,90 to 34,90 on his private account in July; Alice's subscription from 13,49 to 14,99 in June.
+        $this->travelTo(CarbonImmutable::parse('2026-07-10 12:00'));
+        $this->actingAs($this->bob);
+        $this->pay($this->bobChecking, 'PRLV SEPA SALLE ZEN', ['2026-07-03' => -3490]);
+        $this->charges($this->bob)->call('confirm', $this->recurrence('SALLE ZEN')->id, 'subscription')->assertHasNoErrors();
+        $page = $this->charges($this->alice)->call('confirm', $this->recurrence('STREAMFLIX')->id, 'subscription')->assertHasNoErrors();
+
+        // Alice: the proposals first, then her rise, then what is followed — with what was really paid over twelve months
+        // (4 × 13,49 + 14,99) beside the estimated equivalent.
+        $page->assertSeeInOrder(['À confirmer (2)', 'Hausses de prix récentes (1)', 'Streamflix', '05/06/2026', $this->euros('13,49'), $this->euros('14,99'), '+'.$this->euros('1,50'), 'Ce qui est suivi',
+            'Streamflix', $this->euros('14,99'), $this->euros('68,95'), $this->euros('14,99').' par mois', 'soit '.$this->euros('179,88').' par an'])
+            ->assertSeeHtml('Abonnements <span class="count">1</span>')->assertDontSee('Salle Zen')->assertDontSee($this->euros('34,90'));
+        // A view names only what it lists: no rise of a subscription among the fixed charges.
+        $page->set('view', 'fixed')->assertDontSee('Hausses de prix récentes');
+
+        // Bob: his rise, nothing of Alice's private account.
+        $this->charges($this->bob)->assertSeeInOrder(['Hausses de prix récentes (1)', 'Salle Zen', '03/07/2026', $this->euros('29,90'), $this->euros('34,90'), '+'.$this->euros('5,00')])
+            ->assertDontSee('Streamflix')->assertDontSee($this->euros('68,95'));
+
+        // A rise older than three months leaves the head of the page, and stays in the detail of its payments.
+        $this->travelTo(CarbonImmutable::parse('2026-09-10 12:00'));
+        $this->charges($this->alice)->assertDontSee('Hausses de prix récentes');
+    }
+
+    public function test_the_alerts_to_handle_come_before_the_history(): void
+    {
+        $page = $this->alertsPage($this->alice);
+        $first = Alert::query()->where('state', 'open')->orderBy('occurred_on')->first();
+        $page->call('decide', $first->id, 'handled')->assertHasNoErrors()->set('state', 'all')
+            ->assertSeeInOrder(['Les alertes à traiter', 'À traiter', 'à traiter', 'Historique', 'traitée']);
+        $this->assertStringContainsString('aria-pressed="true">Toutes les alertes', $page->html());
+    }
+
     public function test_recurring_expenses_are_proposed_then_decided_by_a_person(): void
     {
         // Opening the page works out what is due: three proposals for Alice, none of them Bob's.
