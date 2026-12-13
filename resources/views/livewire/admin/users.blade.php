@@ -14,7 +14,36 @@
         @endif
     </x-result>
 
-    <x-table label="Utilisateurs">
+    {{-- Folded away until asked for (details, no script); a refusal never folds it again. --}}
+    <details class="fold" wire:ignore.self @if ($errors->hasAny(['name', 'username', 'householdId'])) open @endif>
+        <summary class="btn"><x-icon name="plus" />Créer un utilisateur</summary>
+        <div class="card">
+            <form wire:submit="createUser">
+                <label for="new-name">Nom affiché</label>
+                <input id="new-name" type="text" wire:model="name" required>
+                @error('name') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+                <label for="new-username">Identifiant de connexion (minuscules, chiffres, « . », « _ », « - »)</label>
+                <input id="new-username" type="text" wire:model="username" autocomplete="off" required>
+                @error('username') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+                <label for="new-household">Foyer</label>
+                <select id="new-household" wire:model="householdId">
+                    <option value="">Aucun</option>
+                    @foreach ($households as $household)
+                        <option value="{{ $household->id }}">{{ $household->name }}</option>
+                    @endforeach
+                </select>
+                @error('householdId') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+                <label class="inline"><input type="checkbox" wire:model="isAdmin"> Administrateur</label>
+
+                <button type="submit">Créer avec un mot de passe provisoire</button>
+            </form>
+        </div>
+    </details>
+
+    <x-table class="plain compact" label="Utilisateurs">
         <thead>
             <tr>
                 <th>Identifiant</th>
@@ -30,7 +59,7 @@
                 {{-- The key carries what changes the buttons of the row: a button kept by the page from one state to the
                      next would go on asking the confirmation of the action it used to trigger. --}}
                 <tr wire:key="user-{{ $user->id }}-{{ (int) $user->is_admin }}{{ (int) $user->isDisabled() }}{{ (int) ($user->two_factor_secret !== null) }}">
-                    <td>{{ $user->username }}</td>
+                    <td class="lead">{{ $user->username }}</td>
                     <td>{{ $user->name }}</td>
                     <td>
                         @if ($user->is(auth()->user()))
@@ -67,32 +96,6 @@
             @endforeach
         </tbody>
     </x-table>
-
-    <section class="card">
-        <h2>Créer un utilisateur</h2>
-        <form wire:submit="createUser">
-            <label for="new-name">Nom affiché</label>
-            <input id="new-name" type="text" wire:model="name" required>
-            @error('name') <p class="error" role="alert">{{ $message }}</p> @enderror
-
-            <label for="new-username">Identifiant de connexion (minuscules, chiffres, « . », « _ », « - »)</label>
-            <input id="new-username" type="text" wire:model="username" autocomplete="off" required>
-            @error('username') <p class="error" role="alert">{{ $message }}</p> @enderror
-
-            <label for="new-household">Foyer</label>
-            <select id="new-household" wire:model="householdId">
-                <option value="">Aucun</option>
-                @foreach ($households as $household)
-                    <option value="{{ $household->id }}">{{ $household->name }}</option>
-                @endforeach
-            </select>
-            @error('householdId') <p class="error" role="alert">{{ $message }}</p> @enderror
-
-            <label class="inline"><input type="checkbox" wire:model="isAdmin"> Administrateur</label>
-
-            <button type="submit">Créer avec un mot de passe provisoire</button>
-        </form>
-    </section>
 
     <section class="card">
         <h2>Foyers</h2>

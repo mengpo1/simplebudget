@@ -11,10 +11,10 @@
         et jamais le signe d'une fraude ou d'une erreur. Elles ne quittent pas l'application : ni courriel, ni message.
     </p>
 
-    <nav class="tabs" aria-label="Afficher">
-        <a href="{{ route('alerts') }}" wire:click.prevent="$set('state', '')" @if ($this->state !== 'all') aria-current="page" @endif>Les alertes à traiter ({{ $open }})</a>
-        <a href="{{ route('alerts', ['etat' => 'all']) }}" wire:click.prevent="$set('state', 'all')" @if ($this->state === 'all') aria-current="page" @endif>Toutes les alertes, traitées comprises</a>
-    </nav>
+    <div class="tabs" role="group" aria-label="Afficher">
+        <button type="button" wire:click="$set('state', '')" aria-pressed="{{ $this->state !== 'all' ? 'true' : 'false' }}">Les alertes à traiter ({{ $open }})</button>
+        <button type="button" wire:click="$set('state', 'all')" aria-pressed="{{ $this->state === 'all' ? 'true' : 'false' }}">Toutes les alertes, traitées comprises</button>
+    </div>
 
     @php($groups = $alerts->partition(fn ($alert) => $alert->state->value === 'open'))
     <section class="card follow">

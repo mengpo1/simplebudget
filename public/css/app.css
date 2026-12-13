@@ -714,6 +714,11 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
 }
 
 /* ---------- 10. Follow-up and organisation screens (UX-07, DESIGN.md §10.7) ---------- */
+/* A row of tabs that switches a list in place: buttons drawn as the tabs of the register, the one shown said pressed. */
+.tabs > button { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; margin: 0; padding: 0 var(--s3); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ink-2); font: 500 var(--fs-md)/1.2 var(--font); white-space: nowrap; }
+.tabs > button:hover { background: none; color: var(--ink); }
+.tabs > button[aria-pressed="true"] { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
+.tabs > button:focus-visible { outline-offset: -3px; }
 /* The head of a card: its title, and how many things wait in it. */
 .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin: 0 0 var(--s1); }
 .card-head h2 { margin: 0; }
@@ -750,9 +755,8 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
 .tiles.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--s2) 0; }
 /* The rest of a long list, on demand. */
 button.show-all { margin: var(--s3) 0 0; }
-@media (max-width: 1023px) {
-  .compact td.actions a { display: inline-flex; align-items: center; min-height: 40px; padding-block: 0; }
-}
+/* What one acts with in a row stands 40 px high at every width (DESIGN.md §5.2), links of a sentence excepted. */
+.compact td.actions :is(button.link, a), .more-text > summary, .compact td.lead > a, .compact td.lead br + a { display: inline-flex; align-items: center; min-height: 40px; padding-block: 0; }
 @media (max-width: 719px) {
   /* A row is a few lines, not a pile: its name and the figure that matters first, then each other cell after the
      heading of its column, side by side; what one acts with takes a line of its own. */

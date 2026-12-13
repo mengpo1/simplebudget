@@ -91,11 +91,12 @@
             <h2>Ce qui est suivi</h2>
             <button type="button" class="secondary" wire:click="detect" title="Recalcule les dépenses récurrentes et les alertes de tous vos comptes">Relancer les détections</button>
         </div>
-        <nav class="tabs" aria-label="Afficher">
+        {{-- Buttons that switch the list, each saying whether it is the one shown: not links, the page stays the same. --}}
+        <div class="tabs" role="group" aria-label="Afficher">
             @foreach (Recurrences::VIEWS as $value => $name)
-                <a href="{{ route('recurrences', array_filter(['vue' => $value])) }}" wire:click.prevent="$set('view', '{{ $value }}')" @if ($this->view === $value) aria-current="page" @endif>{{ $name }} <span class="count">{{ $counts[$value] }}</span></a>
+                <button type="button" wire:click="$set('view', '{{ $value }}')" aria-pressed="{{ $this->view === $value ? 'true' : 'false' }}">{{ $name }} <span class="count">{{ $counts[$value] }}</span></button>
             @endforeach
-        </nav>
+        </div>
         <div class="tiles pair">
             <div class="tile">
                 <p class="label">Abonnements, équivalent mensuel</p>
