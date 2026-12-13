@@ -284,9 +284,12 @@ final class Analysis
      */
     public static function gap(int $first, int $second): ?int
     {
-        $gap = $second - $first;
+        // The difference leaves the integers exactly when one of these bounds is passed (PHP would make it a float).
+        if (($first < 0 && $second > PHP_INT_MAX + $first) || ($first > 0 && $second < PHP_INT_MIN + $first)) {
+            return null;
+        }
 
-        return is_int($gap) ? $gap : null;
+        return $second - $first;
     }
 
     /**

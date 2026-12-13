@@ -68,6 +68,9 @@ class VariationTest extends TestCase
         $this->assertSame(PHP_INT_MAX, Analysis::gap(0, PHP_INT_MAX));
         $this->assertSame(PHP_INT_MIN, Analysis::gap(1, PHP_INT_MIN + 1));
         $this->assertNull(Analysis::gap(-1, PHP_INT_MAX));
+        $this->assertSame(PHP_INT_MAX, Analysis::gap(PHP_INT_MIN, -1));
+        $this->assertNull(Analysis::gap(PHP_INT_MIN, 0));
+        $this->assertNull(Analysis::gap(1, PHP_INT_MIN));
         $this->assertNull(Analysis::gap(-4700000000000000000, 4700000000000000000));
         $this->assertNull(Analysis::gap(4700000000000000000, -4700000000000000000));
     }
