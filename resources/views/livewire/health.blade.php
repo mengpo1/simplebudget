@@ -1,6 +1,9 @@
 @use('App\Finance\Money')
 @use('App\Livewire\Health')
 
+{{-- Health and refunds (DESIGN.md §4.5, §10.7): first the refunds that wait — those a click attaches at the head —,
+     then the period and its five figures, then the expenses, the most recent first. A long list shows its first rows and
+     the rest on demand: nothing is left out of a figure, and the expense that is open is always shown. --}}
 <div>
     <h1>Santé et remboursements</h1>
 
@@ -15,37 +18,119 @@
     @if ($visible->isEmpty())
         <p class="card">Aucun compte à suivre. <a href="{{ route('accounts') }}">Créer un compte</a></p>
     @else
-        <section class="card">
-            <div class="row">
-                <div>
-                    <label for="health-period">Dépenses payées sur</label>
-                    <select id="health-period" wire:model.live="period">
-                        @foreach (Health::PERIODS as $value => $name)
-                            <option value="{{ $value }}">{{ $name }}</option>
-                        @endforeach
-                    </select>
+        @if ($span !== null)
+            {{-- What a click attaches comes first; the order of the rest is kept (the most recent first). --}}
+            @php($waiting = collect($refunds)->sortBy(fn (array $refund) => $refund['proposal'] === null ? 1 : 0)->values())
+            @php($shownRefunds = $allRefunds ? $waiting : $waiting->take(Health::FIRST_REFUNDS))
+            <section class="card follow">
+                <div class="card-head">
+                    <h2>Remboursements à rattacher</h2>
+                    @if ($waiting->isNotEmpty())
+                        <span class="badge warning">{{ $waiting->count() }} en attente</span>
+                    @endif
                 </div>
-                @if ($this->period === 'custom')
-                    <div>
-                        <label for="health-from">Du</label>
-                        <input id="health-from" type="date" wire:model.live="from">
-                    </div>
-                    <div>
-                        <label for="health-to">Au</label>
-                        <input id="health-to" type="date" wire:model.live="to">
-                    </div>
+                <details class="more-text">
+                    <summary>Lesquels apparaissent ici</summary>
+                    <p class="hint">
+                        Les sommes reçues classées en Santé, celles auxquelles un organisme est donné, et celles que personne n'a classées dont le libellé
+                        désigne l'assurance maladie ou une mutuelle — tant qu'une part n'est imputée à aucune dépense, quelle que soit la période.
+                        Une proposition n'est jamais appliquée seule : c'est vous qui dites qu'une somme reçue est un remboursement, en la rattachant.
+                    </p>
+                </details>
+                @if ($waiting->isEmpty())
+                    <p class="hint">Aucun remboursement n'attend. Une somme reçue d'un autre organisme apparaît ici une fois classée en Santé dans les <a href="{{ route('transactions') }}">opérations</a>.</p>
+                @else
+                    <x-table class="plain compact" label="Remboursements à rattacher">
+                        <thead>
+                            <tr><th>Date</th><th>Libellé et compte</th><th>Organisme</th><th class="amount">Reçu</th><th class="amount">Non imputé</th><th>Proposition</th></tr>
+                        </thead>
+                        <tbody>
+                            @foreach ($shownRefunds as $refund)
+                                @php($line = $refund['line'])
+                                <tr wire:key="refund-{{ $line->id }}">
+                                    <td class="nowrap">{{ $line->booked_on->format('d/m/Y') }}</td>
+                                    <td class="lead">
+                                        {{ $line->label }}
+                                        @if ($refund['classified'] !== 'health')
+                                            <br><span class="hint">{{ $refund['classified'] === 'none' ? 'non classée' : 'classée hors Santé' }} — sera classée en Santé au rattachement</span>
+                                        @endif
+                                        <br><span class="hint">{{ $line->account->name }} ·</span> <a href="{{ route('transactions', ['compte' => $line->account_id, 'libelle' => $line->label_key, 'du' => $line->booked_on->toDateString(), 'au' => $line->booked_on->toDateString()]) }}">Voir l'opération</a>
+                                    </td>
+                                    <td class="whole">
+                                        <select wire:change="setPayer('{{ $line->id }}', $event.target.value)" aria-label="Organisme du remboursement {{ $line->label }}">
+                                            <option value="" @selected($refund['payer'] === null)>Non précisé{{ $refund['payer'] === null ? ' — sans doute : '.$refund['guess']->label() : '' }}</option>
+                                            @foreach ($payers as $payer)
+                                                <option value="{{ $payer->value }}" @selected($refund['payer'] === $payer)>{{ $payer->label() }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td class="amount">{{ Money::format($line->amount_cents) }}</td>
+                                    <td class="amount key">{{ Money::format($refund['available']) }}</td>
+                                    <td class="whole">
+                                        @if ($refund['proposal'])
+                                            @php($proposed = $refund['proposal'])
+                                            « {{ $proposed['line']->label }} » du {{ $proposed['line']->booked_on->format('d/m/Y') }} ({{ $proposed['line']->account->name }}),
+                                            reste à charge {{ Money::format($proposed['remaining']) }}
+                                            <span class="hint">· {{ $proposed['exact'] ? 'montant identique' : 'seule dépense compatible' }}</span>
+                                            <br><button type="button" class="decide" wire:click="attach('{{ $proposed['line']->id }}', '{{ $line->id }}', '{{ str_replace("\u{00A0}€", '', Money::format($proposed['amount'])) }}')">Rattacher {{ Money::format($proposed['amount']) }}</button>
+                                        @elseif (! $refund['pending'])
+                                            <span class="unknown">—</span>
+                                        @elseif ($refund['candidates'] === 0)
+                                            <span class="hint">Aucune dépense compatible dans les 180 jours précédents.</span>
+                                        @else
+                                            <span class="hint">{{ $refund['candidates'] }} dépenses compatibles : à choisir, depuis la dépense concernée.</span>
+                                        @endif
+                                        @foreach ($refund['stale'] as $entry)
+                                            @php($stale = $entry['relation'])
+                                            <br><span class="error">{{ Money::format($stale->amount_cents) }} imputés à « {{ $stale->expense->label }} » du {{ $stale->expense->booked_on->format('d/m/Y') }} :
+                                                {{ $entry['lost'] === 'expense' ? 'dépense supprimée ou reclassée' : 'cette somme n\'est plus classée en Santé, elle ne compte plus comme remboursement' }} — défaire pour libérer.</span>
+                                            <button type="button" class="link danger" wire:click="undo('{{ $stale->id }}')">Défaire</button>
+                                        @endforeach
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </x-table>
+                    @if ($waiting->count() > $shownRefunds->count())
+                        <button type="button" class="secondary show-all" wire:click="$set('allRefunds', true)">Afficher les {{ $waiting->count() - $shownRefunds->count() }} autres remboursements à rattacher</button>
+                    @endif
                 @endif
-            </div>
-            @error('period') <p class="error" role="alert">{{ $message }}</p> @enderror
-            @include('livewire.partials.perimeter', ['listed' => $visible])
-        </section>
+            </section>
+        @endif
+
+        <div class="dash-head">
+            <h2>{{ $span === null ? 'Période personnalisée' : Str::ucfirst($span->label()) }}</h2>
+            <details class="dash-choose" wire:ignore.self @if ($span === null || $chosen !== null || $this->period !== 'this-year') open @endif>
+                <summary>Période et comptes</summary>
+                <div class="row">
+                    <div>
+                        <label for="health-period">Dépenses payées sur</label>
+                        <select id="health-period" wire:model.live="period">
+                            @foreach (Health::PERIODS as $value => $name)
+                                <option value="{{ $value }}">{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @if ($this->period === 'custom')
+                        <div>
+                            <label for="health-from">Du</label>
+                            <input id="health-from" type="date" wire:model.live="from">
+                        </div>
+                        <div>
+                            <label for="health-to">Au</label>
+                            <input id="health-to" type="date" wire:model.live="to">
+                        </div>
+                    @endif
+                </div>
+                @include('livewire.partials.perimeter', ['listed' => $visible])
+            </details>
+        </div>
+        @error('period') <p class="error" role="alert">{{ $message }}</p> @enderror
 
         @if ($span === null)
             <p class="card">Choisissez le premier et le dernier jour de la période.</p>
         @else
-            <h2>{{ Str::ucfirst($span->label()) }}</h2>
-
-            <div class="tiles">
+            <div class="tiles five">
                 <div class="tile">
                     <p class="label">Dépenses de santé payées</p>
                     <p class="value">{{ Money::format($totals['paid']) }}</p>
@@ -76,7 +161,7 @@
                 </div>
             </div>
 
-            <section class="card">
+            <section class="card follow">
                 <h2>Dépenses de santé</h2>
                 <p class="hint">Les cotisations de mutuelle sont des primes d'assurance, pas des soins : elles ne sont pas suivies ici, et restent des dépenses de santé dans les analyses.</p>
                 @if ($rows === [])
@@ -85,33 +170,35 @@
                         <a href="{{ route('transactions') }}">opérations</a>.
                     </p>
                 @else
-                    <x-table class="plain" label="Dépenses de santé">
+                    {{-- The first rows, or all of them once asked for — or once the expense that is open is further down. --}}
+                    @php($openAt = $open === null ? null : collect($rows)->search(fn (array $row) => $row['line']->id === $open['line']->id))
+                    @php($shownRows = $allExpenses || ($openAt !== null && $openAt >= Health::FIRST_EXPENSES) ? $rows : array_slice($rows, 0, Health::FIRST_EXPENSES))
+                    <x-table class="plain compact" label="Dépenses de santé">
                         <thead>
                             <tr>
-                                <th>Date</th><th>Libellé</th><th>Compte</th>
+                                <th>Date</th><th>Libellé, catégorie et compte</th>
                                 <th class="amount">Payé</th><th class="amount">Remboursé</th><th class="amount">Attendu</th><th class="amount">Reste à charge</th>
                                 <th>État</th><th>Actions</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach ($rows as $row)
+                            @foreach ($shownRows as $row)
                                 @php($line = $row['line'])
-                                <tr wire:key="expense-{{ $line->id }}">
-                                    <td>{{ $line->booked_on->format('d/m/Y') }}</td>
-                                    <td>{{ $line->label }}<br><span class="hint">{{ $line->category?->path() }}</span></td>
-                                    <td>{{ $line->account->name }}</td>
+                                <tr wire:key="expense-{{ $line->id }}" @class(['open' => $open && $open['line']->id === $line->id])>
+                                    <td class="nowrap">{{ $line->booked_on->format('d/m/Y') }}</td>
+                                    <td class="lead">{{ $line->label }}<br><span class="hint">{{ $line->category?->path() }} · {{ $line->account->name }}</span></td>
                                     <td class="amount">{{ Money::format($row['paid']) }}</td>
                                     <td class="amount">{{ Money::format($row['refunded']) }}</td>
                                     <td class="amount">{{ $row['expected'] === null ? '—' : Money::format($row['expected']) }}</td>
-                                    <td class="amount">{{ Money::format($row['remaining']) }}</td>
+                                    <td class="amount key">{{ Money::format($row['remaining']) }}</td>
                                     <td>
-                                        {{ match ($row['state']) { 'closed' => 'suivi terminé', 'none' => 'non remboursée', 'partial' => 'partiellement remboursée', default => 'remboursée' } }}
+                                        <span @class(['badge', 'success' => $row['state'] === 'full', 'warning' => in_array($row['state'], ['none', 'partial'], true)])>{{ match ($row['state']) { 'closed' => 'suivi terminé', 'none' => 'non remboursée', 'partial' => 'partiellement remboursée', default => 'remboursée' } }}</span>
                                         @if ($row['excess'] > 0)
                                             <br><span class="error">remboursements supérieurs à la dépense de {{ Money::format($row['excess']) }} : à vérifier</span>
                                         @endif
                                     </td>
                                     <td class="actions">
-                                        <button type="button" class="link" wire:click="open('{{ $line->id }}')">{{ $open && $open['line']->id === $line->id ? 'Fermer' : 'Remboursements' }}</button>
+                                        <button type="button" class="link" wire:click="open('{{ $line->id }}')" aria-expanded="{{ $open && $open['line']->id === $line->id ? 'true' : 'false' }}">{{ $open && $open['line']->id === $line->id ? 'Fermer' : 'Remboursements' }}</button>
                                         @if ($row['closed'])
                                             <button type="button" class="link" wire:click="reopen('{{ $line->id }}')">Rouvrir le suivi</button>
                                         @else
@@ -121,8 +208,8 @@
                                     </td>
                                 </tr>
                                 @if ($open && $open['line']->id === $line->id)
-                                    <tr wire:key="open-{{ $line->id }}">
-                                        <td colspan="9">
+                                    <tr wire:key="open-{{ $line->id }}" class="open">
+                                        <td colspan="8">
                                             <div class="card">
                                                 <h3>Remboursements de « {{ $line->label }} »</h3>
                                                 @if ($relations === [])
@@ -224,73 +311,9 @@
                             @endforeach
                         </tbody>
                     </x-table>
-                @endif
-            </section>
-        @endif
-
-        @if ($span !== null)
-            <section class="card">
-                <h2>Remboursements à rattacher</h2>
-                <p class="hint">
-                    Les sommes reçues classées en Santé, celles auxquelles un organisme est donné, et celles que personne n'a classées dont le libellé
-                    désigne l'assurance maladie ou une mutuelle — tant qu'une part n'est imputée à aucune dépense, quelle que soit la période.
-                    Une proposition n'est jamais appliquée seule : c'est vous qui dites qu'une somme reçue est un remboursement, en la rattachant.
-                </p>
-                @if ($refunds === [])
-                    <p class="hint">Aucun remboursement n'attend. Une somme reçue d'un autre organisme apparaît ici une fois classée en Santé dans les <a href="{{ route('transactions') }}">opérations</a>.</p>
-                @else
-                    <x-table class="plain" label="Remboursements à rattacher">
-                        <thead>
-                            <tr><th>Date</th><th>Libellé</th><th>Compte</th><th>Organisme</th><th class="amount">Reçu</th><th class="amount">Non imputé</th><th>Proposition</th></tr>
-                        </thead>
-                        <tbody>
-                            @foreach ($refunds as $refund)
-                                @php($line = $refund['line'])
-                                <tr wire:key="refund-{{ $line->id }}">
-                                    <td>{{ $line->booked_on->format('d/m/Y') }}</td>
-                                    <td>
-                                        {{ $line->label }}
-                                        @if ($refund['classified'] !== 'health')
-                                            <br><span class="hint">{{ $refund['classified'] === 'none' ? 'non classée' : 'classée hors Santé' }} — sera classée en Santé au rattachement</span>
-                                        @endif
-                                        <br><a href="{{ route('transactions', ['compte' => $line->account_id, 'libelle' => $line->label_key, 'du' => $line->booked_on->toDateString(), 'au' => $line->booked_on->toDateString()]) }}">Voir l'opération</a>
-                                    </td>
-                                    <td>{{ $line->account->name }}</td>
-                                    <td>
-                                        <select wire:change="setPayer('{{ $line->id }}', $event.target.value)" aria-label="Organisme du remboursement {{ $line->label }}">
-                                            <option value="" @selected($refund['payer'] === null)>Non précisé{{ $refund['payer'] === null ? ' — sans doute : '.$refund['guess']->label() : '' }}</option>
-                                            @foreach ($payers as $payer)
-                                                <option value="{{ $payer->value }}" @selected($refund['payer'] === $payer)>{{ $payer->label() }}</option>
-                                            @endforeach
-                                        </select>
-                                    </td>
-                                    <td class="amount">{{ Money::format($line->amount_cents) }}</td>
-                                    <td class="amount">{{ Money::format($refund['available']) }}</td>
-                                    <td>
-                                        @if ($refund['proposal'])
-                                            @php($proposed = $refund['proposal'])
-                                            « {{ $proposed['line']->label }} » du {{ $proposed['line']->booked_on->format('d/m/Y') }} ({{ $proposed['line']->account->name }}),
-                                            reste à charge {{ Money::format($proposed['remaining']) }}
-                                            <span class="hint">· {{ $proposed['exact'] ? 'montant identique' : 'seule dépense compatible' }}</span>
-                                            <br><button type="button" class="link" wire:click="attach('{{ $proposed['line']->id }}', '{{ $line->id }}', '{{ str_replace("\u{00A0}€", '', Money::format($proposed['amount'])) }}')">Rattacher {{ Money::format($proposed['amount']) }}</button>
-                                        @elseif (! $refund['pending'])
-                                            <span class="unknown">—</span>
-                                        @elseif ($refund['candidates'] === 0)
-                                            <span class="hint">Aucune dépense compatible dans les 180 jours précédents.</span>
-                                        @else
-                                            <span class="hint">{{ $refund['candidates'] }} dépenses compatibles : à choisir, depuis la dépense concernée.</span>
-                                        @endif
-                                        @foreach ($refund['stale'] as $entry)
-                                            @php($stale = $entry['relation'])
-                                            <br><span class="error">{{ Money::format($stale->amount_cents) }} imputés à « {{ $stale->expense->label }} » du {{ $stale->expense->booked_on->format('d/m/Y') }} :
-                                                {{ $entry['lost'] === 'expense' ? 'dépense supprimée ou reclassée' : 'cette somme n\'est plus classée en Santé, elle ne compte plus comme remboursement' }} — défaire pour libérer.</span>
-                                            <button type="button" class="link danger" wire:click="undo('{{ $stale->id }}')">Défaire</button>
-                                        @endforeach
-                                    </td>
-                                </tr>
-                            @endforeach
-                        </tbody>
-                    </x-table>
+                    @if (count($rows) > count($shownRows))
+                        <button type="button" class="secondary show-all" wire:click="$set('allExpenses', true)">Afficher les {{ count($rows) - count($shownRows) }} dépenses plus anciennes</button>
+                    @endif
                 @endif
             </section>
         @endif

@@ -712,3 +712,42 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
   .import-tiles .tile .value { font-size: var(--fs-lg); }
   .import-tiles .tile .hint { font-size: var(--fs-xs); }
 }
+
+/* ---------- 10. Follow-up and organisation screens (UX-07, DESIGN.md §10.7) ---------- */
+/* The head of a card: its title, and how many things wait in it. */
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin: 0 0 var(--s1); }
+.card-head h2 { margin: 0; }
+/* A longer explanation, folded away under one line of its own. */
+.more-text { margin: 0 0 var(--s2); }
+.more-text > summary { display: inline-flex; align-items: center; min-height: var(--target); font-size: var(--fs-sm); }
+.more-text > p { margin: 0 0 var(--s2); }
+/* A table of these screens: a date, an amount and the actions of a row stay on one line; the row that is open is marked. */
+.compact td.nowrap, .compact td.amount { white-space: nowrap; }
+.compact td.lead { min-width: 14rem; }
+.compact td.whole { min-width: 15rem; }
+.compact td.actions { min-width: 15rem; }
+.compact td.actions > * { white-space: nowrap; }
+.compact td select { width: 100%; }
+.compact button.decide { margin: var(--s1) 0 0; }
+.compact > tbody > tr.open > td { background: var(--primary-soft); }
+.compact > tbody > tr.open > td > .card { margin: 0; }
+/* The rest of a long list, on demand. */
+button.show-all { margin: var(--s3) 0 0; }
+@media (max-width: 1023px) {
+  .compact td.actions a { display: inline-flex; align-items: center; min-height: 40px; padding-block: 0; }
+}
+@media (max-width: 719px) {
+  /* A row is a few lines, not a pile: its name and the figure that matters first, then each other cell after the
+     heading of its column, side by side; what one acts with takes a line of its own. */
+  .labelled.compact > * > tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); padding: var(--s3); }
+  .labelled.compact > * > tr > td { display: block; padding: 0; }
+  .labelled.compact > * > tr > td::before { display: inline; float: none; width: auto; margin: 0 var(--s1) 0 0; line-height: inherit; }
+  .labelled.compact > * > tr > td.lead { flex: 1 1 60%; order: -2; font-weight: 600; }
+  .labelled.compact > * > tr > td.lead::before { content: none; }
+  .labelled.compact > * > tr > td.key { order: -1; font-weight: 650; }
+  .labelled.compact > * > tr > td.whole, .labelled.compact > * > tr > td.actions, .labelled.compact > * > tr > td[colspan] { flex-basis: 100%; }
+  .labelled.compact > * > tr > td.whole::before { display: block; }
+  .labelled.compact > * > tr > td.actions { display: flex; flex-wrap: wrap; gap: 0 var(--s4); white-space: normal; }
+  .labelled.compact > * > tr > td.actions > * { margin: 0; }
+  .labelled.compact > * > tr > td.lead .hint { font-weight: 400; }
+}
