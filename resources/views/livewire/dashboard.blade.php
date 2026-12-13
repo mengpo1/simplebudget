@@ -15,7 +15,7 @@
             @if ($months !== null && $months['next'] !== null)
                 <a class="icon-btn" href="{{ route('home', array_filter(['periode' => $months['next'], 'comptes' => $this->accounts])) }}" aria-label="Mois suivant"><x-icon name="chevron-right" /></a>
             @endif
-            <details class="dash-choose"@if ($span === null || $chosen !== null) open @endif>
+            <details class="dash-choose" wire:ignore.self @if ($span === null || $chosen !== null) open @endif>
                 <summary>Période et comptes</summary>
                 <div class="row">
                     <div>

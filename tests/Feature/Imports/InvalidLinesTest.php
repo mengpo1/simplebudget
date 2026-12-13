@@ -30,7 +30,7 @@ use Tests\TestCase;
  */
 class InvalidLinesTest extends TestCase
 {
-    use RefreshDatabase;
+    use ReadsImportPages, RefreshDatabase;
 
     /** The forty lines of the fixture in cents, in the order of the file: a debit is money out. */
     private const CENTS = [
@@ -122,7 +122,10 @@ class InvalidLinesTest extends TestCase
         // No invalid line: nothing to warn of, nothing to accept.
         $page->assertDontSee('ne peuvent pas être importées')->assertDontSee('J\'importe ce relevé sans', false)->assertDontSee('hors lignes invalides');
 
-        $page->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('40 transaction(s) créée(s)')->assertSee('0 ignorée(s)')->assertSee('0 invalide(s)');
+        $page->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4');
+        $this->assertStringContainsString('Résultat Créées 40 2 964,25 € en entrées · -3 112,81 € en sorties ', self::pageText($page));
+        $this->assertStringContainsString(' Ignorées 0 par choix ', self::pageText($page));
+        $this->assertStringContainsString(' Invalides 0 jamais importées ', self::pageText($page));
         $this->assertSame(self::CENTS, DB::table('transactions')->join('import_rows', 'import_rows.transaction_id', '=', 'transactions.id')->orderBy('import_rows.position')->pluck('transactions.amount_cents')->all());
         // 1 000,00 + 2 964,25 - 3 112,81 = 851,44.
         $this->assertSame(85144, $this->balance());
@@ -161,7 +164,7 @@ class InvalidLinesTest extends TestCase
             ['position' => 5, 'amount_cents' => null, 'booked_on' => null, 'error' => 'Montant illisible.'],
             ['position' => 38, 'amount_cents' => null, 'booked_on' => null, 'error' => 'Montant illisible.'],
         ], $unread);
-        $page->assertSee('Dans le fichier : 02/11/2026 · 02/11/2026 · VIR SEPA COMPTE JOINT M OU MME MARTIN · 1 900,00');
+        $page->call('showAllLines')->assertSee('Dans le fichier : 02/11/2026 · 02/11/2026 · VIR SEPA COMPTE JOINT M OU MME MARTIN · 1 900,00');
 
         // They are reached in one step.
         $page->set('show', 'invalid');
@@ -192,8 +195,10 @@ class InvalidLinesTest extends TestCase
         $page->assertSee('J\'importe ce relevé sans ses 2 ligne(s) invalide(s)', false)->assertSet('withoutInvalid', false);
         $page->set('withoutInvalid', true)->assertDontSee('Pour confirmer, cochez d\'abord la case ci-dessus', false)
             ->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')
-            ->assertSee('2 ligne(s) sur 40 n\'ont pas été importées')->assertSee('2 ligne(s) — Montant illisible.')
-            ->assertSee('38 transaction(s) créée(s)')->assertSee('0 ignorée(s)')->assertSee('2 invalide(s)');
+            ->assertSee('2 ligne(s) sur 40 n\'ont pas été importées')->assertSee('2 ligne(s) — Montant illisible.');
+        $this->assertStringContainsString('Résultat Créées 38 174,25 € en entrées · -1 212,81 € en sorties ', self::pageText($page));
+        $this->assertStringContainsString(' Ignorées 0 par choix ', self::pageText($page));
+        $this->assertStringContainsString(' Invalides 2 jamais importées ', self::pageText($page));
         $this->assertSame(38, DB::table('transactions')->count());
         $this->assertSame(array_values(array_diff_key(self::CENTS, [4 => true, 37 => true])), DB::table('transactions')->join('import_rows', 'import_rows.transaction_id', '=', 'transactions.id')->orderBy('import_rows.position')->pluck('transactions.amount_cents')->all());
         // 1 000,00 + 174,25 - 1 212,81 = -38,56.
@@ -296,14 +301,14 @@ class InvalidLinesTest extends TestCase
         $page->call('preview')->assertHasNoErrors();
         $warning = '//div[@class="msg warning"][not(@role)][svg]/div';
         $this->assertSame(1, $this->found($page, $warning.'[p[1][@role="alert"]/strong[contains(., "2 ligne(s) sur 40 ne peuvent pas être importées")]]'
-            .'[ul/li[contains(., "Montant illisible")]][.//button[contains(., "Voir ces lignes")]][.//button[contains(., "Modifier la lecture du fichier")]]'));
+            .'[ul/li[contains(., "Montant illisible")]][.//a[contains(., "Voir ces lignes")]][.//button[contains(., "Modifier la lecture du fichier")]]'));
         // Nothing else interrupts on that page.
         $this->assertSame(1, $this->found($page, '//*[@role="alert"][normalize-space() != ""]'));
 
         // Accepted and confirmed: the report keeps the warning, which interrupts no more.
         $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4');
         $this->assertSame(1, $this->found($page, $warning.'[p[1][not(@role)]/strong[contains(., "2 ligne(s) sur 40 n\'ont pas été importées")]]'
-            .'[ul/li[contains(., "Montant illisible")]][.//button[contains(., "Voir ces lignes")]]'));
+            .'[ul/li[contains(., "Montant illisible")]][.//a[contains(., "Voir ces lignes")]]'));
     }
 
     /** How many elements of the page as it is shown answer to a path. */

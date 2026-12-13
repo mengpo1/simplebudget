@@ -7,6 +7,7 @@ use App\Enums\RowOutcome;
 use App\Enums\TransactionKind;
 use App\Imports\CsvProfile;
 use App\Imports\CsvReader;
+use App\Imports\CsvSniffer;
 use App\Imports\Matcher;
 use App\Imports\OfxReader;
 use App\Imports\Statement;
@@ -27,6 +28,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use InvalidArgumentException;
 use LogicException;
 
 /**
@@ -71,7 +73,8 @@ class Import extends Model
     /** Two halves of a transfer between two banks are rarely dated the same day. */
     public const TRANSFER_DAYS = 5;
 
-    private const NO_LABEL = '(sans libellé)';
+    /** The label a line created without one takes: the categories proposed before confirming read it too. */
+    public const NO_LABEL = '(sans libellé)';
 
     /** The columns of a line that the rules need: everything but the fields of origin, which may be large. */
     private const LIGHT = ['id', 'import_id', 'position', 'booked_on', 'amount_cents', 'label', 'reference', 'error', 'classification', 'candidates', 'decision', 'outcome', 'transaction_id'];
@@ -188,6 +191,66 @@ class Import extends Model
     {
         return self::query()->where('account_id', $this->account_id)->where('status', 'confirmed')
             ->where('source_hash', $this->source_hash)->whereKeyNot($this->id)->exists();
+    }
+
+    /**
+     * The import whose CSV settings this draft starts from (DESIGN.md §4.4): the last one its author
+     * confirmed on the same account. Never another person's, never another account's, never a draft
+     * nor an import cancelled since; null when there is none. Two imports confirmed within the same
+     * second with different settings leave no last one (the time is kept to the second): none is taken.
+     */
+    public function previousReading(): ?self
+    {
+        [$last, $tied] = self::query()->withoutFile()
+            ->where('account_id', $this->account_id)->where('user_id', $this->user_id)->where('user_id', Auth::id())
+            ->where('status', 'confirmed')->where('format', 'csv')->whereNotNull('settings')->whereKeyNot($this->id)
+            ->orderByDesc('confirmed_at')->limit(2)->get()->pad(2, null)->all();
+
+        return $tied !== null && $tied->confirmed_at?->equalTo($last->confirmed_at) && $tied->settings !== $last->settings ? null : $last;
+    }
+
+    /**
+     * The saved profile of its author this import was read with, while that profile still says the same
+     * settings; null otherwise: a name goes with settings only as long as they are the same.
+     */
+    public function namedProfile(): ?ImportProfile
+    {
+        $named = $this->profile_name === null ? null : ImportProfile::query()->where('name', $this->profile_name)->first();
+        try {
+            return $named !== null && $named->csv()->toArray() === CsvProfile::fromArray($this->settings ?? [])->toArray() ? $named : null;
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    /**
+     * Reads a CSV draft not read yet with the settings of its previous reading, as they are, when the
+     * file does not contradict them: when the amounts of the file show without doubt separators that
+     * are not those settings (a file written with no thousands separator says nothing against any), or
+     * when the file cannot be read so, the draft is left unread, and its author states how to read it.
+     * Nothing is written in the register: the preview shows what was read, and every setting can be
+     * changed before confirming. Returns whether the draft was read.
+     */
+    public function readAsBefore(): bool
+    {
+        $previous = $this->format === 'csv' && $this->previewed_at === null ? $this->previousReading() : null;
+        if ($previous === null) {
+            return false;
+        }
+        try {
+            $profile = CsvProfile::fromArray($previous->settings ?? []);
+            $settings = $profile->toArray();
+            $shown = CsvSniffer::separators($this->content(), $settings);
+            if ($shown !== [] && ($shown['decimal_separator'] !== $settings['decimal_separator']
+                || ($shown['thousands_separator'] !== '' && $shown['thousands_separator'] !== $settings['thousands_separator']))) {
+                return false;
+            }
+            $this->read($profile, $previous->namedProfile()?->name);
+        } catch (InvalidArgumentException|UnreadableStatement|DomainException) {
+            return false;
+        }
+
+        return true;
     }
 
     /**

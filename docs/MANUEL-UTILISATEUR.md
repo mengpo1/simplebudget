@@ -184,18 +184,56 @@ Menu « Importer ». Un import ajoute au registre, en quatre étapes, les opéra
 
 > **Formats bancaires non validés.** Les formats des banques réelles n'ont pas encore été validés par des
 > essais réels : les essais ont porté sur des fichiers synthétiques, et aucune banque n'est déclarée
-> compatible. Vérifiez l'aperçu avant de confirmer ; dans le doute, « Abandonner » n'écrit rien.
+> compatible. Vérifiez les nombres et les lignes avant de confirmer ; dans le doute, « Abandonner » n'écrit rien.
 
-1. **Fichiers.** Choisissez le « Compte » et les « Fichiers du relevé », puis « Continuer » : 5 Mo au plus
+Une frise en haut de la page nomme les quatre étapes — « Fichier », « Colonnes et réglages », « Vérification »,
+« Rapport » — et dit laquelle est en cours et lesquelles sont faites ; pour un OFX, l'étape 2 est dite sans objet.
+
+1. **Fichier.** Choisissez le « Compte » et les « Fichiers du relevé », puis « Continuer » : 5 Mo au plus
    par fichier, dix fichiers au plus. Un fichier ne doit contenir que les opérations du compte choisi.
-2. **Lecture du fichier** (CSV seulement ; un OFX passe à l'étape 3). Indiquez le séparateur, l'encodage,
-   les colonnes et les montants. Les valeurs proposées viennent du fichier : contrôlez-les sur le tableau
-   « Début du fichier, lu ainsi », puis « Prévisualiser ».
-3. **Prévisualisation.** Rien n'est encore écrit. Chaque ligne est comparée au registre et peut être
-   décidée une à une. Un avertissement annonce les lignes qui ne peuvent pas être importées. « Confirmer
-   l'import » écrit tout, ou rien.
+2. **Colonnes et réglages** (CSV seulement ; un OFX passe à l'étape 3). Indiquez le séparateur, l'encodage,
+   les colonnes et les montants. Les valeurs proposées viennent du fichier, ou de votre dernier import (voir
+   la lecture directe, ci-dessous) : contrôlez-les sur le tableau « Début du fichier, lu ainsi », puis « Prévisualiser ».
+3. **Vérification.** Rien n'est encore écrit dans le registre : les nombres affichés disent ce que fera la
+   confirmation. Chaque ligne est comparée au registre et peut être décidée une à une. Un avertissement annonce
+   les lignes qui ne peuvent pas être importées. « Confirmer l'import » écrit tout, ou rien.
 4. **Rapport.** Ce qui a été créé, rapproché d'une opération existante, reconnu comme doublon certain,
    ignoré par choix ou laissé de côté comme invalide ; à relire dans « Historique », « Détail ».
+
+- **Lecture directe, avec les réglages de votre dernier import.** Quand vous avez déjà confirmé, vous, un import
+  CSV sur ce compte, ses réglages sont repris et le fichier est lu avec eux dès l'envoi : vous arrivez à
+  l'étape 3. L'écran dit d'où viennent les réglages (« Fichier lu avec les réglages de votre import confirmé le
+  … ») ; « Modifier la lecture du fichier » ramène à l'étape 2. Sont repris seulement les réglages de votre
+  dernier import **confirmé** sur ce compte : pas ceux d'un autre membre du foyer, même sur un compte joint, ni
+  d'un autre compte, d'un brouillon ou d'un import que vous avez annulé depuis. Si deux imports confirmés dans la
+  même seconde ont des réglages différents, aucun n'est repris. La lecture directe ne se fait pas quand le
+  fichier contredit ces réglages — montants qui semblent écrits avec un autre séparateur décimal ou de milliers,
+  colonne renommée ou absente : l'étape 2 s'affiche alors avec les réglages repris (« Réglages repris de votre
+  import confirmé le … Vérifiez-les : tous restent modifiables. »), et un message nomme le séparateur que
+  montre le fichier, sans rien modifier à votre place. Elle ne détecte pas un autre format de date (jour et mois
+  permutés), une autre convention de signe, ni des colonnes permutées dans un fichier sans en-tête : lisez les
+  totaux et les nombres de la vérification. Un profil enregistré n'est jamais réécrit sans votre demande.
+- **Ce que montre la vérification.** En tête, des tuiles chiffrées : « À créer » (avec les entrées et les
+  sorties), « Déjà dans le registre, à rapprocher », « Doublons certains », « À ignorer » (dont les lignes
+  « supprimées précédemment », sinon « par choix »), « Invalides » et « À trancher », qui mène à la section
+  « Lignes à trancher (N) » : les lignes ambiguës y sont réunies, et chacune demande votre décision. Suivent la
+  ligne de totaux (lignes lues, période, entrées et sorties du fichier, hors lignes invalides). Le tableau
+  « Comparaison avec le registre, ligne par ligne » et la liste « Lignes du relevé » sont repliés : « Afficher
+  les N ligne(s) » ouvre la liste, et « Voir ces lignes » (lignes invalides) l'ouvre aussi.
+- **Catégories prévues.** À titre d'information, chaque opération à créer montre la catégorie qu'elle recevra
+  d'après les règles actuelles (colonne « Catégorie prévue ») : « d'après vos choix » (une règle apprise de vos
+  catégorisations), « d'après le dictionnaire », ou « à catégoriser ». Une ligne rapprochée n'est pas modifiée :
+  aucune catégorie ne lui est proposée. Vous ne choisissez rien pendant l'import et rien n'est appris avant la
+  confirmation ; les choix appris sur un compte privé ne sont jamais proposés pour un compte joint.
+- **Catégorie périmée.** Si une règle a changé entre l'affichage de la vérification et la confirmation (règle
+  apprise entre-temps, catégorie archivée ou remplacée), l'import est confirmé quand même, et le message dit
+  que certaines opérations ont reçu une autre catégorie que celle qui était prévue ; la liste des lignes du
+  relevé s'ouvre et montre la catégorie reçue par chacune.
+- **Imports à terminer.** Un import commencé et non confirmé reste en tête de la page « Importer », dans
+  « Imports à terminer » (le compteur de l'accueil y mène), pour vous seul : date de réception, compte, fichier,
+  où il en est (« Colonnes à indiquer » ou « Prévisualisation à confirmer », avec les décisions conservées) et
+  date d'effacement. « Reprendre » le rouvre à son étape ; « Abandonner » efface son fichier. Rien n'est jamais
+  confirmé automatiquement. Il est conservé sept jours après sa réception, puis effacé.
 
 - **Profil de colonnes.** À l'étape 2, vous désignez les colonnes « Date de l'opération », « Libellé » et,
   au besoin, « Référence bancaire », le « Format des dates », puis les montants : « Une colonne, avec un
@@ -217,7 +255,6 @@ Menu « Importer ». Un import ajoute au registre, en quatre étapes, les opéra
   conséquences avant « Confirmer l'annulation ». Seules les opérations créées par cet import vont dans les
   opérations supprimées, d'où chacune se restaure. Sont conservées celles qui existaient avant, celles
   corrigées à la main depuis, celles d'un virement confirmé et celles qu'un autre import a retrouvées.
-- **Import en attente.** Il reste dans « Imports à terminer », pour vous seul, et s'efface après sept jours.
 - **Pièges.** Un doublon n'est « certain » qu'avec un OFX, ou un CSV dont vous déclarez la référence « Un
   identifiant unique par opération, jamais répété » : dans le doute, laissez « Une référence quelconque ».
   Avec deux colonnes, l'« Écriture des débits » se déclare et n'est jamais devinée. Le solde indiqué par
@@ -231,7 +268,7 @@ Menu « Importer ». Un import ajoute au registre, en quatre étapes, les opéra
   enregistré s'applique tel que vous l'avez enregistré ; si le fichier écrit ses milliers avec un autre
   séparateur, un message le signale sous les réglages, sans rien modifier. Un fichier dont aucun montant
   n'atteint mille euros ne dit rien contre votre profil : gardez-le.
-- **Lignes qui ne peuvent pas être importées.** Si une date ou un montant ne se lit pas, la prévisualisation
+- **Lignes qui ne peuvent pas être importées.** Si une date ou un montant ne se lit pas, la vérification
   l'annonce dans un encadré : le nombre de lignes concernées, leurs motifs (« Montant illisible », « Date
   illisible », « Datée dans le futur »…), « Voir ces lignes » et, pour un CSV, « Modifier la lecture du
   fichier », qui ramène à l'étape 2 avec vos réglages. Ces lignes ne sont ni des lignes ignorées par choix,
@@ -241,7 +278,7 @@ Menu « Importer ». Un import ajoute au registre, en quatre étapes, les opéra
 - **Importer sans les lignes invalides.** Si elles ne peuvent pas être lues — une ligne abîmée, une
   opération datée après aujourd'hui, qui s'importera à partir de son jour —, cochez « J'importe ce relevé sans
   ses … ligne(s) invalide(s) » : « Confirmer l'import » n'est disponible qu'ensuite. La case n'est jamais
-  cochée d'avance, et elle se décoche dès que la prévisualisation change (une ligne décidée, le fichier relu,
+  cochée d'avance, et elle se décoche dès que la vérification change (une ligne décidée, le fichier relu,
   même dans une autre fenêtre). Les lignes valides sont alors
   importées ; les autres restent à saisir à la main après vérification, et le rapport comme l'historique
   rappellent leur nombre. Un relevé dont aucune ligne ne se lit ne se confirme pas : modifiez sa lecture, ou

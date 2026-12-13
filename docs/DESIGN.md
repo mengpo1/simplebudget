@@ -194,12 +194,20 @@ ni réglage, ni moyen de s'y soustraire.
 
 ### 4.4 Imports (UX-06)
 
-- Étapes visibles (fichier, colonnes, vérification, rapport) ; résumé chiffré avant la confirmation ; lignes
-  douteuses isolées, une décision par ligne ; reprise d'un import interrompu depuis l'accueil. Le moteur
-  d'import n'est pas modifié.
-- **Reprise des réglages** (Q3, ajout 8) : à la lecture d'un CSV, les réglages du dernier import que la
-  personne a confirmé sur ce compte sont déjà en place, tous modifiables. La reprise se limite aux imports de
-  la personne elle-même (test négatif : les réglages d'un autre membre ne sont jamais repris).
+Réalisé le 2026-12-13 (AD-037 ; mesures, écarts et limites en §10.6). Le moteur d'import n'est pas modifié.
+
+- **Quatre étapes visibles** : « Fichier », « Colonnes et réglages », « Vérification », « Rapport », dites en
+  toutes lettres ; l'étape 2 est « sans objet pour un fichier OFX ».
+- **Reprise des réglages** (Q3, ajout 8) : à l'envoi d'un CSV, les réglages du dernier import **confirmé** par la
+  personne sur ce compte sont repris, tous modifiables. Jamais ceux d'un autre membre (test négatif), d'un autre
+  compte, d'un brouillon ni d'un import annulé depuis. Sur le choix du porteur du 2026-12-13, le fichier est lu
+  aussitôt avec ces réglages (étape 3) quand il s'y prête ; sinon l'étape 2 s'affiche avec eux, sans rien
+  modifier à la place de la personne.
+- **Vérification** : tuiles chiffrées des cinq résultats d'AD-031 et des lignes à trancher, lignes à trancher
+  isolées (une décision par ligne), comparaison et liste des lignes repliées, catégories prévues à titre
+  d'information. Rien n'est écrit avant la confirmation.
+- **Reprise d'un import interrompu** : liste « Imports à terminer » en tête de la page des imports, depuis le
+  compteur de l'accueil.
 - Lignes invalides et séparateur de milliers : traités par la correction ciblée IMPORT-01 (AD-031 ;
   `FINANCE.md`, R-14 et R-16) — avertissement, motifs, accès aux lignes, retour aux réglages, acceptation
   explicite d'un import partiel, décompte des cinq résultats (créées, rapprochées, doublons certains,
@@ -1746,3 +1754,84 @@ pas réécrire le moteur monétaire ; non corrigées).
 - Les tableaux empilés restent longs sur téléphone (13,45 écrans pour la page).
 - Mesures faites avec Chromium seul ; les 60 011 cas de la borne du graphique sont une vérification, pas une
   preuve exhaustive au-delà de l'argument donné en AD-036 (5).
+
+### 10.6 UX-06 — ergonomie des imports (2026-12-13)
+
+Lot réalisé sur le mandat du porteur du 2026-12-13, depuis `main` (`9fa4550`, fusion de la PR nº 20, UX-05 ; CI
+de `main` verte sur ce commit), dans le cadre d'AD-030 (Q3, ajout 8) et du §4.4. Les choix du lot sont consignés
+dans AD-037 ; cette section en donne les mesures, les écarts et les limites. Données synthétiques seulement ;
+aucune migration, aucune dépendance, aucun JavaScript applicatif, aucune modification du harnais ni de la CI,
+aucune règle financière validée modifiée (R-14, R-15, R-16, R-18, R-28 ; AD-030, AD-031, AD-036). Moteur d'import
+inchangé : `git diff origin/main -- app/Imports app/Models/ImportRow.php app/Categories app/Models/Transaction.php
+database` est vide ; `Import.php` gagne des méthodes et rend `NO_LABEL` public.
+
+**Réalisé.**
+
+- *Étapes* (AD-037, 1) : frise `partials/import-steps.blade.php`, sous « Imports à terminer » sur la page des
+  imports ; étape en cours et étapes faites dites en toutes lettres pour un lecteur d'écran, sans `aria-current`
+  (réservé à la page du menu) ; sur téléphone, seul le nom de l'étape en cours est écrit.
+- *Reprise des réglages et lecture directe* (2 et 3) : `Import::previousReading()`, `readAsBefore()`,
+  `namedProfile()`. Lecture directe refusée quand le fichier contredit les réglages repris (séparateur décimal,
+  séparateur de milliers écrit et différent, colonne renommée) ; provenance écrite aux étapes 2 et 3 ; rappel de
+  l'identifiant unique déclaré (4).
+- *Vérification* (5) : tuiles, lignes à trancher isolées, comparaison et liste des lignes repliées.
+- *Catégories prévues* (6) et *avis de catégorie périmée* (7) ; *imports à terminer* (8) ; panneau de l'accueil
+  qui ne se referme plus (9).
+
+**Mesures**, outil Playwright (Chromium) et axe-core 4.14.1 hors dépôt, mêmes données synthétiques et même
+procédure sur `main` et sur la branche, aux tailles 1440 × 900 (ordinateur), 820 × 1180 (tablette) et 390 × 844
+(téléphone). Gestes = clics (1) et choix dans une liste (2) ; écrans = défilement cumulé en hauteurs de fenêtre.
+Référence de l'audit (mandat) : 8 gestes, 1,6 écran (ordinateur), 8,5 écrans (téléphone). Objectifs : au plus 5
+gestes (plus un par ligne douteuse), 0,5 écran sur ordinateur, 3 sur téléphone.
+
+| Parcours | Taille | `main` | UX-06 |
+|---|---|---|---|
+| Relevé suivant d'un compte déjà utilisé (tâche de référence) | ordinateur | 8 gestes, 1,11 écran | 5 gestes, 0 écran |
+| idem | tablette | 9 gestes, 0,87 écran | 6 gestes, 0 écran |
+| idem | téléphone | 9 gestes, 3,69 écrans | 6 gestes, 0,75 écran |
+| Premier import d'un compte | ordinateur | 8 gestes, 0,44 écran | 8 gestes, 0,46 écran |
+| idem | tablette | 9 gestes, 0,32 écran | 9 gestes, 0,35 écran |
+| idem | téléphone | 9 gestes, 2,56 écrans | 9 gestes, 2,81 écrans |
+| Import OFX | ordinateur | 5 gestes, 0 écran | 5 gestes, 0 écran |
+| idem | tablette | 6 gestes, 0 écran | 6 gestes, 0 écran |
+| idem | téléphone | 6 gestes, 0,63 écran | 6 gestes, 0,70 écran |
+| Reprise d'un brouillon | ordinateur | 6 gestes, 1,11 écran | 3 gestes, 0 écran |
+| idem | tablette | 6 gestes, 0,87 écran | 3 gestes, 0 écran |
+| idem | téléphone | 6 gestes, 4,32 écrans | 3 gestes, 1,37 écran |
+
+Aucun débordement horizontal, aucune erreur JavaScript, aucune violation axe-core sur la branche (ni sur `main`),
+y compris l'écran des lignes ouvertes (étape 3 et rapport).
+
+**Écarts aux objectifs.**
+
+- *Tablette et téléphone* : 6 gestes au lieu de 5 pour la tâche de référence. Le geste de plus est l'ouverture
+  du menu « Plus » de la barre du bas (UX-01, AD-032, 1) pour atteindre « Importer » ; l'objectif d'écrans est
+  atteint partout.
+- *Premier import d'un compte* : inchangé en gestes (l'étape 2 reste à remplir) ; +0,25 écran sur téléphone, dû
+  à la frise et aux textes.
+
+**Tests.** Suite complète : 1 327 tests réussis avant les corrections des revues ; dossier des imports : 109
+réussis après ; `make check` réussi. Nouveau fichier `tests/Feature/Imports/ImportJourneyTest.php` (13 tests,
+attendus des chiffres calculés à la main) : reprise ; jamais celle d'autrui, d'un autre compte, d'un brouillon ni
+d'un import annulé ; fichier contradictoire (milliers, décimal, colonne renommée) ; égalité à la seconde ;
+chiffres affichés égaux aux chiffres écrits ; catégories prévues ; catégorie périmée (règle apprise, catégorie
+archivée) ; compte joint ; lignes à trancher ; import interrompu ; étapes et OFX ; panneau de l'accueil. Les
+tests existants ont été adaptés à l'écran sans affaiblissement (contrôle `check_tests` réussi).
+
+**Conformité.** Aucune des 36 décisions du §1 de `DECISIONS.md` n'est modifiée.
+
+**Limites résiduelles** (non corrigées).
+
+- Mesures faites avant les derniers ajustements des revues (frise déplacée, message du séparateur décimal, rappel
+  de l'identifiant) : non remesurées.
+- Pas d'essai Safari ni Firefox, ni avec un lecteur d'écran (inscrits à UX-08).
+- Durée d'un envoi de 10 fichiers lus aussitôt non mesurée (jusqu'à 10 × 20 000 lignes lues dans la même
+  requête).
+- Lecture directe : un changement de format de date (j/m ↔ m/j avec des jours au plus égaux à 12), de convention
+  de signe à une colonne, ou des colonnes permutées dans un fichier sans en-tête ne sont pas détectés ; seuls les
+  totaux et les tuiles le montrent (AD-037, 3).
+- Une ligne ambiguë rattachée à une opération supprimée (« supprimée : ne pas recréer ») compte parmi les
+  « Rapprochées », alors que R-16 range parmi les « ignorées » les lignes supprimées précédemment et non
+  recréées : observé, non modifié, à arbitrer par le porteur.
+- Déclaration « référence = identifiant unique » : reprise du dernier import et affichée à la vérification, choix du
+  porteur du 2026-12-13 (AD-037, 4).

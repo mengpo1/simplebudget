@@ -29,7 +29,7 @@ use Tests\TestCase;
  */
 class ImportPagesTest extends TestCase
 {
-    use RefreshDatabase;
+    use ReadsImportPages, RefreshDatabase;
 
     private User $alice;
 
@@ -119,18 +119,21 @@ class ImportPagesTest extends TestCase
         $this->assertSame(['created' => 3, 'skipped' => 1], $page->viewData('summary')['outcomes']);
 
         // Step 4: confirmation and report.
-        $page->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('3 transaction(s) créée(s)')->assertSee('Banque Exemple');
+        $page->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('Banque Exemple');
+        $this->assertStringContainsString('Résultat Créées 3 ', self::pageText($page));
         $this->assertSame(3, DB::table('transactions')->count());
         // 1 000,00 - 700,00 + 2 500,00 - 1,20 = 2 798,80.
         $this->assertSame(279880, $this->courant->balanceOn(CarbonImmutable::parse('2026-12-31')));
         $this->assertNull($draft()->source);
 
-        // The history shows it, and the profile reads the next statement of the same bank without any setting.
+        // The history shows it, and the next statement of this account is read at once with the settings of this import,
+        // under the name of the profile that still says the same (DESIGN.md §4.4).
         Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('releve-fevrier.csv')->assertSee('3 créée(s), 0 rapprochée(s), 0 doublon(s) certain(s), 1 ignorée(s), 0 invalide(s)');
-        $this->send($this->alice, $this->courant, 'releve-fevrier-bis.csv', self::CSV);
-        $profileId = (string) DB::table('import_profiles')->value('id');
-        $next = $this->page($this->alice, $draft('releve-fevrier-bis.csv')->id)->set('profileId', $profileId)->assertSet('settings.date_format', 'd/m/Y')->assertSet('profileName', 'Banque Exemple')
-            ->call('preview')->assertHasNoErrors();
+        $this->send($this->alice, $this->courant, 'releve-fevrier-bis.csv', self::CSV)->assertRedirect(route('imports.show', ['id' => $draft('releve-fevrier-bis.csv')->id]));
+        $this->assertNotNull($draft('releve-fevrier-bis.csv')->previewed_at);
+        $this->assertSame([$draft()->settings, 'Banque Exemple'], [$draft('releve-fevrier-bis.csv')->settings, $draft('releve-fevrier-bis.csv')->profile_name]);
+        $next = $this->page($this->alice, $draft('releve-fevrier-bis.csv')->id)->assertSee('Étape 3 sur 4')
+            ->assertSee('Fichier lu avec les réglages de votre import confirmé le '.CarbonImmutable::now()->format('d/m/Y').' sur ce compte (« releve-fevrier.csv »)', false);
         // Three lines are there already; the coffee left out the first time has one twin in the register, so one of the two is new.
         $this->assertEquals(['new' => 1, 'probable' => 3], $next->viewData('summary')['classes']);
         $next->assertSee('Ce fichier a déjà été importé dans ce compte');
@@ -199,13 +202,22 @@ class ImportPagesTest extends TestCase
             $page->call('decide', $position, 'skip')->assertHasNoErrors();
         }
         // The preview announces the five results apart…
-        $text = fn (Testable $shown): string => (string) preg_replace('/\s+/u', ' ', strip_tags($shown->html()));
-        $this->assertStringContainsString('En confirmant : 3 transaction(s) à créer, 1 rapprochée(s) d\'une opération du registre, 2 doublon(s) certain(s), 4 ignorée(s), 5 invalide(s).', $text($page));
+        $this->assertStringContainsString('En confirmant À créer 3 ', self::pageText($page));
+        $this->assertStringContainsString('Déjà dans le registre, à rapprocher 1 ', self::pageText($page));
+        $this->assertStringContainsString('Doublons certains 2 ', self::pageText($page));
+        $this->assertStringContainsString('À ignorer 4 ', self::pageText($page));
+        $this->assertStringContainsString('Invalides 5 ', self::pageText($page));
+        $this->assertStringContainsString('À trancher 0 ', self::pageText($page));
         $page->assertDontSee('déjà présente(s)'); // harness:absent-on-purpose wording retired by AD-031: it added matched lines and certain duplicates together
 
         // …and so does the report, in its sentence and line by line.
         $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertDontSee('déjà présente(s)'); // harness:absent-on-purpose wording retired by AD-031, as above
-        $this->assertStringContainsString('Résultat : 3 transaction(s) créée(s), 1 rapprochée(s) d\'une opération du registre, 2 doublon(s) certain(s), 4 ignorée(s), 5 invalide(s).', $text($page));
+        $this->assertStringContainsString('Résultat Créées 3 ', self::pageText($page));
+        $this->assertStringContainsString('Rapprochées 1 ', self::pageText($page));
+        $this->assertStringContainsString('Doublons certains 2 ', self::pageText($page));
+        $this->assertStringContainsString('Ignorées 4 ', self::pageText($page));
+        $this->assertStringContainsString('Invalides 5 ', self::pageText($page));
+        $page->call('showAllLines');
         $this->assertEquals(['created' => 3, 'matched' => 1, 'duplicate' => 2, 'skipped' => 4, 'invalid' => 5], $page->viewData('summary')['outcomes']);
         $this->assertSame(
             ['Doublon certain', 'Doublon certain', 'Rapprochée', 'Créée', 'Créée', 'Créée', 'Ignorée', 'Ignorée', 'Ignorée', 'Ignorée', 'Invalide', 'Invalide', 'Invalide', 'Invalide', 'Invalide'],
@@ -360,7 +372,7 @@ class ImportPagesTest extends TestCase
         Livewire::actingAs($this->alice)->test(Imports::class)->assertSee('Imports à terminer')->assertSee('brouillon-joint.csv')->assertSee('prive-alice.csv');
         Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Imports à terminer</a>');
         Livewire::actingAs($this->bob)->test(Dashboard::class)->assertSeeHtml('<span class="count">0</span>Imports à terminer</a>');
-        $this->page($this->bob, $confirmed)->assertOk()->assertSee('CB BOULANGERIE');
+        $this->page($this->bob, $confirmed)->assertOk()->call('showAllLines')->assertSee('CB BOULANGERIE');
         // A private import, a draft of somebody else, an unknown or malformed identifier: the same "not found".
         foreach ([$private->id, $draftOnJoint->id, (string) Str::uuid(), 'x'] as $id) {
             $this->actingAs($this->bob)->get('/imports/'.$id)->assertNotFound();
@@ -395,7 +407,7 @@ class ImportPagesTest extends TestCase
         $this->assertStringContainsString('&lt;i&gt;releve&lt;b&gt;.csv', $waiting);
 
         $page = $this->page($this->alice, $id);
-        $read = fn () => $page->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.reference_column', 'Référence')->call('preview');
+        $read = fn () => $page->set('settings.date_format', 'd/m/Y')->set('settings.decimal_separator', ',')->set('settings.reference_column', 'Référence')->call('preview')->call('showAllLines');
         foreach (['step 2' => fn () => $page, 'step 3' => $read, 'step 4' => fn () => $page->call('confirm')] as $step => $go) {
             $html = $go()->assertHasNoErrors()->html();
             foreach (['<script>alert', '<img src=x', '<i>releve', '<u>REF'] as $markup) {
@@ -469,7 +481,7 @@ class ImportPagesTest extends TestCase
         $this->assertSame([250000, -70000], [$summary['in'], $summary['out']]);
         $page->assertSee('1 ligne(s) portent un débit de signe contraire à la convention du profil')->assertSee('contre-passation possible');
         // The line is shown as the file gives it, to be checked and entered by hand.
-        $page->assertSee('Dans le fichier : 03/02/2026 · ANNULATION FRAIS · -12,00');
+        $page->call('showAllLines')->assertSee('Dans le fichier : 03/02/2026 · ANNULATION FRAIS · -12,00');
         $page->call('decide', 2, 'create')->assertHasErrors('import');   // not importable by a click: checked and entered by hand
         // Importing the two other lines without it is stated by the user (IMPORT-01), never assumed.
         $page->assertSee('1 ligne(s) sur 3 ne peuvent pas être importées')->call('confirm')->assertHasErrors('import');
@@ -485,7 +497,9 @@ class ImportPagesTest extends TestCase
         // Stated negative, the same file is read as stated — the line of -12,00 is then a debit — and the rent,
         // written the other way, is refused rather than turned into an income: the user sees the profile disagrees with the file.
         $this->send($this->alice, $this->courant, 'debit-credit-bis.csv', $statement);
-        $other = $this->page($this->alice, DB::table('imports')->where('filename', 'debit-credit-bis.csv')->value('id'))
+        // Read at once as the import just confirmed says — debits positive —, then read again as stated now.
+        $other = $this->page($this->alice, DB::table('imports')->where('filename', 'debit-credit-bis.csv')->value('id'))->assertSee('Étape 3 sur 4')
+            ->assertSee('1 ligne(s) portent un débit de signe contraire à la convention du profil')->call('remap')
             ->set('profileId', (string) DB::table('import_profiles')->where('name', 'Banque à deux colonnes')->value('id'))->assertSet('settings.debit_sign', 'positive')
             ->set('settings.debit_sign', 'negative')->call('preview')->assertHasNoErrors();
         $this->assertSame(1, $other->viewData('summary')['sign_mismatches']);
@@ -505,15 +519,21 @@ class ImportPagesTest extends TestCase
         $read('a.csv', '0')->call('confirm')->assertHasNoErrors();
         $this->assertSame(false, json_decode(DB::table('imports')->value('settings'), true)['reference_is_unique']);
 
-        // Read again the same way: probable, never certain.
+        // The next statement is read at once the same way (the settings of the last import confirmed): probable, never certain.
         $this->send($this->alice, $this->courant, 'b.csv', $statement);
-        $second = $read('b.csv', '0');
+        $second = $this->page($this->alice, DB::table('imports')->where('filename', 'b.csv')->value('id'))->assertSee('Étape 3 sur 4')
+            ->assertDontSee('est lue comme l\'identifiant unique', false);
         $this->assertEquals(['probable' => 2], $second->viewData('summary')['classes']);
-        // Stated as unique identifiers, and confirmed once: from then on the same statement is a certain duplicate.
+        // Stated as unique identifiers, and confirmed once (a second later): from then on the same statement is a certain duplicate.
+        $this->travel(1)->seconds();
         $second->call('remap')->assertSet('settings.reference_column', 'Référence')->set('settings.reference_is_unique', '1')
             ->call('preview')->assertHasNoErrors()->call('confirm')->assertHasNoErrors();
         $this->send($this->alice, $this->courant, 'c.csv', $statement);
-        $this->assertEquals(['certain' => 2], $read('c.csv', '1')->viewData('summary')['classes']);
+        $third = $this->page($this->alice, DB::table('imports')->where('filename', 'c.csv')->value('id'));
+        $this->assertEquals(['certain' => 2], $third->viewData('summary')['classes']);
+        // That declaration, taken from the import before, is said where the certain duplicates are counted (R-15).
+        $this->assertStringContainsString('La colonne « Référence » est lue comme l\'identifiant unique de chaque opération, comme vous l\'avez déclaré : une ligne de même identifiant, même jour et même montant qu\'une ligne déjà importée sur ce compte est un doublon certain, écartée sans choix.', self::pageText($third));
+        $this->assertTrue(json_decode(DB::table('imports')->where('filename', 'c.csv')->value('settings'), true)['reference_is_unique']);
         $this->assertSame(2, DB::table('transactions')->count());
     }
 

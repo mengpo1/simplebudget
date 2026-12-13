@@ -101,7 +101,10 @@ class Imports extends Component
             }
             $name = Str::limit(mb_scrub($file->getClientOriginalName(), 'UTF-8'), 80);
             try {
-                $started[] = Import::start($account, $file->getClientOriginalName(), (string) $file->get());
+                $started[] = $import = Import::start($account, $file->getClientOriginalName(), (string) $file->get());
+                // A CSV file is read at once with the settings of the last import its author confirmed on this
+                // account, unless the file contradicts them: step 2 is then shown, those settings in place.
+                $import->readAsBefore();
             } catch (UnreadableStatement|DomainException $refusal) {
                 $refused[] = "« {$name} » : {$refusal->getMessage()}";
             }
@@ -139,7 +142,8 @@ class Imports extends Component
     {
         return view('livewire.imports', [
             'accounts' => Account::query()->active()->orderBy('name')->get(),
-            'drafts' => Import::query()->withoutFile()->where('status', 'draft')->with('account')->orderBy('created_at')->get(),
+            'drafts' => Import::query()->withoutFile()->where('status', 'draft')->with('account')
+                ->withCount(['rows as decided_count' => fn ($rows) => $rows->whereNotNull('decision')])->orderBy('created_at')->get(),
             'history' => Import::query()->withoutFile()->where('status', '!=', 'draft')->with(['account', 'user'])
                 // One count for each result recorded with the lines, never two of them added together (AD-031).
                 ->withCount(collect(RowOutcome::cases())->mapWithKeys(fn (RowOutcome $outcome) => [

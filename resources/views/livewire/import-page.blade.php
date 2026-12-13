@@ -11,13 +11,19 @@
         · <a href="{{ route('imports') }}">Tous les imports</a>
     </p>
 
+    @include('livewire.partials.import-steps', ['step' => $import->isDraft() ? ($mapping ? 2 : 3) : 4, 'format' => $import->format])
+
     <x-result :message="$notice" :error="$errors->first('import')" />
 
     @if ($import->isDraft() && $mapping)
         {{-- Step 2: how to read the CSV file --}}
         <form wire:submit="preview" class="card">
-            <h2>Étape 2 sur 4 — Lecture du fichier</h2>
-            <p class="hint">Indiquez comment lire ce fichier. Les valeurs proposées viennent de son contenu : vérifiez-les.
+            <h2>Étape 2 sur 4 — Colonnes et réglages</h2>
+            @if ($asBefore)
+                <x-message type="info" role="status">Réglages repris de votre import confirmé le {{ $previous->confirmed_at->format('d/m/Y') }}
+                    sur ce compte (« {{ $previous->filename }} »). Vérifiez-les : tous restent modifiables.</x-message>
+            @endif
+            <p class="hint">Indiquez comment lire ce fichier.@unless ($asBefore || $profileId !== '') Les valeurs proposées viennent de son contenu : vérifiez-les.@endunless
                 Une date ou un montant qui ne se lit pas exactement ainsi sera signalé, jamais deviné.</p>
 
             <div class="row">
@@ -185,12 +191,17 @@
                     @endif
                     <div>
                         <label for="decimal-separator">Séparateur décimal</label>
-                        <select id="decimal-separator" wire:model="settings.decimal_separator" required>
+                        <select id="decimal-separator" wire:model.live="settings.decimal_separator" required>
                             <option value="">Choisir…</option>
                             <option value=",">Virgule (12,50)</option>
                             <option value=".">Point (12.50)</option>
                         </select>
                     </div>
+                    {{-- As for the thousands below: the separator the file shows without doubt is told, never put in place of the setting. --}}
+                    @if ($fileDecimal !== '' && ($settings['decimal_separator'] ?? '') !== '' && $fileDecimal !== $settings['decimal_separator'])
+                        <x-message type="info" role="status">D'après les montants de ce fichier, le séparateur décimal est
+                            « {{ $fileDecimal === ',' ? 'Virgule (12,50)' : 'Point (12.50)' }} », et non celui indiqué ci-dessus. Vérifiez ce réglage : il n'est pas modifié à votre place.</x-message>
+                    @endif
                     @php($thousandsOptions = [\App\Livewire\ImportPage::NO_THOUSANDS => 'Aucun (1234)', ' ' => 'Espace (1 234)', '.' => 'Point (1.234)', ',' => 'Virgule (1,234)', "'" => "Apostrophe (1'234)"])
                     <div>
                         <label for="thousands-separator">Séparateur de milliers</label>
@@ -232,10 +243,28 @@
         @php($classes = $summary['classes'])
         @php($outcomes = $summary['outcomes'])
         @php($invalid = $classes[RowMatch::Invalid->value] ?? 0)
+        @php($draft = $import->isDraft())
+        @php($undecided = $outcomes['undecided'] ?? 0)
         <div class="card">
-            @if ($import->isDraft())
-                <h2>Étape 3 sur 4 — Prévisualisation</h2>
-                <p class="hint">Rien n'est encore écrit dans le registre. Chaque ligne peut être décidée une à une ci-dessous.</p>
+            @if ($draft)
+                <h2>Étape 3 sur 4 — Vérification</h2>
+                <p class="hint">Rien n'est encore écrit dans le registre : les nombres ci-dessous disent ce que fera la confirmation.
+                    @if ($import->format === 'csv')
+                        @if ($asBefore)
+                            Fichier lu avec les réglages de votre import confirmé le {{ $previous->confirmed_at->format('d/m/Y') }} sur ce compte (« {{ $previous->filename }} »).
+                        @elseif ($import->profile_name)
+                            Fichier lu avec le profil « {{ $import->profile_name }} ».
+                        @else
+                            Fichier lu avec les réglages indiqués à l'étape 2.
+                        @endif
+                        <button type="button" class="link" wire:click="remap">Modifier la lecture du fichier</button>
+                    @endif
+                </p>
+                @if ($import->format === 'csv' && ($import->settings['reference_is_unique'] ?? false))
+                    {{-- A declaration that makes certain duplicates (R-15): shown wherever it comes from, the settings of an earlier import included. --}}
+                    <p class="hint">La colonne « {{ $import->settings['reference_column'] }} » est lue comme l'identifiant unique de chaque opération, comme vous l'avez déclaré :
+                        une ligne de même identifiant, même jour et même montant qu'une ligne déjà importée sur ce compte est un doublon certain, écartée sans choix.</p>
+                @endif
                 @if ($import->repeatsAnEarlierFile())
                     <p class="notice">Ce fichier a déjà été importé dans ce compte. Ses lignes sont comparées au registre comme celles de tout relevé.</p>
                 @endif
@@ -252,56 +281,79 @@
             @if ($invalid > 0)
                 {{-- Never mixed with the lines left out by choice or with the duplicates: these could not be read, or not imported yet. --}}
                 <x-message type="warning">
-                    <p @if ($import->isDraft()) role="alert" @endif><strong>{{ $invalid }} ligne(s) sur {{ $summary['lines'] }} {{ $import->isDraft() ? 'ne peuvent pas être importées' : 'n\'ont pas été importées' }} :
-                        {{ $import->isDraft() ? 'elles ne seront pas écrites dans le registre.' : 'elles ne sont pas dans le registre.' }}</strong>
+                    <p @if ($draft) role="alert" @endif><strong>{{ $invalid }} ligne(s) sur {{ $summary['lines'] }} {{ $draft ? 'ne peuvent pas être importées' : 'n\'ont pas été importées' }} :
+                        {{ $draft ? 'elles ne seront pas écrites dans le registre.' : 'elles ne sont pas dans le registre.' }}</strong>
                         Ce ne sont ni des lignes ignorées par choix, ni des doublons. Les totaux et la période ci-dessous ne les comptent pas.</p>
                     <ul>
                         @foreach ($summary['reasons'] as $reason => $count)
                             <li>{{ $count }} ligne(s) — {{ $reason }}</li>
                         @endforeach
                     </ul>
-                    @if ($import->isDraft() && $import->format === 'csv')
+                    @if ($draft && $import->format === 'csv')
                         <p>Une date ou un montant illisible vient souvent d'un réglage de lecture : format des dates, séparateur décimal, séparateur de milliers.</p>
                     @endif
                     <div class="actions">
-                        <button type="button" class="secondary" wire:click="$set('show', '{{ RowMatch::Invalid->value }}')">Voir ces lignes</button>
-                        @if ($import->isDraft() && $import->format === 'csv')
+                        <a class="btn secondary" href="#lignes" wire:click="$set('show', '{{ RowMatch::Invalid->value }}')">Voir ces lignes</a>
+                        @if ($draft && $import->format === 'csv')
                             <button type="button" wire:click="remap">Modifier la lecture du fichier</button>
                         @endif
                     </div>
                 </x-message>
             @endif
 
-            <x-table class="summary" label="Rapport de l’import">
-                <tbody>
-                    <tr><th>Lignes du fichier</th><td class="amount">{{ $summary['lines'] }}</td>
-                        <th>Période couverte</th><td>{{ $summary['from'] ? 'du '.$summary['from']->format('d/m/Y').' au '.$summary['to']->format('d/m/Y') : '—' }}</td></tr>
-                    <tr><th>Nouvelles transactions</th><td class="amount">{{ $classes[RowMatch::New->value] ?? 0 }}</td>
-                        <th>Total des entrées du fichier{{ $invalid > 0 ? ', hors lignes invalides' : '' }}</th><td class="amount">{{ Money::format($summary['in']) }}</td></tr>
-                    <tr><th>Doublons certains (identifiant d'opération)</th><td class="amount">{{ $classes[RowMatch::Certain->value] ?? 0 }}</td>
-                        <th>Total des sorties du fichier{{ $invalid > 0 ? ', hors lignes invalides' : '' }}</th><td class="amount">{{ Money::format($summary['out']) }}</td></tr>
-                    <tr><th>Correspondances probables</th><td class="amount">{{ $classes[RowMatch::Probable->value] ?? 0 }}</td>
-                        <th>{{ $import->isDraft() ? 'Entrées qui seront créées' : 'Entrées créées' }}</th><td class="amount">{{ Money::format($summary['created_in']) }}</td></tr>
-                    <tr><th>Correspondances ambiguës, à trancher</th><td class="amount">{{ $classes[RowMatch::Ambiguous->value] ?? 0 }}</td>
-                        <th>{{ $import->isDraft() ? 'Sorties qui seront créées' : 'Sorties créées' }}</th><td class="amount">{{ Money::format($summary['created_out']) }}</td></tr>
-                    <tr><th>Supprimées précédemment</th><td class="amount">{{ $classes[RowMatch::Deleted->value] ?? 0 }}</td>
-                        <th>Lignes invalides</th><td class="amount">{{ $classes[RowMatch::Invalid->value] ?? 0 }}</td></tr>
-                </tbody>
-            </x-table>
+            {{-- The five results (AD-031), and the lines still to decide: what confirming will do, or what it did. --}}
+            <h3>{{ $draft ? 'En confirmant' : 'Résultat' }}</h3>
+            <div class="tiles import-tiles">
+                @foreach ([
+                    [RowOutcome::Created, $draft ? 'À créer' : 'Créées', Money::format($summary['created_in']).' en entrées · '.Money::format($summary['created_out']).' en sorties'],
+                    [RowOutcome::Matched, $draft ? 'Déjà dans le registre, à rapprocher' : 'Rapprochées', $draft ? 'rien n’est créé pour elles' : 'opérations du registre laissées telles quelles'],
+                    [RowOutcome::Duplicate, 'Doublons certains', 'même identifiant d’opération'],
+                    [RowOutcome::Skipped, $draft ? 'À ignorer' : 'Ignorées', $summary['skipped_deleted'] > 0 ? 'dont '.$summary['skipped_deleted'].' supprimée(s) précédemment' : 'par choix'],
+                    [RowOutcome::Invalid, 'Invalides', 'jamais importées'],
+                ] as [$outcome, $name, $hint])
+                    <div @class(['tile', 'warn' => $outcome === RowOutcome::Invalid && $invalid > 0])>
+                        <p class="label">{{ $name }}</p>
+                        <p class="value">{{ $outcomes[$outcome->value] ?? 0 }}</p>
+                        <p class="hint">{{ $hint }}</p>
+                    </div>
+                @endforeach
+                @if ($draft)
+                    <div @class(['tile', 'warn' => $undecided > 0])>
+                        <p class="label">À trancher</p>
+                        <p class="value">{{ $undecided }}</p>
+                        <p class="hint">@if ($undecided > 0)<a href="#a-trancher">une décision par ligne</a>@else aucune ligne @endif</p>
+                    </div>
+                @endif
+            </div>
+            <p class="hint">{{ $summary['lines'] }} ligne(s) lue(s){{ $summary['from'] ? ', du '.$summary['from']->format('d/m/Y').' au '.$summary['to']->format('d/m/Y') : '' }}
+                · total des entrées du fichier{{ $invalid > 0 ? ', hors lignes invalides' : '' }} : {{ Money::format($summary['in']) }}
+                · total des sorties du fichier{{ $invalid > 0 ? ', hors lignes invalides' : '' }} : {{ Money::format($summary['out']) }}</p>
 
-            <p>
-                <strong>{{ $import->isDraft() ? 'En confirmant' : 'Résultat' }} :</strong>
-                {{ $outcomes[RowOutcome::Created->value] ?? 0 }} transaction(s) {{ $import->isDraft() ? 'à créer' : 'créée(s)' }},
-                {{ $outcomes[RowOutcome::Matched->value] ?? 0 }} rapprochée(s) d'une opération du registre,
-                {{ $outcomes[RowOutcome::Duplicate->value] ?? 0 }} doublon(s) certain(s),
-                {{ $outcomes[RowOutcome::Skipped->value] ?? 0 }} ignorée(s),
-                {{ $outcomes[RowOutcome::Invalid->value] ?? 0 }} invalide(s)@if (($outcomes['undecided'] ?? 0) > 0), <strong>{{ $outcomes['undecided'] }} à trancher</strong>@endif.
-            </p>
+            @if ($draft && $proposals !== [])
+                @php($sources = collect($proposals)->countBy(fn (array $proposal) => $proposal[1]?->value ?? 'none'))
+                <p>Catégories prévues des {{ count($proposals) }} opération(s) à créer : {{ $sources->get('learned', 0) }} d'après vos choix,
+                    {{ $sources->get('dictionary', 0) }} d'après le dictionnaire, {{ $sources->get('none', 0) }} à catégoriser.
+                    <span class="hint">Une prévision, refaite à chaque affichage : la confirmation applique les règles de catégorisation de son moment.</span></p>
+            @endif
+
+            <details class="import-detail" wire:ignore.self>
+                <summary>Comparaison avec le registre, ligne par ligne</summary>
+                <x-table class="summary" label="Comparaison avec le registre">
+                    <tbody>
+                        <tr><th>Nouvelles transactions</th><td class="amount">{{ $classes[RowMatch::New->value] ?? 0 }}</td>
+                            <th>Correspondances probables</th><td class="amount">{{ $classes[RowMatch::Probable->value] ?? 0 }}</td></tr>
+                        <tr><th>Doublons certains (identifiant d'opération)</th><td class="amount">{{ $classes[RowMatch::Certain->value] ?? 0 }}</td>
+                            <th>Correspondances ambiguës, à trancher</th><td class="amount">{{ $classes[RowMatch::Ambiguous->value] ?? 0 }}</td></tr>
+                        <tr><th>Supprimées précédemment</th><td class="amount">{{ $classes[RowMatch::Deleted->value] ?? 0 }}</td>
+                            <th>Lignes invalides</th><td class="amount">{{ $classes[RowMatch::Invalid->value] ?? 0 }}</td></tr>
+                    </tbody>
+                </x-table>
+            </details>
 
             @if ($import->statement_balance_on !== null)
                 <p>
                     Solde indiqué par le relevé au {{ $import->statement_balance_on->format('d/m/Y') }} : <strong>{{ Money::format($import->statement_balance_cents) }}</strong>.
-                    @if ($import->isDraft())
+                    @if ($draft)
                         Il sera comparé au solde calculé une fois l'import confirmé.
                     @elseif ($computed === null)
                         Le solde calculé de ce compte est inconnu à cette date (solde initial absent ou postérieur) : aucune comparaison.
@@ -317,7 +369,7 @@
             @if (($summary['sign_mismatches'] ?? 0) > 0)
                 <p class="notice"><strong>{{ $summary['sign_mismatches'] }} ligne(s) portent un débit de signe contraire à la convention du profil</strong>
                     (débits {{ ($import->settings['debit_sign'] ?? '') === 'negative' ? 'négatifs' : 'positifs' }}). Elles ne sont pas importées, ni comme dépenses ni comme recettes.
-                    Si ce sont des contre-passations, saisissez-les à la main après vérification ; si la convention déclarée est fausse, {{ $import->isDraft() ? 'modifiez la lecture du fichier.' : 'annulez cet import et reprenez-le avec la bonne convention.' }}</p>
+                    Si ce sont des contre-passations, saisissez-les à la main après vérification ; si la convention déclarée est fausse, {{ $draft ? 'modifiez la lecture du fichier.' : 'annulez cet import et reprenez-le avec la bonne convention.' }}</p>
             @endif
 
             @if ($suspected > 0)
@@ -325,7 +377,16 @@
                     Elles restent des opérations ordinaires tant que vous ne l'avez pas confirmé : <a href="{{ route('transfers') }}">voir les virements supposés</a>.</p>
             @endif
 
-            @if ($import->isDraft())
+            @if ($pending->isNotEmpty())
+                <section id="a-trancher">
+                    <h3>Lignes à trancher ({{ $pending->count() }})</h3>
+                    <p class="hint">Plusieurs opérations du registre peuvent correspondre à chacune de ces lignes : choisissez pour chacune.
+                        Aucune n'est rapprochée à votre place.</p>
+                    @include('livewire.partials.import-rows', ['label' => 'Lignes à trancher', 'list' => $pending, 'keyPrefix' => 'pending'])
+                </section>
+            @endif
+
+            @if ($draft)
                 @if ($invalid > 0 && $invalid < $summary['lines'])
                     {{-- Asked for the preview shown, never ticked beforehand: the component forgets it as soon as the draft changes. --}}
                     <label class="inline"><input type="checkbox" wire:model.live="withoutInvalid">
@@ -335,7 +396,7 @@
                         {{ $import->format === 'csv' ? 'Modifiez la lecture du fichier, ou abandonnez cet import.' : 'Abandonnez cet import.' }}</x-message>
                 @endif
                 <div class="actions">
-                    <button type="button" wire:click="confirm" wire:loading.attr="disabled" wire:target="confirm" @disabled(($outcomes['undecided'] ?? 0) > 0 || ($invalid > 0 && ! $withoutInvalid))>Confirmer l'import</button>
+                    <button type="button" wire:click="confirm" wire:loading.attr="disabled" wire:target="confirm" @disabled($undecided > 0 || ($invalid > 0 && ! $withoutInvalid))>Confirmer l'import</button>
                     @if ($import->format === 'csv')
                         <button type="button" class="secondary" wire:click="remap">Modifier la lecture du fichier</button>
                     @endif
@@ -344,7 +405,7 @@
                 @if ($invalid > 0 && $invalid < $summary['lines'] && ! $withoutInvalid)
                     <p class="hint">Pour confirmer, cochez d'abord la case ci-dessus, ou corrigez la lecture des lignes invalides.</p>
                 @endif
-                @if (($outcomes['undecided'] ?? 0) > 0)
+                @if ($undecided > 0)
                     <p class="hint">Tranchez d'abord les lignes « à trancher » : aucune n'est rapprochée à votre place.</p>
                 @endif
             @elseif ($import->isConfirmed())
@@ -372,84 +433,27 @@
             @endif
         </div>
 
-        <div class="row">
-            <div>
-                <label for="show">Lignes affichées</label>
-                <select id="show" wire:model.live="show">
-                    <option value="">Toutes ({{ $summary['lines'] }})</option>
-                    @foreach (RowMatch::cases() as $class)
-                        @if (($classes[$class->value] ?? 0) > 0)
-                            <option value="{{ $class->value }}">{{ $class->label() }} ({{ $classes[$class->value] }})</option>
-                        @endif
-                    @endforeach
-                </select>
+        <section id="lignes">
+            <h2>Lignes du relevé</h2>
+            <div class="row">
+                <div>
+                    <label for="show">Lignes affichées</label>
+                    <select id="show" wire:model.live="show">
+                        <option value="">Toutes ({{ $summary['lines'] }})</option>
+                        @foreach (RowMatch::cases() as $class)
+                            @if (($classes[$class->value] ?? 0) > 0)
+                                <option value="{{ $class->value }}">{{ $class->label() }} ({{ $classes[$class->value] }})</option>
+                            @endif
+                        @endforeach
+                    </select>
+                </div>
             </div>
-        </div>
-
-        <x-table label="Lignes du relevé">
-            <thead>
-                <tr><th>Nº</th><th>Date</th><th>Libellé du relevé</th><th class="amount">Montant</th><th>Comparaison avec le registre</th><th>{{ $import->isDraft() ? 'Décision' : 'Résultat' }}</th></tr>
-            </thead>
-            <tbody>
-                @foreach ($rows as $row)
-                    @php($candidates = collect($row->candidates ?? [])->map(fn ($id) => $lines->get($id))->filter())
-                    <tr wire:key="row-{{ $row->position }}">
-                        <td>{{ $row->position }}</td>
-                        <td>{{ $row->booked_on?->format('d/m/Y') ?? '—' }}</td>
-                        <td>{{ $row->label }}@if ($row->reference) <span class="hint">(réf. {{ $row->reference }})</span>@endif</td>
-                        <td class="amount">{{ $row->amount_cents === null ? '—' : Money::format($row->amount_cents) }}</td>
-                        <td>
-                            {{ $row->classification?->label() }}
-                            @if ($row->error)
-                                <span class="error">{{ $row->error }}</span>
-                                {{-- Nothing half-read is kept of an invalid line: what the file says is shown, to check it and enter it by hand. --}}
-                                <div class="hint">Dans le fichier : {{ collect($row->raw ?? [])->map(fn ($value) => trim((string) $value))->filter(fn ($value) => $value !== '')->implode(' · ') }}</div>
-                            @endif
-                            @if ($row->classification !== RowMatch::Ambiguous)
-                                @foreach ($candidates as $candidate)
-                                    <div class="hint">↔ {{ $candidate->booked_on->format('d/m/Y') }} · {{ $candidate->label }} · {{ Money::format($candidate->amount_cents) }}{{ $candidate->trashed() ? ' (supprimée)' : '' }}{{ $candidate->account_id !== $import->account_id ? ' (déplacée vers « '.$candidate->account->name.' »)' : '' }}</div>
-                                @endforeach
-                            @endif
-                        </td>
-                        <td>
-                            @if (! $import->isDraft())
-                                {{ $row->outcome?->label() }}
-                                @php($tied = $row->transaction_id ? $lines->get($row->transaction_id) : null)
-                                @if ($tied && $row->outcome !== RowOutcome::Created)
-                                    <div class="hint">↔ {{ $tied->booked_on->format('d/m/Y') }} · {{ $tied->label }}</div>
-                                @elseif ($tied && $tied->trashed())
-                                    <div class="hint">(supprimée depuis)</div>
-                                @endif
-                            @elseif (in_array($row->classification, [RowMatch::Invalid, RowMatch::Certain], true))
-                                {{ $row->planned()?->label() }}
-                            @else
-                                @php($current = $row->decision === null ? 'default' : ($row->decision === 'match' && $row->transaction_id ? 'match:'.$row->transaction_id : $row->decision))
-                                <select aria-label="Décision pour la ligne {{ $row->position }}" wire:change="decide({{ $row->position }}, $event.target.value)">
-                                    @if ($row->classification === RowMatch::New)
-                                        <option value="default" @selected($current === 'default')>Créer</option>
-                                        <option value="skip" @selected($current === 'skip')>Ignorer</option>
-                                    @elseif ($row->classification === RowMatch::Deleted)
-                                        <option value="default" @selected($current === 'default')>Ne pas recréer</option>
-                                        <option value="create" @selected($current === 'create')>Recréer</option>
-                                    @elseif ($row->classification === RowMatch::Probable)
-                                        <option value="default" @selected($current === 'default')>Déjà présente : ne rien créer</option>
-                                        <option value="create" @selected($current === 'create')>C'est une autre opération : créer</option>
-                                        <option value="skip" @selected($current === 'skip')>Ignorer</option>
-                                    @else
-                                        <option value="default" @selected($current === 'default')>Choisir…</option>
-                                        @foreach ($candidates as $candidate)
-                                            <option value="match:{{ $candidate->id }}" @selected($current === 'match:'.$candidate->id)>C'est : {{ $candidate->booked_on->format('d/m/Y') }} · {{ $candidate->label }}{{ $candidate->trashed() ? ' (supprimée : ne pas recréer)' : '' }}</option>
-                                        @endforeach
-                                        <option value="create" @selected($current === 'create')>C'est une autre opération : créer</option>
-                                        <option value="skip" @selected($current === 'skip')>Ignorer</option>
-                                    @endif
-                                </select>
-                            @endif
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </x-table>
-        @include('livewire.partials.pages', ['pages' => $rows, 'what' => 'ligne(s)'])
+            @if ($rows === null)
+                <button type="button" class="secondary" wire:click="showAllLines">Afficher les {{ $summary['lines'] }} ligne(s)</button>
+            @else
+                @include('livewire.partials.import-rows', ['label' => 'Lignes du relevé', 'list' => $rows, 'keyPrefix' => 'row'])
+                @include('livewire.partials.pages', ['pages' => $rows, 'what' => 'ligne(s)'])
+            @endif
+        </section>
     @endif
 </div>

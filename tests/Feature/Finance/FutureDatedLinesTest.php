@@ -31,6 +31,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Tests\Feature\Imports\ReadsImportPages;
 use Tests\TestCase;
 
 /**
@@ -46,7 +47,7 @@ use Tests\TestCase;
  */
 class FutureDatedLinesTest extends TestCase
 {
-    use RefreshDatabase;
+    use ReadsImportPages, RefreshDatabase;
 
     private const REFUSAL = 'La date d’une opération ne peut pas être postérieure à aujourd’hui';
 
@@ -708,7 +709,7 @@ class FutureDatedLinesTest extends TestCase
             ['Datée dans le futur (16/06/2026) : une opération n’est importée qu’à partir de son jour.', 'Datée dans le futur (30/06/2026) : une opération n’est importée qu’à partir de son jour.'],
             DB::table('import_rows')->where('import_id', $import->id)->whereNotNull('error')->orderBy('position')->pluck('error')->all(),
         );
-        $page = Livewire::actingAs($this->alice)->test(ImportPage::class, ['id' => $import->id])->assertSee('Étape 3 sur 4')
+        $page = Livewire::actingAs($this->alice)->test(ImportPage::class, ['id' => $import->id])->assertSee('Étape 3 sur 4')->call('showAllLines')
             ->assertSee('Ligne invalide')->assertSee('Datée dans le futur (16/06/2026)')->assertSee('Datée dans le futur (30/06/2026)')
             ->assertSee('PRLV ELECTRICITE')->assertSee('16/06/2026 · PRLV ELECTRICITE · -61,37');
         $summary = $page->viewData('summary');
@@ -725,9 +726,11 @@ class FutureDatedLinesTest extends TestCase
         $this->assertSame(0, DB::table('transactions')->count());
 
         // Accepted on this preview: the two other lines are written, and the report keeps the two invalid lines with their reason.
-        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('2 transaction(s) créée(s)')
-            ->assertSee('0 ignorée(s)')->assertSee('2 invalide(s)')
+        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')
             ->assertSee('Invalide')->assertSee('Datée dans le futur (16/06/2026)')->assertSee('Datée dans le futur (30/06/2026)');
+        $this->assertStringContainsString(' Créées 2 ', self::pageText($page));
+        $this->assertStringContainsString(' Ignorées 0 ', self::pageText($page));
+        $this->assertStringContainsString(' Invalides 2 ', self::pageText($page));
         $this->assertSame([[1, 'new', '2026-06-12', -2350, 'created'], [2, 'new', '2026-06-15', -120, 'created'], [3, 'invalid', null, null, 'invalid'], [4, 'invalid', null, null, 'invalid']], $this->rows($import));
         $this->assertSame([['2026-06-12', -2350], ['2026-06-15', -120]], DB::table('transactions')->orderBy('booked_on')->get()->map(fn (object $line) => [$line->booked_on, $line->amount_cents])->all());
         // 1 000,00 - 23,50 - 1,20 = 975,30.
@@ -772,12 +775,13 @@ class FutureDatedLinesTest extends TestCase
         $old = $this->statement([['13/06/2026', 'CB BOULANGERIE PETIT', '-4,10'], ['15/06/2026', 'CB PRESSE DU CENTRE', '-2,30']]);
         DB::table('import_rows')->where('import_id', $old->id)->where('position', 2)->update(['booked_on' => '2026-06-20']);
         $page = Livewire::actingAs($this->alice)->test(ImportPage::class, ['id' => $old->id])->assertSee('Étape 3 sur 4')->assertDontSee('Datée dans le futur');
-        $page->call('confirm')->assertHasErrors('import')->assertSee('Étape 3 sur 4')->assertSee('Datée dans le futur (20/06/2026)');
+        $page->call('confirm')->assertHasErrors('import')->assertSee('Étape 3 sur 4')->call('showAllLines')->assertSee('Datée dans le futur (20/06/2026)');
         $this->assertSame(1, DB::table('transactions')->count());
         // The preview is shown again with its invalid line: confirming it is asked again, and needs the acceptance.
         $page->assertSet('withoutInvalid', false)->call('confirm')->assertHasErrors('import');
         $this->assertSame(1, DB::table('transactions')->count());
-        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4')->assertSee('1 transaction(s) créée(s)');
+        $page->set('withoutInvalid', true)->call('confirm')->assertHasNoErrors()->assertSee('Étape 4 sur 4');
+        $this->assertStringContainsString('Créées 1 ', self::pageText($page));
         $this->assertSame([[1, 'new', '2026-06-13', -410, 'created'], [2, 'invalid', null, null, 'invalid']], $this->rows($old));
 
         // Whatever was confirmed, no line of the register is dated after today.
