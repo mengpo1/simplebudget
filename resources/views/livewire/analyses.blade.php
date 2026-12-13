@@ -132,7 +132,7 @@
             @if ($beyond(array_map(fn (array $row) => [$row[1], $row[2]], $totals)))
                 <p class="hint">{{ $unknownGap }}</p>
             @endif
-            <p class="hint">Les dépenses et les sorties de fonds sont données en montants dépensés, remboursements déduits. Écart : période étudiée moins période de référence. La variation n'est pas calculée quand la référence vaut zéro. Les virements entre vos comptes ne sont ni revenus ni dépenses ; les ajustements restent à part.</p>
+            <p class="hint">Les dépenses et les sorties de fonds sont données en montants dépensés, remboursements déduits. Écart : période étudiée moins période de référence. La variation n'est pas calculée quand la référence vaut zéro, ni quand l'écart est trop grand pour être calculé exactement. Les virements entre vos comptes ne sont ni revenus ni dépenses ; les ajustements restent à part.</p>
         </section>
 
         @foreach ([['Dépenses par catégorie', $expenses, 'expense'], ['Revenus par catégorie', $income, 'income']] as [$title, $rows, $type])

@@ -117,6 +117,7 @@ class AnalysesComparisonTest extends TestCase
                 'Pensions et retraites', $this->euros('0,00'), $this->euros('50,00'), '+'.$this->euros('50,00'), '—',
             ])
             ->assertSee('Écart non calculable')
+            ->assertSee('La variation n\'est pas calculée quand la référence vaut zéro, ni quand l\'écart est trop grand pour être calculé exactement.', false)
             ->assertSee('Graphique indisponible');
         // Bob sees none of it.
         $this->analyses($this->bob, ['periode' => '2026-02'])->assertDontSee('999'."\u{202F}".'999')->assertDontSee('non calculable');
@@ -231,6 +232,33 @@ class AnalysesComparisonTest extends TestCase
         $this->analyses($this->alice, ['periode' => '2026-02', 'reference' => 'year-before'])
             ->assertSeeInOrder(['Dépenses par catégorie', 'Logement', '+'.$this->euros('700,00'), 'Alimentation', '+'.$this->euros('300,00'), 'Impôts et taxes', '+'.$this->euros('130,00'), 'Transports', '+'.$this->euros('100,00'), 'Shopping', '+'.$this->euros('60,00'), 'Non catégorisé', '+'.$this->euros('25,00'), 'Revenus par catégorie'])
             ->assertDontSee('Loisirs et vacances');
+    }
+
+    public function test_the_gap_orders_and_not_the_weight(): void
+    {
+        // The heavier lines fall or barely rise, the lighter ones rise most: ordered by weight, they would come first.
+        // Groceries 300,00 -> 250,00 (-50,00), restaurants 10,00 -> 50,00 (+40,00): food 310,00 -> 300,00 (-10,00).
+        // Salary 2 000,00 -> 2 010,00 (+10,00), pension 10,00 -> 150,00 (+140,00, +1400,0 %).
+        foreach ([
+            ['2026-01-05', -30000, 'food.groceries'], ['2026-01-06', -1000, 'food.restaurants'], ['2026-01-12', 200000, 'work.salary'], ['2026-01-13', 1000, 'pension'],
+            ['2026-02-05', -25000, 'food.groceries'], ['2026-02-06', -5000, 'food.restaurants'], ['2026-02-12', 201000, 'work.salary'], ['2026-02-13', 15000, 'pension'],
+        ] as $at => [$on, $cents, $code]) {
+            $this->lines($this->checking, $on, $cents, 'Opw'.$at, $code);
+        }
+
+        $this->analyses($this->alice, ['periode' => '2026-02'])
+            ->assertSeeInOrder([
+                'Revenus encaissés', $this->euros('2 010,00'), $this->euros('2 160,00'), '+'.$this->euros('150,00'), "+7,5\u{00A0}%",
+                'Dépenses effectuées', $this->euros('310,00'), $this->euros('300,00'), '-'.$this->euros('10,00'), "-3,2\u{00A0}%",
+            ])
+            ->assertSeeInOrder([
+                'Dépenses par catégorie', 'Alimentation', $this->euros('310,00'), $this->euros('300,00'), '-'.$this->euros('10,00'), "-3,2\u{00A0}%",
+                'Restaurants et cafés', $this->euros('10,00'), $this->euros('50,00'), '+'.$this->euros('40,00'), "+400,0\u{00A0}%",
+                'Courses', $this->euros('300,00'), $this->euros('250,00'), '-'.$this->euros('50,00'), "-16,7\u{00A0}%",
+                'Revenus par catégorie',
+                'Pensions et retraites', $this->euros('10,00'), $this->euros('150,00'), '+'.$this->euros('140,00'), "+1400,0\u{00A0}%",
+                'Revenus d\'activité', $this->euros('2 000,00'), $this->euros('2 010,00'), '+'.$this->euros('10,00'), "+0,5\u{00A0}%",
+            ]);
     }
 
     public function test_the_controls_keep_the_address_and_change_one_thing_each(): void

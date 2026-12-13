@@ -501,7 +501,7 @@ Menu « Analyses ». La page compare deux périodes, catégorie par catégorie, 
 - **Pièges.** Une période non terminée, ou qui commence avant les premières données d'un compte, est
   marquée « (incomplète) » : une absence de données n'est pas une absence de dépenses. Un mois postérieur
   à votre dernier relevé importé n'est pas signalé. La variation n'est pas calculée quand la première
-  période vaut zéro : la case affiche « — ».
+  période vaut zéro, ni quand l'écart est trop grand pour être calculé exactement : la case affiche « — ».
 
 ## 10. Charges fixes, abonnements et alertes
 

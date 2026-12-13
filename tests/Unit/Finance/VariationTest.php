@@ -87,7 +87,7 @@ class VariationTest extends TestCase
         $this->assertNull(Analysis::share(50000000000000000, 99999999999999999));
         $this->assertNull(Analysis::share(PHP_INT_MAX, PHP_INT_MAX));
         // A whole above half the integers is never doubled (UX-05): 1 500 000 000 000 000 of 6 000 000 000 000 000 000
-        // is 0,025 tenth, rounded down to 0; nothing of the largest integer is 0; 1 of it can no longer be exact.
+        // is 0,25 tenth of a percent, rounded down to 0; nothing of the largest integer is 0; 1 of it can no longer be exact.
         $this->assertSame([0, 0, 0], [Analysis::share(1500000000000000, 6000000000000000000), Analysis::share(0, PHP_INT_MAX), Analysis::length(5000, 4699999999999999953)]);
         $this->assertNull(Analysis::share(1, PHP_INT_MAX));
         // Ordinary shares are those of the rule: tenths of a percent, half up, worked out here by another way —

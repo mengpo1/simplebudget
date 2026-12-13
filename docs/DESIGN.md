@@ -1701,12 +1701,21 @@ graphique, antérieurs au lot) ; les nouveaux onglets et flèches font au moins 
 en multiensemble ; seuls changent l'ordre (tri par écart) et le signe « + » des écarts positifs, deux changements
 d'affichage voulus (AD-036, 3).
 
-**Tests.** Nouveau fichier `tests/Feature/Finance/AnalysesComparisonTest.php` (9 tests, 420 assertions) ;
-`tests/Unit/Finance/VariationTest.php` étendu ; trois assertions de `SynthesisPagesTest` remplacées par des
-équivalentes ou plus fortes (le tri et le signe « + »), aucune retirée ni affaiblie. Vérifié localement : les
-suites Finance, ForgedLivewireState, Households, Wealth, Interface, Recurring, Health et Unit/Finance réussissent
-(416 tests, 14 410 assertions) ; Pint est propre. **Non encore exécutés** : PHPStan et `make ci` complet ; la CI
-GitHub : à confirmer par la CI de la PR. Revues indépendantes : à consigner.
+**Tests.** Nouveau fichier `tests/Feature/Finance/AnalysesComparisonTest.php` (10 tests, attendus calculés à la
+main dans les commentaires) ; `tests/Unit/Finance/VariationTest.php` étendu ; trois assertions de
+`SynthesisPagesTest` remplacées par des équivalentes ou plus fortes (le tri et le signe « + »), aucune retirée ni
+affaiblie. Le test du tri par écart a été éprouvé par deux mutations (sous-catégories non triées ; revenus triés
+par poids) : chacune le fait échouer. PHPStan ne tourne qu'en CI ; le résultat de `make ci` et des trois jobs
+GitHub est consigné dans la description de la PR.
+
+**Revues indépendantes** (finances ; qualité et sécurité), sur les commits du code et des tests : aucun constat
+bloquant. Corrigé à leur suite : l'onglet de l'unité affichée mène à la page elle-même (« page actuelle » exact) ;
+le volet « Autres périodes et comptes » ne se referme plus quand une liste met la page à jour (constaté en
+navigateur, puis corrigé) ; le titre de niveau 2 « … comparé à … » est rétabli ; l'aide sous les totaux cite les
+deux cas où la variation n'est pas calculée ; tests ajoutés : l'ordre par écart distinct de l'ordre par poids, une
+adresse mêlant son compte et le compte privé d'autrui, des mois « aucune donnée » indépendants des comptes privés
+d'autrui. Parcours au clavier vérifié : ordre de tabulation flèche, Mois/Année, volet, références, date égale, puis
+montants ; contour de focus visible (3 px) ; Entrée sur un onglet change l'adresse.
 
 **Conformité.** Aucune lecture nouvelle : les analyses lisent par `Analysis` sous le filtre de visibilité, comme
 avant. Aucune des 36 décisions du
@@ -1724,7 +1733,15 @@ pas réécrire le moteur monétaire ; non corrigées).
 
 - Les négations `-$totals['expense']` et `$sign * $row['first']` dans `Analyses::shown()`, et `abs(PHP_INT_MIN)`
   dans `sideBySide` : valeurs non atteignables avec les plafonds actuels.
-- Les sommes SQL au-delà de int64 (saturation de conversion), et la somme du solde des flux.
+- Les sommes SQL au-delà de int64 (saturation de conversion), et la somme du solde des flux. Hypothèse de la revue
+  financière, par lecture du code : 93 lignes au montant maximal dans une même catégorie et un même mois
+  donneraient un revenu faux (saturé) ou une erreur pour une dépense ; ces montants dépassent tout usage réel.
+- La garde du graphique attend des entiers : un montant devenu flottant par ces débordements donnerait une
+  erreur plutôt que « Graphique indisponible » (antérieur au lot).
+- À écarts égaux, « Non catégorisé » et « Sans sous-catégorie » se rangent en tête des égalités (nom vide),
+  comme avant le lot.
+- Sur l'accueil, le volet « Période et comptes » se referme encore quand une liste met la page à jour
+  (antérieur, UX-04 ; autre écran, hors du mandat).
 - Les tableaux empilés restent longs sur téléphone (13,45 écrans pour la page).
 - Mesures faites avec Chromium seul ; les 60 011 cas de la borne du graphique sont une vérification, pas une
   preuve exhaustive au-delà de l'argument donné en AD-036 (5).
