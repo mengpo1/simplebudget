@@ -5,10 +5,55 @@
 
     <x-result :message="$notice" />
 
+    {{-- Folded away until asked for, by the browser alone (details, no script); a refusal never folds it again. --}}
+    <details class="fold" wire:ignore.self @if ($errors->hasAny(['new.name', 'new.type', 'new.opening_balance', 'new.opening_on', 'new.joint'])) open @endif>
+        <summary class="btn"><x-icon name="plus" />Nouveau compte</summary>
+        <div class="card">
+            <form wire:submit="create">
+                <label for="new-name">Nom</label>
+                <input id="new-name" type="text" wire:model="new.name" required>
+                @error('new.name') <p class="error" role="alert">{{ $message }}</p> @enderror
+
+                <label for="new-type">Type</label>
+                <select id="new-type" wire:model="new.type">
+                    @foreach ($types as $type)
+                        <option value="{{ $type->value }}">{{ $type->label() }}</option>
+                    @endforeach
+                </select>
+
+                <div class="row">
+                    <div>
+                        <label for="new-opening-balance">Solde initial (facultatif)</label>
+                        <input id="new-opening-balance" type="text" inputmode="decimal" wire:model="new.opening_balance" placeholder="1 234,56">
+                    </div>
+                    <div>
+                        <label for="new-opening-on">à la fin du</label>
+                        <input id="new-opening-on" type="date" wire:model="new.opening_on">
+                    </div>
+                </div>
+                @error('new.opening_balance') <p class="error" role="alert">{{ $message }}</p> @enderror
+                @error('new.opening_on') <p class="error" role="alert">{{ $message }}</p> @enderror
+                <p class="hint">Le solde relevé sur votre banque à la fin d'un jour donné. Sans lui, le solde du compte reste inconnu ; seules les opérations postérieures à cette date s'y ajoutent.</p>
+                <p class="hint">Un compte courant compte dans les liquidités disponibles, un compte d'épargne non : ce choix se modifie ensuite, compte par compte.</p>
+
+                @if ($hasHousehold)
+                    <label class="inline"><input type="checkbox" wire:model="new.joint"> Compte joint, visible et utilisable par les membres de mon foyer</label>
+                    @error('new.joint') <p class="error" role="alert">{{ $message }}</p> @enderror
+                    <p class="hint">Ce choix est définitif : un compte privé ne devient pas joint, ni l'inverse.</p>
+                @endif
+
+                <button type="submit">Créer le compte</button>
+            </form>
+        </div>
+    </details>
+
+
     @if ($active->isEmpty())
-        <p class="card">Aucun compte en service. Créez votre premier compte ci-dessous.</p>
+        <p class="card">Aucun compte en service. Créez votre premier compte avec « Nouveau compte ».</p>
     @else
-        <x-table label="Comptes en service">
+        <section class="card follow">
+        <h2>Comptes en service</h2>
+        <x-table class="plain compact" label="Comptes en service">
             <thead>
                 <tr>
                     <th>Compte</th>
@@ -22,10 +67,10 @@
                 @foreach ($active as $account)
                     @php($balance = $account->balanceOn())
                     <tr wire:key="account-{{ $account->id }}">
-                        <td><a href="{{ route('transactions', ['compte' => $account->id]) }}">{{ $account->name }}</a></td>
-                        <td>{{ $account->type->label() }}@unless ($account->available) <span class="hint">· hors liquidités disponibles</span>@endunless</td>
+                        <td class="lead"><a href="{{ route('transactions', ['compte' => $account->id]) }}">{{ $account->name }}</a></td>
+                        <td>{{ $account->type->label() }} <span @class(['badge', 'success' => $account->available])>{{ $account->available ? 'dans les liquidités' : 'hors liquidités disponibles' }}</span></td>
                         <td>{{ $account->isJoint() ? 'Joint (titulaire : '.$account->owner->name.')' : 'Privé' }}</td>
-                        <td class="amount">
+                        <td class="amount key">
                             @if ($balance === null)
                                 <span class="unknown" title="Aucun solde initial n'a été renseigné">inconnu</span>
                             @else
@@ -46,6 +91,7 @@
                 @endforeach
             </tbody>
         </x-table>
+        </section>
     @endif
 
     @if ($reconciling)
@@ -158,52 +204,13 @@
         </section>
     @endif
 
-    <section class="card">
-        <h2>Nouveau compte</h2>
-        <form wire:submit="create">
-            <label for="new-name">Nom</label>
-            <input id="new-name" type="text" wire:model="new.name" required>
-            @error('new.name') <p class="error" role="alert">{{ $message }}</p> @enderror
-
-            <label for="new-type">Type</label>
-            <select id="new-type" wire:model="new.type">
-                @foreach ($types as $type)
-                    <option value="{{ $type->value }}">{{ $type->label() }}</option>
-                @endforeach
-            </select>
-
-            <div class="row">
-                <div>
-                    <label for="new-opening-balance">Solde initial (facultatif)</label>
-                    <input id="new-opening-balance" type="text" inputmode="decimal" wire:model="new.opening_balance" placeholder="1 234,56">
-                </div>
-                <div>
-                    <label for="new-opening-on">à la fin du</label>
-                    <input id="new-opening-on" type="date" wire:model="new.opening_on">
-                </div>
-            </div>
-            @error('new.opening_balance') <p class="error" role="alert">{{ $message }}</p> @enderror
-            @error('new.opening_on') <p class="error" role="alert">{{ $message }}</p> @enderror
-            <p class="hint">Le solde relevé sur votre banque à la fin d'un jour donné. Sans lui, le solde du compte reste inconnu ; seules les opérations postérieures à cette date s'y ajoutent.</p>
-            <p class="hint">Un compte courant compte dans les liquidités disponibles, un compte d'épargne non : ce choix se modifie ensuite, compte par compte.</p>
-
-            @if ($hasHousehold)
-                <label class="inline"><input type="checkbox" wire:model="new.joint"> Compte joint, visible et utilisable par les membres de mon foyer</label>
-                @error('new.joint') <p class="error" role="alert">{{ $message }}</p> @enderror
-                <p class="hint">Ce choix est définitif : un compte privé ne devient pas joint, ni l'inverse.</p>
-            @endif
-
-            <button type="submit">Créer le compte</button>
-        </form>
-    </section>
-
     @if ($archived->isNotEmpty())
         <section class="card">
             <h2>Comptes archivés</h2>
             <p class="hint">Un compte archivé garde ses opérations et son solde ; il ne reçoit plus de nouvelles opérations.</p>
             <label class="inline"><input type="checkbox" wire:model.live="showArchived"> Afficher les {{ $archived->count() }} compte(s) archivé(s)</label>
             @if ($showArchived)
-                <x-table label="Comptes archivés">
+                <x-table class="plain compact" label="Comptes archivés">
                     <thead>
                         <tr><th>Compte</th><th>Type</th><th>Partage</th><th class="amount">Solde aujourd'hui</th><th>Actions</th></tr>
                     </thead>
@@ -211,7 +218,7 @@
                         @foreach ($archived as $account)
                             @php($balance = $account->balanceOn())
                             <tr wire:key="archived-{{ $account->id }}">
-                                <td><a href="{{ route('transactions', ['compte' => $account->id]) }}">{{ $account->name }}</a></td>
+                                <td class="lead"><a href="{{ route('transactions', ['compte' => $account->id]) }}">{{ $account->name }}</a> <span class="badge">archivé</span></td>
                                 <td>{{ $account->type->label() }}</td>
                                 <td>{{ $account->isJoint() ? 'Joint (titulaire : '.$account->owner->name.')' : 'Privé' }}</td>
                                 <td class="amount">{{ $balance === null ? 'inconnu' : Money::format($balance) }}</td>
