@@ -457,16 +457,43 @@ l'encadré « Période incomplète. » signale des données manquantes (section 
 
 Menu « Analyses ». La page compare deux périodes, catégorie par catégorie, et montre douze mois d'évolution.
 
-- **Périodes.** « Comparer » : « deux mois » ou « deux années ». Choisissez la période étudiée, puis
-  « Comparé à » : « Le mois précédent », « Le même mois, un an avant », ou un autre mois. Pour une période
-  en cours, « comparer à date égale » ne retient que les jours terminés, jusqu'à hier, face aux mêmes jours
-  de l'autre période.
+- **Choisir la période.** En haut de la page, la période étudiée (un mois ou une année) est encadrée de deux
+  flèches : « Mois précédent » et « Mois suivant » (« Année précédente » et « Année suivante » par année).
+  La flèche suivante s'arrête à la période en cours, et on ne remonte pas avant 1900. Les onglets « Mois » et
+  « Année » changent d'unité et reviennent à la période en cours. Chaque lien ne change qu'une chose.
+- **Choisir la référence.** La ligne « Comparer {période} à » propose des onglets : la période précédente
+  (« Novembre 2026 » pour décembre 2026) et, pour un mois, le même mois l'an passé ; si vous en avez choisi une
+  autre, elle s'ajoute. Le titre dit toujours ce qui est comparé à quoi, par exemple « Décembre 2026 comparé à
+  novembre 2026 ». Les flèches gardent « le même mois l'an passé » en passant d'un mois à l'autre ; elles ne
+  gardent pas une autre référence que vous auriez choisie.
+- **Autres périodes et comptes.** Le volet replié « Autres périodes et comptes » garde les listes « Mois
+  étudié » (ou « Année étudiée ») et « Comparé à », pour atteindre n'importe quelle période, et les cases
+  « Comptes ». Il s'ouvre de lui-même quand des comptes sont cochés ou qu'une référence choisie à la main est
+  affichée.
+- **Période en cours.** Quand la période étudiée n'est pas finie, un bandeau « Période en cours » propose deux
+  onglets : « Périodes entières » (choix de départ) et « À date égale, jusqu'au jj/mm ». À date égale, seuls
+  les jours terminés, jusqu'à hier, sont comptés, face aux mêmes jours de l'autre période ; les dates
+  comparées sont toujours écrites (« Du … au … comparé à … »).
 - **Périmètre de comptes.** Les cases « Comptes » limitent l'analyse aux comptes cochés ; aucun coché, tous
   vos comptes comptent. Une analyse ne dépasse jamais ce que vous voyez.
-- **Comparaisons.** « Totaux » donne chaque montant pour les deux périodes, l'« Écart » (seconde moins
-  première) et la « Variation » en pourcentage. Suivent « Dépenses par catégorie » et « Revenus par
-  catégorie », avec leurs sous-catégories, la répartition des dépenses, puis les dépenses et les revenus
-  mois par mois. Chaque montant mène à ses opérations.
+- **Lire le tableau.** « Totaux » donne chaque montant pour les deux périodes : d'abord la référence, puis la
+  période étudiée. L'« Écart » est la période étudiée moins la référence, en euros, avec un « + » quand elle
+  est plus haute ; la « Variation » est cet écart en pourcentage de la référence. Quand la référence vaut
+  zéro, la variation affiche « — » : un pourcentage depuis zéro n'a pas de sens. Quand l'écart est si grand
+  que l'application ne peut plus le calculer exactement en nombres entiers, la case dit « non calculable »
+  et une phrase l'explique sous le tableau ; les deux montants, eux, restent exacts.
+- **Trouver ce qui a changé.** « Dépenses par catégorie » et « Revenus par catégorie » sont triés par écart :
+  la plus forte hausse en haut, la plus forte baisse en bas, les sous-catégories de même sous leur
+  catégorie ; à écart égal, par ordre alphabétique. Un écart non calculable se range selon son signe, en
+  haut pour une hausse et en bas pour une baisse. Suivent la répartition des dépenses, puis les dépenses et
+  les revenus mois par mois. Chaque montant ouvre ses opérations ; la case « Écart » n'est pas un lien.
+- **Mois par mois.** Un mois non terminé, ou antérieur aux premières données d'un compte, est montré en
+  couleur atténuée, avec la mention « mois non terminé » ou « données incomplètes » : son montant est
+  partiel. Un mois sans aucune donnée (« aucune donnée ») ou encore à venir (« à venir ») n'a ni colonne ni
+  montant : ce n'est pas un montant nul, et il n'est jamais écrit 0,00 €. Seul un mois qui a des données et
+  où rien n'a été dépensé est un vrai zéro. Ce sont les mêmes états que sur le graphique de l'accueil.
+  Si un montant est trop grand pour être dessiné exactement, le graphique dit « Graphique indisponible » ;
+  les chiffres restent dans le tableau « Voir les chiffres ».
 - **Remboursements.** Les dépenses sont données remboursements déduits : un remboursement diminue les
   dépenses de sa catégorie, le mois où il est encaissé, et n'est pas un revenu.
 - **Opérations non catégorisées.** Elles forment la ligne « Non catégorisé » et comptent selon leur signe :

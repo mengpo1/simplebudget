@@ -189,6 +189,7 @@ ni réglage, ni moyen de s'y soustraire.
 - Bascule mois ou année ; n'importe quel mois accessible par deux flèches ; tableau des écarts en euros et en
   pourcentage, trié par écart ; chaque montant mène à ses opérations.
 - Le tableau annuel des catégories, mois par mois, est **reporté** (Q3, ajout 6).
+- *Réalisé en UX-05* : AD-036 et §10.5.
 
 ### 4.4 Imports (UX-06)
 
@@ -1657,3 +1658,73 @@ de ces corrections ; `main` a été intégré par une fusion normale après la P
   commande du terminal, dont le texte décrivait le premier refus. Chaque fois, l'action a été arrêtée et
   signalée, sans reformulation ; cette section a été écrite ensuite par l'outil d'édition, sur autorisation
   du porteur, sans ce nom. Aucun refus pour les agents de revue. Le garde et le harnais ne sont pas modifiés.
+
+### 10.5 UX-05 — analyses et comparaisons (2026-12-13)
+
+Lot réalisé sur le mandat du porteur du 2026-12-13, depuis `main` (`f9188f5`, fusion de la PR nº 19), dans le
+cadre d'AD-030 (Q8) et du §4.3. Les choix du lot sont consignés dans AD-036 ; cette section en donne les
+mesures, la comparaison des chiffres, les écarts et les limites. Données synthétiques seulement ; aucune
+migration, aucune dépendance, aucun JavaScript applicatif, aucune règle financière modifiée (R-21 inchangée,
+précisions d'application dans `FINANCE.md`) ; harnais, hooks et CI inchangés.
+
+**Livré.** En tête, la période étudiée entre ses deux flèches et les onglets « Mois » et « Année » ; le volet
+replié « Autres périodes et comptes » ; la ligne « Comparer {période} à » (période précédente, même mois un
+an plus tôt, référence explicite choisie) ; pour une période en cours, le bandeau « Période en cours »
+(« Périodes entières », « À date égale, jusqu'au jj/mm ») ; puis les totaux et les tableaux des catégories
+triés par écart, avec l'écart signé en euros et la variation, chaque montant menant à ses opérations
+(AD-036, 1 à 4). Le graphique en colonnes refuse de dessiner un montant hors des entiers sûrs (5) ; les mois
+sans donnée ou à venir ont leur état écrit, partagé avec l'accueil (7).
+
+**Mesures**, sur la base synthétique de UX-01, outil Playwright (Chromium), le 2026-12-13 (« aujourd'hui »), aux
+tailles 1440 × 900 (ordinateur), 820 × 1180 (tablette) et 390 × 844 (téléphone). Tâche cible de l'audit :
+« trouver la catégorie qui a le plus augmenté et voir ses opérations ». Objectif du mandat : au plus 4 gestes
+et 1,0 écran sur ordinateur, 3,0 écrans sur téléphone ; référence de l'audit : 8 gestes, 4,7 écrans sur
+ordinateur, 15,7 sur téléphone. Avant (`main`), la bonne catégorie ne se trouvait qu'en lisant toutes les
+lignes (Shopping, +58,85 € sur le mois ; Transports, +1 161,20 € sur l'année).
+
+| Parcours | Taille | Avant (`main`) : gestes · écrans | Après (UX-05) : gestes · écrans |
+|---|---|---|---|
+| Principal | ordinateur | 2 · 2,17 | 2 · 0,70 |
+| Principal | tablette | 2 · 2,02 | 2 · 0,52 |
+| Principal | téléphone | 2 · 9,51 | 2 · 2,40 |
+| Séquence complète de l'audit (trois comparaisons, puis l'ouverture) | ordinateur | 8 · 1,34 | 5 · 0,74 |
+| Séquence complète | tablette | 8 · 1,24 | 5 · 0,61 |
+| Séquence complète | téléphone | 8 · 12,59 | 5 · 7,50 |
+
+Le parcours principal atteint l'objectif aux trois tailles. Hauteur de la page : ordinateur 4,69 → 4,70 écrans,
+tablette 4,11 → 4,05, téléphone 13,66 → 13,45. Débordement horizontal 0 et axe-core 0 violation, à toutes les
+tailles et pour toutes les adresses essayées. Petites cibles : inchangées — 6 sur ordinateur (les cases à
+cocher et le résumé « Voir les chiffres »), 150 sur téléphone (liens de montants de 28 px et colonnes du
+graphique, antérieurs au lot) ; les nouveaux onglets et flèches font au moins 44 px.
+
+**Comparaison des chiffres** `main` / UX-05, sur six adresses d'ordinateur : 30 tableaux et 468 lignes, identiques
+en multiensemble ; seuls changent l'ordre (tri par écart) et le signe « + » des écarts positifs, deux changements
+d'affichage voulus (AD-036, 3).
+
+**Tests.** Nouveau fichier `tests/Feature/Finance/AnalysesComparisonTest.php` (9 tests, 420 assertions) ;
+`tests/Unit/Finance/VariationTest.php` étendu ; trois assertions de `SynthesisPagesTest` remplacées par des
+équivalentes ou plus fortes (le tri et le signe « + »), aucune retirée ni affaiblie. Vérifié localement : les
+suites Finance, ForgedLivewireState, Households, Wealth, Interface, Recurring, Health et Unit/Finance réussissent
+(416 tests, 14 410 assertions) ; Pint est propre. **Non encore exécutés** : PHPStan et `make ci` complet ; la CI
+GitHub : à confirmer par la CI de la PR. Revues indépendantes : à consigner.
+
+**Conformité.** Aucune lecture nouvelle : les analyses lisent par `Analysis` sous le filtre de visibilité, comme
+avant. Aucune des 36 décisions du
+§1 de `DECISIONS.md` n'est modifiée.
+
+**Écarts aux objectifs du mandat.**
+
+- *Séquence complète* : 5 gestes au lieu de 4 au plus. Le minimum est de 5 (trois comparaisons, le menu, un
+  clic) ; l'objectif de 4 n'est donc pas atteignable pour cette séquence.
+- *Téléphone* : 7,5 écrans pour la séquence complète, parce que le tableau des totaux, empilé, est relu quatre
+  fois (une par comparaison). L'objectif de 3,0 écrans est atteint pour le parcours principal (2,40).
+
+**Limites résiduelles** (antérieures au lot ou du niveau du moteur financier, hors du périmètre du mandat — ne
+pas réécrire le moteur monétaire ; non corrigées).
+
+- Les négations `-$totals['expense']` et `$sign * $row['first']` dans `Analyses::shown()`, et `abs(PHP_INT_MIN)`
+  dans `sideBySide` : valeurs non atteignables avec les plafonds actuels.
+- Les sommes SQL au-delà de int64 (saturation de conversion), et la somme du solde des flux.
+- Les tableaux empilés restent longs sur téléphone (13,45 écrans pour la page).
+- Mesures faites avec Chromium seul ; les 60 011 cas de la borne du graphique sont une vérification, pas une
+  preuve exhaustive au-delà de l'argument donné en AD-036 (5).

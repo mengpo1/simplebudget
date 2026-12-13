@@ -245,7 +245,10 @@ class AnalysesComparisonTest extends TestCase
             // The reference: the month before or the same month a year earlier, the one shown marked as such.
             ->assertSeeHtml('<a href="'.e(route('analyses', ['periode' => '2026-02', 'date-egale' => '1', 'comptes' => $joint])).'" >Janvier 2026</a>')
             ->assertSeeHtml('<a href="'.e(route('analyses', ['periode' => '2026-02', 'reference' => 'year-before', 'date-egale' => '1', 'comptes' => $joint])).'"  aria-current="page" >Février 2025</a>')
-            // A year: the year in progress, the reference and the period start again; the accounts stay.
+            // The tab of the unit shown is this very page; a year: the year in progress, the reference and the period
+            // start again; the accounts stay. The panel of the other choices stays as the person leaves it.
+            ->assertSeeHtml('<a href="'.e(route('analyses', ['periode' => '2026-02', 'reference' => 'year-before', 'date-egale' => '1', 'comptes' => $joint])).'"  aria-current="page" >Mois</a>')
+            ->assertSeeHtml('<details class="dash-choose" wire:ignore.self')
             ->assertSeeHtml('<a href="'.e(route('analyses', ['par' => 'year', 'date-egale' => '1', 'comptes' => $joint])).'" >Année</a>')
             // February is over: nothing to compare at equal dates.
             ->assertDontSee('Période en cours')->assertDontSee('À date égale');
@@ -348,6 +351,17 @@ class AnalysesComparisonTest extends TestCase
             // The address Bob typed stays his; no link of the page passes it on.
             ->assertDontSeeHtml('comptes='.$this->checking->id)->assertDontSeeHtml('compte='.$this->checking->id);
         $this->linksAddUp($page, $this->bob);
+        // His own account beside hers in the address: his figures alone, and only his account passed on.
+        $this->analyses($this->bob, ['periode' => '2026-02', 'comptes' => $this->bobChecking->id.','.$this->checking->id])
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('0,00'), $this->euros('9,00')])
+            ->assertDontSee('Alimentation')->assertDontSee('Courant Alice')
+            ->assertSeeHtml('comptes='.$this->bobChecking->id.'"')->assertDontSeeHtml('%2C'.$this->checking->id)->assertDontSeeHtml(','.$this->checking->id.'"');
+        // Alice's private account, known since 2020, does not make Bob's 2024 known: still months without data.
+        $older = Account::factory()->ownedBy($this->alice)->opening(5000, '2019-12-31')->create(['name' => 'Livret Alice']);
+        $this->lines($older, '2024-03-05', -7700, 'Opv', 'leisure');
+        $this->analyses($this->bob, ['par' => 'year', 'periode' => '2024'])
+            ->assertSee('Mars 2024 : aucune donnée')->assertDontSee('77,00')->assertDontSee('Livret Alice');
+        $this->analyses($this->alice, ['par' => 'year', 'periode' => '2024'])->assertSee('Mars 2024 : '.$this->euros('77,00'));
         // Alice, on the joint account alone, sees the same 15,00 and nothing of Bob's.
         $this->analyses($this->alice, ['periode' => '2026-02', 'comptes' => $this->joint->id])
             ->assertSeeInOrder(['Dépenses effectuées', $this->euros('0,00'), $this->euros('15,00')])

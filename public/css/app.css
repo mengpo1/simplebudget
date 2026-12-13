@@ -686,4 +686,3 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
 .compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); margin: 0 0 var(--s2); }
 .compare-bar > span { color: var(--muted); font-size: var(--fs-sm); }
 .compare-bar .tabs, .dash-head .tabs { margin: 0; }
-.compare-title { margin: var(--s3) 0; }

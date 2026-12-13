@@ -19,10 +19,11 @@
                 <a class="icon-btn" href="{{ $arrows['next'] }}" aria-label="{{ $this->unit === 'year' ? 'Année suivante' : 'Mois suivant' }}"><x-icon name="chevron-right" /></a>
             @endif
             <nav class="tabs" aria-label="Comparer des mois ou des années">
-                <a href="{{ $here(['par' => null, 'periode' => null, 'reference' => null]) }}" @if ($this->unit !== 'year') aria-current="page" @endif>Mois</a>
-                <a href="{{ $here(['par' => 'year', 'periode' => null, 'reference' => null]) }}" @if ($this->unit === 'year') aria-current="page" @endif>Année</a>
+                {{-- The tab of the unit shown leads to this very page, so that « page actuelle » is true. --}}
+                <a href="{{ $this->unit !== 'year' ? $here([]) : $here(['par' => null, 'periode' => null, 'reference' => null]) }}" @if ($this->unit !== 'year') aria-current="page" @endif>Mois</a>
+                <a href="{{ $this->unit === 'year' ? $here([]) : $here(['par' => 'year', 'periode' => null, 'reference' => null]) }}" @if ($this->unit === 'year') aria-current="page" @endif>Année</a>
             </nav>
-            <details class="dash-choose"@if ($chosen !== null || count($references) > ($this->unit === 'year' ? 1 : 2)) open @endif>
+            <details class="dash-choose" wire:ignore.self @if ($chosen !== null || count($references) > ($this->unit === 'year' ? 1 : 2)) open @endif>
                 <summary>Autres périodes et comptes</summary>
                 <div class="row">
                     <div>
@@ -70,7 +71,7 @@
             </div>
         @endif
 
-        <p class="compare-title"><strong>{{ Str::ucfirst($second->label()) }} comparé à {{ str_starts_with($first->label(), 'du ') ? 'la période ' : '' }}{{ $first->label() }}</strong></p>
+        <h2>{{ Str::ucfirst($second->label()) }} comparé à {{ str_starts_with($first->label(), 'du ') ? 'la période ' : '' }}{{ $first->label() }}</h2>
 
         @if ($atEqualDates)
             <p class="notice" role="status">
