@@ -296,7 +296,7 @@ class SynthesisPagesTest extends TestCase
             ->assertSee('Décembre 2025 : '.$this->euros('0,00').' (données incomplètes)')
             ->assertSee('Janvier 2026 : '.$this->euros('0,00'))
             ->assertDontSee('Janvier 2026 : '.$this->euros('0,00').' (')
-            ->assertDontSee('Mars 2025 :') // harness:absent-on-purpose a month's name is computed, never written in a view: the twelve months shown here start in April 2025
+            ->assertDontSee('Mars 2025 :') // the twelve months shown here start in April 2025
             ->assertSee('Montant partiel : mois non terminé, ou antérieur aux premières données')
             ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=expense&amp;categorie='.$this->common('food')->id)
             ->assertSeeHtml('/transactions?du=2026-03-01&amp;au=2026-03-31&amp;type=expense&amp;categorie=none')
