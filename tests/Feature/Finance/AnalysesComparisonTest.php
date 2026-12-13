@@ -295,6 +295,9 @@ class AnalysesComparisonTest extends TestCase
         // Years: the year before only, the arrows from year to year; the oldest month reachable has no way back.
         $this->analyses($this->alice, ['par' => 'year', 'periode' => '2025'])
             ->assertSeeInOrder(['2025', 'Comparer 2025 à', '2024', '2025 comparé à 2024'])
+            // In years, « Année » is this very page and « Mois » leads back to the month in progress.
+            ->assertSeeHtml('<a href="'.e(route('analyses')).'" >Mois</a>')
+            ->assertSeeHtml('<a href="'.e(route('analyses', ['par' => 'year', 'periode' => '2025'])).'"  aria-current="page" >Année</a>')
             ->assertSeeHtml('href="'.e(route('analyses', ['par' => 'year', 'periode' => '2024'])).'" aria-label="Année précédente"')
             ->assertSeeHtml('href="'.e(route('analyses', ['par' => 'year', 'periode' => '2026'])).'" aria-label="Année suivante"');
         $this->analyses($this->alice, ['periode' => '1900-01'])->assertSee('Janvier 1900 comparé à décembre 1899')->assertDontSee('Mois précédent');
@@ -384,7 +387,7 @@ class AnalysesComparisonTest extends TestCase
             ->assertSeeInOrder(['Dépenses effectuées', $this->euros('0,00'), $this->euros('9,00')])
             ->assertDontSee('Alimentation')->assertDontSee('Courant Alice')
             ->assertSeeHtml('comptes='.$this->bobChecking->id.'"')->assertDontSeeHtml('%2C'.$this->checking->id)->assertDontSeeHtml(','.$this->checking->id.'"');
-        // Alice's private account, known since 2020, does not make Bob's 2024 known: still months without data.
+        // Alice's private account, known since the end of 2019, does not make Bob's 2024 known: still months without data.
         $older = Account::factory()->ownedBy($this->alice)->opening(5000, '2019-12-31')->create(['name' => 'Livret Alice']);
         $this->lines($older, '2024-03-05', -7700, 'Opv', 'leisure');
         $this->analyses($this->bob, ['par' => 'year', 'periode' => '2024'])
