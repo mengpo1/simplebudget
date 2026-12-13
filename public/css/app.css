@@ -756,7 +756,10 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
 /* The rest of a long list, on demand. */
 button.show-all { margin: var(--s3) 0 0; }
 /* What one acts with in a row stands 40 px high at every width (DESIGN.md §5.2), links of a sentence excepted. */
-.compact td.actions :is(button.link, a), .more-text > summary, .compact td.lead > a, .compact td.lead br + a { display: inline-flex; align-items: center; min-height: 40px; padding-block: 0; }
+.compact td.actions :is(button.link, a), .more-text > summary, .compact td.lead > a, .compact td br + a { display: inline-flex; align-items: center; min-height: 40px; padding-block: 0; }
+.compact td.actions :is(button.link, a) { min-width: 40px; justify-content: center; }
+/* A tick box of these screens is touched by its label, as high as any control. */
+.fold label.inline, .card > label.inline { min-height: 40px; }
 @media (max-width: 719px) {
   /* A row is a few lines, not a pile: its name and the figure that matters first, then each other cell after the
      heading of its column, side by side; what one acts with takes a line of its own. */
@@ -766,7 +769,6 @@ button.show-all { margin: var(--s3) 0 0; }
   .labelled.compact > * > tr > td.lead, .labelled.compact > * > tr.sub > td:first-child, .labelled.compact > * > tr > th:first-child { flex: 1 1 60%; order: -2; padding: 0; font-weight: 600; }
   .labelled.compact > * > tr > td.lead::before, .labelled.compact > * > tr.sub > td:first-child::before { content: none; }
   .labelled.compact > * > tr:is(.sub, :has(> th:first-child)) > td.amount:last-child { order: -1; }
-  .labelled.compact > * > tr:is(.sub, :has(> th:first-child)) > td.amount:last-child::before { content: none; }
   .labelled.compact > * > tr > td:empty { display: none; }
   .labelled.compact > * > tr > td.key { order: -1; font-weight: 650; }
   .labelled.compact > * > tr > td.whole, .labelled.compact > * > tr > td.actions, .labelled.compact > * > tr > td[colspan] { flex-basis: 100%; }

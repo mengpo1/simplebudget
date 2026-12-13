@@ -35,9 +35,14 @@
 
     <p class="hint">
         Le patrimoine est un état à une date, jamais un flux : ce qui est possédé (patrimoine brut), ce qui est dû (dettes), et la différence (patrimoine net).
-        Il est recalculé à chaque lecture à partir des soldes de vos comptes, des valorisations que vous saisissez et de vos crédits : rien n'est enregistré, et aucune opération n'est créée.
         Ce qui n'est pas connu n'est jamais compté pour zéro : il est listé comme manquant, et le total est dit incomplet.
     </p>
+    <details class="more-text">
+        <summary>Comment il est calculé</summary>
+        <p class="hint">
+        Il est recalculé à chaque lecture à partir des soldes de vos comptes, des valorisations que vous saisissez et de vos crédits : rien n'est enregistré, et aucune opération n'est créée.
+        </p>
+    </details>
 
     <div class="dash-head">
         <h2>Patrimoine au {{ $date($day) }}</h2>
