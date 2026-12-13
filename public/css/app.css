@@ -726,12 +726,20 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
 .compact td.lead { min-width: 14rem; }
 .compact td.whole { min-width: 15rem; }
 .compact td.wider { min-width: 10rem; }
+.compact td.amount .hint, .compact th { white-space: normal; }
+.compact td.amount.key:has(.hint) { min-width: 12rem; }
 .compact td.actions { min-width: 15rem; }
 .compact td.actions > * { white-space: nowrap; }
 .compact td select { width: 100%; }
 .compact button.decide { margin: var(--s1) 0 0; }
 .compact > tbody > tr.open > td { background: var(--primary-soft); }
 .compact > tbody > tr.open > td > .card { margin: 0; }
+/* What waits on a screen, one line each: what it is, and the button that leads to it. */
+.waits { margin: 0; padding: 0; list-style: none; }
+.waits > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.waits > li:first-child { border-top: 0; }
+.waits > li > span { flex: 1 1 18rem; }
+.waits button { margin: 0; }
 /* Two figures side by side, on a phone too. */
 .tiles.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--s2) 0; }
 /* The rest of a long list, on demand. */
