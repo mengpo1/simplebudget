@@ -42,6 +42,9 @@ class Recurrences extends Component
 {
     public const VIEWS = ['' => 'Tout ce qui est suivi', 'fixed' => 'Charges fixes', 'subscriptions' => 'Abonnements', 'stopped' => 'Suivi arrêté', 'rejected' => 'Propositions refusées'];
 
+    /** How long a rise of price stays at the head of the page (DESIGN.md §10.7). */
+    public const RECENT_DAYS = 92;
+
     /** '', fixed, subscriptions, stopped or rejected */
     #[Url(as: 'vue')]
     public string $view = '';
@@ -211,10 +214,27 @@ class Recurrences extends Component
             default => $followed,
         };
         $open = $rows->first(fn (array $row) => $row['recurrence']->id === $this->openId);
+        // A price that went up lately, on what is followed: the last change of its payments, when it is a rise of the
+        // last RECENT_DAYS days that has not been undone (Patterns::priceChanges, nothing more is read).
+        $since = CarbonImmutable::today()->subDays(self::RECENT_DAYS)->toDateString();
+        $rise = function (array $row) use ($since): ?array {
+            $change = $row['changes'] === [] ? null : $row['changes'][array_key_last($row['changes'])];
+
+            return $change !== null && $change['to'] < $change['from'] && $change['lasting'] !== false && $change['on'] >= $since ? $change : null;
+        };
 
         return view('livewire.recurrences', [
             'proposals' => $rows->filter($is(RecurrenceState::Proposed))->values(),
             'listed' => $listed->values(),
+            'counts' => [
+                '' => $followed->count(),
+                'fixed' => $followed->filter(fn (array $row) => $row['recurrence']->fixed_charge)->count(),
+                'subscriptions' => $followed->filter(fn (array $row) => $row['recurrence']->subscription)->count(),
+                'stopped' => $rows->filter($is(RecurrenceState::Stopped))->count(),
+                'rejected' => $rows->filter($is(RecurrenceState::Rejected))->count(),
+            ],
+            // Of what the view lists and is followed: a view never names what it leaves out.
+            'rises' => $listed->filter($is(RecurrenceState::Confirmed))->map(fn (array $row) => $rise($row) === null ? null : $row + ['rise' => $rise($row)])->filter()->values(),
             'open' => $open,
             'payments' => $open === null ? collect() : $open['recurrence']->payments()
                 ->reorder()->orderByDesc('transactions.booked_on')->orderBy('transactions.amount_cents')->orderByDesc('transactions.created_at')->limit(24)->get(),

@@ -725,12 +725,15 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
 .compact td.nowrap, .compact td.amount { white-space: nowrap; }
 .compact td.lead { min-width: 14rem; }
 .compact td.whole { min-width: 15rem; }
+.compact td.wider { min-width: 10rem; }
 .compact td.actions { min-width: 15rem; }
 .compact td.actions > * { white-space: nowrap; }
 .compact td select { width: 100%; }
 .compact button.decide { margin: var(--s1) 0 0; }
 .compact > tbody > tr.open > td { background: var(--primary-soft); }
 .compact > tbody > tr.open > td > .card { margin: 0; }
+/* Two figures side by side, on a phone too. */
+.tiles.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--s2) 0; }
 /* The rest of a long list, on demand. */
 button.show-all { margin: var(--s3) 0 0; }
 @media (max-width: 1023px) {
@@ -750,4 +753,7 @@ button.show-all { margin: var(--s3) 0 0; }
   .labelled.compact > * > tr > td.actions { display: flex; flex-wrap: wrap; gap: 0 var(--s4); white-space: normal; }
   .labelled.compact > * > tr > td.actions > * { margin: 0; }
   .labelled.compact > * > tr > td.lead .hint { font-weight: 400; }
+  .labelled.compact > * > tr > td.amount { text-align: left; }
+  .tiles.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles.pair .value { font-size: var(--fs-lg); }
 }

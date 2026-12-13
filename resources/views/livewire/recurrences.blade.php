@@ -26,10 +26,13 @@
     @endif
 
     @if ($proposals->isNotEmpty())
-        <section class="card">
-            <h2>À confirmer ({{ $proposals->count() }})</h2>
+        <section class="card follow">
+            <div class="card-head">
+                <h2>À confirmer ({{ $proposals->count() }})</h2>
+                <span class="badge warning">proposition{{ $proposals->count() > 1 ? 's' : '' }} : rien n'est compté</span>
+            </div>
             <p class="hint">Détectées dans vos opérations, sur plusieurs paiements de suite. Tant que vous n'avez rien décidé, elles ne comptent nulle part.</p>
-            <x-table class="plain" label="Dépenses récurrentes à confirmer">
+            <x-table class="plain compact" label="Dépenses récurrentes à confirmer">
                 <thead>
                     <tr><th>Libellé</th><th>Compte</th><th>Fréquence</th><th class="amount">Dernier paiement</th><th>Montants</th><th>Décision</th></tr>
                 </thead>
@@ -37,15 +40,15 @@
                     @foreach ($proposals as $row)
                         @php($recurrence = $row['recurrence'])
                         <tr wire:key="proposal-{{ $recurrence->id }}">
-                            <td>
+                            <td class="lead">
                                 <a href="{{ route('transactions', ['compte' => $recurrence->account_id, 'libelle' => $recurrence->label_key]) }}">{{ $recurrence->name }}</a>
                                 @if ($recurrence->amount_cents !== null) <span class="hint">· paiements de {{ Money::format(-$recurrence->amount_cents) }}</span> @endif
                             </td>
                             <td>{{ $recurrence->account->name }}</td>
                             <td>{{ $recurrence->frequency->label() }} <span class="hint">· {{ $row['count'] }} paiement(s)</span></td>
-                            <td class="amount">{{ $row['last'] === null ? '—' : Money::format($row['last']) }}<br><span class="hint">{{ $row['last_on'] === null ? '' : \Carbon\CarbonImmutable::parse($row['last_on'])->format('d/m/Y') }}</span></td>
+                            <td class="amount key">{{ $row['last'] === null ? '—' : Money::format($row['last']) }}<br><span class="hint">{{ $row['last_on'] === null ? '' : \Carbon\CarbonImmutable::parse($row['last_on'])->format('d/m/Y') }}</span></td>
                             <td>{{ $row['steady'] ? 'à peu près constants' : 'variables' }}</td>
-                            <td class="actions">
+                            <td class="actions decisions">
                                 <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'fixed')">Charge fixe</button>
                                 <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'subscription')">Abonnement</button>
                                 <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'both')">Les deux</button>
@@ -59,17 +62,49 @@
         </section>
     @endif
 
-    <section class="card">
-        <div class="row">
-            <div>
-                <label for="recurrence-view">Afficher</label>
-                <select id="recurrence-view" wire:model.live="view">
-                    @foreach (Recurrences::VIEWS as $value => $name)
-                        <option value="{{ $value }}">{{ $name }}</option>
-                    @endforeach
-                </select>
+    @if ($rises->isNotEmpty())
+        <section class="card follow">
+            <div class="card-head">
+                <h2>Hausses de prix récentes ({{ $rises->count() }})</h2>
             </div>
+            <p class="hint">Constatées sur les paiements de ce que vous suivez, depuis moins de trois mois. Rien n'est décidé ici : les alertes de hausse se traitent dans les <a href="{{ route('alerts') }}">alertes</a>.</p>
+            <x-table class="plain compact" label="Hausses de prix récentes">
+                <thead><tr><th>Nom</th><th>Date</th><th class="amount">Ancien montant</th><th class="amount">Nouveau montant</th><th class="amount">Écart</th><th>Nature</th></tr></thead>
+                <tbody>
+                    @foreach ($rises as $row)
+                        <tr wire:key="rise-{{ $row['recurrence']->id }}">
+                            <td class="lead">{{ $row['recurrence']->name }}<br><span class="hint">{{ $row['recurrence']->account->name }}</span></td>
+                            <td class="nowrap">{{ \Carbon\CarbonImmutable::parse($row['rise']['on'])->format('d/m/Y') }}</td>
+                            <td class="amount">{{ Money::format(-$row['rise']['from']) }}</td>
+                            <td class="amount">{{ Money::format(-$row['rise']['to']) }}</td>
+                            <td class="amount key">+{{ Money::format($row['rise']['from'] - $row['rise']['to']) }} <span class="hint">({{ \App\Finance\Analysis::percent(\App\Finance\Analysis::variation(-$row['rise']['from'], -$row['rise']['to'])) }})</span></td>
+                            <td>{{ $row['rise']['lasting'] === true ? 'changement durable' : 'à suivre : un seul paiement à ce montant' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </x-table>
+        </section>
+    @endif
+
+    <section class="card follow">
+        <div class="card-head">
+            <h2>Ce qui est suivi</h2>
             <button type="button" class="secondary" wire:click="detect" title="Recalcule les dépenses récurrentes et les alertes de tous vos comptes">Relancer les détections</button>
+        </div>
+        <nav class="tabs" aria-label="Afficher">
+            @foreach (Recurrences::VIEWS as $value => $name)
+                <a href="{{ route('recurrences', array_filter(['vue' => $value])) }}" wire:click.prevent="$set('view', '{{ $value }}')" @if ($this->view === $value) aria-current="page" @endif>{{ $name }} <span class="count">{{ $counts[$value] }}</span></a>
+            @endforeach
+        </nav>
+        <div class="tiles pair">
+            <div class="tile">
+                <p class="label">Abonnements, équivalent mensuel</p>
+                <p class="value">{{ Money::format($monthly['subscriptions']) }}</p>
+            </div>
+            <div class="tile">
+                <p class="label">Charges fixes, équivalent mensuel</p>
+                <p class="value">{{ Money::format($monthly['fixed']) }}</p>
+            </div>
         </div>
         <p class="hint">
             Équivalent mensuel de ce qui est suivi : abonnements {{ Money::format($monthly['subscriptions']) }}, charges fixes {{ Money::format($monthly['fixed']) }}.
@@ -79,36 +114,36 @@
         @if ($listed->isEmpty())
             <p class="hint">Rien à afficher ici. Une dépense récurrente se confirme ci-dessus quand elle est détectée, ou se crée depuis une opération du registre (« Suivre »).</p>
         @else
-            <x-table class="plain" label="Charges et abonnements suivis">
+            <x-table class="plain compact" label="Charges et abonnements suivis">
                 <thead>
                     <tr>
-                        <th>Nom</th><th>Catégorie et compte</th><th>Fréquence</th>
-                        <th class="amount">Dernier montant</th><th class="amount">Équivalent mensuel</th><th class="amount">Équivalent annuel</th><th>État</th><th>Actions</th>
+                        <th>Nom, nature et fréquence</th><th>Catégorie et compte</th>
+                        <th class="amount">Dernier montant payé</th><th class="amount">Payé sur douze mois</th><th class="amount">Équivalent estimé</th><th>État</th><th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach ($listed as $row)
                         @php($recurrence = $row['recurrence'])
-                        <tr wire:key="recurrence-{{ $recurrence->id }}">
-                            <td>
+                        @php($isOpen = $open && $open['recurrence']->id === $recurrence->id)
+                        <tr wire:key="recurrence-{{ $recurrence->id }}" @class(['open' => $isOpen])>
+                            <td class="lead">
                                 {{ $recurrence->name }}
-                                <br><span class="hint">{{ collect([$recurrence->fixed_charge ? 'charge fixe' : null, $recurrence->subscription ? 'abonnement' : null])->filter()->implode(' · ') ?: 'simple récurrence' }}{{ $row['steady'] ? '' : ' · montant variable' }}</span>
+                                <br><span class="hint">{{ collect([$recurrence->fixed_charge ? 'charge fixe' : null, $recurrence->subscription ? 'abonnement' : null])->filter()->implode(' · ') ?: 'simple récurrence' }}{{ $row['steady'] ? '' : ' · montant variable' }} · {{ $recurrence->frequency->label() }}</span>
                             </td>
-                            <td>{{ $row['category']?->path() ?? 'sans catégorie' }}<br><span class="hint">{{ $recurrence->account->name }}</span></td>
-                            <td>{{ $recurrence->frequency->label() }}</td>
+                            <td class="wider">{{ $row['category']?->path() ?? 'sans catégorie' }}<br><span class="hint">{{ $recurrence->account->name }}</span></td>
                             <td class="amount">{{ $row['last'] === null ? '—' : Money::format($row['last']) }}<br><span class="hint">{{ $row['last_on'] === null ? 'aucun paiement' : \Carbon\CarbonImmutable::parse($row['last_on'])->format('d/m/Y') }}</span></td>
-                            <td class="amount">{{ $row['monthly'] === null ? '—' : Money::format($row['monthly']) }}</td>
-                            <td class="amount">{{ $row['yearly'] === null ? '—' : Money::format($row['yearly']) }}</td>
+                            <td class="amount">{{ Money::format($row['paid']) }}</td>
+                            <td class="amount key">{{ $row['monthly'] === null ? '—' : Money::format($row['monthly']).' par mois' }}@if ($row['yearly'] !== null)<br><span class="hint">soit {{ Money::format($row['yearly']) }} par an</span>@endif</td>
                             <td>
                                 @switch($row['standing'])
-                                    @case('active') actif @break
-                                    @case('uncertain') <span title="Aucun paiement depuis plus longtemps que sa fréquence ne le laisse attendre : rien ne dit pour autant qu'il est résilié">incertain</span> @break
-                                    @default terminé
+                                    @case('active') <span class="badge success">actif</span> @break
+                                    @case('uncertain') <span class="badge warning" title="Aucun paiement depuis plus longtemps que sa fréquence ne le laisse attendre : rien ne dit pour autant qu'il est résilié">incertain</span> @break
+                                    @default <span class="badge">terminé</span>
                                 @endswitch
                                 @if ($recurrence->state->value === 'rejected') <span class="hint">· refusée</span> @endif
                             </td>
                             <td class="actions">
-                                <button type="button" class="link" wire:click="$set('openId', '{{ $recurrence->id }}')">Paiements</button>
+                                <button type="button" class="link" wire:click="$set('openId', '{{ $isOpen ? '' : $recurrence->id }}')" aria-expanded="{{ $isOpen ? 'true' : 'false' }}">{{ $isOpen ? 'Fermer' : 'Paiements' }}</button>
                                 <button type="button" class="link" wire:click="startEditing('{{ $recurrence->id }}')">Corriger</button>
                                 @if ($recurrence->state->value === 'confirmed')
                                     <button type="button" class="link" wire:click="stop('{{ $recurrence->id }}')" wire:confirm="Arrêter le suivi de « {{ $recurrence->name }} » ? Son historique est conservé.">Arrêter le suivi</button>
@@ -118,16 +153,23 @@
                             </td>
                         </tr>
                         @if ($editingId === $recurrence->id)
-                            <tr wire:key="edit-{{ $recurrence->id }}">
-                                <td colspan="8">
+                            <tr wire:key="edit-{{ $recurrence->id }}" class="open">
+                                <td colspan="7">
                                     <form wire:submit="amend" class="card">
                                         <h3>Corriger « {{ $recurrence->name }} »</h3>
                                         @include('livewire.partials.recurrence-form')
-                                        <button type="submit">Enregistrer</button>
-                                        <button type="button" class="secondary" wire:click="$set('editingId', null)">Annuler</button>
-                                        <button type="button" class="link danger" wire:click="reject('{{ $recurrence->id }}')" wire:confirm="Ce n'est pas une dépense récurrente ? Elle ne sera plus suivie ni proposée.">Ce n'est pas une dépense récurrente</button>
+                                        <div class="actions">
+                                            <button type="submit">Enregistrer</button>
+                                            <button type="button" class="secondary" wire:click="$set('editingId', null)">Annuler</button>
+                                            <button type="button" class="link danger" wire:click="reject('{{ $recurrence->id }}')" wire:confirm="Ce n'est pas une dépense récurrente ? Elle ne sera plus suivie ni proposée.">Ce n'est pas une dépense récurrente</button>
+                                        </div>
                                     </form>
                                 </td>
+                            </tr>
+                        @endif
+                        @if ($isOpen)
+                            <tr wire:key="detail-{{ $recurrence->id }}" class="open">
+                                <td colspan="7">@include('livewire.partials.recurrence-detail')</td>
                             </tr>
                         @endif
                     @endforeach
@@ -136,60 +178,8 @@
         @endif
     </section>
 
-    @if ($open)
-        @php($recurrence = $open['recurrence'])
-        <section class="card" wire:key="open-{{ $recurrence->id }}">
-            <h2>{{ $recurrence->name }} — paiements et historique</h2>
-            <p>
-                {{ $open['count'] }} paiement(s) sur « {{ $recurrence->account->name }} » ·
-                réellement payé sur les douze derniers mois : <strong>{{ Money::format($open['paid']) }}</strong> ·
-                <a href="{{ route('transactions', ['compte' => $recurrence->account_id, 'libelle' => $recurrence->label_key]) }}">Voir les opérations de ce libellé</a>
-            </p>
-
-            <h3>Variations de montant</h3>
-            @if ($open['changes'] === [])
-                <p class="hint">{{ $open['steady'] ? 'Aucun changement de prix constaté.' : 'Le montant varie d’un paiement à l’autre : il n’y a pas de prix établi dont suivre les changements.' }}</p>
-            @else
-                <x-table class="plain" label="Variations de montant">
-                    <thead><tr><th>Date</th><th class="amount">Ancien montant</th><th class="amount">Nouveau montant</th><th class="amount">Écart</th><th class="amount">Variation</th><th>Nature</th></tr></thead>
-                    <tbody>
-                        @foreach (array_reverse($open['changes']) as $change)
-                            <tr>
-                                <td>{{ \Carbon\CarbonImmutable::parse($change['on'])->format('d/m/Y') }}</td>
-                                <td class="amount">{{ Money::format(-$change['from']) }}</td>
-                                <td class="amount">{{ Money::format(-$change['to']) }}</td>
-                                <td class="amount">{{ Money::format($change['from'] - $change['to']) }}</td>
-                                <td class="amount">{{ \App\Finance\Analysis::percent(\App\Finance\Analysis::variation(-$change['from'], -$change['to'])) }}</td>
-                                <td>{{ match ($change['lasting']) { true => 'changement durable', false => 'ponctuel : le montant est revenu', default => 'à suivre : un seul paiement à ce montant' } }}</td>
-                            </tr>
-                        @endforeach
-                    </tbody>
-                </x-table>
-            @endif
-
-            <h3>Derniers paiements</h3>
-            <x-table class="plain" label="Derniers paiements">
-                <thead><tr><th>Date</th><th>Libellé</th><th class="amount">Montant</th></tr></thead>
-                <tbody>
-                    @foreach ($payments as $payment)
-                        <tr>
-                            <td>{{ $payment->booked_on->format('d/m/Y') }}</td>
-                            <td>{{ $payment->label }}</td>
-                            <td class="amount">{{ Money::format(-$payment->amount_cents) }}</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </x-table>
-
-            <h3>Décisions</h3>
-            <ul class="hint">
-                @forelse ($recurrence->history as $entry)
-                    <li>{{ \Carbon\CarbonImmutable::parse($entry['at'])->setTimezone(config('app.timezone'))->format('d/m/Y H:i') }} — {{ $entry['action'] }}{{ ($entry['name'] ?? null) ? ', par '.$entry['name'] : '' }}</li>
-                @empty
-                    <li>Détectée automatiquement ; aucune décision pour l'instant.</li>
-                @endforelse
-            </ul>
-            <button type="button" class="secondary" wire:click="$set('openId', '')">Fermer</button>
-        </section>
+    {{-- Open from elsewhere, what is not in the list shown is detailed under it. --}}
+    @if ($open && ! $listed->contains(fn (array $row) => $row['recurrence']->id === $open['recurrence']->id))
+        @include('livewire.partials.recurrence-detail')
     @endif
 </div>
