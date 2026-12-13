@@ -880,6 +880,6 @@ class SynthesisPagesTest extends TestCase
         // Somebody else: nothing at all.
         $carol = User::factory()->inHousehold(Household::factory()->create())->create();
         $this->dashboard($carol)->assertDontSee('À traiter')->assertDontSee('Opérations à catégoriser');
-        $alice->assertSeeHtml('<a href="'.route('imports').'">')->assertSeeHtml('<a href="'.route('alerts').'">');
+        $alice->assertSeeHtml('<a href="'.route('imports').'#a-terminer">')->assertSeeHtml('<a href="'.route('alerts').'">');
     }
 }

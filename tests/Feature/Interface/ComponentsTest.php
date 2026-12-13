@@ -112,7 +112,7 @@ class ComponentsTest extends TestCase
     public function test_every_table_of_the_application_has_the_headings_a_narrow_screen_writes(): void
     {
         // Without a row of headings, the rows of a table would be piled with no name on their values. One table has
-        // none: the report of an import, where each figure sits beside its name in the same row.
+        // none: the comparison of an import with the register, where each figure sits beside its name in the same row.
         $without = [];
         foreach (File::allFiles(resource_path('views')) as $view) {
             preg_match_all('/<x-table\b(?:[^>"]|"[^"]*")*>(?!\s*<thead>)/u', $view->getContents(), $found);
@@ -121,7 +121,7 @@ class ComponentsTest extends TestCase
             }
         }
 
-        $this->assertSame(['livewire/import-page.blade.php <x-table class="summary" label="Rapport de l’import">'], $without);
+        $this->assertSame(['livewire/import-page.blade.php <x-table class="summary" label="Comparaison avec le registre">'], $without);
     }
 
     public function test_the_headings_of_every_table_are_one_row_of_plain_cells(): void

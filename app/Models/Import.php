@@ -7,6 +7,7 @@ use App\Enums\RowOutcome;
 use App\Enums\TransactionKind;
 use App\Imports\CsvProfile;
 use App\Imports\CsvReader;
+use App\Imports\CsvSniffer;
 use App\Imports\Matcher;
 use App\Imports\OfxReader;
 use App\Imports\Statement;
@@ -27,6 +28,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use InvalidArgumentException;
 use LogicException;
 
 /**
@@ -71,7 +73,8 @@ class Import extends Model
     /** Two halves of a transfer between two banks are rarely dated the same day. */
     public const TRANSFER_DAYS = 5;
 
-    private const NO_LABEL = '(sans libellé)';
+    /** The label a line created without one takes: the categories proposed before confirming read it too. */
+    public const NO_LABEL = '(sans libellé)';
 
     /** The columns of a line that the rules need: everything but the fields of origin, which may be large. */
     private const LIGHT = ['id', 'import_id', 'position', 'booked_on', 'amount_cents', 'label', 'reference', 'error', 'classification', 'candidates', 'decision', 'outcome', 'transaction_id'];
@@ -188,6 +191,94 @@ class Import extends Model
     {
         return self::query()->where('account_id', $this->account_id)->where('status', 'confirmed')
             ->where('source_hash', $this->source_hash)->whereKeyNot($this->id)->exists();
+    }
+
+    /**
+     * The import whose CSV settings this draft starts from (DESIGN.md §4.4): the last one its author
+     * confirmed on the same account. Never another person's, never another account's, never a draft
+     * nor an import cancelled since; null when there is none. The time of a confirmation is kept to
+     * the second: every import confirmed in that last second is looked at, and unless they all say the
+     * same settings none is taken. Among imports that say the same, the one returned, and the name of
+     * the profile it carries (kept only when they all carry it), do not depend on their identifiers.
+     */
+    public function previousReading(): ?self
+    {
+        $eligible = fn () => self::query()->withoutFile()
+            ->where('account_id', $this->account_id)->where('user_id', $this->user_id)->where('user_id', Auth::id())
+            ->where('status', 'confirmed')->where('format', 'csv')->whereNotNull('settings')->whereKeyNot($this->id);
+        $last = $eligible()->max('confirmed_at');
+        if ($last === null) {
+            return null;
+        }
+        $tied = $eligible()->where('confirmed_at', $last)->get()
+            ->sortBy(fn (self $import) => [$import->filename, $import->profile_name ?? ''])->values();
+        if ($tied->map(fn (self $import) => self::normalised($import->settings))->unique()->count() > 1) {
+            return null;
+        }
+        $previous = $tied->first();
+        if ($tied->pluck('profile_name')->unique()->count() > 1) {
+            $previous->profile_name = null;   // read only, never saved: which name would depend on nothing
+        }
+
+        return $previous;
+    }
+
+    /**
+     * Settings as a reading uses them, for comparing two of them; as stored when they no longer read.
+     *
+     * @param  array<string, mixed>|null  $settings
+     */
+    private static function normalised(?array $settings): string
+    {
+        try {
+            return (string) json_encode(CsvProfile::fromArray($settings ?? [])->toArray());
+        } catch (InvalidArgumentException) {
+            return (string) json_encode($settings);
+        }
+    }
+
+    /**
+     * The saved profile of its author this import was read with, while that profile still says the same
+     * settings; null otherwise: a name goes with settings only as long as they are the same.
+     */
+    public function namedProfile(): ?ImportProfile
+    {
+        $named = $this->profile_name === null ? null : ImportProfile::query()->where('name', $this->profile_name)->first();
+        try {
+            return $named !== null && $named->csv()->toArray() === CsvProfile::fromArray($this->settings ?? [])->toArray() ? $named : null;
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    /**
+     * Reads a CSV draft not read yet with the settings of its previous reading, as they are, when the
+     * file does not contradict them: when the amounts of the file show without doubt separators that
+     * are not those settings (a file written with no thousands separator says nothing against any), or
+     * when the file cannot be read so, the draft is left unread, and its author states how to read it.
+     * Nothing is written in the register: the preview shows what was read, and every setting can be
+     * changed before confirming. Returns whether the draft was read.
+     */
+    public function readAsBefore(): bool
+    {
+        $previous = $this->format === 'csv' && $this->previewed_at === null ? $this->previousReading() : null;
+        if ($previous === null) {
+            return false;
+        }
+        try {
+            $profile = CsvProfile::fromArray($previous->settings ?? []);
+            $settings = $profile->toArray();
+            $shown = CsvSniffer::separators($this->content(), $settings);
+            if ($shown !== [] && ($shown['decimal_separator'] !== $settings['decimal_separator']
+                || ($shown['thousands_separator'] !== '' && $shown['thousands_separator'] !== $settings['thousands_separator']))) {
+                return false;
+            }
+            $this->read($profile, $previous->namedProfile()?->name);
+        } catch (InvalidArgumentException|UnreadableStatement|DomainException) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -431,6 +522,8 @@ class Import extends Model
                 throw new DomainException($invalid.' ligne(s) de ce relevé ne peuvent pas être importées : acceptez explicitement l’import sans elles, ou corrigez d’abord leur lecture.');
             }
 
+            // Whether each transaction an ambiguous line is tied to is removed, as the register is now.
+            $rows->filter(fn (ImportRow $row) => $row->decision === 'match' && $row->transaction_id !== null)->load('transaction');
             $plan = $tied = $new = [];
             foreach ($rows as $index => $row) {
                 $outcome = $row->planned();
@@ -495,7 +588,8 @@ class Import extends Model
     public function state(): string
     {
         $mark = DB::selectOne(
-            "select md5(coalesce(string_agg(concat_ws('|', id, position, coalesce(booked_on::text, '-'), coalesce(amount_cents::text, '-'), label, classification, candidates::text, coalesce(decision, '-'), coalesce(transaction_id::text, '-')), ';' order by position), '')) as mark from import_rows where import_id = ?",
+            // The state of the transaction a line is tied to is part of what was shown: removed or restored since, the line is set aside or matched (R-16).
+            "select md5(coalesce(string_agg(concat_ws('|', id, position, coalesce(booked_on::text, '-'), coalesce(amount_cents::text, '-'), label, classification, candidates::text, coalesce(decision, '-'), coalesce(transaction_id::text, '-'), (select (t.deleted_at is not null)::text from transactions t where t.id = import_rows.transaction_id)), ';' order by position), '')) as mark from import_rows where import_id = ?",
             [$this->id],
         );
 

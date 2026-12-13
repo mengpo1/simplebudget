@@ -3,6 +3,45 @@
 
     <x-result :message="$notice" />
 
+    @if ($drafts->isNotEmpty())
+        {{-- First on the page: the home page leads here to finish them. The author's own drafts only. --}}
+        <section id="a-terminer">
+            <h2>Imports à terminer</h2>
+            @error('drafts') <p class="error" role="alert">{{ $message }}</p> @enderror
+            <x-table label="Imports à terminer">
+                <thead>
+                    <tr><th>Reçu le</th><th>Compte</th><th>Fichier</th><th>Où il en est</th><th>Effacé le</th><th><span class="sr">Actions</span></th></tr>
+                </thead>
+                <tbody>
+                    @foreach ($drafts as $draft)
+                        <tr wire:key="draft-{{ $draft->id }}">
+                            <td>{{ $draft->created_at->format('d/m/Y H:i') }}</td>
+                            <td>{{ $draft->account->name }}</td>
+                            <td>{{ $draft->filename }}</td>
+                            <td>
+                                @if ($draft->previewed_at === null)
+                                    Colonnes à indiquer
+                                @else
+                                    Prévisualisation à confirmer{{ $draft->format === 'csv' ? ($draft->profile_name ? ' · profil « '.$draft->profile_name.' »' : ' · réglages enregistrés') : '' }}
+                                    @if ($draft->decided_count > 0) · {{ $draft->decided_count }} décision(s) conservée(s)@endif
+                                @endif
+                            </td>
+                            <td>{{ $draft->created_at->addDays(\App\Models\Import::DRAFT_DAYS)->format('d/m/Y') }}</td>
+                            <td class="actions">
+                                <a href="{{ route('imports.show', ['id' => $draft->id]) }}">Reprendre</a>
+                                <button type="button" class="link danger" wire:click="abandon('{{ $draft->id }}')" wire:confirm="Abandonner cet import ? Son fichier sera effacé.">Abandonner</button>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </x-table>
+            <p class="hint">Un import laissé en attente est effacé au bout de {{ \App\Models\Import::DRAFT_DAYS }} jours. Rien n'est écrit dans le registre tant qu'il n'est pas confirmé.</p>
+        </section>
+    @endif
+
+    {{-- The steps of a new import, next to its first step: the imports to finish above are at steps of their own. --}}
+    @include('livewire.partials.import-steps', ['step' => 1])
+
     @if ($accounts->isEmpty())
         <p class="card">Pour importer un relevé, <a href="{{ route('accounts') }}">créez d'abord un compte</a>.</p>
     @else
@@ -10,7 +49,8 @@
             <h2>Importer des relevés</h2>
             <p class="hint">Étape 1 sur 4. Fichiers CSV ou OFX exportés depuis votre banque, 5 Mo au plus chacun.
                 Chaque fichier ne doit contenir que les opérations du compte choisi : exportez un compte à la fois.
-                Rien n'est écrit dans le registre avant votre confirmation, après prévisualisation.</p>
+                Rien n'est écrit dans le registre avant votre confirmation, après vérification. Un fichier CSV est lu
+                avec les réglages de votre dernier import confirmé sur ce compte, s'il y en a un et que le fichier ne les contredit pas.</p>
             <div class="row">
                 <div>
                     <label for="import-account">Compte</label>
@@ -32,31 +72,6 @@
                 @error($field) <p class="error" role="alert">{{ $message }}</p> @enderror
             @endforeach
         </form>
-    @endif
-
-    @if ($drafts->isNotEmpty())
-        <h2>Imports à terminer</h2>
-        @error('drafts') <p class="error" role="alert">{{ $message }}</p> @enderror
-        <x-table label="Imports à terminer">
-            <thead>
-                <tr><th>Reçu le</th><th>Compte</th><th>Fichier</th><th>État</th><th><span class="sr">Actions</span></th></tr>
-            </thead>
-            <tbody>
-                @foreach ($drafts as $draft)
-                    <tr wire:key="draft-{{ $draft->id }}">
-                        <td>{{ $draft->created_at->format('d/m/Y H:i') }}</td>
-                        <td>{{ $draft->account->name }}</td>
-                        <td>{{ $draft->filename }}</td>
-                        <td>{{ $draft->previewed_at === null ? 'Colonnes à indiquer' : 'Prévisualisation à confirmer' }}</td>
-                        <td class="actions">
-                            <a href="{{ route('imports.show', ['id' => $draft->id]) }}">Continuer</a>
-                            <button type="button" class="link danger" wire:click="abandon('{{ $draft->id }}')" wire:confirm="Abandonner cet import ? Son fichier sera effacé.">Abandonner</button>
-                        </td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </x-table>
-        <p class="hint">Un import laissé en attente est effacé au bout de {{ \App\Models\Import::DRAFT_DAYS }} jours.</p>
     @endif
 
     <h2>Historique</h2>

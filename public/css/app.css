@@ -686,3 +686,29 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
 .compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); margin: 0 0 var(--s2); }
 .compare-bar > span { color: var(--muted); font-size: var(--fs-sm); }
 .compare-bar .tabs, .dash-head .tabs { margin: 0; }
+
+/* Imports (UX-06): the four steps, the counts of what confirming does, the lines to decide. */
+.steps { display: flex; margin: 0 0 var(--s4); padding: 0; list-style: none; counter-reset: step; }
+.steps li { position: relative; display: flex; flex: 1; align-items: center; gap: var(--s2); padding-right: var(--s3); color: var(--muted); font-size: var(--fs-sm); font-weight: 500; }
+.steps li::before { counter-increment: step; content: counter(step); content: counter(step) / ""; /* decorative: the step is told in words */ display: grid; flex: none; place-items: center; width: 28px; height: 28px; border: 1.5px solid var(--control); border-radius: 50%; background: var(--surface); font-size: var(--fs-xs); font-weight: 700; }
+.steps li::after { content: ""; flex: 1; min-width: 12px; height: 2px; background: var(--line-strong); }
+.steps li:last-child::after { display: none; }
+.steps li.done { color: var(--ink-2); }
+.steps li.done::before { content: "✓"; content: "✓" / ""; border-color: var(--positive); background: var(--positive); color: #fff; }
+.steps li.done::after { background: var(--positive); }
+.steps li.skipped::before { content: "–"; content: "–" / ""; border-style: dashed; }
+.steps li.now { color: var(--ink); font-weight: 650; }
+.steps li.now::before { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
+.import-tiles { grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); margin: 0 0 var(--s2); }
+.import-tiles .tile { padding: var(--s2) var(--s3); }
+.import-tiles .tile .value { margin: 0; }
+.tile.warn { border-color: #F5D98A; background: var(--warning-soft); }
+.import-detail { margin: var(--s2) 0; }
+.import-detail > summary { display: flex; align-items: center; min-height: var(--target); }
+@media (max-width: 719px) {
+  /* Only the name of the current step is written; the others stay read by a screen reader. */
+  .steps li:not(.now) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .import-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .import-tiles .tile .value { font-size: var(--fs-lg); }
+  .import-tiles .tile .hint { font-size: var(--fs-xs); }
+}

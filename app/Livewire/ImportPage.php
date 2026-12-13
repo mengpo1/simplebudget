@@ -2,12 +2,16 @@
 
 namespace App\Livewire;
 
+use App\Categories\Categorizer;
+use App\Categories\LabelKey;
+use App\Enums\CategorySource;
 use App\Enums\RowMatch;
 use App\Enums\RowOutcome;
 use App\Imports\CsvProfile;
 use App\Imports\CsvReader;
 use App\Imports\CsvSniffer;
 use App\Imports\UnreadableStatement;
+use App\Models\Category;
 use App\Models\Import;
 use App\Models\ImportProfile;
 use App\Models\ImportRow;
@@ -18,6 +22,7 @@ use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
@@ -75,7 +80,18 @@ class ImportPage extends Component
     #[Locked]
     public string $fileThousands = '';
 
+    /** The decimal separator the amounts of the file show without doubt; '' when they do not say. */
+    #[Locked]
+    public string $fileDecimal = '';
+
     public ?string $notice = null;
+
+    /** Whether every line of the statement is listed, not only the counts and the lines to decide. */
+    public bool $allLines = false;
+
+    /** A mark of the categories the preview last showed for the lines to create: told when confirming gave others. */
+    #[Locked]
+    public string $shownCategories = '';
 
     public function mount(string $id): void
     {
@@ -84,7 +100,17 @@ class ImportPage extends Component
 
         if ($import->isDraft() && $import->format === 'csv' && $import->previewed_at === null) {
             $this->mapping = true;
-            $this->settings = $this->formOf($this->suggested($import->content()));
+            // The settings of the last import its author confirmed on this account, as they are, all of them
+            // open to change; what the file itself shows is said next to them. Without one, what the file suggests.
+            $suggested = $this->suggested($import->content());
+            $previous = $import->previousReading();
+            $this->settings = $this->formOf($previous->settings ?? $suggested);
+            $this->shownIn($import->content(), $previous?->settings);
+            $named = $previous?->namedProfile();
+            if ($named !== null) {
+                $this->profileId = (string) $named->id;
+                $this->profileName = $named->name;
+            }
         }
     }
 
@@ -129,7 +155,30 @@ class ImportPage extends Component
         // The settings of the last reading are kept as they are; what the file shows is said next to them.
         $suggested = $this->suggested($import->content());
         $this->settings = $this->formOf($import->settings ?? $suggested);
+        $this->shownIn($import->content(), $import->settings);
+        // The profile the file was read with, while it still says these settings (a file read at once never went through step 2).
+        $this->profileId = (string) ($import->namedProfile()->id ?? '');
         $this->profileName = (string) $import->profile_name;
+    }
+
+    /**
+     * The separators the file shows, judged in the columns of the settings the form starts from (those
+     * Import::readAsBefore() judged it in), rather than in the columns the file suggests.
+     *
+     * @param  array<string, mixed>|null  $settings
+     */
+    private function shownIn(string $content, ?array $settings): void
+    {
+        if ($settings === null) {
+            return;
+        }
+        try {
+            $shown = CsvSniffer::separators($content, CsvProfile::fromArray($settings)->toArray());
+        } catch (InvalidArgumentException) {
+            return; // settings that no longer read: the preview says why
+        }
+        $this->fileThousands = $shown['thousands_separator'] ?? '';
+        $this->fileDecimal = $shown['decimal_separator'] ?? '';
     }
 
     /** Step 2 → 3: reads the file as the form says and compares it with the register. */
@@ -153,7 +202,9 @@ class ImportPage extends Component
 
         try {
             $profile = CsvProfile::fromArray($this->settingsFromForm());
-            $name = $this->saveProfile ? trim($this->profileName) : (ctype_digit($this->profileId) ? ImportProfile::query()->find((int) $this->profileId)?->name : null);
+            $chosen = ctype_digit($this->profileId) ? ImportProfile::query()->find((int) $this->profileId) : null;
+            // A name goes with the settings it says: settings changed since the profile was chosen are no longer that profile.
+            $name = $this->saveProfile ? trim($this->profileName) : ($chosen !== null && $chosen->csv()->toArray() === $profile->toArray() ? $chosen->name : null);
             $import->read($profile, $name);
         } catch (InvalidArgumentException|UnreadableStatement|DomainException $refusal) {
             $this->addError('settings', $refusal->getMessage());
@@ -222,6 +273,14 @@ class ImportPage extends Component
         $this->show = '';
         $this->resetPage();
         $this->notice = 'Import confirmé.';
+        // The categories were worked out again when writing (R-18): rules changed since the preview give others.
+        $given = ImportRow::query()->toBase()->where('import_rows.import_id', $this->importId)->where('outcome', RowOutcome::Created->value)
+            ->join('transactions', 'transactions.id', '=', 'import_rows.transaction_id')->pluck('transactions.category_id', 'import_rows.position')->all();
+        if ($this->shownCategories !== '' && ! hash_equals($this->shownCategories, self::mark($given))) {
+            $this->notice = 'Import confirmé. Les règles de catégorisation ont changé depuis l’affichage de la vérification : certaines opérations ont reçu une autre catégorie que celle qui était prévue. Les lignes du relevé, ci-dessous, montrent la catégorie que chacune a reçue.';
+            $this->allLines = true;
+        }
+        $this->shownCategories = '';
     }
 
     public function abandon(): void
@@ -258,10 +317,20 @@ class ImportPage extends Component
         $this->resetPage();
     }
 
+    public function showAllLines(): void
+    {
+        $this->allLines = true;
+    }
+
     public function render(): View
     {
         $import = $this->import();
-        $data = ['import' => $import, 'profiles' => new Collection, 'sample' => null, 'summary' => null, 'rows' => null, 'lines' => new Collection, 'fate' => null, 'suspected' => 0, 'computed' => null];
+        $data = ['import' => $import, 'profiles' => new Collection, 'sample' => null, 'summary' => null, 'rows' => null, 'pending' => new Collection, 'lines' => new Collection,
+            'fate' => null, 'suspected' => 0, 'computed' => null, 'proposals' => [], 'categories' => new Collection, 'previous' => null, 'asBefore' => false];
+        if ($import->isDraft() && $import->format === 'csv') {
+            $data['previous'] = $import->previousReading();
+            $data['asBefore'] = $data['previous'] !== null && $this->sameSettings($data['previous']->settings, $this->mapping ? $this->settingsFromForm() : $import->settings);
+        }
 
         if ($import->isDraft() && $this->mapping) {
             $data['profiles'] = ImportProfile::query()->orderBy('name')->get();
@@ -277,13 +346,24 @@ class ImportPage extends Component
             $state = $import->isDraft() ? $import->state() : '';
             $this->withoutInvalid = $this->withoutInvalid && $state !== '' && hash_equals($state, $this->seen);
             $this->seen = $state;
-            $data['rows'] = $import->rows()
-                ->when(RowMatch::tryFrom($this->show) !== null, fn ($rows) => $rows->where('classification', $this->show))
-                ->paginate(self::PER_PAGE);
-            // The transactions the lines of this page point to, among those the reader sees: in the
-            // account of the import, or moved since to another account of the same people.
-            $ids = collect($data['rows']->items())->flatMap(fn (ImportRow $row) => [...($row->candidates ?? []), $row->transaction_id])->filter()->unique()->values();
-            $data['lines'] = Transaction::withTrashed()->with('account')->whereKey($ids)->get()->keyBy('id');
+            if ($import->isDraft()) {
+                // The lines a person must decide, apart, so that nobody has to look for them among the others.
+                $data['pending'] = $import->rows()->where('classification', RowMatch::Ambiguous->value)->get();
+                $data['proposals'] = $this->proposals($import);
+                $this->shownCategories = self::mark(array_map(fn (array $proposal) => $proposal[0], $data['proposals']));
+            }
+            if ($this->allLines || RowMatch::tryFrom($this->show) !== null) {
+                $data['rows'] = $import->rows()
+                    ->when(RowMatch::tryFrom($this->show) !== null, fn ($rows) => $rows->where('classification', $this->show))
+                    ->paginate(self::PER_PAGE);
+            }
+            // The transactions the lines shown point to, among those the reader sees: in the account of
+            // the import, or moved since to another account of the same people.
+            $ids = collect($data['rows']?->items() ?? [])->concat($data['pending'])
+                ->flatMap(fn (ImportRow $row) => [...($row->candidates ?? []), $row->transaction_id])->filter()->unique()->values();
+            $data['lines'] = Transaction::withTrashed()->with(['account', 'category.parent'])->whereKey($ids)->get()->keyBy('id');
+            $data['categories'] = Category::query()->with('parent')
+                ->whereKey(collect($data['proposals'])->pluck(0)->filter()->unique()->values())->get()->keyBy('id');
         }
         if (! $import->isDraft()) {
             if ($import->statement_balance_on !== null) {
@@ -309,12 +389,18 @@ class ImportPage extends Component
     private function summary(Import $import): array
     {
         // Plain rows, a few columns: a statement may hold thousands of lines, and this runs at every display.
-        $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'from' => null, 'to' => null, 'sign_mismatches' => 0, 'reasons' => []];
-        foreach ($import->rows()->toBase()->reorder()->get(['booked_on', 'amount_cents', 'error', 'classification', 'decision', 'outcome']) as $row) {
-            $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision)->value ?? 'undecided';
+        $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'skipped_deleted' => 0, 'from' => null, 'to' => null, 'sign_mismatches' => 0, 'reasons' => []];
+        // With each line, whether the transaction it is tied to is removed: what confirming makes of it depends on it (ImportRow::tiedToRemoved()).
+        $removed = DB::table('transactions')->select('deleted_at')->whereColumn('transactions.id', 'import_rows.transaction_id')->whereNotNull('deleted_at');
+        foreach ($import->rows()->toBase()->reorder()->select(['booked_on', 'amount_cents', 'error', 'classification', 'decision', 'outcome'])->selectRaw('exists('.$removed->toSql().') as removed')->get() as $row) {
+            $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision, (bool) $row->removed)->value ?? 'undecided';
             $summary['lines']++;
             $summary['classes'][$row->classification] = ($summary['classes'][$row->classification] ?? 0) + 1;
             $summary['outcomes'][$outcome] = ($summary['outcomes'][$outcome] ?? 0) + 1;
+            // Of the lines set aside, those deleted before — found so, or tied by their user to a removed transaction:
+            // a line deleted before that its user recreates is not one.
+            $deletedBefore = $row->classification === RowMatch::Deleted->value || ($row->classification === RowMatch::Ambiguous->value && $row->decision === 'match');
+            $summary['skipped_deleted'] += $deletedBefore && $outcome === RowOutcome::Skipped->value ? 1 : 0;
             if ($row->error !== null) {
                 $summary['sign_mismatches'] += str_contains($row->error, CsvReader::DEBIT_SIGN_MISMATCH) ? 1 : 0;
                 // The day of a line dated after today is written in its reason: left out here, so that these lines count together.
@@ -336,6 +422,53 @@ class ImportPage extends Component
         arsort($summary['reasons']);
 
         return $summary;
+    }
+
+    /**
+     * The category each line that confirming would create takes from the rules as they are now (R-18),
+     * worked out by the very function that confirming calls: a proposal, recomputed at each display,
+     * which writes nothing and learns nothing.
+     *
+     * @return array<int, array{0: ?string, 1: ?CategorySource}> by position of the line
+     */
+    private function proposals(Import $import): array
+    {
+        $created = $import->rows()->toBase()->reorder()->whereNull('error')->orderBy('position')
+            ->get(['position', 'label', 'amount_cents', 'classification', 'decision'])
+            ->filter(fn (object $row) => ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision) === RowOutcome::Created)->values();
+        if ($created->isEmpty()) {
+            return [];
+        }
+        $answers = Categorizer::forLines($import->account, $created->map(fn (object $row) => [
+            LabelKey::of($row->label !== '' ? $row->label : Import::NO_LABEL), (int) $row->amount_cents,
+        ])->all());
+
+        return array_combine($created->map(fn (object $row) => (int) $row->position)->all(), $answers);
+    }
+
+    /**
+     * @param  array<int|string, ?string>  $categories  category (or none) by position of the line
+     */
+    private static function mark(array $categories): string
+    {
+        ksort($categories);
+
+        return md5((string) json_encode($categories));
+    }
+
+    /**
+     * Whether two sets of CSV settings read a file the same way.
+     *
+     * @param  array<string, mixed>|null  $one
+     * @param  array<string, mixed>|null  $other
+     */
+    private function sameSettings(?array $one, ?array $other): bool
+    {
+        try {
+            return $one !== null && $other !== null && CsvProfile::fromArray($one)->toArray() === CsvProfile::fromArray($other)->toArray();
+        } catch (InvalidArgumentException) {
+            return false;
+        }
     }
 
     /** The import of this page, as the current user may see it; "not found" otherwise. */
@@ -377,6 +510,7 @@ class ImportPage extends Component
         $separators = CsvSniffer::separators($content, $found);
         unset($found['decimal_separator']);
         $this->fileThousands = $separators['thousands_separator'] ?? '';
+        $this->fileDecimal = $separators['decimal_separator'] ?? '';
 
         return $separators + $found;
     }
