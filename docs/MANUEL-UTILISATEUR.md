@@ -92,7 +92,7 @@ votre nom.
 
 Menu « Comptes ». Un compte représente un compte bancaire réel : il porte ses opérations et son solde.
 
-- **Création.** Bloc « Nouveau compte » : « Nom », « Type » (« Compte courant » ou « Épargne »), « Solde
+- **Création.** Bouton « Nouveau compte », qui ouvre le formulaire : « Nom », « Type » (« Compte courant » ou « Épargne »), « Solde
   initial (facultatif) » et sa date « à la fin du », puis « Créer le compte ».
 - **Compte privé.** Lui, ses opérations, son solde et tous les totaux qui le contiennent sont invisibles aux
   autres personnes, membres de votre foyer et administrateur compris.
@@ -554,6 +554,11 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
 - **Confirmation ou refus.** « Charge fixe » (ses paiements comptent dans le reste à vivre), « Abonnement »,
   « Les deux » ou « Simple récurrence ». « Refuser » écarte la proposition, qui ne reviendra plus.
 - **Suivi à la main.** Pour une dépense non détectée : « Opérations », détail de la ligne (bouton « … »), « Suivre ».
+- **En tête de page.** Ce qui attend une décision vient d'abord : le bloc « À confirmer », puis « Hausses de
+  prix récentes » — les hausses de tarif des 90 derniers jours d'une dépense suivie, tant que le prix payé
+  reste au-dessus de l'ancien, comme l'alerte du même nom. Les onglets « Tout ce qui est suivi », « Charges fixes »,
+  « Abonnements »… filtrent la liste ; pour chaque ligne, le dernier montant payé, le total payé sur
+  douze mois et l'équivalent estimé sont dans des colonnes distinctes.
 - **Ensuite.** « Paiements » montre les paiements et les variations de montant ; « Corriger » change le
   nom, la fréquence ou la nature ; « Arrêter le suivi » conserve l'historique. L'état « incertain »
   signale qu'aucun paiement n'est venu depuis plus longtemps qu'attendu : rien ne dit qu'elle est résiliée.
@@ -565,7 +570,8 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   Elle reste comptée dans vos dépenses ; elle est seulement montrée à part, dans la tuile « Dépenses
   exceptionnelles » et la ligne « dont dépenses exceptionnelles » des analyses.
 - **Alertes.** La cloche, en haut de l'écran : nouvelle récurrence, abonnement potentiel, hausse de tarif potentielle,
-  dépense inhabituelle, hausse inhabituelle d'une catégorie. Chacune donne ses chiffres et le lien « Voir
+  dépense inhabituelle, hausse inhabituelle d'une catégorie. La page « Alertes » montre d'abord celles à
+  traiter ; l'onglet « Toutes les alertes, traitées comprises » ajoute l'historique en dessous. Chacune donne ses chiffres et le lien « Voir
   les opérations concernées ». Vous répondez, par exemple « Inhabituelle, en effet », « Rien
   d'inhabituel », « Dépense exceptionnelle », ou simplement « Vu ».
 - **Dépense inhabituelle.** C'est une proposition à vérifier, jamais une accusation. Un paiement est
@@ -589,6 +595,9 @@ Menu « Santé ». La page suit ce que vos soins vous coûtent une fois les remb
   montant ni aucune date ne change. Depuis le bloc « Remboursements à rattacher », quand une seule dépense
   convient, la colonne « Proposition » offre « Rattacher … ». Depuis la dépense : « Remboursements », liste
   « Rattacher un remboursement », « Montant imputé », puis « Rattacher ». « Défaire » retire le lien.
+- **Listes raccourcies.** Les cinq premiers remboursements à rattacher et les dix dépenses les plus récentes
+  sont affichés ; « Afficher les N autres… » donne le reste. Un remboursement dont l'imputation n'est plus
+  sûre et une dépense dont le remboursement dépasse le montant payé (« à vérifier ») sont toujours affichés.
 - **Plusieurs remboursements.** Une dépense peut en recevoir plusieurs (assurance maladie, puis mutuelle),
   et un remboursement peut couvrir plusieurs dépenses. « Organisme » précise qui a remboursé.
 - **Reste à charge.** C'est le montant payé moins les remboursements imputés, tels que vous les voyez ; il
@@ -619,6 +628,9 @@ d'assurance et de frais de chaque échéance.
   chiffres exacts, ou pour un autre type de prêt, importez celui du prêteur (bloc « Échéancier du
   prêteur », fichier CSV) ou corrigez une échéance (« Corriger »). La colonne « Origine » dit d'où vient
   chaque échéance : « calculée (estimation) », « fournie par le prêteur » ou « corrigée à la main ».
+- **À rapprocher.** En tête de page, les crédits dont une échéance passée n'a pas encore de paiement, avec
+  « Voir l'échéancier ». Un échéancier de plus de 24 échéances est raccourci : il montre les échéances à
+  rapprocher ou à vérifier et les six qui entourent la prochaine ; « Afficher les N échéances » donne tout.
 - **Rattachement des paiements.** Une échéance n'est « payée » que rapprochée d'une opération réelle du
   compte de prélèvement. Si une seule opération du montant exact existe autour de sa date, elle est
   proposée : « Rapprocher ce paiement ». Sinon, « Choisir un paiement ». « Détacher » défait le lien.
@@ -653,9 +665,10 @@ aucune opération.
 - **Valorisations datées.** « Valorisations et historique » : « Date de la valorisation », « Valeur à la
   fin de ce jour », puis « Ajouter la valorisation ». À une date donnée, la valeur retenue est la dernière
   valorisation de ce jour ou d'avant. Rien n'est coté ni revalorisé automatiquement.
-- **Évolution.** « Comparer avec le » choisit la date de référence (par défaut, la fin du mois précédent).
+- **Évolution.** « Comparer avec une autre date », puis « Comparer avec le », choisit la date de référence (par défaut, la fin du mois précédent).
   Suivent le patrimoine net à la fin de chaque mois et de chaque année, puis le bloc « Épargne » :
-  soldes, versements, retraits, intérêts réellement perçus et ajustements.
+  soldes, versements, retraits, intérêts réellement perçus et ajustements. Les tableaux de chiffres secondaires
+  (chaque mois, chaque année, mouvements de l'épargne) sont repliés : leur titre les ouvre.
 - **Pièges.** Une variation mêle versements, retraits, remboursements et changements de valeur saisis :
   aucune performance n'est calculée. Le passé est recalculé avec ce qui est connu aujourd'hui. Le
   périmètre accessible est ce que vous voyez, pas ce que vous détenez juridiquement.

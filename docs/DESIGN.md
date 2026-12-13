@@ -217,7 +217,19 @@ Réalisé le 2026-12-13 (AD-037 ; mesures, écarts et limites en §10.6). Le mot
 ### 4.5 Écrans de suivi et d'organisation (UX-07)
 
 Mêmes composants partout, formulaires repliés, densité réduite, ce qui attend une décision en tête de chaque
-écran.
+écran. Réalisé en UX-07 (AD-038, §10.7) avec ces conventions, à reprendre pour tout écran de suivi :
+
+- *Ce qui attend une décision d'abord* : une carte `section.card.follow` à en-tête (`.card-head`, badge du
+  nombre), avant la période, les indicateurs et les listes.
+- *Tableaux compacts* : `x-table` avec la classe `compact` ; une cellule de tête `td.lead`, le montant
+  principal `td.amount.key`, les actions `td.actions` ; sur téléphone, une pile où chaque chiffre garde le nom
+  de sa colonne et où les cellules vides disparaissent.
+- *Listes raccourcies* : les premières lignes et « Afficher les N autres… » ; une ligne qui porte un
+  avertissement ou qui est ouverte reste toujours affichée ; le choix se remet à zéro avec la période.
+- *Replis* : formulaires secondaires et explications longues dans `details` (`.fold` à résumé-bouton,
+  `.more-text` pour un texte), `wire:ignore.self`, ouverts sur erreur ; un avertissement ne se replie jamais.
+- *Onglets de vue* : boutons `aria-pressed` dans un groupe (`div.tabs role=group`), jamais `aria-current`.
+- *Cibles* : actions des lignes d'au moins 40 × 40 px, boutons principaux à 44 px.
 
 ## 5. Design system (Q4)
 
@@ -1861,3 +1873,91 @@ Contre-revue financière indépendante des deux corrections : aucun constat bloq
   rattachée au moment de la confirmation : la ligne est alors ignorée, jamais recréée.
 - Déclaration « référence = identifiant unique » : reprise du dernier import et affichée à la vérification, choix du
   porteur du 2026-12-13 (AD-037, 4).
+
+### 10.7 UX-07 — écrans de suivi et d'organisation (2026-12-13)
+
+Lot réalisé sur le mandat du porteur du 2026-12-13, depuis `main` (`b622d46`, fusion de la PR nº 21, UX-06 ; CI
+de `main` verte), en autonomie jusqu'à la PR en brouillon, dans le cadre d'AD-030, d'AD-032 (A2, A3) et du §4.5.
+Les choix du lot sont consignés dans AD-038 (proposée) ; cette section en donne les mesures, les écarts et les
+limites. Données synthétiques seulement ; aucune migration, aucune dépendance, aucun JavaScript applicatif, aucune
+modification du harnais, des hooks ni de la CI, aucune règle financière ni aucun mécanisme de sécurité modifié.
+
+**Réalisé, écran par écran.**
+
+- *Santé* : « Remboursements à rattacher » en tête (5 premiers, imputations à revoir d'abord, puis ceux qui ont
+  une proposition « Rattacher X € »), puis la période repliée, les cinq indicateurs et « Dépenses de santé » (10
+  plus récentes, plus toute dépense « à vérifier » et la dépense ouverte). R-29, imputations partielles et
+  plafonds inchangés.
+- *Charges et abonnements* : « À confirmer », « Hausses de prix récentes » (critère R-24 exact, sur la vue
+  affichée), puis « Ce qui est suivi » : onglets comptés, tuiles des équivalents mensuels, colonnes distinctes du
+  dernier montant payé, du total payé sur douze mois et de l'équivalent estimé, nature et état en badges, détail et
+  correction sous leur ligne.
+- *Alertes* : « À traiter » d'abord ; l'historique, avec l'onglet « Toutes les alertes, traitées comprises ».
+- *Crédits* : « À rapprocher » en tête ; liste compacte (retenu en valeur principale, théorique, d'après les
+  paiements et dernier constat toujours nommés) ; échéancier de plus de 24 échéances raccourci (§4.5) ;
+  explication du calcul repliée. R-30 à R-34 inchangées.
+- *Patrimoine* : composition (possédé et dû) côte à côte sur grand écran, actifs, évolution et épargne en
+  tableaux compacts ; tableaux mensuels, annuels et mouvements de l'épargne repliés (titre explicite), graphiques
+  gardés avec leur tableau équivalent ; avertissements de données manquantes jamais repliés. R-35 inchangée.
+- *Foyer* : période repliée, cinq tuiles, tuile des dépenses non réparties signalée quand il y en a ; R-09, R-33,
+  R-36 inchangées ; rien des comptes privés d'un autre membre.
+- *Comptes* : « Nouveau compte » replié, comptes en service et archivés en tableaux compacts, badges « dans les
+  liquidités », « hors liquidités disponibles », « archivé » ; solde inconnu toujours écrit.
+- *Administration* : création d'utilisateur repliée ; tableau compact. *Exports et sécurité* : mêmes composants,
+  aucun changement de comportement ; protections CSRF, ré-authentification et verrous inchangés.
+- *Virements et catégories* : déjà conformes (cibles, longueur) ; inchangés.
+
+**Mesures**, outil Playwright (Chromium) et axe-core 4.14.1 hors dépôt, même base synthétique et même procédure
+sur `main` et sur la branche ; écrans = hauteur de page ÷ hauteur de fenêtre, ordinateur 1440 × 900 / tablette
+820 × 1180 / téléphone 390 × 844. Objectifs du mandat : au plus 3,5 écrans sur ordinateur et 6 sur téléphone.
+
+| Écran | `main` (O / T / P) | UX-07 (O / T / P) |
+|---|---|---|
+| Charges et abonnements | 1,69 / 3,11 / 5,35 | 2,12 / 1,94 / 4,44 |
+| Alertes | 1,93 / 3,26 / 7,12 | 1,67 / 1,33 / 2,63 |
+| Santé | 7,24 / 7,15 / 20,25 | 3,09 / 2,62 / 5,57 |
+| Crédits | 1,03 / 1,00 / 2,84 | 1,50 / 1,24 / 2,58 |
+| Patrimoine | 5,74 / 4,99 / 11,90 | 3,39 / 3,53 / 6,75 |
+| Foyer | 1,87 / 1,71 / 3,32 | 1,64 / 1,52 / 2,81 |
+| Comptes | 1,16 / 1,15 / 1,92 | 1,00 / 1,00 / 1,27 |
+| Exports | 1,00 / 1,00 / 1,31 | 1,00 / 1,00 / 1,31 |
+| Sécurité | 1,06 / 1,00 / 1,35 | 1,06 / 1,00 / 1,35 |
+| Administration | 1,34 / 1,39 / 2,50 | 1,14 / 1,08 / 1,82 |
+| Virements | 1,00 / 1,00 / 1,00 | 1,00 / 1,00 / 1,00 |
+| Catégories | 3,40 / 2,92 / 5,89 | 3,40 / 2,92 / 5,89 |
+
+Parcours de réception (mandat) : rattacher un remboursement proposé depuis l'ouverture de « Santé » — `main` :
+2 gestes et 5,05 écrans (ordinateur), 3 gestes et 4,86 écrans (tablette), 15,18 écrans (téléphone) ; UX-07 : 2
+gestes et 0 écran (ordinateur), 3 gestes et 0 écran (tablette), 3 gestes et 0,22 écran (téléphone). Le geste de
+plus sur tablette et téléphone ouvre le menu « Plus » (UX-01). Objectif (≤ 0,5 écran sur ordinateur, ≤ 1 sur
+téléphone) atteint.
+
+Cibles : sur la branche, aucune cible sous 40 px sur ordinateur ni sur téléphone, hors les colonnes du graphique
+du patrimoine (17 à 18, comme sur `main` ; leur tableau donne les mêmes liens) et une cible sur ordinateur de
+« Santé ». Sur `main`, 78 cibles sous 40 px sur « Charges » et 39 sur « Alertes ». Aucun débordement horizontal
+aux largeurs 360, 390, 768, 820, 1024, 1280 et 1440 ; aucun tableau empilé sans nom de colonne ; aucune violation
+axe-core ; aucune erreur JavaScript.
+
+**Comparaison des montants** (même base, `main` et branche, chaque page pour trois personnes) : aucun montant,
+état, avertissement ni lien disparu ; seuls ajouts, sur « Charges et abonnements » : les deux tuiles
+d'équivalents (déjà sommés par `Overview`) et la colonne « Payé sur douze mois » (déjà dans le détail sur
+`main`). Les pages de Bob et de Carol sont identiques en montants.
+
+**Écarts et limites.**
+
+- *Patrimoine sur téléphone* : 6,75 écrans pour un objectif de 6 (11,90 sur `main`). Restent dépliés les
+  avertissements de patrimoine incomplet et les deux tableaux de composition, obligatoires ; chaque ligne y garde
+  le nom de ses deux colonnes (valeur à la date, provenance).
+- *Charges sur ordinateur* : 2,12 écrans au lieu de 1,69, par les deux cartes de tête et les tuiles ; sous
+  l'objectif, plus court sur tablette et téléphone.
+- *Équivalents mensuels* : dits deux fois, dans les tuiles et dans le texte d'aide (constat mineur de la revue
+  qualité, laissé).
+- *Carte « Hausses de prix récentes »* : compte 90 jours depuis aujourd'hui, le `Detector` depuis sa dernière
+  détection ; entre deux détections, la carte et les alertes peuvent différer d'un jour à l'autre (contre-revue).
+
+**Tests.** Suite complète : 1 353 tests réussis après les corrections des revues. Nouveaux : `HealthLayoutTest` (5), `LoanLayoutTest` (3), `FoldedFormsTest` (2), trois tests dans
+`RecurringPagesTest` (ordre de tête, hausse de prix d'un autre membre jamais nommée, carte et alerte R-24 avec
+leurs bornes de 90 jours). Tests existants adaptés à la classe `compact` et aux nouveaux délimiteurs, sans
+affaiblissement. Revues indépendantes : finances (Opus High) et qualité et sécurité (Opus Medium), aucun
+bloquant, remarques corrigées ; contre-revue des seules corrections, aucun bloquant.
+
