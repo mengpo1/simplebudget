@@ -39,41 +39,44 @@
         Ce qui n'est pas connu n'est jamais compté pour zéro : il est listé comme manquant, et le total est dit incomplet.
     </p>
 
-    <section class="card">
-        <div class="row">
-            @if (count($scopes) > 1)
+    <div class="dash-head">
+        <h2>Patrimoine au {{ $date($day) }}</h2>
+        <details class="dash-choose" wire:ignore.self @if ($refused || ! $day->isSameDay($today)) open @endif>
+            <summary>{{ count($scopes) > 1 ? 'Périmètre et date' : 'Date' }}</summary>
+            <div class="row">
+                @if (count($scopes) > 1)
+                    <div>
+                        <label for="wealth-scope">Périmètre</label>
+                        <select id="wealth-scope" wire:model.live="scope">
+                            @foreach ($scopes as $value => $name)
+                                <option value="{{ $value }}" @selected($value === $chosen)>{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                @endif
                 <div>
-                    <label for="wealth-scope">Périmètre</label>
-                    <select id="wealth-scope" wire:model.live="scope">
-                        @foreach ($scopes as $value => $name)
-                            <option value="{{ $value }}" @selected($value === $chosen)>{{ $name }}</option>
-                        @endforeach
-                    </select>
+                    <label for="wealth-date">Date</label>
+                    <input id="wealth-date" type="date" wire:model.live="date" max="{{ $today->toDateString() }}">
                 </div>
-            @endif
-            <div>
-                <label for="wealth-date">Date</label>
-                <input id="wealth-date" type="date" wire:model.live="date" max="{{ $today->toDateString() }}">
             </div>
-        </div>
-        @if ($refused)
-            <p class="error" role="alert">Cette date n'est pas un jour passé ou d'aujourd'hui : le patrimoine est montré à aujourd'hui.</p>
+        </details>
+    </div>
+    @if ($refused)
+        <p class="error" role="alert">Cette date n'est pas un jour passé ou d'aujourd'hui : le patrimoine est montré à aujourd'hui.</p>
+    @endif
+    <p class="hint">
+        @if ($chosen === 'accessible')
+            Périmètre accessible : ce que vous voyez — vos comptes et vos actifs privés, et ce qui est commun à votre foyer.
+            C'est ce que vous voyez, pas ce que vous détenez juridiquement : aucune quote-part de propriété n'est calculée.
+        @elseif ($chosen === 'private')
+            Périmètre privé : vos comptes privés, vos actifs privés et les crédits de ces comptes.
+            @if (count($scopes) === 1) Vous n'appartenez à aucun foyer : il n'y a pas de patrimoine commun. @endif
+        @else
+            Périmètre commun : les comptes joints de votre foyer, ses actifs communs et les crédits de ces comptes.
+            Il est le même pour chaque membre du foyer, et rien de ce qui est privé à l'un d'eux n'y entre.
         @endif
-        <p class="hint">
-            @if ($chosen === 'accessible')
-                Périmètre accessible : ce que vous voyez — vos comptes et vos actifs privés, et ce qui est commun à votre foyer.
-                C'est ce que vous voyez, pas ce que vous détenez juridiquement : aucune quote-part de propriété n'est calculée.
-            @elseif ($chosen === 'private')
-                Périmètre privé : vos comptes privés, vos actifs privés et les crédits de ces comptes.
-                @if (count($scopes) === 1) Vous n'appartenez à aucun foyer : il n'y a pas de patrimoine commun. @endif
-            @else
-                Périmètre commun : les comptes joints de votre foyer, ses actifs communs et les crédits de ces comptes.
-                Il est le même pour chaque membre du foyer, et rien de ce qui est privé à l'un d'eux n'y entre.
-            @endif
-        </p>
-    </section>
+    </p>
 
-    <h2>Patrimoine au {{ $date($day) }}</h2>
 
     @if ($state['elements'] === [])
         <p class="card">Aucun compte, aucun actif et aucun crédit n'est suivi dans ce périmètre à cette date.</p>
@@ -94,7 +97,7 @@
         </div>
     @endif
 
-    <div class="tiles wide">
+    <div class="tiles wide trio">
         <div class="tile">
             <p class="label">Patrimoine brut</p>
             <p class="value">@include('livewire.partials.wealth-figure', ['what' => 'gross'])</p>
@@ -115,93 +118,98 @@
         </div>
     </div>
 
-    <section class="card">
-        <h2>Ce qui est possédé</h2>
-        @if (NetWorth::known($state, 'assets') === NetWorth::NONE)
-            <p class="hint">Aucun élément possédé dans ce périmètre à cette date.</p>
-        @else
-            <x-table class="plain" label="Ce qui est possédé">
-                <thead><tr><th>Classe, élément</th><th>D'où vient la valeur</th><th class="amount">Valeur au {{ $date($day) }}</th></tr></thead>
-                <tbody>
-                    @foreach (NetWorth::ASSETS as $class => $label)
-                        @continue(NetWorth::known($state, 'assets', [$class]) === NetWorth::NONE)
-                        <tr><th>{{ $label }}</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['of' => ['assets', [$class]]])</strong></td></tr>
-                        @foreach ($state['assets'][$class]['items'] as $item)
-                            <tr class="sub" wire:key="owned-{{ $item['kind'] }}-{{ $item['id'] }}">
-                                <td>{{ $item['name'] }}</td>
-                                <td>@include('livewire.partials.wealth-origin')</td>
-                                <td class="amount">{{ Money::format($item['cents']) }}</td>
-                            </tr>
+    <div class="side-by-side">
+        <section class="card">
+            <h2>Ce qui est possédé</h2>
+            @if (NetWorth::known($state, 'assets') === NetWorth::NONE)
+                <p class="hint">Aucun élément possédé dans ce périmètre à cette date.</p>
+            @else
+                <x-table class="plain compact" label="Ce qui est possédé">
+                    <thead><tr><th>Classe, élément</th><th>D'où vient la valeur</th><th class="amount">Valeur au {{ $date($day) }}</th></tr></thead>
+                    <tbody>
+                        @foreach (NetWorth::ASSETS as $class => $label)
+                            @continue(NetWorth::known($state, 'assets', [$class]) === NetWorth::NONE)
+                            <tr><th>{{ $label }}</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['of' => ['assets', [$class]]])</strong></td></tr>
+                            @foreach ($state['assets'][$class]['items'] as $item)
+                                <tr class="sub" wire:key="owned-{{ $item['kind'] }}-{{ $item['id'] }}">
+                                    <td class="lead">{{ $item['name'] }}</td>
+                                    <td>@include('livewire.partials.wealth-origin')</td>
+                                    <td class="amount">{{ Money::format($item['cents']) }}</td>
+                                </tr>
+                            @endforeach
+                            @foreach ($gaps($class) as $gap)
+                                <tr class="sub" wire:key="owned-unknown-{{ $gap['kind'] }}-{{ $gap['id'] }}">
+                                    <td class="lead">{{ $gap['name'] }}</td>
+                                    <td>{{ $gap['reason'] }}</td>
+                                    <td class="amount"><span class="unknown">{{ $gap['kind'] === 'account' ? 'inconnu' : 'inconnue' }}</span></td>
+                                </tr>
+                            @endforeach
                         @endforeach
-                        @foreach ($gaps($class) as $gap)
-                            <tr class="sub" wire:key="owned-unknown-{{ $gap['kind'] }}-{{ $gap['id'] }}">
-                                <td>{{ $gap['name'] }}</td>
-                                <td>{{ $gap['reason'] }}</td>
-                                <td class="amount"><span class="unknown">{{ $gap['kind'] === 'account' ? 'inconnu' : 'inconnue' }}</span></td>
-                            </tr>
-                        @endforeach
-                    @endforeach
-                    <tr><th>Patrimoine brut</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['what' => 'gross'])</strong></td></tr>
-                </tbody>
-            </x-table>
-        @endif
-    </section>
+                        <tr><th>Patrimoine brut</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['what' => 'gross'])</strong></td></tr>
+                    </tbody>
+                </x-table>
+            @endif
+        </section>
 
-    <section class="card">
-        <h2>Ce qui est dû</h2>
-        @if (NetWorth::known($state, 'liabilities') === NetWorth::NONE)
-            <p class="hint">Aucune dette connue dans ce périmètre à cette date : ni crédit en cours, ni découvert.</p>
-        @elseif (NetWorth::known($state, 'liabilities') === NetWorth::OPEN)
+        <section class="card">
+            <h2>Ce qui est dû</h2>
+            @if (NetWorth::known($state, 'liabilities') === NetWorth::NONE)
+                <p class="hint">Aucune dette connue dans ce périmètre à cette date : ni crédit en cours, ni découvert.</p>
+            @elseif (NetWorth::known($state, 'liabilities') === NetWorth::OPEN)
+                <p class="hint">
+                    Aucune dette connue dans ce périmètre à cette date : aucun crédit en cours, aucun découvert connu.
+                    Le solde d'un compte n'est pas connu : il peut être à découvert, et les dettes ne sont donc pas dites nulles.
+                </p>
+            @else
+                <x-table class="plain compact" label="Ce qui est dû">
+                    <thead><tr><th>Classe, élément</th><th>D'où vient la valeur</th><th class="amount">Dû au {{ $date($day) }}</th></tr></thead>
+                    <tbody>
+                        @foreach (NetWorth::DEBTS as $class => $label)
+                            {{-- A class nothing is part of is left out; the overdrafts stay, in words, while a balance that is not known may be one. --}}
+                            @continue(NetWorth::known($state, 'liabilities', [$class]) === NetWorth::NONE)
+                            <tr><th>{{ $label }}</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['of' => ['liabilities', [$class]]])</strong></td></tr>
+                            @foreach ($state['liabilities'][$class]['items'] as $item)
+                                <tr class="sub" wire:key="owed-{{ $item['kind'] }}-{{ $item['id'] }}">
+                                    <td>
+                                        @if ($item['kind'] === 'loan')
+                                            <a href="{{ route('loans', ['detail' => $item['id']]) }}">{{ $item['name'] }}</a>
+                                        @else
+                                            {{ $item['name'] }}
+                                        @endif
+                                    </td>
+                                    <td>@include('livewire.partials.wealth-origin')</td>
+                                    <td class="amount">{{ Money::format($item['cents']) }}</td>
+                                </tr>
+                            @endforeach
+                            @foreach ($gaps($class) as $gap)
+                                <tr class="sub" wire:key="owed-unknown-{{ $gap['kind'] }}-{{ $gap['id'] }}">
+                                    <td><a href="{{ route('loans', ['detail' => $gap['id']]) }}">{{ $gap['name'] }}</a></td>
+                                    <td>{{ $gap['reason'] }}</td>
+                                    <td class="amount"><span class="unknown">inconnu</span></td>
+                                </tr>
+                            @endforeach
+                        @endforeach
+                        <tr><th>Dettes</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['what' => 'debts'])</strong></td></tr>
+                    </tbody>
+                </x-table>
+            @endif
             <p class="hint">
-                Aucune dette connue dans ce périmètre à cette date : aucun crédit en cours, aucun découvert connu.
-                Le solde d'un compte n'est pas connu : il peut être à découvert, et les dettes ne sont donc pas dites nulles.
+                Un crédit est compté pour son capital restant dû retenu, tel que le détaille <a href="{{ route('loans') }}">Crédits</a> : il ne se saisit pas ici.
+                Un découvert est le solde négatif d'un compte : il est compté en dette, et n'est pas retranché une seconde fois de ce qui est possédé.
             </p>
-        @else
-            <x-table class="plain" label="Ce qui est dû">
-                <thead><tr><th>Classe, élément</th><th>D'où vient la valeur</th><th class="amount">Dû au {{ $date($day) }}</th></tr></thead>
-                <tbody>
-                    @foreach (NetWorth::DEBTS as $class => $label)
-                        {{-- A class nothing is part of is left out; the overdrafts stay, in words, while a balance that is not known may be one. --}}
-                        @continue(NetWorth::known($state, 'liabilities', [$class]) === NetWorth::NONE)
-                        <tr><th>{{ $label }}</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['of' => ['liabilities', [$class]]])</strong></td></tr>
-                        @foreach ($state['liabilities'][$class]['items'] as $item)
-                            <tr class="sub" wire:key="owed-{{ $item['kind'] }}-{{ $item['id'] }}">
-                                <td>
-                                    @if ($item['kind'] === 'loan')
-                                        <a href="{{ route('loans', ['detail' => $item['id']]) }}">{{ $item['name'] }}</a>
-                                    @else
-                                        {{ $item['name'] }}
-                                    @endif
-                                </td>
-                                <td>@include('livewire.partials.wealth-origin')</td>
-                                <td class="amount">{{ Money::format($item['cents']) }}</td>
-                            </tr>
-                        @endforeach
-                        @foreach ($gaps($class) as $gap)
-                            <tr class="sub" wire:key="owed-unknown-{{ $gap['kind'] }}-{{ $gap['id'] }}">
-                                <td><a href="{{ route('loans', ['detail' => $gap['id']]) }}">{{ $gap['name'] }}</a></td>
-                                <td>{{ $gap['reason'] }}</td>
-                                <td class="amount"><span class="unknown">inconnu</span></td>
-                            </tr>
-                        @endforeach
-                    @endforeach
-                    <tr><th>Dettes</th><td></td><td class="amount"><strong>@include('livewire.partials.wealth-figure', ['what' => 'debts'])</strong></td></tr>
-                </tbody>
-            </x-table>
-        @endif
-        <p class="hint">
-            Un crédit est compté pour son capital restant dû retenu, tel que le détaille <a href="{{ route('loans') }}">Crédits</a> : il ne se saisit pas ici.
-            Un découvert est le solde négatif d'un compte : il est compté en dette, et n'est pas retranché une seconde fois de ce qui est possédé.
-        </p>
-    </section>
+        </section>
+    </div>
 
     <section class="card">
         <h2>Actifs hors comptes bancaires</h2>
+        <details class="more-text">
+            <summary>Comment leur valeur est suivie</summary>
         <p class="hint">
             Placements financiers, assurance-vie, portefeuilles de titres, immobilier, autres biens : leur valeur est celle que vous saisissez, à la date que vous indiquez.
             Rien n'est coté ni revalorisé automatiquement, et chaque valeur est montrée avec la date de sa valorisation.
             Une valorisation ne crée aucune opération : un changement de valeur n'est ni un revenu, ni une dépense.
         </p>
+        </details>
 
         @if ($editing === '')
             <p><button type="button" wire:click="startCreating">Ajouter un actif</button></p>
@@ -253,20 +261,20 @@
         @if ($assets->isEmpty())
             <p class="hint">Aucun actif hors compte bancaire n'est suivi dans ce périmètre.</p>
         @else
-            <x-table class="plain" label="Actifs suivis">
+            <x-table class="plain compact" label="Actifs suivis">
                 <thead><tr><th>Actif</th><th>Nature</th><th>Appartenance</th><th>Suivi</th><th class="amount">Valeur au {{ $date($day) }}</th><th>Actions</th></tr></thead>
                 <tbody>
                     @foreach ($assets as $asset)
                         @php($valued = $asset->valuationOn($day->toDateString()))
                         <tr wire:key="asset-{{ $asset->id }}">
-                            <td>{{ $asset->name }}</td>
+                            <td class="lead">{{ $asset->name }}</td>
                             <td>{{ $asset->type->label() }}</td>
                             <td>{{ $asset->isCommon() ? 'Commun au foyer' : 'Privé' }}</td>
                             <td>
                                 depuis le {{ $date($asset->followed_from) }}
                                 @if ($asset->isArchived()) <br><span class="hint">archivé à partir du {{ $date($asset->ended_on) }}</span> @endif
                             </td>
-                            <td class="amount">
+                            <td class="amount key">
                                 @if (! $asset->isHeldOn($day->toDateString()))
                                     <span class="unknown">hors patrimoine à cette date</span>
                                 @elseif ($valued === null)
@@ -366,6 +374,8 @@
     <section class="card">
         <h2>Évolution</h2>
         @php([$before, $after] = [$evolution['first'], $evolution['second']])
+        <details class="more-text" wire:ignore.self @if ($this->reference !== '') open @endif>
+            <summary>Comparer avec une autre date</summary>
         <div class="row">
             <div>
                 <label for="wealth-reference">Comparer avec le</label>
@@ -377,6 +387,7 @@
             Une variation est la différence entre deux états : elle mêle ce qui a été versé, retiré ou remboursé et les changements de valeur saisis.
             Un changement de valeur n'est ni un revenu, ni une dépense, et aucune performance n'est calculée.
         </p>
+        </details>
         @if (! $evolution['comparable'])
             <div class="notice" role="status">
                 <strong>Ces deux dates ne sont pas directement comparables.</strong>
@@ -395,69 +406,79 @@
                 @endif
             </div>
         @endif
-        <x-table class="plain" label="Évolution du patrimoine">
-            <thead><tr><th><span class="sr">Élément</span></th><th class="amount">Au {{ $date($before['day']) }}</th><th class="amount">Au {{ $date($after['day']) }}</th><th class="amount">Variation</th></tr></thead>
-            <tbody>
-                @foreach ($compared as $what => $line)
-                    @php($row = $evolution['rows'][$what])
-                    <tr @class(['sub' => in_array($what, ['overdraft', 'loan'], true)])>
-                        @if ($line['sum']) <th>{{ $line['label'] }}</th> @else <td>{{ $line['label'] }}</td> @endif
-                        {{-- Each sum as the tiles say it: a figure, said incomplete when it is, or the words for what is no figure — and then no change is given. --}}
-                        <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $before])</td>
-                        <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $after])</td>
-                        <td class="amount">@if ($row['change'] === null) <span class="unknown">—</span> @else {{ $signed($row['change']) }} @endif</td>
-                    </tr>
-                @endforeach
-            </tbody>
-        </x-table>
-
-        <h3>Patrimoine net à la fin de chaque mois</h3>
-        @include('livewire.partials.columns', [
-            'name' => 'Patrimoine net à la fin de chaque mois',
-            'columns' => array_map(fn (array $point) => [
-                'label' => $point['day']->locale('fr')->translatedFormat('M'),
-                'year' => $point['day']->format('Y'),
-                // A net wealth that is no figure has no column: neither zero, nor the sum of one side alone.
-                'amount' => NetWorth::figure($point, 'net') ?? 0,
-                'soft' => NetWorth::known($point, 'net') === NetWorth::PARTIAL,
-                'href' => route('wealth', $here(['date' => $point['day']->toDateString()])),
-                'title' => 'Patrimoine net au '.$date($point['day']).' : '.$said($point),
-            ], $history['months']),
-        ])
-        @if (collect($history['months'])->contains(fn (array $point) => NetWorth::known($point, 'net') === NetWorth::PARTIAL))
-            <p class="legend"><span><span class="swatch soft"></span>Patrimoine incomplet à cette date : somme des seuls éléments connus</span></p>
-        @endif
-        @if (collect($history['months'])->contains(fn (array $point) => NetWorth::known($point, 'net') === NetWorth::UNKNOWN))
-            <p class="hint">Sans colonne : le patrimoine net de cette date est inconnu — il n'est ni nul, ni chiffré.</p>
-        @endif
-        <x-table class="plain" label="Patrimoine net à la fin de chaque mois">
-            <thead><tr><th>Date</th><th class="amount">Patrimoine brut</th><th class="amount">Dettes</th><th class="amount">Patrimoine net</th></tr></thead>
-            <tbody>
-                @foreach ($history['months'] as $point)
-                    <tr>
-                        <td><a href="{{ route('wealth', $here(['date' => $point['day']->toDateString()])) }}">{{ $date($point['day']) }}</a></td>
-                        @foreach (['gross', 'debts', 'net'] as $what)
-                            <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $point])</td>
+        <div class="side-by-side">
+            <div>
+                <x-table class="plain compact" label="Évolution du patrimoine">
+                    <thead><tr><th><span class="sr">Élément</span></th><th class="amount">Au {{ $date($before['day']) }}</th><th class="amount">Au {{ $date($after['day']) }}</th><th class="amount">Variation</th></tr></thead>
+                    <tbody>
+                        @foreach ($compared as $what => $line)
+                            @php($row = $evolution['rows'][$what])
+                            <tr @class(['sub' => in_array($what, ['overdraft', 'loan'], true)])>
+                                @if ($line['sum']) <th>{{ $line['label'] }}</th> @else <td>{{ $line['label'] }}</td> @endif
+                                {{-- Each sum as the tiles say it: a figure, said incomplete when it is, or the words for what is no figure — and then no change is given. --}}
+                                <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $before])</td>
+                                <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $after])</td>
+                                <td class="amount">@if ($row['change'] === null) <span class="unknown">—</span> @else {{ $signed($row['change']) }} @endif</td>
+                            </tr>
                         @endforeach
-                    </tr>
-                @endforeach
-            </tbody>
-        </x-table>
-
-        <h3>Patrimoine à la fin de chaque année</h3>
-        <x-table class="plain" label="Patrimoine à la fin de chaque année">
-            <thead><tr><th>Date</th><th class="amount">Patrimoine brut</th><th class="amount">Dettes</th><th class="amount">Patrimoine net</th></tr></thead>
-            <tbody>
-                @foreach ($history['years'] as $point)
-                    <tr>
-                        <td><a href="{{ route('wealth', $here(['date' => $point['day']->toDateString()])) }}">{{ $date($point['day']) }}</a></td>
-                        @foreach (['gross', 'debts', 'net'] as $what)
-                            <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $point])</td>
+                    </tbody>
+                </x-table>
+            </div>
+            <div>
+                <h3>Patrimoine net à la fin de chaque mois</h3>
+                @include('livewire.partials.columns', [
+                    'name' => 'Patrimoine net à la fin de chaque mois',
+                    'columns' => array_map(fn (array $point) => [
+                        'label' => $point['day']->locale('fr')->translatedFormat('M'),
+                        'year' => $point['day']->format('Y'),
+                        // A net wealth that is no figure has no column: neither zero, nor the sum of one side alone.
+                        'amount' => NetWorth::figure($point, 'net') ?? 0,
+                        'soft' => NetWorth::known($point, 'net') === NetWorth::PARTIAL,
+                        'href' => route('wealth', $here(['date' => $point['day']->toDateString()])),
+                        'title' => 'Patrimoine net au '.$date($point['day']).' : '.$said($point),
+                    ], $history['months']),
+                ])
+                @if (collect($history['months'])->contains(fn (array $point) => NetWorth::known($point, 'net') === NetWorth::PARTIAL))
+                    <p class="legend"><span><span class="swatch soft"></span>Patrimoine incomplet à cette date : somme des seuls éléments connus</span></p>
+                @endif
+                @if (collect($history['months'])->contains(fn (array $point) => NetWorth::known($point, 'net') === NetWorth::UNKNOWN))
+                    <p class="hint">Sans colonne : le patrimoine net de cette date est inconnu — il n'est ni nul, ni chiffré.</p>
+                @endif
+                <details class="more-text" wire:ignore.self>
+                    <summary>Voir les chiffres de chaque mois</summary>
+                <x-table class="plain compact" label="Patrimoine net à la fin de chaque mois">
+                    <thead><tr><th>Date</th><th class="amount">Patrimoine brut</th><th class="amount">Dettes</th><th class="amount">Patrimoine net</th></tr></thead>
+                    <tbody>
+                        @foreach ($history['months'] as $point)
+                            <tr>
+                                <td><a href="{{ route('wealth', $here(['date' => $point['day']->toDateString()])) }}">{{ $date($point['day']) }}</a></td>
+                                @foreach (['gross', 'debts', 'net'] as $what)
+                                    <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $point])</td>
+                                @endforeach
+                            </tr>
                         @endforeach
-                    </tr>
-                @endforeach
-            </tbody>
-        </x-table>
+                    </tbody>
+                </x-table>
+                </details>
+            </div>
+        </div>
+
+        <details class="more-text" wire:ignore.self>
+            <summary>Patrimoine à la fin de chaque année</summary>
+            <x-table class="plain compact" label="Patrimoine à la fin de chaque année">
+                <thead><tr><th>Date</th><th class="amount">Patrimoine brut</th><th class="amount">Dettes</th><th class="amount">Patrimoine net</th></tr></thead>
+                <tbody>
+                    @foreach ($history['years'] as $point)
+                        <tr>
+                            <td><a href="{{ route('wealth', $here(['date' => $point['day']->toDateString()])) }}">{{ $date($point['day']) }}</a></td>
+                            @foreach (['gross', 'debts', 'net'] as $what)
+                                <td class="amount">@include('livewire.partials.wealth-figure', ['state' => $point])</td>
+                            @endforeach
+                        </tr>
+                    @endforeach
+                </tbody>
+            </x-table>
+        </details>
         <p class="hint">Chaque point est recalculé à sa date, à partir du registre, des valorisations et des crédits tels qu'ils sont connus aujourd'hui : aucun instantané n'est conservé.</p>
     </section>
 
@@ -470,7 +491,7 @@
                 Les comptes d'épargne de ce périmètre, déjà comptés plus haut dans la classe « Épargne » : rien n'est ajouté ici.
                 Un virement vers l'épargne reste un virement — ni une dépense, ni un revenu.
             </p>
-            <x-table class="plain" label="Épargne">
+            <x-table class="plain compact" label="Épargne">
                 <thead><tr><th>Compte d'épargne</th><th class="amount">Solde au {{ $date($day) }}</th></tr></thead>
                 <tbody>
                     @foreach ($savings['accounts'] as $entry)
@@ -490,6 +511,8 @@
                 </tbody>
             </x-table>
 
+            <details class="more-text" wire:ignore.self>
+                <summary>Mouvements de l'épargne, année par année</summary>
             @foreach ($savings['years'] as $year)
                 <h3>Mouvements de l'épargne du {{ $date($year['from']) }} au {{ $date($year['to']) }}</h3>
                 <x-table class="plain" :label="'Mouvements de l’épargne du '.$date($year['from']).' au '.$date($year['to'])">
@@ -519,7 +542,10 @@
                 Versements + retraits + intérêts + ajustements = variation du solde, dès que le solde est connu au début et à la fin ; aucun taux n'est calculé.
             </p>
 
-            <h3>Épargne à la fin de chaque mois</h3>
+            </details>
+
+            <details class="more-text" wire:ignore.self>
+                <summary>Épargne à la fin de chaque mois</summary>
             @include('livewire.partials.columns', [
                 'name' => 'Total de l\'épargne à la fin de chaque mois',
                 'columns' => array_map(fn (array $point) => [
@@ -548,6 +574,7 @@
                         @endforeach
                     </tbody>
                 </x-table>
+            </details>
             </details>
         @endif
     </section>

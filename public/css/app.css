@@ -740,6 +740,12 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
 .waits > li:first-child { border-top: 0; }
 .waits > li > span { flex: 1 1 18rem; }
 .waits button { margin: 0; }
+/* Two cards side by side on a wide screen: what is owned and what is owed. */
+@media (min-width: 1280px) {
+  .side-by-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+  .side-by-side > .card { margin: 0; }
+}
+.side-by-side { margin: var(--s4) 0; }
 /* Two figures side by side, on a phone too. */
 .tiles.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--s2) 0; }
 /* The rest of a long list, on demand. */
@@ -753,8 +759,11 @@ button.show-all { margin: var(--s3) 0 0; }
   .labelled.compact > * > tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); padding: var(--s3); }
   .labelled.compact > * > tr > td { display: block; padding: 0; }
   .labelled.compact > * > tr > td::before { display: inline; float: none; width: auto; margin: 0 var(--s1) 0 0; line-height: inherit; }
-  .labelled.compact > * > tr > td.lead { flex: 1 1 60%; order: -2; font-weight: 600; }
-  .labelled.compact > * > tr > td.lead::before { content: none; }
+  .labelled.compact > * > tr > td.lead, .labelled.compact > * > tr.sub > td:first-child, .labelled.compact > * > tr > th:first-child { flex: 1 1 60%; order: -2; padding: 0; font-weight: 600; }
+  .labelled.compact > * > tr > td.lead::before, .labelled.compact > * > tr.sub > td:first-child::before { content: none; }
+  .labelled.compact > * > tr:is(.sub, :has(> th:first-child)) > td.amount:last-child { order: -1; }
+  .labelled.compact > * > tr:is(.sub, :has(> th:first-child)) > td.amount:last-child::before { content: none; }
+  .labelled.compact > * > tr > td:empty { display: none; }
   .labelled.compact > * > tr > td.key { order: -1; font-weight: 650; }
   .labelled.compact > * > tr > td.whole, .labelled.compact > * > tr > td.actions, .labelled.compact > * > tr > td[colspan] { flex-basis: 100%; }
   .labelled.compact > * > tr > td.whole::before { display: block; }
@@ -763,5 +772,8 @@ button.show-all { margin: var(--s3) 0 0; }
   .labelled.compact > * > tr > td.lead .hint { font-weight: 400; }
   .labelled.compact > * > tr > td.amount { text-align: left; }
   .tiles.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tiles.pair .value { font-size: var(--fs-lg); }
+  .tiles.pair .value, .tiles.trio .value { font-size: var(--fs-lg); }
+  .tiles.trio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles.trio > .tile:last-child { grid-column: 1 / -1; }
+  .tiles.trio .hint { font-size: var(--fs-xs); }
 }

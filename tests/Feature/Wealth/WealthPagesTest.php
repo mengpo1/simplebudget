@@ -237,7 +237,7 @@ class WealthPagesTest extends WealthCase
             ->assertDontSee('Non calculé')->assertDontSee('ni crédit en cours, ni découvert')->assertDontSee('<strong>'.$this->euros('0,00'), false);
         $this->assertSame(['inconnu', 'aucune dette connue', 'inconnu'], $this->tiles($early));
         // Nothing of that day is a figure: neither in the tiles, nor in what is owned, nor in what is owed.
-        $this->assertStringNotContainsString('€', Str::between($early->html(), '<div class="tiles wide">', '<h2>Actifs hors comptes bancaires</h2>'));
+        $this->assertStringNotContainsString('€', Str::between($early->html(), '<div class="tiles wide trio">', '<h2>Actifs hors comptes bancaires</h2>'));
 
         // The home page says it too, and counts nothing for zero.
         $this->home($this->alice)
