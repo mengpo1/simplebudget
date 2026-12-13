@@ -654,6 +654,29 @@ class SynthesisPagesTest extends TestCase
         $this->assertStringNotContainsString('incomplète', Str::between($march->html(), 'Dépenses effectuées', 'par rapport à mars 2025'));
     }
 
+    public function test_a_gap_too_large_to_be_exact_is_not_given_and_breaks_no_page(): void
+    {
+        // 47 incomes at the largest amount a form accepts in February 2026, 47 taken back in January: each month stays a
+        // whole number of cents (47 × 999 999 999 999 999,99 = 46 999 999 999 999 999,53), their gap does not.
+        $lines = Transaction::factory()->on($this->checking)->count(47)->create(['booked_on' => '2026-02-05', 'amount_cents' => 99999999999999999, 'label' => 'Opmax'])
+            ->concat(Transaction::factory()->on($this->checking)->count(47)->create(['booked_on' => '2026-01-05', 'amount_cents' => -99999999999999999, 'label' => 'Opmax']));
+        Transaction::query()->whereKey($lines->modelKeys())->update(['category_id' => $this->common('work.salary')->id, 'category_source' => 'manual']);
+        $this->assertGreaterThan(PHP_INT_MAX, 2 * 4699999999999999953);
+
+        // February: 46 999 999 999 999 999,53 + 2 000,00 received. Beside January, no gap and no variation; beside
+        // February 2025, which received nothing, the gap is the whole amount, without a percentage.
+        $this->dashboard($this->alice, ['periode' => '2026-02'])
+            ->assertSeeInOrder([
+                'Revenus encaissés', $this->euros('47 000 000 000 001 999,53'),
+                '— par rapport à janv. 2026 (-'.$this->euros('46 999 999 999 999 999,53').')',
+                '+'.$this->euros('47 000 000 000 001 999,53').' par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète',
+                'Dépenses effectuées',
+            ]);
+        $this->actingAs($this->alice)->get('/?periode=2026-02')->assertOk();
+        // Bob sees none of it.
+        $this->dashboard($this->bob, ['periode' => '2026-02'])->assertDontSee('999'."\u{202F}".'999')->assertDontSee('— par rapport à');
+    }
+
     public function test_the_gaps_of_a_finished_month_are_those_of_the_analyses(): void
     {
         // A salary taken back in January 2026 (-30,00 of income) and, in April 2026, as much received and spent as in March:

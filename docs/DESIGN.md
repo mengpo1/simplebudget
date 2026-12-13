@@ -1613,6 +1613,17 @@ de ces corrections ; `main` a été intégré par une fusion normale après la P
   sans retirer d'information obligatoire ni changer les règles de confidentialité ; l'avis n'est pas modifié
   dans UX-04.
 
+- *Contre-revue indépendante des corrections* (qualité et sécurité, limitée au commit `af0fee8`) : aucun constat
+  important ; attendus des tests recalculés à la main, tous justes ; aucune assertion retirée ni affaiblie ;
+  aucune lecture nouvelle. Mineur 1 — un écart en euros hors des nombres entiers (par exemple 47 revenus au
+  montant maximal saisissable en février et 47 retirés en janvier) devenait un nombre flottant et faisait échouer
+  l'accueil : corrigé par `Analysis::gap()`, qui ne donne pas d'écart hors des entiers (« — »), et dont
+  `Analysis::variation()` se sert désormais — elle échouait elle aussi dans ce cas, protection de R-21
+  complétée sans changer aucun résultat représentable ; tests unitaires et de page ajoutés. Mineur 2 — le
+  manuel rangeait tous les suivis parmi les montants des comptes cochés, alors que le patrimoine net et la
+  quote-part du foyer ne les suivent pas : corrigé (manuel et R-20). Remarques : formulation des écarts dans
+  R-20 précisée ; compte rendu de la contre-revue ajouté ici ; signe « + » propre à l'accueil, conforme au mandat.
+
 **Écarts aux objectifs du mandat** (acceptés par le porteur le 2026-12-13).
 
 - *Téléphone* : deux des cinq indicateurs au premier écran, pas cinq ; premier chiffre à 0,55–0,66 écran.
@@ -1631,6 +1642,11 @@ de ces corrections ; `main` a été intégré par une fusion normale après la P
 - « À traiter » n'est pas affiché pendant la saisie d'une période personnalisée (M-7, ci-dessus).
 - Quand des comptes sont cochés, le reste à vivre et « À traiter » peuvent donner deux nombres différents de
   récurrences proposées : voulu (C01), et dit à l'écran.
+- *Défaut antérieur au lot, constaté pendant la contre-revue, non corrigé* : quand deux mois des comptes lus
+  s'écartent de plus d'environ 92 millions de milliards d'euros (au moins 47 lignes au montant maximal de
+  chaque côté), les colonnes mensuelles (`partials/columns.blade.php`, graphique de l'accueil et évolution des
+  analyses) et les cellules « Écart » des analyses sortent des nombres entiers et la page échoue. L'écart et la
+  variation de l'accueil sont protégés ; le reste est inscrit dans les éléments reportés (`ROADMAP.md`).
 - Sur un téléphone plus étroit que 390 px, la cible d'un mois du graphique fait moins de 24 px de large ;
   le tableau « Voir les chiffres » donne les mêmes liens.
 - Mesures faites avec Chromium seul ; nombres de requêtes mesurés sur une base de test, non sur la base

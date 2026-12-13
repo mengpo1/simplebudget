@@ -66,8 +66,8 @@
                 // A definition behind a « ? »: a summary that opens by HTML alone, named for those who do not see it.
                 $help = fn (string $name, string $text): string => '<details class="help"><summary aria-label="Définition : '.e($name).'">?</summary><p>'.e($text).'</p></details>';
                 // What a month that is over says beside another one (R-21), as the analyses do: the signed gap in euros, the
-                // variation when the other one is not zero — never a made-up percentage —, the other month and its amount.
-                $versus = fn (array $other, string $what): string => e(($other[$what.'Gap'] > 0 ? '+' : '').Money::format($other[$what.'Gap']))
+                // variation when the other one is not zero — never a made-up percentage, nor a gap too large to be exact —, the other month and its amount.
+                $versus = fn (array $other, string $what): string => e($other[$what.'Gap'] === null ? '—' : ($other[$what.'Gap'] > 0 ? '+' : '').Money::format($other[$what.'Gap']))
                     .($other[$what.'Change'] === null ? '' : ' ('.e(Analysis::percent($other[$what.'Change'])).')').' par rapport à '.e($other['period']->from->locale('fr')->translatedFormat('M Y')).' ('.e(Money::format($other[$what])).')'.($other['incomplete'] ? ' — période incomplète' : '');
             @endphp
 

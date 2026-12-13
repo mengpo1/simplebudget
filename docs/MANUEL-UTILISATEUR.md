@@ -414,7 +414,7 @@ le dit et renvoie à « comparer dans les analyses ».
 virements supposés, imports à terminer, dépenses récurrentes proposées, remboursements de santé à rattacher.
 Chacun compte ce que sa page liste : tous les comptes que vous voyez, quels que soient les comptes cochés.
 Les comptes cochés ne valent que pour les montants de l'accueil — indicateurs, écarts, graphique, catégories,
-suivis — et pour le nombre de récurrences proposées affiché sous le reste à vivre ; l'écran le rappelle dès que
+suivis, sauf le patrimoine net et la quote-part du foyer, qui le disent — et pour le nombre de récurrences proposées affiché sous le reste à vivre ; l'écran le rappelle dès que
 des comptes sont cochés. La cloche des alertes compte, elle aussi, sur tous les comptes que vous voyez.
 
 **Exemple (inventé).** En mars, Alice a un compte courant et un livret non retenu comme disponible.

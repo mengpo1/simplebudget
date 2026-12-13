@@ -279,13 +279,28 @@ final class Analysis
     }
 
     /**
+     * The second amount minus the first, in cents (R-21). Not given when it leaves the range of
+     * integers, where PHP would make it an inexact float: no figure is better than a wrong one.
+     */
+    public static function gap(int $first, int $second): ?int
+    {
+        $gap = $second - $first;
+
+        return is_int($gap) ? $gap : null;
+    }
+
+    /**
      * The change from one amount to another, in tenths of a percent of the absolute value of the
      * first, rounded half away from zero. Not computed when the first is zero: no percentage is
      * made up (R-21).
      */
     public static function variation(int $first, int $second): ?int
     {
-        $tenths = self::share(abs($second - $first), abs($first));
+        $gap = self::gap($first, $second);
+        if ($gap === null || $gap === PHP_INT_MIN || $first === PHP_INT_MIN) {
+            return null;
+        }
+        $tenths = self::share(abs($gap), abs($first));
 
         return $tenths === null ? null : ($second < $first ? -$tenths : $tenths);
     }
