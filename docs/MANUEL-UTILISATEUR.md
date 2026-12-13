@@ -401,15 +401,21 @@ puis un sur téléphone. Le bouton « ? » à côté de chaque nom ouvre sa déf
 
 Le solde des flux, les liquidités et le reste à vivre répondent à trois questions : ils restent séparés.
 
-**Écarts.** Pour un mois terminé seulement, sous les revenus et sous les dépenses, l'écart en pourcentage
-« par rapport à » le mois précédent et au même mois un an plus tôt est donné avec le montant de ce mois-là, et
-suivi de « — période incomplète » quand les données de ce mois de référence le sont. Un écart depuis 0 n'est
-pas calculé : un tiret « — ». Pendant le mois en cours, ou pour une année ou une période personnalisée, aucun
-écart n'est donné : une phrase le dit et renvoie à « comparer dans les analyses » (section 9).
+**Écarts.** Pour un mois terminé seulement, sous les revenus et sous les dépenses (remboursements déduits),
+une ligne compare le mois au mois précédent, une autre au même mois un an plus tôt : l'écart en euros (le mois
+affiché moins l'autre, avec son signe), puis la variation en pourcentage entre parenthèses, « par rapport à » ce
+mois-là et son montant, suivi de « — période incomplète » quand les données de ce mois de référence le sont.
+Par exemple : « +760,50 € (+1521,0 %) par rapport à févr. 2025 (50,00 €) ». Ce sont les chiffres des analyses
+(section 9). Quand l'autre mois vaut 0, seul l'écart en euros est donné : aucun pourcentage n'est inventé.
+Pendant le mois en cours, ou pour une année ou une période personnalisée, aucun écart n'est donné : une phrase
+le dit et renvoie à « comparer dans les analyses ».
 
 **À traiter.** Six nombres, chacun un lien vers sa page : opérations à catégoriser, alertes ouvertes,
 virements supposés, imports à terminer, dépenses récurrentes proposées, remboursements de santé à rattacher.
 Chacun compte ce que sa page liste : tous les comptes que vous voyez, quels que soient les comptes cochés.
+Les comptes cochés ne valent que pour les montants de l'accueil — indicateurs, écarts, graphique, catégories,
+suivis — et pour le nombre de récurrences proposées affiché sous le reste à vivre ; l'écran le rappelle dès que
+des comptes sont cochés. La cloche des alertes compte, elle aussi, sur tous les comptes que vous voyez.
 
 **Exemple (inventé).** En mars, Alice a un compte courant et un livret non retenu comme disponible.
 

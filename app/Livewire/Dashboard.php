@@ -161,7 +161,7 @@ class Dashboard extends Component
      * @param  iterable<Account>|null  $accounts
      * @param  array{income: int, expense: int}  $totals
      * @param  list<array{0: string, 1: ?string}>  $starts  Analysis::dataStarts() of these accounts
-     * @return list<array{period: Period, income: int, expense: int, incomeChange: ?int, expenseChange: ?int, incomplete: bool}>
+     * @return list<array{period: Period, income: int, expense: int, incomeGap: int, expenseGap: int, incomeChange: ?int, expenseChange: ?int, incomplete: bool}>
      */
     private function compared(Period $period, ?iterable $accounts, CarbonImmutable $today, array $totals, array $starts): array
     {
@@ -177,6 +177,9 @@ class Dashboard extends Component
                 'income' => $sums['income'],
                 // Amounts spent, as everywhere in the syntheses: positive, refunds deducted.
                 'expense' => -$sums['expense'],
+                // As in the analyses: the period studied minus the reference, in cents, then the variation from the reference.
+                'incomeGap' => $totals['income'] - $sums['income'],
+                'expenseGap' => -$totals['expense'] + $sums['expense'],
                 'incomeChange' => Analysis::variation($sums['income'], $totals['income']),
                 'expenseChange' => Analysis::variation(-$sums['expense'], -$totals['expense']),
                 'incomplete' => Analysis::gaps($reference, $accounts, $today, $starts) !== [],

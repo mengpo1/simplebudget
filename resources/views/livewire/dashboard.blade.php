@@ -65,8 +65,10 @@
             @php
                 // A definition behind a « ? »: a summary that opens by HTML alone, named for those who do not see it.
                 $help = fn (string $name, string $text): string => '<details class="help"><summary aria-label="Définition : '.e($name).'">?</summary><p>'.e($text).'</p></details>';
-                // What a month that is over says beside another one (R-21): the variation from the other, and its amount.
-                $versus = fn (array $other, string $what, string $change): string => e(Analysis::percent($other[$change])).' par rapport à '.e($other['period']->from->locale('fr')->translatedFormat('M Y')).' ('.e(Money::format($other[$what])).')'.($other['incomplete'] ? ' — période incomplète' : '');
+                // What a month that is over says beside another one (R-21), as the analyses do: the signed gap in euros, the
+                // variation when the other one is not zero — never a made-up percentage —, the other month and its amount.
+                $versus = fn (array $other, string $what): string => e(($other[$what.'Gap'] > 0 ? '+' : '').Money::format($other[$what.'Gap']))
+                    .($other[$what.'Change'] === null ? '' : ' ('.e(Analysis::percent($other[$what.'Change'])).')').' par rapport à '.e($other['period']->from->locale('fr')->translatedFormat('M Y')).' ('.e(Money::format($other[$what])).')'.($other['incomplete'] ? ' — période incomplète' : '');
             @endphp
 
             <div class="tiles five">
@@ -74,7 +76,7 @@
                     <div class="label">Revenus encaissés {!! $help('Revenus encaissés', 'Les sommes reçues, classées en revenus, sur les comptes et la période choisis. Un remboursement n\'en est pas un : il diminue les dépenses. Un virement entre vos comptes n\'en est pas un non plus.') !!}</div>
                     <p class="value">{{ Money::format($totals['income']) }}</p>
                     @foreach ($compared as $other)
-                        <p class="hint">{!! $versus($other, 'income', 'incomeChange') !!}</p>
+                        <p class="hint">{!! $versus($other, 'income') !!}</p>
                     @endforeach
                     <p class="hint"><a href="{{ route('transactions', $filters + ['type' => 'income']) }}">Voir les opérations</a></p>
                 </div>
@@ -82,7 +84,7 @@
                     <div class="label">Dépenses effectuées {!! $help('Dépenses effectuées', 'Les sommes payées, classées en dépenses, sur les comptes et la période choisis, remboursements déduits. Un virement vers un autre de vos comptes n\'en est pas une.') !!}</div>
                     <p class="value">{{ Money::format(-$totals['expense']) }}</p>
                     @foreach ($compared as $other)
-                        <p class="hint">{!! $versus($other, 'expense', 'expenseChange') !!}</p>
+                        <p class="hint">{!! $versus($other, 'expense') !!}</p>
                     @endforeach
                     <p class="hint">Remboursements déduits. <a href="{{ route('transactions', $filters + ['type' => 'expense']) }}">Voir les opérations</a></p>
                 </div>
@@ -111,7 +113,7 @@
                         </p>
                     @endif
                     @if ($pending > 0)
-                        <p class="hint"><a href="{{ route('recurrences') }}">{{ $pending }} dépense(s) récurrente(s) détectée(s)</a> attendent votre décision : elles ne comptent pas tant qu'elles ne sont pas confirmées.</p>
+                        <p class="hint"><a href="{{ route('recurrences') }}">{{ $pending }} dépense(s) récurrente(s) détectée(s)</a>{{ $chosen !== null ? ' sur les comptes cochés' : '' }} attendent votre décision : elles ne comptent pas tant qu'elles ne sont pas confirmées.</p>
                     @endif
                 </div>
                 <div class="tile">
@@ -156,7 +158,7 @@
                             <li><a href="{{ $address }}"><span @class(['count', 'hot' => $count > 0])>{{ $count }}</span>{{ $name }}</a></li>
                         @endforeach
                     </ul>
-                    <p class="hint">Sur tous les comptes que vous voyez, comme les pages où mènent ces liens{{ $chosen !== null ? ', quels que soient les comptes cochés' : '' }}.</p>
+                    <p class="hint">Sur tous les comptes que vous voyez, comme les pages où mènent ces liens{{ $chosen !== null ? ', quels que soient les comptes cochés : ceux-ci ne valent que pour les montants' : '' }}.</p>
                 </section>
 
                 <section class="card">

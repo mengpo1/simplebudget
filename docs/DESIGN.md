@@ -1582,7 +1582,38 @@ tests existants touchés par le nouvel ordre ont été réordonnées ou renforc�
   les objectifs du §7.3 et les critères du mandat se mesurent sur l'accueil par défaut, où « À traiter » est
   toujours affiché ; le §3 ne prévoit pas cet état ; aucun objectif validé n'est donc touché.
 
-**Écarts aux objectifs du mandat.**
+**Corrections finales (mandat du porteur du 2026-12-13, UX04-C01 à C03).** AD-035 est validée sous réserve
+de ces corrections ; `main` a été intégré par une fusion normale après la PR nº 18 (limite du job `checks` à
+30 minutes), et la modification de la CI ne figure plus dans la différence propre à UX-04.
+
+- *C01, périmètre des compteurs.* Comportement validé : les six compteurs « À traiter », la cloche et
+  « Alertes ouvertes » portent sur tous les comptes visibles, chacun égal à l'écran où il mène ; les indicateurs
+  financiers, le nombre de récurrences proposées du reste à vivre compris, sur les comptes choisis. R-20 le dit
+  désormais (`FINANCE.md`). Quand des comptes sont cochés, l'écran le rappelle : « …, quels que soient les
+  comptes cochés : ceux-ci ne valent que pour les montants » sous « À traiter », et « N dépense(s)
+  récurrente(s) détectée(s) sur les comptes cochés » sous le reste à vivre. Aucune règle de confidentialité,
+  de détection ni de calcul n'est modifiée.
+- *C02, écarts en euros.* Pour un mois terminé, chaque ligne de comparaison des revenus et des dépenses dit
+  l'écart signé en euros, la variation entre parenthèses quand elle est calculable, le mois de référence et son
+  montant, et « — période incomplète » s'il y a lieu : « -2 050,18 € (-25,4 %) par rapport à oct. 2026
+  (8 080,10 €) ». Calculs et conventions des analyses (R-21) : écart = mois affiché − référence, en centimes ;
+  variation par `Analysis::variation` (rapportée à la valeur absolue de la référence, non calculée depuis zéro ni
+  au-delà de la limite des entiers) ; dépenses remboursements déduits. Aucun écart pour le mois en cours. Tests à
+  attendus calculés à la main : écarts positifs, négatifs et nuls, référence nulle (pas de pourcentage), revenu
+  négatif en référence (variation de +6766,7 %, comme dans les analyses), remboursements, référence incomplète,
+  compte joint seul, Bob sans les montants d'Alice, concordance avec les analyses sur trois mois.
+- *Effet mesuré des écarts en euros* (mois terminé, novembre 2026, avant → après) : sur ordinateur et tablette,
+  hauteur des cartes, premier chiffre et page inchangés (la ligne tient sur sa largeur) ; sur téléphone, les
+  cartes des revenus et des dépenses passent de 194 à 228 px (deux lignes de plus), le reste à vivre se lit en
+  0,29 écran au lieu de 0,25 pour Alice (0,18 au lieu de 0,14 pour Bob, 0,20 pour Carol ; objectif ≤ 0,5),
+  premier chiffre inchangé (0,51–0,61). Débordement horizontal 0, axe-core 0 violation, aux trois tailles, pour
+  Alice, Bob et Carol. Aucune mention financière obligatoire n'est retirée.
+- *C03, densité.* Les écarts ci-dessous sont acceptés par le porteur ; les objectifs du §7.3 sont conservés.
+  L'étude de la réduction de l'emprise de l'avis « Actions récentes vous concernant » est inscrite dans UX-08,
+  sans retirer d'information obligatoire ni changer les règles de confidentialité ; l'avis n'est pas modifié
+  dans UX-04.
+
+**Écarts aux objectifs du mandat** (acceptés par le porteur le 2026-12-13).
 
 - *Téléphone* : deux des cinq indicateurs au premier écran, pas cinq ; premier chiffre à 0,55–0,66 écran.
   L'en-tête de l'application, l'avis « Actions récentes vous concernant » (DF-023, environ 280 px sur
@@ -1596,10 +1627,10 @@ tests existants touchés par le nouvel ordre ont été réordonnées ou renforc�
 **Limites.**
 
 - Les analyses par année écrivent toujours « 0,00 € » pour un mois à venir ou antérieur à toute donnée,
-  comme avant le lot ; l'accueil ne le fait plus.
+  comme avant le lot ; l'accueil ne le fait plus. L'harmonisation est inscrite dans UX-05.
 - « À traiter » n'est pas affiché pendant la saisie d'une période personnalisée (M-7, ci-dessus).
-- L'écart en euros n'est pas écrit sur l'accueil, seulement la variation et le montant de référence ; il
-  l'est dans les analyses (AD-035, 3).
+- Quand des comptes sont cochés, le reste à vivre et « À traiter » peuvent donner deux nombres différents de
+  récurrences proposées : voulu (C01), et dit à l'écran.
 - Sur un téléphone plus étroit que 390 px, la cible d'un mois du graphique fait moins de 24 px de large ;
   le tableau « Voir les chiffres » donne les mêmes liens.
 - Mesures faites avec Chromium seul ; nombres de requêtes mesurés sur une base de test, non sur la base

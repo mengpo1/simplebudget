@@ -610,39 +610,80 @@ class SynthesisPagesTest extends TestCase
     public function test_a_finished_month_is_compared_with_the_month_before_and_the_same_month_a_year_earlier(): void
     {
         // February 2026 (2 000,00 received, 810,50 spent) beside January 2026 (nothing) and February 2025 (50,00 spent,
-        // when the joint account and the savings had no data yet: incomplete). From 50,00 to 810,50: +760,50 / 50,00 = +1521,0 %.
-        // From nothing, no variation is given: a dash.
+        // when the joint account and the savings had no data yet: incomplete). Gaps: the month studied minus the other one.
+        // From 50,00 to 810,50: +760,50, and +760,50 / 50,00 = +1521,0 %. From nothing, the gap and no variation.
         foreach ([['periode' => 'last-month'], ['periode' => '2026-02']] as $query) {
             $this->dashboard($this->alice, $query)
                 ->assertSee('Février 2026')
                 ->assertSeeInOrder([
                     'Revenus encaissés', $this->euros('2 000,00'),
-                    '— par rapport à janv. 2026 ('.$this->euros('0,00').')',
-                    '— par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète',
+                    '+'.$this->euros('2 000,00').' par rapport à janv. 2026 ('.$this->euros('0,00').')',
+                    '+'.$this->euros('2 000,00').' par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète',
                     'Dépenses effectuées', $this->euros('810,50'),
-                    '— par rapport à janv. 2026 ('.$this->euros('0,00').')',
-                    "+1521,0\u{00A0}% par rapport à févr. 2025 (".$this->euros('50,00').') — période incomplète',
+                    '+'.$this->euros('810,50').' par rapport à janv. 2026 ('.$this->euros('0,00').')',
+                    '+'.$this->euros('760,50')." (+1521,0\u{00A0}%) par rapport à févr. 2025 (".$this->euros('50,00').') — période incomplète',
                     'Solde des flux',
                 ])
-                ->assertDontSee('Mois en cours : les écarts');
+                ->assertDontSee('— par rapport à')->assertDontSee('Mois en cours : les écarts');
         }
         // January 2026 beside December 2025, when the joint account and the savings start on the 31st: incomplete;
-        // and beside January 2025, before any data. Nothing was received nor spent in any of them.
+        // and beside January 2025, before any data. Nothing was received nor spent in any of them: a gap of zero, unsigned.
         $this->dashboard($this->alice, ['periode' => '2026-01'])
-            ->assertSeeInOrder(['Revenus encaissés', '— par rapport à déc. 2025 ('.$this->euros('0,00').') — période incomplète', '— par rapport à janv. 2025 ('.$this->euros('0,00').') — période incomplète']);
+            ->assertSeeInOrder(['Revenus encaissés', $this->euros('0,00').' par rapport à déc. 2025 ('.$this->euros('0,00').') — période incomplète', $this->euros('0,00').' par rapport à janv. 2025 ('.$this->euros('0,00').') — période incomplète'])
+            ->assertDontSee('+'.$this->euros('0,00'))->assertDontSee('-'.$this->euros('0,00'));
         // On the joint account alone: 40,00 in February 2026, nothing in January, nor in February 2025.
         $this->dashboard($this->alice, ['periode' => '2026-02', 'comptes' => $this->joint->id])
-            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('40,00'), '— par rapport à janv. 2026 ('.$this->euros('0,00').')', '— par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète'])
-            ->assertDontSee($this->euros('50,00'));
-        // Bob: 595,55 in February 2026, beside nothing — never the 50,00 Alice spent in February 2025 on her own account.
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('40,00'), '+'.$this->euros('40,00').' par rapport à janv. 2026 ('.$this->euros('0,00').')', '+'.$this->euros('40,00').' par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète'])
+            ->assertDontSee($this->euros('50,00'))->assertDontSee('760,50');
+        // Bob: 555,55 + 40,00 = 595,55 in February 2026, beside nothing — never the 50,00 Alice spent in February 2025 on her own account.
         $this->dashboard($this->bob, ['periode' => '2026-02'])
-            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('595,55'), '— par rapport à janv. 2026 ('.$this->euros('0,00').')', '— par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète'])
-            ->assertDontSee($this->euros('50,00'))->assertDontSee('1521,0');
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('595,55'), '+'.$this->euros('595,55').' par rapport à janv. 2026 ('.$this->euros('0,00').')', '+'.$this->euros('595,55').' par rapport à févr. 2025 ('.$this->euros('0,00').') — période incomplète'])
+            ->assertDontSee($this->euros('50,00'))->assertDontSee('1521,0')->assertDontSee('545,55');
         // March 2026, once over, beside February 2026: both months have all their data, nothing is said incomplete.
+        // Received: 2 100,00 - 2 000,00 = +100,00, +5,0 %. Spent: 725,75 - 810,50 = -84,75, and 84,75 / 810,50 = 10,456 %: -10,5 %.
         $this->travelTo(CarbonImmutable::parse('2026-04-02 12:00'));
         $march = $this->dashboard($this->alice, ['periode' => '2026-03'])
-            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('725,75'), 'par rapport à févr. 2026 ('.$this->euros('810,50').')']);
+            ->assertSeeInOrder([
+                'Revenus encaissés', $this->euros('2 100,00'),
+                '+'.$this->euros('100,00')." (+5,0\u{00A0}%) par rapport à févr. 2026 (".$this->euros('2 000,00').')',
+                '+'.$this->euros('2 100,00').' par rapport à mars 2025 ('.$this->euros('0,00').') — période incomplète',
+                'Dépenses effectuées', $this->euros('725,75'),
+                '-'.$this->euros('84,75')." (-10,5\u{00A0}%) par rapport à févr. 2026 (".$this->euros('810,50').')',
+                '+'.$this->euros('725,75').' par rapport à mars 2025 ('.$this->euros('0,00').') — période incomplète',
+            ]);
         $this->assertStringNotContainsString('incomplète', Str::between($march->html(), 'Dépenses effectuées', 'par rapport à mars 2025'));
+    }
+
+    public function test_the_gaps_of_a_finished_month_are_those_of_the_analyses(): void
+    {
+        // A salary taken back in January 2026 (-30,00 of income) and, in April 2026, as much received and spent as in March:
+        // 2 100,00, and 800,00 - 74,25 refunded = 725,75.
+        $this->travelTo(CarbonImmutable::parse('2026-05-04 12:00'));
+        $this->line($this->checking, '2026-01-20', -3000, 'Opj', 'work.salary');
+        $this->line($this->checking, '2026-04-03', 210000, 'Opk', 'work.salary');
+        $this->line($this->checking, '2026-04-08', -80000, 'Opl', 'food.groceries');
+        $this->line($this->checking, '2026-04-15', 7425, 'Opm', 'food.groceries');
+
+        // February beside January: 2 000,00 - (-30,00) = +2 030,00 received; as in the analyses (R-21), the variation is
+        // worked out from the size of the reference: 2 030,00 / 30,00 = 67,666… = +6766,7 %.
+        $this->dashboard($this->alice, ['periode' => '2026-02'])
+            ->assertSeeInOrder(['Revenus encaissés', $this->euros('2 000,00'), '+'.$this->euros('2 030,00')." (+6766,7\u{00A0}%) par rapport à janv. 2026 (-".$this->euros('30,00').')', 'Dépenses effectuées']);
+        $this->analyses($this->alice, ['periode' => '2026-02'])
+            ->assertSeeInOrder(['Revenus encaissés', '-'.$this->euros('30,00'), $this->euros('2 000,00'), $this->euros('2 030,00'), "+6766,7\u{00A0}%", 'Dépenses effectuées', $this->euros('0,00'), $this->euros('810,50'), $this->euros('810,50'), '—']);
+        // April beside March: the same amounts, a gap of zero and a variation of zero, on the home page as in the analyses.
+        $this->dashboard($this->alice, ['periode' => '2026-04'])
+            ->assertSeeInOrder([
+                'Revenus encaissés', $this->euros('2 100,00'), $this->euros('0,00')." (0,0\u{00A0}%) par rapport à mars 2026 (".$this->euros('2 100,00').')',
+                'Dépenses effectuées', $this->euros('725,75'), $this->euros('0,00')." (0,0\u{00A0}%) par rapport à mars 2026 (".$this->euros('725,75').')',
+            ]);
+        $this->analyses($this->alice, ['periode' => '2026-04'])
+            ->assertSeeInOrder(['Revenus encaissés', $this->euros('2 100,00'), $this->euros('2 100,00'), $this->euros('0,00'), "0,0\u{00A0}%", 'Dépenses effectuées', $this->euros('725,75'), $this->euros('725,75'), $this->euros('0,00'), "0,0\u{00A0}%"]);
+        // March beside February, in the analyses: the same -84,75 and -10,5 % as on the home page.
+        $this->analyses($this->alice, ['periode' => '2026-03'])
+            ->assertSeeInOrder(['Dépenses effectuées', $this->euros('810,50'), $this->euros('725,75'), '-'.$this->euros('84,75'), "-10,5\u{00A0}%"]);
+        // Bob never reads Alice's January nor her April, alone or beside his own months.
+        $this->dashboard($this->bob, ['periode' => '2026-02'])->assertDontSee('2 030,00')->assertDontSee('30,00');
+        $this->dashboard($this->bob, ['periode' => '2026-04'])->assertDontSee('725,75')->assertDontSee('2'."\u{202F}".'100,00');
     }
 
     public function test_a_period_that_is_not_a_finished_month_is_compared_in_the_analyses(): void

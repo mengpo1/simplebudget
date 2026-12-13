@@ -490,7 +490,16 @@ class RecurringPagesTest extends TestCase
             ->assertSeeInOrder(['Reste à vivre après charges fixes', 'incomplet', 'Aucune charge fixe payée sur la période', '3 dépense(s) récurrente(s) détectée(s)', 'attendent votre décision'])
             ->assertSeeHtml('<span class="count hot">3</span>Dépenses récurrentes proposées</a>')
             // What waits is read on every account she sees, like the page of the alerts it leads to.
-            ->assertSeeInOrder(['<h2>À traiter</h2>', '<span class="count hot">4</span>Alertes ouvertes', 'Abonnements payés sur la période', $this->euros('0,00'), 'Dépenses exceptionnelles', $this->euros('0,00')], false);
+            ->assertSeeInOrder(['<h2>À traiter</h2>', '<span class="count hot">4</span>Alertes ouvertes', 'Abonnements payés sur la période', $this->euros('0,00'), 'Dépenses exceptionnelles', $this->euros('0,00')], false)
+            ->assertDontSee('sur les comptes cochés');
+        // Beside the reste à vivre, the proposals of the accounts ticked — Streamflix and Electra on her account, the rent on
+        // the joint one —; under « À traiter », all three, whatever the accounts ticked, as on the page they lead to.
+        foreach ([[$this->checking, 2], [$this->joint, 1]] as [$ticked, $proposed]) {
+            $dashboard($this->alice)->call('toggleAccount', $ticked->id)
+                ->assertSeeInOrder(['Reste à vivre après charges fixes', $proposed.' dépense(s) récurrente(s) détectée(s)', 'sur les comptes cochés attendent votre décision'])
+                ->assertSeeHtml('<span class="count hot">3</span>Dépenses récurrentes proposées</a>')
+                ->assertSee('quels que soient les comptes cochés : ceux-ci ne valent que pour les montants');
+        }
 
         // She confirms the rent as a fixed charge and the subscription, and says one purchase of May was exceptional.
         $this->charges($this->alice, [])->call('confirm', $this->recurrence('BAILLEUR EXEMPLE')->id, 'fixed')->call('confirm', $this->recurrence('STREAMFLIX')->id, 'subscription')->assertHasNoErrors();
