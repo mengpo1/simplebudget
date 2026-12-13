@@ -47,7 +47,7 @@
                         {{ $row->outcome?->label() }}
                         @php($tied = $row->transaction_id ? $lines->get($row->transaction_id) : null)
                         @if ($tied && $row->outcome !== RowOutcome::Created)
-                            <div class="hint">↔ {{ $tied->booked_on->format('d/m/Y') }} · {{ $tied->label }}</div>
+                            <div class="hint">↔ {{ $tied->booked_on->format('d/m/Y') }} · {{ $tied->label }}{{ $tied->trashed() ? ' (supprimée)' : '' }}</div>
                         @elseif ($tied && $tied->trashed())
                             <div class="hint">(supprimée depuis)</div>
                         @endif

@@ -1762,8 +1762,10 @@ de `main` verte sur ce commit), dans le cadre d'AD-030 (Q3, ajout 8) et du §4.4
 dans AD-037 ; cette section en donne les mesures, les écarts et les limites. Données synthétiques seulement ;
 aucune migration, aucune dépendance, aucun JavaScript applicatif, aucune modification du harnais ni de la CI,
 aucune règle financière validée modifiée (R-14, R-15, R-16, R-18, R-28 ; AD-030, AD-031, AD-036). Moteur d'import
-inchangé : `git diff origin/main -- app/Imports app/Models/ImportRow.php app/Categories app/Models/Transaction.php
-database` est vide ; `Import.php` gagne des méthodes et rend `NO_LABEL` public.
+inchangé jusqu'à la correction finale C01 : `git diff origin/main -- app/Imports app/Categories
+app/Models/Transaction.php database` est vide ; `Import.php` gagne des méthodes et rend `NO_LABEL` public ;
+`ImportRow.php` et `Import::confirm()`/`state()` ne changent que pour C01, sur autorisation exceptionnelle du
+porteur (voir « Clôture »). AD-037 est **validée par le porteur le 2026-12-13**.
 
 **Réalisé.**
 
@@ -1806,7 +1808,8 @@ y compris l'écran des lignes ouvertes (étape 3 et rapport).
 
 - *Tablette et téléphone* : 6 gestes au lieu de 5 pour la tâche de référence. Le geste de plus est l'ouverture
   du menu « Plus » de la barre du bas (UX-01, AD-032, 1) pour atteindre « Importer » ; l'objectif d'écrans est
-  atteint partout.
+  atteint partout. **Écart accepté par le porteur le 2026-12-13** ; l'objectif initial (5 gestes) reste inscrit
+  (§4.4).
 - *Premier import d'un compte* : inchangé en gestes (l'étape 2 reste à remplir) ; +0,25 écran sur téléphone, dû
   à la frise et aux textes.
 
@@ -1818,7 +1821,28 @@ chiffres affichés égaux aux chiffres écrits ; catégories prévues ; catégor
 archivée) ; compte joint ; lignes à trancher ; import interrompu ; étapes et OFX ; panneau de l'accueil. Les
 tests existants ont été adaptés à l'écran sans affaiblissement (contrôle `check_tests` réussi).
 
-**Conformité.** Aucune des 36 décisions du §1 de `DECISIONS.md` n'est modifiée.
+**Clôture (2026-12-13).** Le porteur valide AD-037 (Q1-A à Q4-A, décisions complémentaires, écarts
+ergonomiques, avertissement des catégories différentes sans nouvelle confirmation, libellés des tuiles et des
+étapes) et demande deux corrections finales, apportées dans la PR nº 21 :
+
+- *C01 — opérations supprimées précédemment* (autorisation exceptionnelle et ciblée de modifier le moteur) : une
+  ligne ambiguë rattachée par la personne à une opération supprimée compte parmi les ignorées (« dont N
+  supprimée(s) précédemment »), plus parmi les rapprochées ; l'opération n'est ni restaurée ni recréée ; le
+  rattachement (`import_rows.transaction_id`) est conservé, et les relevés suivants, l'annulation, la restauration
+  et les références le lisent comme avant (vérifié par la contre-revue sur l'ancien et le nouveau code : seul le
+  résultat de la ligne change). Une suppression ou une restauration de l'opération rattachée après l'affichage
+  change la marque de la prévisualisation : la confirmation est refusée, rien n'est écrit, la prévisualisation à
+  jour est montrée (R-16). Les imports déjà confirmés gardent leurs résultats enregistrés. Tests :
+  `RemovedTiesTest` (7).
+- *C02 — confirmations simultanées* : `Import::previousReading()` examine tous les imports éligibles confirmés
+  dans la dernière seconde ; mêmes réglages pour tous, ils sont repris ; deux différents, rien n'est repris ;
+  résultat indépendant de l'ordre (tous les ordres essayés) ; nom de profil gardé seulement s'ils le portent tous.
+  Tests : `PreviousReadingTest` (4).
+
+Contre-revue financière indépendante des deux corrections : aucun constat bloquant ; 7 des 10 nouveaux tests
+échouent sur le code d'avant la correction, les 3 autres gardent des propriétés inchangées.
+
+**Conformité.** Aucune des 36 décisions du §1 de `DECISIONS.md` n'est modifiée ; R-15 et R-16 sont inchangées.
 
 **Limites résiduelles** (non corrigées).
 
@@ -1830,8 +1854,10 @@ tests existants ont été adaptés à l'écran sans affaiblissement (contrôle `
 - Lecture directe : un changement de format de date (j/m ↔ m/j avec des jours au plus égaux à 12), de convention
   de signe à une colonne, ou des colonnes permutées dans un fichier sans en-tête ne sont pas détectés ; seuls les
   totaux et les tuiles le montrent (AD-037, 3).
-- Une ligne ambiguë rattachée à une opération supprimée (« supprimée : ne pas recréer ») compte parmi les
-  « Rapprochées », alors que R-16 range parmi les « ignorées » les lignes supprimées précédemment et non
-  recréées : observé, non modifié, à arbitrer par le porteur.
+- Le rapport écrit « (supprimée) » à côté de toute opération rattachée supprimée, qu'elle l'ait été avant
+  l'import ou depuis ; un import confirmé avant C01 garde « Rapprochée » pour une telle ligne (résultats non
+  transformés).
+- `Import::confirm()` appelé sans marque de prévisualisation (aucun écran ne le fait) lit l'état de l'opération
+  rattachée au moment de la confirmation : la ligne est alors ignorée, jamais recréée.
 - Déclaration « référence = identifiant unique » : reprise du dernier import et affichée à la vérification, choix du
   porteur du 2026-12-13 (AD-037, 4).

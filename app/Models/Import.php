@@ -196,17 +196,45 @@ class Import extends Model
     /**
      * The import whose CSV settings this draft starts from (DESIGN.md §4.4): the last one its author
      * confirmed on the same account. Never another person's, never another account's, never a draft
-     * nor an import cancelled since; null when there is none. Two imports confirmed within the same
-     * second with different settings leave no last one (the time is kept to the second): none is taken.
+     * nor an import cancelled since; null when there is none. The time of a confirmation is kept to
+     * the second: every import confirmed in that last second is looked at, and unless they all say the
+     * same settings none is taken. Among imports that say the same, the one returned, and the name of
+     * the profile it carries (kept only when they all carry it), do not depend on their identifiers.
      */
     public function previousReading(): ?self
     {
-        [$last, $tied] = self::query()->withoutFile()
+        $eligible = fn () => self::query()->withoutFile()
             ->where('account_id', $this->account_id)->where('user_id', $this->user_id)->where('user_id', Auth::id())
-            ->where('status', 'confirmed')->where('format', 'csv')->whereNotNull('settings')->whereKeyNot($this->id)
-            ->orderByDesc('confirmed_at')->limit(2)->get()->pad(2, null)->all();
+            ->where('status', 'confirmed')->where('format', 'csv')->whereNotNull('settings')->whereKeyNot($this->id);
+        $last = $eligible()->max('confirmed_at');
+        if ($last === null) {
+            return null;
+        }
+        $tied = $eligible()->where('confirmed_at', $last)->get()
+            ->sortBy(fn (self $import) => [$import->filename, $import->profile_name ?? ''])->values();
+        if ($tied->map(fn (self $import) => self::normalised($import->settings))->unique()->count() > 1) {
+            return null;
+        }
+        $previous = $tied->first();
+        if ($tied->pluck('profile_name')->unique()->count() > 1) {
+            $previous->profile_name = null;   // read only, never saved: which name would depend on nothing
+        }
 
-        return $tied !== null && $tied->confirmed_at?->equalTo($last->confirmed_at) && $tied->settings !== $last->settings ? null : $last;
+        return $previous;
+    }
+
+    /**
+     * Settings as a reading uses them, for comparing two of them; as stored when they no longer read.
+     *
+     * @param  array<string, mixed>|null  $settings
+     */
+    private static function normalised(?array $settings): string
+    {
+        try {
+            return (string) json_encode(CsvProfile::fromArray($settings ?? [])->toArray());
+        } catch (InvalidArgumentException) {
+            return (string) json_encode($settings);
+        }
     }
 
     /**
@@ -494,6 +522,8 @@ class Import extends Model
                 throw new DomainException($invalid.' ligne(s) de ce relevé ne peuvent pas être importées : acceptez explicitement l’import sans elles, ou corrigez d’abord leur lecture.');
             }
 
+            // Whether each transaction an ambiguous line is tied to is removed, as the register is now.
+            $rows->filter(fn (ImportRow $row) => $row->decision === 'match' && $row->transaction_id !== null)->load('transaction');
             $plan = $tied = $new = [];
             foreach ($rows as $index => $row) {
                 $outcome = $row->planned();
@@ -558,7 +588,8 @@ class Import extends Model
     public function state(): string
     {
         $mark = DB::selectOne(
-            "select md5(coalesce(string_agg(concat_ws('|', id, position, coalesce(booked_on::text, '-'), coalesce(amount_cents::text, '-'), label, classification, candidates::text, coalesce(decision, '-'), coalesce(transaction_id::text, '-')), ';' order by position), '')) as mark from import_rows where import_id = ?",
+            // The state of the transaction a line is tied to is part of what was shown: removed or restored since, the line is set aside or matched (R-16).
+            "select md5(coalesce(string_agg(concat_ws('|', id, position, coalesce(booked_on::text, '-'), coalesce(amount_cents::text, '-'), label, classification, candidates::text, coalesce(decision, '-'), coalesce(transaction_id::text, '-'), (select (t.deleted_at is not null)::text from transactions t where t.id = import_rows.transaction_id)), ';' order by position), '')) as mark from import_rows where import_id = ?",
             [$this->id],
         );
 

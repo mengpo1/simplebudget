@@ -288,7 +288,10 @@ Une frise en haut de la page nomme les quatre étapes — « Fichier », « Colo
   « Créée » : une nouvelle opération du registre. « Rapprochée » : la ligne est rattachée à une opération qui
   existait, laissée telle quelle. « Doublon certain » : même identifiant d'opération qu'une ligne déjà
   importée, rien n'est créé. « Ignorée » : laissée de côté par votre choix, ou supprimée précédemment et non
-  recréée. « Invalide » : non importée, faute d'avoir pu être lue. La colonne « Résultat » du détail donne
+  recréée — y compris quand vous la rattachez vous-même, parmi plusieurs propositions, à une opération marquée
+  « (supprimée : ne pas recréer) » : l'opération reste supprimée, et le détail garde le rattachement
+  (« ↔ … (supprimée) »). Si cette opération est supprimée ou restaurée entre la vérification et la confirmation,
+  rien n'est écrit : la vérification se met à jour et vous la confirmez de nouveau. « Invalide » : non importée, faute d'avoir pu être lue. La colonne « Résultat » du détail donne
   celui de chaque ligne.
 - **Relevé sans opération.** Un fichier OFX qui ne contient aucune opération mais donne le solde du compte
   avec sa date s'importe : rien n'est écrit dans le registre, et ce solde est comparé au solde calculé

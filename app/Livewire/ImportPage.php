@@ -22,6 +22,7 @@ use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
@@ -389,13 +390,17 @@ class ImportPage extends Component
     {
         // Plain rows, a few columns: a statement may hold thousands of lines, and this runs at every display.
         $summary = ['lines' => 0, 'classes' => [], 'outcomes' => [], 'in' => 0, 'out' => 0, 'created_in' => 0, 'created_out' => 0, 'skipped_deleted' => 0, 'from' => null, 'to' => null, 'sign_mismatches' => 0, 'reasons' => []];
-        foreach ($import->rows()->toBase()->reorder()->get(['booked_on', 'amount_cents', 'error', 'classification', 'decision', 'outcome']) as $row) {
-            $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision)->value ?? 'undecided';
+        // With each line, whether the transaction it is tied to is removed: what confirming makes of it depends on it (ImportRow::tiedToRemoved()).
+        $removed = DB::table('transactions')->select('deleted_at')->whereColumn('transactions.id', 'import_rows.transaction_id')->whereNotNull('deleted_at');
+        foreach ($import->rows()->toBase()->reorder()->select(['booked_on', 'amount_cents', 'error', 'classification', 'decision', 'outcome'])->selectRaw('exists('.$removed->toSql().') as removed')->get() as $row) {
+            $outcome = $row->outcome ?? ImportRow::plan(RowMatch::tryFrom((string) $row->classification), $row->decision, (bool) $row->removed)->value ?? 'undecided';
             $summary['lines']++;
             $summary['classes'][$row->classification] = ($summary['classes'][$row->classification] ?? 0) + 1;
             $summary['outcomes'][$outcome] = ($summary['outcomes'][$outcome] ?? 0) + 1;
-            // Of the lines set aside, those deleted before: a line deleted before that its user recreates is not one.
-            $summary['skipped_deleted'] += $row->classification === RowMatch::Deleted->value && $outcome === RowOutcome::Skipped->value ? 1 : 0;
+            // Of the lines set aside, those deleted before — found so, or tied by their user to a removed transaction:
+            // a line deleted before that its user recreates is not one.
+            $deletedBefore = $row->classification === RowMatch::Deleted->value || ($row->classification === RowMatch::Ambiguous->value && $row->decision === 'match');
+            $summary['skipped_deleted'] += $deletedBefore && $outcome === RowOutcome::Skipped->value ? 1 : 0;
             if ($row->error !== null) {
                 $summary['sign_mismatches'] += str_contains($row->error, CsvReader::DEBIT_SIGN_MISMATCH) ? 1 : 0;
                 // The day of a line dated after today is written in its reason: left out here, so that these lines count together.

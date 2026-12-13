@@ -66,13 +66,24 @@ class ImportRow extends Model
      */
     public function planned(): ?RowOutcome
     {
-        return self::plan($this->classification, $this->decision);
+        return self::plan($this->classification, $this->decision, $this->tiedToRemoved());
+    }
+
+    /**
+     * Whether the user tied this ambiguous line to a transaction that is removed: the operation the
+     * bank gives again was deleted before, and is not recreated (R-16). Read as the register is now.
+     */
+    public function tiedToRemoved(): bool
+    {
+        return $this->classification === RowMatch::Ambiguous && $this->decision === 'match' && $this->transaction_id !== null
+            && $this->transaction?->trashed() === true;
     }
 
     /**
      * The one rule behind planned(), usable on plain values (a summary over thousands of lines).
+     * $removed: the transaction an ambiguous line is tied to is removed (tiedToRemoved()).
      */
-    public static function plan(?RowMatch $classification, ?string $decision): ?RowOutcome
+    public static function plan(?RowMatch $classification, ?string $decision, bool $removed = false): ?RowOutcome
     {
         return match ($classification) {
             RowMatch::Invalid => RowOutcome::Invalid,
@@ -87,7 +98,8 @@ class ImportRow extends Model
             RowMatch::Ambiguous => match ($decision) {
                 'create' => RowOutcome::Created,
                 'skip' => RowOutcome::Skipped,
-                'match' => RowOutcome::Matched,
+                // Tied to a transaction deleted before: like a line deleted before and not recreated, set aside (R-16).
+                'match' => $removed ? RowOutcome::Skipped : RowOutcome::Matched,
                 default => null,
             },
             RowMatch::New => $decision === 'skip' ? RowOutcome::Skipped : RowOutcome::Created,
@@ -96,13 +108,18 @@ class ImportRow extends Model
     }
 
     /**
-     * The existing transaction the line will be tied to, when it creates none.
+     * The existing transaction the line will be tied to, when it creates none. An ambiguous line keeps
+     * the transaction its user chose, removed or not: set aside, it still says which operation it was.
      */
     public function target(): ?string
     {
+        if ($this->classification === RowMatch::Ambiguous && $this->decision === 'match') {
+            return $this->transaction_id;
+        }
+
         return match ($this->planned()) {
             RowOutcome::Duplicate => $this->candidates[0] ?? null,
-            RowOutcome::Matched => $this->classification === RowMatch::Ambiguous ? $this->transaction_id : ($this->candidates[0] ?? null),
+            RowOutcome::Matched => $this->candidates[0] ?? null,
             default => null,
         };
     }
