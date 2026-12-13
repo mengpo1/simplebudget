@@ -140,25 +140,35 @@ final class Analysis
     /**
      * Income and expenses of each month the two days span, each month with why its amounts are only
      * known in part (R-21): it is not over, or it starts before the first data of an account of the
-     * perimeter. Expenses as amounts spent: positive, refunds deducted.
+     * perimeter. A month still to come, or ended before any account of the perimeter has data, has no
+     * amounts at all: it is never shown as nothing received or spent (R-21, R-28). Expenses as amounts
+     * spent: positive, refunds deducted.
      *
      * @param  iterable<Account>|null  $accounts
      * @param  list<array{0: string, 1: ?string}>|null  $dataStarts  what dataStarts() gives for these accounts, when already read
-     * @return list<array{period: Period, income: int, expense: int, partial: ?string}>
+     * @return list<array{period: Period, income: ?int, expense: ?int, partial: ?string}>
      */
     public static function months(CarbonImmutable $from, CarbonImmutable $to, ?iterable $accounts, CarbonImmutable $today, ?array $dataStarts = null): array
     {
         $starts = array_column($dataStarts ?? self::dataStarts($accounts), 1);
         $knownFrom = $starts === [] || in_array(null, $starts, true) ? null : max($starts);
+        $known = array_filter($starts);
+        $knownSince = $known === [] ? null : min($known);
         $months = [];
         foreach (self::monthly($from, $to, $accounts) as $month => $sums) {
             $period = Period::month((int) substr($month, 0, 4), (int) substr($month, 5, 2));
+            $missing = match (true) {
+                $period->from->greaterThan($today) => 'à venir',
+                $knownSince === null || $period->to->toDateString() < $knownSince => 'aucune donnée',
+                default => null,
+            };
             $partial = match (true) {
+                $missing !== null => $missing,
                 $period->isUnfinished($today) => 'mois non terminé',
                 $knownFrom === null || $period->from->toDateString() < $knownFrom => 'données incomplètes',
                 default => null,
             };
-            $months[] = ['period' => $period, 'income' => $sums['income'], 'expense' => -$sums['expense'], 'partial' => $partial];
+            $months[] = ['period' => $period, 'income' => $missing === null ? $sums['income'] : null, 'expense' => $missing === null ? -$sums['expense'] : null, 'partial' => $partial];
         }
 
         return $months;
@@ -279,6 +289,34 @@ final class Analysis
     }
 
     /**
+     * Rows of sideBySide() ordered by their gap (R-21), read as amounts received ($sign 1) or spent
+     * ($sign -1): the largest rise first, the largest fall last. A gap too large to be computed exactly
+     * is a rise beyond every other one, or a fall beyond every other one; equal gaps by name.
+     * Sub-categories in the same order within their category.
+     *
+     * @param  list<array{category: ?Category, first: int, second: int, subs: list<array{category: ?Category, first: int, second: int}>}>  $rows
+     * @return list<array{category: ?Category, first: int, second: int, subs: list<array{category: ?Category, first: int, second: int}>}>
+     */
+    public static function byGap(array $rows, int $sign): array
+    {
+        // The gap of amounts spent is the opposite of that of the signed amounts: worked out the other way round, never negated.
+        $key = function (array $row) use ($sign): array {
+            $gap = $sign > 0 ? self::gap($row['first'], $row['second']) : self::gap($row['second'], $row['first']);
+
+            return $gap === null ? [$sign * ($row['second'] <=> $row['first']), 0] : [0, $gap];
+        };
+        $order = fn (array $a, array $b): int => $key($b) <=> $key($a) ?: self::byName($a, $b);
+        $rows = array_map(function (array $row) use ($order) {
+            usort($row['subs'], $order);
+
+            return $row;
+        }, $rows);
+        usort($rows, $order);
+
+        return $rows;
+    }
+
+    /**
      * The second amount minus the first, in cents (R-21). Not given when it leaves the range of
      * integers, where PHP would make it an inexact float: no figure is better than a wrong one.
      */
@@ -319,7 +357,11 @@ final class Analysis
             return null;
         }
 
-        return intdiv($part * 2000 + $whole, 2 * $whole);
+        // Half up: the quotient, plus one when the remainder is at least half the whole — the same as
+        // (2000 × part + whole) ÷ (2 × whole), without doubling a whole that may exceed half the integers.
+        [$quotient, $remainder] = [intdiv($part * 1000, $whole), $part * 1000 % $whole];
+
+        return $remainder >= $whole - $remainder ? $quotient + 1 : $quotient;
     }
 
     /**

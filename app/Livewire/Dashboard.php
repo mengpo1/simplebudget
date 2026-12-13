@@ -221,20 +221,8 @@ class Dashboard extends Component
     {
         $to = $period->to->startOfMonth();
         $from = $to->subMonthsNoOverflow(11);
-        $known = array_filter(array_column($starts, 1));
-        $knownSince = $known === [] ? null : min($known);
-        // A month still to come, or ended before any account has data, has no amount: it is never
-        // shown as nothing spent (R-21, R-28).
-        $missing = fn (Period $month): ?string => match (true) {
-            $month->from->greaterThan($today) => 'à venir',
-            $knownSince === null || $month->to->toDateString() < $knownSince => 'aucune donnée',
-            default => null,
-        };
-        $read = fn (array $month): array => [
-            'period' => $month['period'],
-            'expense' => $missing($month['period']) === null ? $month['expense'] : null,
-            'partial' => $missing($month['period']) ?? $month['partial'],
-        ];
+        // A month still to come, or ended before any account has data, has no amount (Analysis::months).
+        $read = fn (array $month): array => ['period' => $month['period'], 'expense' => $month['expense'], 'partial' => $month['partial']];
         $studied = array_map($read, Analysis::months($from, $to->endOfMonth(), $accounts, $today, $starts));
         $earlier = array_map($read, Analysis::months($from->subYearNoOverflow(), $to->subYearNoOverflow()->endOfMonth(), $accounts, $today, $starts));
 

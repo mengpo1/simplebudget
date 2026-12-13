@@ -306,7 +306,9 @@ class SynthesisPagesTest extends TestCase
     public function test_a_period_in_progress_is_compared_at_equal_dates(): void
     {
         // The 10th of March: nine days of March are over. Whole periods unless asked otherwise.
-        $this->analyses($this->alice)->assertSee('comparer à date égale')->assertDontSee('Comparaison à date égale.')
+        // One gesture: a link that says up to which day the days are compared (AD-036).
+        $this->analyses($this->alice)->assertSeeInOrder(['Période en cours', 'Périodes entières', 'À date égale, jusqu’au 09/03'])
+            ->assertSeeHtml('/analyses?periode=2026-03&amp;date-egale=1')->assertDontSee('Comparaison à date égale.')
             ->assertSeeInOrder(['Dépenses effectuées', $this->euros('810,50'), $this->euros('725,75')]);
 
         // Asked: the first nine days of March beside the first nine of February — 2 000,00 received and the rent
@@ -340,7 +342,7 @@ class SynthesisPagesTest extends TestCase
 
         // A finished period is compared whole, whatever the address asks: there is nothing to cut.
         $this->analyses($this->alice, ['date-egale' => '1', 'periode' => '2026-02'])
-            ->assertSee('Février 2026 comparé à janvier 2026')->assertDontSee('Comparaison à date égale.')->assertDontSee('comparer à date égale')
+            ->assertSee('Février 2026 comparé à janvier 2026')->assertDontSee('Comparaison à date égale.')->assertDontSee('À date égale')->assertDontSee('Période en cours')
             ->assertSeeInOrder(['Dépenses effectuées', $this->euros('0,00'), $this->euros('810,50')]);
         $this->analyses($this->alice, ['date-egale' => "\xff"])->assertOk()->assertSee('Mars 2026 comparé à février 2026');
         // Bob at equal dates: the joint account and his own, on which nothing moved in those nine days.
@@ -420,7 +422,9 @@ class SynthesisPagesTest extends TestCase
             ->assertSeeInOrder(['Revenus encaissés', $this->euros('0,00'), $this->euros('4 100,00'), '—'])
             ->assertSeeInOrder(['Dépenses effectuées', $this->euros('50,00'), $this->euros('1 536,25'), $this->euros('1 486,25'), "+2972,5\u{00A0}%"])
             // The twelve months of the year studied.
-            ->assertSee('Janvier 2026 : '.$this->euros('0,00'))->assertSee('Décembre 2026 : '.$this->euros('0,00').' (mois non terminé)')
+            ->assertSee('Janvier 2026 : '.$this->euros('0,00'))->assertSee('Mars 2026 : '.$this->euros('725,75').' (mois non terminé)')
+            // A month to come has no amount: it is not drawn, and not said to be zero (R-21, R-28).
+            ->assertSee('Décembre 2026 : à venir')->assertDontSee('Décembre 2026 : '.$this->euros('0,00'))
             ->assertDontSee('Décembre 2025 :');
         $page->set('studied', '2025')->assertSee('2025 comparé à 2024')
             ->assertSeeInOrder(['Dépenses effectuées', $this->euros('0,00'), $this->euros('50,00')]);

@@ -6,11 +6,21 @@
     which is not a zero (R-21). $name: what is plotted, for those who do not see it.
     Whole numbers only. Each column leads to its lines in the register and tells its amount on
     hover or focus; the table under the charts gives every figure.
+    Drawn only when every amount lies within an eighth of the largest integer (11 529 215 046 068 469,75 €):
+    then the range, the steps, the ticks and every product below stay whole numbers. Beyond, no chart rather
+    than a wrong one — the table still gives every figure.
 --}}
 @php
-    [$left, $top, $width, $height] = [72, 10, 640, 170];
     $paired = isset($columns[0]['earlier']);
     $amounts = array_filter([...array_column($columns, 'amount'), ...($paired ? array_column(array_column($columns, 'earlier'), 'amount') : [])], fn ($amount) => $amount !== null);
+    $bound = intdiv(PHP_INT_MAX, 8);
+    $drawable = collect($amounts)->every(fn (int $amount) => $amount <= $bound && $amount >= -$bound);
+@endphp
+@if (! $drawable)
+    <p class="hint">Graphique indisponible : un montant est trop grand pour être dessiné exactement. Les chiffres sont dans le tableau.</p>
+@else
+@php
+    [$left, $top, $width, $height] = [72, 10, 640, 170];
     [$highest, $lowest] = [max([0, ...$amounts]), min([0, ...$amounts])];
     // The smallest step among 1, 2 and 5 times a power of ten, in euros, that needs four intervals at most.
     [$step, $rank] = [100, 0];
@@ -67,3 +77,4 @@
         @endif
     @endforeach
 </svg>
+@endif

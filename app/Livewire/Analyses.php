@@ -64,8 +64,38 @@ class Analyses extends Component
         $accounts = $this->perimeter($visible);
         $byYear = $this->unit === 'year';
 
-        $second = $this->periodOf($this->studied, $byYear) ?? ($byYear ? Period::year($today->year) : Period::month($today->year, $today->month));
+        $current = $byYear ? Period::year($today->year) : Period::month($today->year, $today->month);
+        $second = $this->periodOf($this->studied, $byYear) ?? $current;
         $first = ($this->reference === 'year-before' ? $second->yearBefore() : $this->periodOf($this->reference, $byYear)) ?? $second->before();
+        // The controls are links: what they keep of the address, and what they change (R-21; AD-036).
+        $value = fn (Period $period): string => $period->from->format($byYear ? 'Y' : 'Y-m');
+        $explicit = ! in_array($this->reference, ['', 'year-before'], true) && $this->periodOf($this->reference, $byYear) !== null;
+        $here = fn (array $change): string => route('analyses', array_filter([
+            'par' => $byYear ? 'year' : null,
+            'periode' => $value($second),
+            'reference' => $this->reference === 'year-before' || $explicit ? $this->reference : null,
+            'date-egale' => $this->equal === '1' ? '1' : null,
+            'comptes' => $accounts === null ? null : implode(',', $accounts->modelKeys()),
+            ...$change,
+        ], fn (?string $kept) => $kept !== null));
+        // Any period from 1900 on is reachable by the arrows, up to the one in progress; a reference
+        // chosen among all periods is not carried along, the period before and the same one a year
+        // earlier are.
+        [$earlier, $later] = [$second->before(), $byYear ? Period::year($second->from->year + 1) : Period::month($second->from->addMonthNoOverflow()->year, $second->from->addMonthNoOverflow()->month)];
+        $kept = $this->reference === 'year-before' ? 'year-before' : null;
+        $arrows = [
+            'previous' => $earlier->from->year < 1900 ? null : $here(['periode' => $value($earlier), 'reference' => $kept]),
+            'next' => $later->from->greaterThan($today) ? null : $here(['periode' => $value($later), 'reference' => $kept]),
+        ];
+        // The period before, and for a month the same one a year earlier, one gesture away; any other
+        // one in the list of « Autres périodes ». A reference chosen there is shown beside them.
+        $references = [[$second->before(), $here(['reference' => null])]];
+        if (! $byYear) {
+            $references[] = [$second->yearBefore(), $here(['reference' => 'year-before'])];
+        }
+        if (! in_array($value($first), array_map(fn (array $reference) => $value($reference[0]), $references), true)) {
+            $references[] = [$first, $here([])];
+        }
         // At equal dates: the days of the period in progress that are over, beside the same days of the other
         // one. Whole periods otherwise — and always once the period studied is finished (R-21).
         [$studiedWhole, $inProgress, $atEqualDates] = [$second, $second->isUnfinished($today), null];
@@ -85,6 +115,12 @@ class Analyses extends Component
             'visible' => $visible,
             'chosen' => $accounts,
             'choices' => $this->choices($byYear, $today, [$first, $studiedWhole]),
+            'here' => $here,
+            'arrows' => $arrows,
+            'studiedWhole' => $studiedWhole,
+            'referenceWhole' => $atEqualDates['whole'] ?? $first,
+            'references' => array_map(fn (array $reference) => ['label' => Str::ucfirst($reference[0]->label()), 'href' => $reference[1], 'current' => $value($reference[0]) === $value($atEqualDates['whole'] ?? $first)], $references),
+            'equalDates' => $inProgress ? ['whole' => $here(['date-egale' => null]), 'equal' => $here(['date-egale' => '1']), 'elapsed' => $studiedWhole->elapsed($today)] : null,
             'first' => $first,
             'second' => $second,
             'inProgress' => $inProgress,
@@ -106,8 +142,9 @@ class Analyses extends Component
                 ['Ajustements', $totalsFirst['adjustments'], $totalsSecond['adjustments'], ['type' => 'adjustment']],
                 ['Solde des flux', $totalsFirst['flow_balance'], $totalsSecond['flow_balance'], null],
             ],
-            'expenses' => $this->shown(Analysis::sideBySide($categoriesFirst['expense'], $categoriesSecond['expense']), -1),
-            'income' => $this->shown(Analysis::sideBySide($categoriesFirst['income'], $categoriesSecond['income']), 1),
+            // Sorted by gap: the largest rise first (R-21).
+            'expenses' => $this->shown(Analysis::byGap(Analysis::sideBySide($categoriesFirst['expense'], $categoriesSecond['expense']), -1), -1),
+            'income' => $this->shown(Analysis::byGap(Analysis::sideBySide($categoriesFirst['income'], $categoriesSecond['income']), 1), 1),
             'split' => array_map(fn (array $row) => [
                 'name' => $row['category']->name ?? 'Non catégorisé',
                 'amount' => -$row['total'],
@@ -120,7 +157,8 @@ class Analyses extends Component
                 'amount' => $month[$what],
                 'soft' => $month['partial'] !== null,
                 'href' => route('transactions', $month['filters'] + ['type' => $type]),
-                'title' => Str::ucfirst($month['period']->label()).' : '.Money::format($month[$what]).($month['partial'] === null ? '' : " ({$month['partial']})"),
+                // A month without data, or still to come, has no amount: it says so, and is not drawn (R-21).
+                'title' => Str::ucfirst($month['period']->label()).' : '.($month[$what] === null ? $month['partial'] : Money::format($month[$what]).($month['partial'] === null ? '' : " ({$month['partial']})")),
             ], $months),
         ]);
     }
