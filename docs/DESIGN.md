@@ -183,7 +183,8 @@ ni réglage, ni moyen de s'y soustraire.
 
 ### 4.3 Analyses (UX-05, Q8)
 
-- **R-21 est inchangée** (option A). Les analyses s'ouvrent sur des périodes entières, avec l'avis de période
+- **R-21 est inchangée** (option A) quant aux périodes comparées ; le classement par écart y a été inscrit par
+  arbitrage du porteur du 2026-12-13 (AD-036). Les analyses s'ouvrent sur des périodes entières, avec l'avis de période
   incomplète. La comparaison **à date égale** reste « sur demande » : elle devient un bouton visible, à un
   geste, et les dates comparées sont toujours affichées.
 - Bascule mois ou année ; n'importe quel mois accessible par deux flèches ; tableau des écarts en euros et en
@@ -1664,8 +1665,8 @@ de ces corrections ; `main` a été intégré par une fusion normale après la P
 Lot réalisé sur le mandat du porteur du 2026-12-13, depuis `main` (`f9188f5`, fusion de la PR nº 19), dans le
 cadre d'AD-030 (Q8) et du §4.3. Les choix du lot sont consignés dans AD-036 ; cette section en donne les
 mesures, la comparaison des chiffres, les écarts et les limites. Données synthétiques seulement ; aucune
-migration, aucune dépendance, aucun JavaScript applicatif, aucune règle financière modifiée (R-21 inchangée,
-précisions d'application dans `FINANCE.md`) ; harnais, hooks et CI inchangés.
+migration, aucune dépendance, aucun JavaScript applicatif, aucun calcul financier modifié (R-21 réécrite le 2026-12-13, sur arbitrage du porteur, pour dire le
+classement par écart ; précisions d'application dans `FINANCE.md`) ; harnais, hooks et CI inchangés.
 
 **Livré.** En tête, la période étudiée entre ses deux flèches et les onglets « Mois » et « Année » ; le volet
 replié « Autres périodes et comptes » ; la ligne « Comparer {période} à » (période précédente, même mois un
