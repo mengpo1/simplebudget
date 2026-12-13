@@ -133,6 +133,7 @@ class Loans extends Component
      */
     public function open(string $id): void
     {
+        $this->wholeSchedule = false;
         $this->begin();
         $this->forgetUpload();
         $this->reset('correctingId', 'matchingId', 'part', 'early', 'observingId', 'observation');

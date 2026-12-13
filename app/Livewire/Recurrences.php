@@ -42,9 +42,6 @@ class Recurrences extends Component
 {
     public const VIEWS = ['' => 'Tout ce qui est suivi', 'fixed' => 'Charges fixes', 'subscriptions' => 'Abonnements', 'stopped' => 'Suivi arrêté', 'rejected' => 'Propositions refusées'];
 
-    /** How long a rise of price stays at the head of the page (DESIGN.md §10.7). */
-    public const RECENT_DAYS = 92;
-
     /** '', fixed, subscriptions, stopped or rejected */
     #[Url(as: 'vue')]
     public string $view = '';
@@ -214,13 +211,19 @@ class Recurrences extends Component
             default => $followed,
         };
         $open = $rows->first(fn (array $row) => $row['recurrence']->id === $this->openId);
-        // A price that went up lately, on what is followed: the last change of its payments, when it is a rise of the
-        // last RECENT_DAYS days that has not been undone (Patterns::priceChanges, nothing more is read).
-        $since = CarbonImmutable::today()->subDays(self::RECENT_DAYS)->toDateString();
+        // A price that went up lately, on what is followed — what R-24 calls a rise, read as the Detector reads it: the
+        // latest increase that was no one-off, of the last ALERT_DAYS days, while what is paid now is still more than the
+        // old price. Nothing more is read than the changes of the payments (Patterns::priceChanges).
+        $since = CarbonImmutable::today()->subDays(Detector::ALERT_DAYS)->toDateString();
         $rise = function (array $row) use ($since): ?array {
-            $change = $row['changes'] === [] ? null : $row['changes'][array_key_last($row['changes'])];
+            if ($row['recurrence']->amount_cents !== null || $row['last'] === null) {
+                return null;
+            }
+            // Paying more is a lower amount in the register: lines of money going out are negative.
+            $increases = array_filter($row['changes'], fn (array $change) => $change['to'] < $change['from'] && $change['lasting'] !== false);
+            $latest = end($increases);
 
-            return $change !== null && $change['to'] < $change['from'] && $change['lasting'] !== false && $change['on'] >= $since ? $change : null;
+            return $latest === false || $latest['on'] < $since || -$row['last'] >= $latest['from'] ? null : $latest;
         };
 
         return view('livewire.recurrences', [

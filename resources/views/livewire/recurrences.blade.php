@@ -48,7 +48,7 @@
                             <td>{{ $recurrence->frequency->label() }} <span class="hint">· {{ $row['count'] }} paiement(s)</span></td>
                             <td class="amount key">{{ $row['last'] === null ? '—' : Money::format($row['last']) }}<br><span class="hint">{{ $row['last_on'] === null ? '' : \Carbon\CarbonImmutable::parse($row['last_on'])->format('d/m/Y') }}</span></td>
                             <td>{{ $row['steady'] ? 'à peu près constants' : 'variables' }}</td>
-                            <td class="actions decisions">
+                            <td class="actions">
                                 <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'fixed')">Charge fixe</button>
                                 <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'subscription')">Abonnement</button>
                                 <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'both')">Les deux</button>
@@ -67,7 +67,7 @@
             <div class="card-head">
                 <h2>Hausses de prix récentes ({{ $rises->count() }})</h2>
             </div>
-            <p class="hint">Constatées sur les paiements de ce que vous suivez, depuis moins de trois mois. Rien n'est décidé ici : les alertes de hausse se traitent dans les <a href="{{ route('alerts') }}">alertes</a>.</p>
+            <p class="hint">Constatées sur les paiements de ce que vous suivez, depuis moins de 90 jours, tant que le prix payé reste au-dessus de l'ancien. Rien n'est décidé ici : les alertes de hausse se traitent dans les <a href="{{ route('alerts') }}">alertes</a>.</p>
             <x-table class="plain compact" label="Hausses de prix récentes">
                 <thead><tr><th>Nom</th><th>Date</th><th class="amount">Ancien montant</th><th class="amount">Nouveau montant</th><th class="amount">Écart</th><th>Nature</th></tr></thead>
                 <tbody>

@@ -24,7 +24,7 @@ class HealthLayoutTest extends HealthCase
 
     public function test_a_refund_a_click_attaches_comes_first(): void
     {
-        // Three refunds wait: the most recent is compatible with two expenses, the oldest with one only.
+        // Three refunds wait: the most recent is compatible with several expenses, the oldest with one only.
         $this->line($this->courant, '2026-05-02', -3000, 'CARTE DOCTEUR A');
         $this->line($this->courant, '2026-05-03', -4000, 'CARTE DOCTEUR B');
         $this->line($this->courant, '2026-01-10', -2500, 'CARTE DOCTEUR C');
@@ -36,7 +36,7 @@ class HealthLayoutTest extends HealthCase
 
     public function test_a_long_list_shows_its_first_rows_and_the_rest_on_demand(): void
     {
-        // Twelve expenses, one a week, and seven refunds: the totals count them all.
+        // Twelve expenses of the same day, and seven refunds: the totals count them all.
         foreach (range(1, 12) as $week) {
             $this->line($this->courant, '2026-03-02', -1000, sprintf('CARTE DOCTEUR %02d', $week));
         }

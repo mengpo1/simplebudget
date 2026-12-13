@@ -151,6 +151,31 @@ class RecurringPagesTest extends TestCase
         $this->charges($this->alice)->assertDontSee('Hausses de prix récentes');
     }
 
+    public function test_a_rise_is_said_at_the_head_of_the_page_as_its_alert_is_raised(): void
+    {
+        // 10,00 then 12,00 twice, then 11,00: the rise of April still stands — what is paid is more than the old price.
+        $this->pay($this->checking, 'PRLV SEPA JOURNAL EXEMPLE', ['2026-02-10' => -1000, '2026-03-10' => -1000, '2026-04-10' => -1200, '2026-05-11' => -1200, '2026-06-10' => -1100]);
+        // 10,00 twice, 12,00 once, then 9,00: less than the old price — no rise any more.
+        $this->pay($this->checking, 'PRLV SEPA REVUE EXEMPLE', ['2026-02-01' => -1000, '2026-03-02' => -1000, '2026-04-01' => -1000, '2026-05-01' => -1200, '2026-06-01' => -900]);
+        $page = $this->charges($this->alice);
+        foreach (['JOURNAL EXEMPLE', 'REVUE EXEMPLE'] as $key) {
+            $page->call('confirm', $this->recurrence($key)->id, 'subscription')->assertHasNoErrors();
+        }
+        // The prices of what is followed are watched at the next detection.
+        $page->call('detect')->assertHasNoErrors();
+
+        $page->assertSeeInOrder(['Hausses de prix récentes (1)', 'Journal Exemple', '10/04/2026', $this->euros('10,00'), $this->euros('12,00'), '+'.$this->euros('2,00'), 'Ce qui est suivi'])
+            ->assertDontSeeHtml('wire:key="rise-'.$this->recurrence('REVUE EXEMPLE')->id.'"');
+        // The same as the alerts: one rise for the newspaper, none for the review.
+        $this->assertSame(['Journal Exemple'], Alert::query()->where('type', 'price_increase')->get()->map(fn (Alert $alert) => $alert->recurrence?->name)->all());
+
+        // Ninety days after it, the rise leaves the head of the page, as its alert stops being raised.
+        $this->travelTo(CarbonImmutable::parse('2026-07-09 12:00'));
+        $this->charges($this->alice)->assertSee('Hausses de prix récentes (1)');
+        $this->travelTo(CarbonImmutable::parse('2026-07-10 12:00'));
+        $this->charges($this->alice)->assertDontSee('Hausses de prix récentes');
+    }
+
     public function test_the_alerts_to_handle_come_before_the_history(): void
     {
         $page = $this->alertsPage($this->alice);

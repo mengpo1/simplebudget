@@ -19,14 +19,15 @@
         <p class="card">Aucun compte à suivre. <a href="{{ route('accounts') }}">Créer un compte</a></p>
     @else
         @if ($span !== null)
-            {{-- What a click attaches comes first; the order of the rest is kept (the most recent first). --}}
-            @php($waiting = collect($refunds)->sortBy(fn (array $refund) => $refund['proposal'] === null ? 1 : 0)->values())
+            {{-- What is to undo comes first, then what a click attaches; the order of the rest is kept (the most recent first). --}}
+            @php($waiting = collect($refunds)->sortBy(fn (array $refund) => $refund['stale'] !== [] ? 0 : ($refund['proposal'] === null ? 2 : 1))->values())
+            @php($pending = $waiting->where('pending', true)->count())
             @php($shownRefunds = $allRefunds ? $waiting : $waiting->take(Health::FIRST_REFUNDS))
             <section class="card follow">
                 <div class="card-head">
                     <h2>Remboursements à rattacher</h2>
-                    @if ($waiting->isNotEmpty())
-                        <span class="badge warning">{{ $waiting->count() }} en attente</span>
+                    @if ($pending > 0)
+                        <span class="badge warning">{{ $pending }} en attente</span>
                     @endif
                 </div>
                 <details class="more-text">
@@ -170,9 +171,10 @@
                         <a href="{{ route('transactions') }}">opérations</a>.
                     </p>
                 @else
-                    {{-- The first rows, or all of them once asked for — or once the expense that is open is further down. --}}
+                    {{-- The first rows, or all of them once asked for — or once the expense that is open is further down; an expense
+                         refunded beyond what it cost is always shown, with what is to check. --}}
                     @php($openAt = $open === null ? null : collect($rows)->search(fn (array $row) => $row['line']->id === $open['line']->id))
-                    @php($shownRows = $allExpenses || ($openAt !== null && $openAt >= Health::FIRST_EXPENSES) ? $rows : array_slice($rows, 0, Health::FIRST_EXPENSES))
+                    @php($shownRows = $allExpenses || ($openAt !== null && $openAt >= Health::FIRST_EXPENSES) ? $rows : array_values(array_filter($rows, fn (array $row, int $at) => $at < Health::FIRST_EXPENSES || $row['excess'] > 0, ARRAY_FILTER_USE_BOTH)))
                     <x-table class="plain compact" label="Dépenses de santé">
                         <thead>
                             <tr>

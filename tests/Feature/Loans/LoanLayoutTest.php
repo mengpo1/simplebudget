@@ -11,7 +11,7 @@ class LoanLayoutTest extends LoanCase
 {
     public function test_the_loans_with_instalments_to_match_come_first(): void
     {
-        // Twelve monthly instalments from February: four are due on 15 June, none paid.
+        // Twelve monthly instalments from February: five are due on 15 June, none paid.
         $this->loan();
 
         $this->page($this->alice)->assertSeeInOrder(['À rapprocher', '5 échéance(s) échue(s)', '« Prêt auto » (Courant Alice) : 5 échéance(s) échue(s) non rapprochée(s)', 'Voir l\'échéancier', 'Vos crédits', 'Prêt auto']);

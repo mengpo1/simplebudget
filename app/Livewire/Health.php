@@ -94,6 +94,12 @@ class Health extends Component
         abort_if($value === null && $property !== 'notice', 404);
     }
 
+    /** Another period lists its first expenses again. */
+    public function updatedPeriod(): void
+    {
+        $this->allExpenses = false;
+    }
+
     /**
      * Opens the detail of an expense, or closes it. An identifier that names no expense of the page opens nothing.
      */

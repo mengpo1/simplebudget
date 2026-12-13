@@ -205,7 +205,7 @@
     @endif
 
     @if ($archived->isNotEmpty())
-        <section class="card">
+        <section class="card follow">
             <h2>Comptes archivés</h2>
             <p class="hint">Un compte archivé garde ses opérations et son solde ; il ne reçoit plus de nouvelles opérations.</p>
             <label class="inline"><input type="checkbox" wire:model.live="showArchived"> Afficher les {{ $archived->count() }} compte(s) archivé(s)</label>

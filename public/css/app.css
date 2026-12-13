@@ -719,6 +719,9 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
 .tabs > button:hover { background: none; color: var(--ink); }
 .tabs > button[aria-pressed="true"] { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
 .tabs > button:focus-visible { outline-offset: -3px; }
+@media (max-width: 1099px) {
+  .tabs > button { padding: 0 var(--s2); font-size: var(--fs-sm); }
+}
 /* The head of a card: its title, and how many things wait in it. */
 .card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin: 0 0 var(--s1); }
 .card-head h2 { margin: 0; }
@@ -759,7 +762,7 @@ button.show-all { margin: var(--s3) 0 0; }
 .compact td.actions :is(button.link, a), .more-text > summary, .compact td.lead > a, .compact td br + a { display: inline-flex; align-items: center; min-height: 40px; padding-block: 0; }
 .compact td.actions :is(button.link, a) { min-width: 40px; justify-content: center; }
 /* A tick box of these screens is touched by its label, as high as any control. */
-.fold label.inline, .card > label.inline { min-height: 40px; }
+.fold label.inline, .follow > label.inline { min-height: 40px; }
 @media (max-width: 719px) {
   /* A row is a few lines, not a pile: its name and the figure that matters first, then each other cell after the
      heading of its column, side by side; what one acts with takes a line of its own. */
@@ -777,7 +780,6 @@ button.show-all { margin: var(--s3) 0 0; }
   .labelled.compact > * > tr > td.actions > * { margin: 0; }
   .labelled.compact > * > tr > td.lead .hint { font-weight: 400; }
   .labelled.compact > * > tr > td.amount { text-align: left; }
-  .tiles.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tiles.pair .value, .tiles.trio .value { font-size: var(--fs-lg); }
   .tiles.trio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tiles.trio > .tile:last-child { grid-column: 1 / -1; }
