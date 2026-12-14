@@ -113,8 +113,10 @@ class LedgerOracleTest extends TestCase
             Transfer::link($out, $in, confirmed: false);
         }
         // What a change of household would leave: lines of the joint account in a category neither reader sees.
+        // The six are the first by label, which follows the order of drawing: identifiers are random (UUID v4), so an
+        // order by identifier would pick other lines, and another count of assertions, at each run.
         $foreign = Category::withoutGlobalScope(VisibleToCurrentUser::class)->where('household_id', $stranger->household_id)->where('code', 'work.salary')->value('id');
-        DB::table('transactions')->whereIn('id', DB::table('transactions')->where('account_id', $accounts['j']->id)->orderBy('id')->limit(6)->pluck('id'))->update(['category_id' => $foreign, 'category_source' => 'manual']);
+        DB::table('transactions')->whereIn('id', DB::table('transactions')->where('account_id', $accounts['j']->id)->orderBy('label')->limit(6)->pluck('id'))->update(['category_id' => $foreign, 'category_source' => 'manual']);
 
         $this->lines = DB::table('transactions')->get()->all();
         $this->transfers = DB::table('transfers')->get()->keyBy('id')->all();
