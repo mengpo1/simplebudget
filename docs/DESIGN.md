@@ -227,7 +227,9 @@ Mêmes composants partout, formulaires repliés, densité réduite, ce qui atten
 - *Listes raccourcies* : les premières lignes et « Afficher les N autres… » ; une ligne qui porte un
   avertissement ou qui est ouverte reste toujours affichée ; le choix se remet à zéro avec la période.
 - *Replis* : formulaires secondaires et explications longues dans `details` (`.fold` à résumé-bouton,
-  `.more-text` pour un texte), `wire:ignore.self`, ouverts sur erreur ; un avertissement ne se replie jamais.
+  `.more-text` pour un texte), `wire:ignore.self`, ouverts sur erreur ; un avertissement ne se replie jamais, et le
+  titre d'un tableau replié dit combien de ses chiffres sont incomplets ou inconnus. Le nombre de premières lignes
+  d'une liste est un seuil, jamais un plafond pour les lignes qui portent un avertissement.
 - *Onglets de vue* : boutons `aria-pressed` dans un groupe (`div.tabs role=group`), jamais `aria-current`.
 - *Cibles* : actions des lignes d'au moins 40 × 40 px, boutons principaux à 44 px.
 
@@ -1878,7 +1880,7 @@ Contre-revue financière indépendante des deux corrections : aucun constat bloq
 
 Lot réalisé sur le mandat du porteur du 2026-12-13, depuis `main` (`b622d46`, fusion de la PR nº 21, UX-06 ; CI
 de `main` verte), en autonomie jusqu'à la PR en brouillon, dans le cadre d'AD-030, d'AD-032 (A2, A3) et du §4.5.
-Les choix du lot sont consignés dans AD-038 (proposée) ; cette section en donne les mesures, les écarts et les
+Les choix du lot sont consignés dans AD-038 (validée le 2026-12-14, corrections UX07-C01 à C03 comprises) ; cette section en donne les mesures, les écarts et les
 limites. Données synthétiques seulement ; aucune migration, aucune dépendance, aucun JavaScript applicatif, aucune
 modification du harnais, des hooks ni de la CI, aucune règle financière ni aucun mécanisme de sécurité modifié.
 
@@ -1889,7 +1891,8 @@ modification du harnais, des hooks ni de la CI, aucune règle financière ni auc
   plus récentes, plus toute dépense « à vérifier » et la dépense ouverte). R-29, imputations partielles et
   plafonds inchangés.
 - *Charges et abonnements* : « À confirmer », « Hausses de prix récentes » (critère R-24 exact, sur la vue
-  affichée), puis « Ce qui est suivi » : onglets comptés, tuiles des équivalents mensuels, colonnes distinctes du
+  affichée : dernière hausse non ponctuelle — durable ou à suivre —, de 90 jours au plus, borne incluse ;
+  variations constatées, décisions dans « Alertes »), puis « Ce qui est suivi » : onglets comptés, tuiles des équivalents mensuels, colonnes distinctes du
   dernier montant payé, du total payé sur douze mois et de l'équivalent estimé, nature et état en badges, détail et
   correction sous leur ligne.
 - *Alertes* : « À traiter » d'abord ; l'historique, avec l'onglet « Toutes les alertes, traitées comprises ».
@@ -1952,8 +1955,11 @@ d'équivalents (déjà sommés par `Overview`) et la colonne « Payé sur douze 
   l'objectif, plus court sur tablette et téléphone.
 - *Équivalents mensuels* : dits deux fois, dans les tuiles et dans le texte d'aide (constat mineur de la revue
   qualité, laissé).
-- *Carte « Hausses de prix récentes »* : compte 90 jours depuis aujourd'hui, le `Detector` depuis sa dernière
-  détection ; entre deux détections, la carte et les alertes peuvent différer d'un jour à l'autre (contre-revue).
+- *Carte « Hausses de prix récentes »* : calculée à la date du jour à chaque affichage, quand les alertes datent
+  de la dernière détection (ouverture d'un écran de suivi le jour même, ou « Relancer les détections »). Une
+  récurrence tout juste confirmée a sa ligne dans la carte avant son alerte ; une alerte de hausse ouverte reste
+  ouverte au-delà de 90 jours, jusqu'à la réponse d'une personne, quand la hausse a quitté la carte. Dit sous la
+  carte et testé (UX07-C01).
 
 **Tests.** Suite complète : 1 353 tests réussis après les corrections des revues. Nouveaux : `HealthLayoutTest` (5), `LoanLayoutTest` (3), `FoldedFormsTest` (2), trois tests dans
 `RecurringPagesTest` (ordre de tête, hausse de prix d'un autre membre jamais nommée, carte et alerte R-24 avec
@@ -1961,3 +1967,42 @@ leurs bornes de 90 jours). Tests existants adaptés à la classe `compact` et au
 affaiblissement. Revues indépendantes : finances (Opus High) et qualité et sécurité (Opus Medium), aucun
 bloquant, remarques corrigées ; contre-revue des seules corrections, aucun bloquant.
 
+**Clôture (2026-12-14).** Le porteur valide Q1-A à Q4-A et AD-038, sous réserve de trois corrections finales,
+apportées dans la PR nº 22 :
+
+- *UX07-C01 — Hausses de prix récentes* : carte et comportement conservés ; formulations de l'écran et de la
+  documentation corrigées — une hausse non ponctuelle est « durable » (le paiement suivant a répété le montant)
+  ou « à suivre » (aucun paiement suivant au même montant), comme R-24 les distingue ; fenêtre de 90 jours au
+  plus, borne incluse ; la carte présente des variations constatées, les décisions restent dans « Alertes » ;
+  différence temporelle entre la carte et les alertes documentée (ci-dessus). R-24, `Detector` et moteur des
+  récurrences inchangés.
+- *UX07-C02 — Avertissements* : tous les remboursements dont une imputation est devenue incohérente sont
+  affichés, en tête, même au-delà de cinq ; puis ceux qui ont une proposition ; le seuil nominal de cinq, le
+  bouton « Afficher les N autres… » et son décompte exact sont conservés. Vérification des autres raccourcis et
+  replis d'UX-07 : la liste des dépenses de santé garde toute dépense « à vérifier » et la dépense ouverte ;
+  l'échéancier raccourci garde les échéances à rapprocher, partielles, en excès, au paiement qui ne compte plus et
+  proposées ; deux points corrigés — les titres des tableaux repliés du patrimoine disent combien de chiffres sont
+  incomplets ou inconnus (fins d'année, fins de mois de l'épargne, variations de solde), et la mention
+  « estimation » des crédits sort du texte replié.
+- *UX07-C03 — Clôture documentaire* : AD-038 validée ; décisions consignées — carte conservée, colonne « Payé sur
+  douze mois » conservée, patrimoine à 6,75 écrans sur téléphone accepté, raccourcissement des listes validé sous
+  réserve de la visibilité des avertissements, geste supplémentaire sur tablette et téléphone du parcours Santé
+  (menu « Plus ») accepté. Les objectifs initiaux restent ceux du mandat et du §7.
+
+**Mesures après les corrections** (même base synthétique, même outil) : écrans et parcours inchangés — Santé
+3,09 / 2,62 / 5,57 écrans, rattacher en 2 gestes et 0 écran sur ordinateur, 3 gestes et 0,22 écran sur
+téléphone ; crédits 1,53 / 1,29 / 2,66 (mention d'estimation sortie du repli) ; patrimoine 3,39 / 3,53 / 6,76.
+*Dépassement dû aux avertissements obligatoires* : sur la même base, dix remboursements portant une imputation à
+défaire (huit dépenses reclassées hors Santé) — tous affichés — portent Santé de 3,04 / 2,56 / 5,49 à 3,91 / 3,55 /
+7,86 écrans (mesure de hauteur seule) : au-delà des objectifs de 3,5 et 6 écrans, sans débordement horizontal.
+Ces lignes sont des avertissements à traiter, qui disparaissent une fois défaites ; les remboursements proposés
+viennent alors après elles.
+
+**Tests des corrections.** `HealthLayoutTest` : liste de moins de cinq remboursements ; plus de cinq
+remboursements ordinaires ; sept imputations à défaire, toutes affichées, et le reste à un clic, compté
+exactement ; liste mêlant imputations à défaire, propositions et remboursements ordinaires, mise à jour après un
+rattachement et après une imputation défaite, avec compteur « en attente » et totaux vérifiés ; imputations à
+défaire d'un compte privé d'un autre membre jamais montrées. `RecurringPagesTest` : hausse durable, ponctuelle,
+à suivre et retour à l'ancien prix ; borne de 90 jours incluse et 91e jour exclu ; aucune alerte modifiée par
+l'affichage de la carte ; alerte restée ouverte après le départ de la hausse de la carte. `WealthPagesTest` :
+titre d'un tableau replié qui compte ses fins d'année incomplètes.

@@ -555,8 +555,12 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   « Les deux » ou « Simple récurrence ». « Refuser » écarte la proposition, qui ne reviendra plus.
 - **Suivi à la main.** Pour une dépense non détectée : « Opérations », détail de la ligne (bouton « … »), « Suivre ».
 - **En tête de page.** Ce qui attend une décision vient d'abord : le bloc « À confirmer », puis « Hausses de
-  prix récentes » — les hausses de tarif des 90 derniers jours d'une dépense suivie, tant que le prix payé
-  reste au-dessus de l'ancien, comme l'alerte du même nom. Les onglets « Tout ce qui est suivi », « Charges fixes »,
+  prix récentes » — pour chaque dépense suivie, la dernière hausse qui n'est pas ponctuelle (durable, ou
+  encore à suivre : aucun paiement suivant au même montant), datant de 90 jours au plus, tant que le dernier
+  paiement reste au-dessus de l'ancien prix. La carte montre ce qui est constaté ; vous répondez aux alertes
+  de hausse dans « Alertes ». Elle est calculée à chaque affichage, les alertes à la dernière détection : une
+  dépense que vous venez de confirmer y figure avant son alerte, et une alerte non traitée reste ouverte
+  après 90 jours, quand la hausse a quitté la carte. Les onglets « Tout ce qui est suivi », « Charges fixes »,
   « Abonnements »… filtrent la liste ; pour chaque ligne, le dernier montant payé, le total payé sur
   douze mois et l'équivalent estimé sont dans des colonnes distinctes.
 - **Ensuite.** « Paiements » montre les paiements et les variations de montant ; « Corriger » change le
