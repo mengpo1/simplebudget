@@ -5,6 +5,8 @@ namespace Tests\Feature\Health;
 use App\Health\Coverage;
 use App\Models\Reimbursement;
 use App\Models\Transaction;
+use App\Models\Transfer;
+use Illuminate\Support\Facades\DB;
 
 /**
  * How the health page is laid out (UX-07, DESIGN.md §10.7): the refunds that wait come first, those a click attaches at
@@ -215,7 +217,7 @@ class HealthLayoutTest extends HealthCase
         $this->assertSame(1, substr_count($page->html(), 'non compté(s)'));
         $page->call('open', $oldest->id)->assertSeeInOrder(['Remboursements de « CARTE DOCTEUR ANCIEN »', 'VIR CPAM ANCIEN', 'non compté : le remboursement est supprimé']);
         $this->assertSame([1, 0, 'none'], [$this->row($oldest)['uncounted'], $this->row($oldest)['refunded'], $this->row($oldest)['state']]);
-        $this->assertSame([$before['paid'], $before['refunded'] - 2500], [$totals['paid'], $totals['refunded']]);
+        $this->assertSame([$before['paid'], $before['refunded'] - 2500, $before['remaining'] + 2500], [$totals['paid'], $totals['refunded'], $totals['remaining']]);
 
         // Back, the refund counts again: the row says nothing more, and the two oldest are one click away.
         $refund->restore();
@@ -235,12 +237,31 @@ class HealthLayoutTest extends HealthCase
         $relation->undo();
         $this->assertSame(0, $this->row($expense)['uncounted']);
 
+        // Found dated after today, or taken into a confirmed transfer, a refund counts nowhere either: said on the row.
+        $later = $this->line($this->courant, '2026-03-04', -3000, 'CARTE DOCTEUR PLUS TARD');
+        $toCome = $this->line($this->courant, '2026-03-11', 3000, 'VIR CPAM PLUS TARD', 'health.care');
+        $toComeRelation = Reimbursement::attach($later, $toCome, 3000);
+        DB::table('transactions')->where('id', $toCome->id)->update(['booked_on' => '2026-06-30']);
+        $this->assertSame([1, 0], [$this->row($later)['uncounted'], $this->row($later)['refunded']]);
+        $transferred = $this->line($this->courant, '2026-03-05', -2000, 'CARTE DOCTEUR VIREMENT');
+        $received = $this->line($this->courant, '2026-03-12', 2000, 'VIR CPAM VIREMENT', 'health.care');
+        $receivedRelation = Reimbursement::attach($transferred, $received, 2000);
+        Transfer::ofSingleLeg($received, confirmed: true);
+        $this->assertSame([1, 0], [$this->row($transferred)['uncounted'], $this->row($transferred)['refunded']]);
+        $toComeRelation->undo();
+        $receivedRelation->undo();
+
         // A joint expense, refunded on Bob's private account by Bob, the refund then removed by Bob: Bob is told; Alice
         // sees neither the refund nor the relation, and nothing on the row tells her of it; Carol sees nothing at all.
+        // Before the removal, the refund counts for Bob, and Alice's row says nothing either way.
         $joint = $this->line($this->joint, '2026-04-02', -6000, 'CARTE DOCTEUR COMMUN');
         $this->actingAs($this->bob);
         $private = $this->line($this->bobCourant, '2026-04-09', 6000, 'VIR MUTUELLE BOB', 'health.care');
         Reimbursement::attach($joint, $private, 6000);
+        $this->assertSame([0, 6000], [$this->row($joint)['uncounted'], $this->row($joint)['refunded']]);
+        $this->actingAs($this->alice);
+        $this->assertSame([0, 0], [$this->row($joint)['uncounted'], $this->row($joint)['refunded']]);
+        $this->actingAs($this->bob);
         $private->delete();
         $this->assertSame(1, $this->row($joint)['uncounted']);
         $this->page($this->bob)->assertSeeInOrder(['CARTE DOCTEUR COMMUN', '1 remboursement(s) non compté(s)']);
