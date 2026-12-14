@@ -139,6 +139,7 @@ th.amount, td.amount { text-align: right; }
 .notice { padding: var(--s3) var(--s4); border: 1px solid #C5DAF3; border-radius: var(--r2); background: var(--info-soft); }
 div.notice, section.notice { margin: var(--s3) 0; }
 div.notice ul, section.notice ul { margin: var(--s2) 0 0; }
+section.notice > p { margin: 0; }
 .msg { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 var(--s4); padding: var(--s3) var(--s4); border: 1px solid #C5DAF3; border-radius: var(--r2); background: var(--info-soft); color: var(--ink); }
 .msg > svg { margin-top: 1px; color: var(--primary); }
 .msg > div, .msg > span { flex: 1; min-width: 0; }
