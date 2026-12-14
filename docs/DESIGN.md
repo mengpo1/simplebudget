@@ -474,7 +474,8 @@ Fenêtre de 390 × 844 px, au toucher.
 - Les mesures de ses écrans sont refaites avant et après, sur le même jeu synthétique, par le même procédé ;
   UX-08 les refait toutes et dit chaque objectif atteint ou manqué.
 - Les essais en navigateur restent des scripts hors dépôt, rejoués et rapportés à chaque lot ; leur entrée
-  dans le dépôt et dans la CI se décide en UX-08 (Q6).
+  dans le dépôt et dans la CI se décide en UX-08 (Q6) : UX-08 a étudié les trois options et la décision est
+  renvoyée au porteur (§10.8 ; `design/ux-08-arbitrages.md`, Q7).
 - **Contrôle des textes affirmés absents** (Q6, option A, autorisé pour UX-01 dans le périmètre d'AD-030) : un
   texte littéral qu'un test affirme absent d'une page doit exister dans ce que l'application affiche ou dans
   les données que les tests créent ; sinon l'affirmation ne peut plus échouer et le contrôle la refuse. C'est
@@ -485,10 +486,15 @@ Fenêtre de 390 × 844 px, au toucher.
 
 ## 9. Limites connues
 
-- **L'audit n'a pas observé d'utilisateurs.** C'est une expertise mesurée ; les essais des utilisateurs sont
-  prévus en UX-08. Si leurs gênes principales sont ailleurs, l'ordre des lots change.
+- **L'audit n'a pas observé d'utilisateurs.** C'est une expertise mesurée ; les essais des utilisateurs,
+  prévus en UX-08, n'ont pas eu lieu (§10.8). Si leurs gênes principales sont ailleurs, l'ordre des lots change.
 - **Un seul navigateur** (Chromium sans écran) : ni Safari, ni Firefox, ni téléphone réel, ni lecteur d'écran
-  réel. Le contrôle automatique d'accessibilité ne détecte qu'une partie des défauts.
+  réel. Le contrôle automatique d'accessibilité ne détecte qu'une partie des défauts. UX-08 n'a pas pu les
+  essayer non plus (Firefox et WebKit absents) : la procédure manuelle du porteur est en §10.8.
+- **Zoom du texte seul à 200 % (WCAG 1.4.4)** : le zoom de la page est conforme, mais `html { font-size: 16px }`
+  fige la racine ; avec le texte seul agrandi à 200 %, les tuiles de l'en-tête de l'accueil débordent (85 px
+  à 1 280 px) et les libellés du registre sont tronqués. Limite consignée, correction renvoyée au porteur
+  (§10.8 ; `design/ux-08-arbitrages.md`, Q4).
 - **Un seul foyer synthétique.** Les décomptes de gestes sont ceux du chemin le plus court suivi par un
   script ; la hauteur défilée est un modèle, qui sous-estime ; aucun temps humain n'est mesuré.
 - **Les maquettes sont des images fixes** en HTML et CSS, avec des chiffres inventés : les décomptes « après »
@@ -507,7 +513,8 @@ Fenêtre de 390 × 844 px, au toucher.
   recommandations ont été triées ; une partie contredisait les contraintes du projet.
 - **Série claire des graphiques** : `#84B9F3` a un contraste de 2,06:1 sur blanc, sous le seuil de 3:1 des
   éléments graphiques. Les deux bleus actuels sont conservés tels que validés ; chaque graphique est doublé
-  de son tableau. À réexaminer à la passe d'accessibilité de UX-08.
+  de son tableau. *Traité en UX-08* : la série claire est bordée de la couleur de la série (4,13:1), sans
+  changer les bleus (§10.8).
 - **Séparateur de milliers à l'import** : traité par IMPORT-01 (AD-031) ; limites restantes dans `FINANCE.md` §5.
 
 ## 10. Réalisé, lot par lot
@@ -2006,3 +2013,353 @@ défaire d'un compte privé d'un autre membre jamais montrées. `RecurringPagesT
 à suivre et retour à l'ancien prix ; borne de 90 jours incluse et 91e jour exclu ; aucune alerte modifiée par
 l'affichage de la carte ; alerte restée ouverte après le départ de la hausse de la carte. `WealthPagesTest` :
 titre d'un tableau replié qui compte ses fins d'année incomplètes.
+
+### 10.8 UX-08 — finitions et validation générale (2026-12-14)
+
+Lot réalisé sur le mandat du porteur du 2026-12-14, depuis `main` (`862f305`, fusion de la PR nº 22, UX-07 ;
+CI de `main` verte), dans le cadre d'AD-030, d'AD-032 et d'AD-039. C'est un lot de finitions : ce n'est pas
+une nouvelle refonte. Aucune règle financière, aucune migration, aucune dépendance, aucun JavaScript
+applicatif, aucune modification du harnais, des hooks ni de la CI. Les choix du lot sont consignés dans
+AD-039, soumis au porteur avec la PR en brouillon ; les points qui demandent son arbitrage sont réunis dans un
+seul dossier, `design/ux-08-arbitrages.md` (Q1 à Q11). Cette section en donne les changements, les mesures,
+les écarts et les limites. Données synthétiques seulement. **La refonte n'est pas déclarée définitivement
+validée** : elle l'est, ou non, par la réception du porteur, après les arbitrages et les essais manuels de la
+procédure ci-dessous.
+
+**Ce qui a été vérifié, et avec quoi.** Navigateur : Chromium seul, piloté par Playwright 1.63, aux trois
+tailles de §7 (1440 × 900, 820 × 1180, 390 × 844, au toucher pour le téléphone) et, pour le débordement, aux
+huit largeurs de 320 à 1 440 px ; axe-core 4.14.1. Firefox et WebKit n'étaient pas installés : **aucun essai
+dans Firefox ni dans Safari ; aucun appareil réel (téléphone ou tablette) ; aucun lecteur d'écran.** Rien de
+cela n'est présenté comme testé. Les scripts de mesure restent hors dépôt (§8) ; leurs résultats sont ceux du
+2026-12-14, sur la base synthétique de UX-08 (« initial » : mesures de départ de UX-00).
+
+**Changements faits** (six commits depuis `862f305`).
+
+- *Santé, « non compté » sur la ligne de la dépense* (`61be267`, `27e90a2`). Le détail d'une dépense disait
+  déjà qu'un remboursement rattaché « ne compte nulle part » (supprimé, daté dans le futur, entré dans un
+  virement confirmé, devenu autre chose qu'une somme reçue ou classé hors Santé). Une dépense dans ce cas
+  n'était pas retrouvée sans l'ouvrir. La ligne écrit maintenant « N remboursement(s) non compté(s) : voir «
+  Remboursements » », et la dépense reste affichée même au-delà des dix premières (comme celle d'un
+  remboursement supérieur à la dépense). Nouvelle lecture : `Coverage::uncounted()`, le complément exact de
+  `refunded()` — mêmes imputations actives, visibles du lecteur, dont le remboursement n'est pas dans
+  `counting()` —, qui ne lit aucun montant ; aucun total, aucun reste à charge ni aucune règle R-29 ne change.
+  Elle passe par la portée `VisibleToCurrentUser` de `Reimbursement` et a son test négatif de confidentialité
+  (`HealthLayoutTest`) ; elle ajoute une requête groupée, payée aussi par l'accueil et par la liste des
+  remboursements à rattacher (coût constant, sans effet financier). Validation de cette lecture : Q5 du
+  dossier.
+- *Avis « Actions récentes vous concernant » (DF-023) compacté* (`4c6d2c2`). Rien n'est retiré : le conseil («
+  Si l'une de ces actions vous surprend… ») et le lien « Voir tout le journal » passent sur la ligne du titre,
+  au lieu de deux lignes sous la liste. Hauteur de l'avis avec deux actions : de 124 / 192 px à 102 / 169 /
+  304 px (ordinateur / tablette / téléphone). L'emplacement de l'avis reste à arbitrer : Q1 du dossier.
+- *Accessibilité des graphiques et de la barre du bas* (`45cfcff`) : contour de la série pâle (WCAG 1.4.11),
+  anneau de focus des colonnes des graphiques (2.4.7), `scroll-padding-bottom` sous 1 024 px pour que le focus
+  ne passe pas sous la barre du bas (2.4.11). Détail ci-dessous. **Changement visuel à connaître** : la
+  colonne partielle de la série de l'an passé, qui était un fond blanc bordé de tirets pâles (`#84B9F3`), est
+  maintenant un fond pâle bordé de tirets de la couleur de la série (`#257DE0`). Les barres pâles, leurs
+  pastilles de légende et les colonnes pâles des graphiques gardent leur remplissage, dans un trait de la
+  couleur de la série. La couleur des deux séries ne change pas ; le manuel (« son contour est en pointillés
+  ») reste exact.
+- *`LedgerOracleTest` stabilisé* (`4f31b59`). Le nombre d'assertions variait d'un passage à l'autre (arbitrage
+  du 2026-12-12, C06). **Cause établie** : le test prenait six lignes du compte joint par
+  `orderBy('id')->limit(6)`, or les identifiants sont des UUID v4 (`IdentifiedByUuid`, `Str::uuid()`), donc
+  l'ordre, les six lignes prises et le nombre d'assertions changeaient à chaque exécution. L'hypothèse du
+  2026-12-12 est confirmée. Mesure avant (`862f305`) : 1 130, 1 114, 1 123 et 1 110 assertions sur quatre
+  exécutions, et six lignes différentes à chaque fois sur trois exécutions instrumentées. Correction :
+  `orderBy('label')` (libellés uniques par compte, attribués dans l'ordre du tirage, graine fixe `20261201`).
+  Mesure après : 1 109 assertions à chaque passage sur cinq exécutions, mêmes six lignes. Contrôle de mutation
+  : neutraliser dans l'oracle la règle « catégorie non vue » fait échouer le test (2 assertions) : le cas
+  reste observable. Aucun attendu n'est modifié ; les autres `orderBy('id')` des tests comparent un état avant
+  et après dans une même exécution et sont sans effet.
+- *Une formulation d'import harmonisée* (`2a72258`, R-19) : « ni comme dépenses ni comme recettes » devient «
+  ni comme dépenses ni comme revenus » dans l'avis des lignes de signe contraire. Inventaire du vocabulaire :
+  entrée et sortie d'argent (le signe), entrée et sortie de fonds (R-10), « Remboursement » (nature et badge),
+  « remboursements déduits », avertissements CROSSING et Choice alignés sur R-19 ; « recette » est gardé en
+  Santé (vocabulaire de R-29, « ni recette, ni créance ») ; « correction » ne désigne jamais un remboursement
+  ; l'ajustement (R-12) s'appelle « Ajustement » partout. **Reste une double formulation validée** : « Revenu
+  négatif enregistré » (AD-034, 8) et « revenu diminué » (AD-033) : Q9 du dossier.
+- *Tests et manuel* (`27e90a2`) : `HealthLayoutTest` couvre aussi un remboursement daté dans le futur, un
+  remboursement entré dans un virement certain (et resté compté tant que le virement n'est que supposé), le
+  remboursement privé d'un autre membre non supprimé (Alice et Bob) et les totaux en valeurs absolues, reste à
+  charge compris ; 12 tests, 78 assertions pour ce fichier après la contre-revue. Le manuel dit la dépense à
+  remboursement non compté (§ Santé) et garde « revenu diminué ». Aucun test existant n'est désactivé ni
+  affaibli.
+
+**Audit final contre §7.** Les objectifs de §7 ne sont pas modifiés. Chaque mesure est rejouée sur la base
+synthétique de UX-08 aux trois tailles ; chaque écart est dit atteint ou manqué, et sa nature est donnée :
+**O** = écart ordinaire ; **F** = écart dû à une information financière obligatoire (mentions des cartes, avis
+DF-023, tableaux équivalents aux graphiques, mois sans donnée, données manquantes listées) ; **V** = écart dû
+au volume de données du jeu (listes longues). Ordre ordinateur / tablette / téléphone ; « Initial » est la
+mesure de UX-00 (§7, colonne « Avant »).
+
+| § | Mesure | Initial | Objectif | Final | Amélioration | Atteint | Justification de l'écart |
+|---|---|---|---|---|---|---|---|
+| 7.1 | Opérations entièrement visibles au premier écran | 0 / 0 / 0 | ≥ 10 / ≥ 12 / ≥ 6 | 14 / 18 / 7 | +14 / +18 / +7 | oui | |
+| 7.1 | Hauteur médiane d'une ligne | 140 / 164 / 302 px | ≤ 44 / ≤ 48 / ≤ 68 px | 41 / 46 / 64 px | −71 % / −72 % / −79 % | oui | |
+| 7.1 | Première opération, en écrans | 1,14 / 1,05 / 2,79 | ≤ 0,45 / ≤ 0,40 / ≤ 0,42 | 0,34 / 0,27 / 0,37 | −70 % / −74 % / −87 % | oui | |
+| 7.1 | Longueur de la page de 50 opérations, en écrans | 9,5 / 8,2 / 20,6 | ≤ 3,5 / ≤ 3,0 / ≤ 5,5 | 2,88 / 2,47 / 4,83 | −70 % / −70 % / −77 % | oui | |
+| 7.1 | Éléments actionnables par ligne | 5,1 | ≤ 3 | 2,90 (O, T) / 1,90 (P) | −43 % | oui | |
+| 7.2 | T1 retrouver par un mot et changer la catégorie | 4 gestes, 1 saisie · 0,7 / 2,4 | ≤ 3 gestes, 2 saisies · 0 / ≤ 0,5 | 3 gestes, 2 saisies · 0 / 0 / 0 | −1 geste ; défilé nul | oui | |
+| 7.2 | T2 dix opérations une à une | 33 gestes · 3,0 / 8,2 | ≤ 21 · ≤ 1,0 / ≤ 2,0 | 23 gestes · 0 / 0 / 3,2 | −10 gestes ; −100 % / −61 % | non (gestes, défilé P) | O — écart de gestes accepté par le porteur (UX-03, C03) ; défilé téléphone : le focus ne passe pas à la ligne suivante après validation, chaque ligne suivante est ramenée au centre |
+| 7.2 | T2b dix opérations cochées | 18 gestes · 2,2 / 8,3 | ≤ 15 · ≤ 0,5 / ≤ 2,0 | 16 / 16 / 17 gestes · 0 / 0 / 0,66 | −2 gestes ; défilé ✓ | non (gestes) | O — accepté UX-03 (C03) |
+| 7.2 | File : un libellé classé | non mesuré | ≤ 3 gestes par libellé | non rejoué en UX-08 (mesure UX-03 : DESIGN §10.3) | — | non revérifié | — |
+| 7.2 | Catégorie parmi les 8 premières après trois lettres | 63 entrées | 64 / 64 | non rejoué en UX-08 (mesure UX-03) | — | non revérifié | — |
+| 7.2 | R-18 annoncé avant validation | aucun | tous les parcours | ligne, lot, saisie, file : annoncé (T1, T2, T2b, T10 rejoués) | — | oui | |
+| 7.2 | Message de résultat visible sans défiler | non | oui, trois tailles | oui dans les 14 parcours | — | oui | |
+| 7.3 | Tâche la plus coûteuse (défilé) | 7,0 / 18,8 | ≤ 1,5 / ≤ 4,0 | T9 (alerte) 2,35 / 1,80 / 4,27 | −66 % / −77 % | non | O — l'alerte de hausse visée est la 13e de 16 alertes ouvertes, triées par date (même cas qu'à l'audit) ; voir dossier |
+| 7.3 | Somme des parcours (12 + 2b) | 31,2 / 106,7 | ≤ 10 / ≤ 35 | 3,70 / 2,88 / 16,38 | −88 % / −85 % | oui | |
+| 7.3 | T4 réimporter | 8 gestes · 1,6 / 8,5 | ≤ 5 (+1 par douteuse) · ≤ 0,5 / ≤ 3,0 | 5 / 6 / 6 gestes · 0 / 0 / 0,72 | −2 à −3 gestes | non (T, P : 6) | O — accepté UX-06 |
+| 7.3 | T7 catégorie en plus forte hausse | 8 gestes · 4,7 / 15,7 | ≤ 4 · ≤ 1,0 / ≤ 3,0 | 5 gestes · 0,74 / 0,60 / 2,87 | −3 gestes ; −84 % / −82 % | non (gestes) | O — accepté UX-05 |
+| 7.3 | T8 reste à vivre | 5 gestes · 3,1 / 11,0 | ≤ 1 · 0 / ≤ 0,5 | 1 geste · 0 / 0 / 0 | −4 gestes | oui | |
+| 7.3 | T11 rattacher un remboursement | 2 gestes · 7,0 / 18,8 | 2 · ≤ 0,5 / ≤ 1,0 | 2 / 3 / 3 gestes · 0 / 0 / 0 | défilé nul | non (T, P : 3 gestes) | O — « Santé » est dans « Plus » sous 1 024 px ; accepté UX-07 |
+| 7.3 | Premier chiffre de l'accueil | 0,80 / 0,76 / 1,59 | ≤ 0,30 aux trois tailles | 0,24 / 0,19 / 0,30 sans avis ; 0,38 / 0,36 / 0,68 avec l'avis DF-023 (2 actions d'administration) | −70 % à −81 % | oui sans avis ; non avec l'avis | F — l'avis « Actions récentes vous concernant » (DF-023, obligatoire) passe avant ; compacté en UX-08 ; déplacement soumis au dossier |
+| 7.3 | Cinq indicateurs dans le premier écran | non | 5 / 5 aux trois tailles | 5 / 5 / 4 sans avis (5e carte à 789 px pour 784 utiles) ; 5 / 5 / 2 avec l'avis | +5 / +5 / +4 | non (téléphone) | F — mentions obligatoires des cartes (§7.6, connu depuis UX-04) ; avec l'avis : DF-023 |
+| 7.3 | Écrans par défaut > 3,5 écrans d'ordinateur | 7 sur 18 (rejeu ancien : 6 sur 25) | 0 | 4 sur 25 : catégories 3,57 ; analyses 4,29 ; patrimoine 3,71 ; alertes 3,71 | −3 | non | catégories, alertes : V ; analyses, patrimoine : F (tableaux équivalents aux graphiques, mois sans donnée, manquants listés) |
+| 7.3 | Écrans par défaut > 6 écrans de téléphone | 10 sur 18 (rejeu ancien : 10 sur 25) | 0 | 6 sur 25 : imports 7,73 ; catégories 6,23 ; analyses 11,45 ; charges 7,41 ; patrimoine 7,27 ; alertes 6,24 | −4 | non | imports, catégories, charges, alertes : V ; analyses, patrimoine : F |
+| 7.4 | Part de la navigation, premier écran téléphone | 40 %, 338 px | ≤ 15 % | 14,3 % (en-tête 61 px + barre du bas) | −26 points | oui | |
+| 7.4 | Touchers pour atteindre un écran | 1, menu de 16 liens | ≤ 2 depuis la barre du bas | 1 ou 2 | — | oui | |
+| 7.4 | Cibles du registre < 24 × 24 px | 94 sur 404 | 0 | 0 sur 120 | −94 | oui | |
+| 7.4 | Taille des cibles | 397 / 404 sous 44 px | ≥ 44 principales et barre ; ≥ 40 les autres | registre P : 3 sur 120 sous 44 px, à 40 px (secondaires) ; aucune sous 40 | — | oui | colonnes des graphiques (analyses 24 px, patrimoine 22 px de large) sous 40 px : WCAG 2.5.8 respecté par l'exception « équivalent » (même lien dans le tableau, ≥ 24 px), règle maison §5.2 non atteinte — écart connu |
+| 7.4 | Cases à cocher du registre | 13 px | ≥ 40 px | 44 × 44 (UX-02, non remesuré) | — | oui (UX-02) | |
+| 7.4 | Saisir une dépense (T5) | 4 gestes, 2 champs · 2,5 · sans catégorie | ≤ 4 gestes catégorie comprise · aucun défilement | 7 / 7 / 6 gestes catégorie comprise · 0 défilement | catégorie ajoutée, défilé nul | non (gestes) | O — accepté UX-02 (choix du compte et de la catégorie : 2 gestes chacun) |
+| 7.4 | Tableaux en pile sans libellé | 47 | 0 | 0 (1 signalé = tableau à en-têtes de ligne, faux positif) | −47 | oui | |
+| 7.4 | Débordement horizontal | 5 écrans de 641 à 1 024 px (rejeu ancien : 9 cas) | 0 à 360…1 440 px | 0 sur 25 écrans × 8 largeurs (320 à 1 440) | −9 | oui | |
+| 7.5 | Arrêts de tabulation avant le contenu | 17 | 1, le lien d'évitement | 1 (lien d'évitement en premier) ; sans lui, 15 à 20 | — | oui | |
+| 7.5 | Pages signalées par axe-core | 8 sur 75 (rejeu ancien : 6 sur 75) | 0 | 0 sur 75 | −6 | oui | axe-core ne prouve pas la conformité |
+
+Bilan : 32 mesures ; 19 atteintes ; 10 non atteintes — 6 écarts de gestes déjà acceptés par le porteur (T2,
+T2b, T4, T5, T7, T11 ; T2 manque aussi son défilement sur téléphone, 3,2 pour ≤ 2,0, écart ordinaire non
+encore accepté), 1 écart de défilement ordinaire (T9), 2 écarts de longueur d'écran (volume du jeu et
+information financière obligatoire), le 5e indicateur sur téléphone (F) ; 1 mixte : premier chiffre de
+l'accueil atteint sans l'avis DF-023, manqué avec lui (F) ; 2 non revérifiées (mesures UX-03 conservées).
+Aucun objectif n'a été modifié.
+
+Parcours (13 comptés, 11b exclue) : somme des gestes 104 (ordinateur), 109 (tablette), 110 (téléphone) pour
+122 / — / 122 avant UX-01 ; défilé cumulé 3,70 / 2,88 / 16,38 écrans, pour 31,2 / — / 106,7 avant (objectifs ≤
+10 et ≤ 35 : atteints). Parcours rejoués, aux trois tailles : T1 3 gestes, 2 saisies, 0 défilé ; T2 23 gestes
+(défilé 0 / 0 / 3,2) ; T2b 16 / 16 / 17 gestes ; T3 8 / 9 / 9 gestes ; T4 5 / 6 / 6 gestes ; T5 7 / 7 / 6
+gestes, sans défilement pour saisir ; T6 9 gestes ; T7 5 gestes ; T8 1 geste ; T9 4 gestes ; T10 20 / 21 / 22
+gestes (15 avant) ; T11 2 / 3 / 3 gestes ; T11b 5 / 6 / 6 gestes ; T12 1 / 2 / 2 gestes. Deux constats propres
+à ces parcours : (1) *T10* demande plus de gestes qu'avant parce que « Nouvelle catégorie » est replié, qu'il
+faut passer par « Filtres » puis « Voir », et que la catégorie du lot est à rechoisir à la deuxième passe ; à
+la première passe, R-18 rend 57 lignes du libellé non catégorisées (choix manuels contradictoires du script),
+que la deuxième passe reclasse ; (2) *T2 sur téléphone* : le focus ne passe pas à la ligne suivante après la
+validation, et chaque ligne suivante est ramenée au centre, d'où 3,2 écrans pour un objectif de 2,0 (Q3 du
+dossier). *T9* : l'alerte de hausse visée est la 13e de 16 alertes ouvertes triées par date, comme à l'audit
+(2 126 px) : 2,35 / 1,80 / 4,27 écrans pour 1,5 / 4,0 (Q2).
+
+*Accueil et avis DF-023.* La base d'avant, sans action d'administration, donnait un premier chiffre à 0,64 /
+0,57 / 1,18 ; avec deux actions d'administration, comme à l'audit, 0,83 / 0,76 / 1,59 (audit : 0,80 / 0,76 /
+1,59), ce qui rend les mesures comparables. Sur la branche, sans avis : 0,24 / 0,19 / 0,30, cinq indicateurs
+sur cinq sur ordinateur et tablette, quatre sur cinq sur téléphone (la 5e carte finit à 789 px pour 784 px
+utiles). Avec l'avis (deux actions), après compactage : premier chiffre 0,38 / 0,36 / 0,68 (0,40 / 0,38 avant
+compactage sur ordinateur et tablette) ; indicateurs 5 / 5, 5 / 5, 2 / 5. Déplacer l'avis sous les indicateurs
+retrouverait 0,24 / 0,19 / 0,30 : Q1 du dossier. L'avis est une information de sécurité qui vous concerne,
+absente quand aucune action récente n'existe ; l'écart est donc F.
+
+*Écrans plus longs que l'objectif* (liste du tableau) : sur ordinateur, catégories 3,57 et alertes 3,71
+(volume du jeu, V) ; analyses 4,29 et patrimoine 3,71 (tableaux équivalents aux graphiques, mois sans donnée
+et manquants listés, F). Sur téléphone, imports 7,73, catégories 6,23, charges 7,41 et alertes 6,24 (V) ;
+analyses 11,45 et patrimoine 7,27 (F). Q11 du dossier.
+
+*Registre.* Hauteur médiane des lignes 41 / 46 / 64 px ; éléments actionnables par ligne 2,90 sur ordinateur
+et tablette, 1,90 sur téléphone ; cibles du registre sous 24 × 24 px : 0 sur 120 ; trois cibles secondaires à
+40 px sur téléphone, aucune en dessous. Les cases à cocher (44 × 44, mesure d'UX-02) et les deux mesures «
+file » et « catégorie parmi les 8 premières » (mesures d'UX-03) ne sont pas rejouées en UX-08 : les mesures de
+§10.2 et de §10.3 sont conservées, et le tableau le dit.
+
+**Accessibilité, WCAG 2.2 niveau AA.** Méthode : axe-core 4.14.1 sur 25 écrans aux trois tailles (75 états),
+complété par des scripts de mesure et des vérifications ciblées dans Chromium. **Aucune conformité complète
+n'est déclarée** : les contrôles automatiques et heuristiques ne détectent qu'une partie des défauts, et les
+essais au lecteur d'écran, dans d'autres navigateurs et sur appareils réels n'ont pas eu lieu.
+
+| Critère | Ce qui est vérifié | Méthode | Résultat |
+|---|---|---|---|
+| Règles d'axe-core (dont 1.3.1, tableaux) | 75 états : 25 écrans × 3 tailles | automatique | 0 violation ; 6 « empty-table-header » au rejeu de l'ancien code (`935c44e`), 0 aujourd'hui ; 0 tableau empilé sans libellé (1 signalé : tableau de l'import à en-têtes de ligne, faux positif) |
+| 1.3.5 but des champs | `autocomplete` : `username`, `current-password`, `new-password`, `one-time-code` ; `lang="fr"` | lecture des pages | conforme sur les champs contrôlés |
+| 1.4.4 redimensionnement du texte | zoom de page de 320 à 1 440 px : 0 débordement ; texte seul à 200 % : voir limite | mesure | zoom de page : conforme ; **texte seul : limite connue** |
+| 1.4.11 contraste des éléments graphiques | série claire `#84B9F3` : 2,06:1 sur blanc (sous 3:1) | calcul du contraste, exact | bordée de `--series` `#257DE0` : 4,13:1 |
+| 1.4.12 espacement du texte | espacement imposé : 0 débordement ; seules les cellules à points de suspension, voulues, coupent | mesure | conforme sur les écrans contrôlés |
+| 2.4.7 focus visible | arrêts de tabulation des écrans contrôlés ; douze liens de mois du graphique de l'accueil sans anneau (assombrissement de 1,41:1 seul) | heuristique, puis mesure | anneau de 3 px (`--primary`) autour de la bande du mois ; les autres arrêts ont un anneau de 3 px |
+| 2.4.11 focus non masqué | santé sur téléphone : une liste « Organisme » ramenée sous la barre du bas (792–836 px pour 784 utiles) | mesure | `scroll-padding-bottom` sous 1 024 px ; remesuré : 0 |
+| 2.5.8 taille de cible (24 px) | cibles de moins de 24 px sans espacement, cadres de défilement focalisables exclus (ce ne sont pas des cibles) | mesure sur accueil O/T, analyses O/P, imports O, charges O, santé O, patrimoine O/P | 0 ; colonnes des graphiques du téléphone (24 × 77 px analyses, 22 × 77 px patrimoine, adjacentes) : conformes par l'exception « équivalent » — chaque colonne a le même lien, d'au moins 24 px, dans le tableau sous le graphique (vérifié pour toutes) |
+| 4.1.3 messages d'état | zones `x-result` (rôles `alert` et `status`) toujours présentes ; `x-message` de réussite en `role="status"` | lecture du code et des pages | présence vérifiée ; **l'annonce réelle n'a pas été essayée** (procédure manuelle) |
+| 2.3.3 mouvement (niveau AAA, relevé à titre de bonne pratique) | transitions seulement sous `prefers-reduced-motion: no-preference` ; aucune animation | lecture de la feuille de style | conforme |
+
+*Faux positifs de l'heuristique, écartés après examen* : « champs sans nom » et « liens sans texte » (contenus
+de `details` fermés, dont le texte lu est vide) ; « tableau empilé sans libellé » de l'import (tableau à
+en-têtes de ligne) ; 6 « conflits » de cibles sur le patrimoine d'ordinateur (cadre de défilement focalisable
+voisin, pas une cible de pointeur) ; 8 puis 13 éléments « coupés » sous espacement du texte (éléments `.sr`,
+masqués à la vue) ; 1 arrêt « sans anneau » sur l'accueil de Carol (lien de colonne du graphique, dont
+l'anneau est dessiné par le trait de `.hit`).
+
+*Limites de l'accessibilité.* (1) **Texte seul à 200 % (1.4.4)** : `html { font-size: 16px }` fige la racine ;
+le zoom de la page est conforme, mais avec le texte seul agrandi à 200 % les tuiles de l'en-tête de l'accueil
+débordent de 85 px (56 px pour Carol) à 1 280 px, et les libellés du registre sont tronqués par des points de
+suspension (voulus ; le libellé entier est dans le détail). Cette fonction existe dans Firefox (« Zoom du
+texte seulement ») et dans Safari, qui n'ont pas été essayés ici. Limite consignée ; correction proposée plus
+tard (requêtes de conteneur, ou racine à 100 %) : Q4 du dossier. (2) Les colonnes des graphiques du téléphone
+sont sous la règle maison de 40 px (§5.2), tenues par l'exception « équivalent » de 2.5.8 : Q10. (3) Les
+libellés des tableaux en pile sont écrits par la feuille de style (§10.1) et la recherche de catégorie d'une
+ligne (§10.3) : leur lecture par un lecteur d'écran n'est pas essayée.
+
+**Navigateurs et tailles réellement essayés.** Chromium (Playwright 1.63) à 1440 × 900, 820 × 1180 et 390 ×
+844 pour les écrans et les parcours ; huit largeurs de 320 à 1 440 px pour le débordement horizontal (0 sur 25
+écrans × 8 largeurs). Non essayés : Firefox, WebKit et Safari ; tout appareil réel ; tout lecteur d'écran
+(VoiceOver, NVDA ou autre) ; tout navigateur antérieur à 2024 (§10.1).
+
+**Procédure manuelle courte à suivre par le porteur.** Ces essais n'ont pas été faits : la case « fait / pas
+fait » est à remplir par la personne qui les fait, avec la date et le matériel. Utiliser une installation
+d'essai avec des données synthétiques, jamais un relevé ni des identifiants bancaires réels. Pour chaque
+parcours : le faire entièrement au clavier ou au toucher, puis noter ce qui diffère de l'attendu.
+
+| Matériel | Parcours | À observer | Fait / pas fait |
+|---|---|---|---|
+| Safari sur macOS (version récente) | connexion, puis accueil | formulaire de connexion et gestionnaire de mots de passe (`autocomplete`) ; accueil lisible sans débordement ; menu « Plus » et panneau fermés correctement ; texte seul agrandi à 200 % (menu Présentation, « Zoom du texte seulement » si disponible) : tuiles de l'en-tête de l'accueil et registre | ☐ fait ☐ pas fait |
+| Safari sur macOS | saisie d'une dépense, catégorisation d'une ligne | annonce de ce qui suivra avant la validation (R-18), message de résultat visible sans défiler, anneau de focus visible | ☐ fait ☐ pas fait |
+| Firefox (si disponible) | accueil, graphique des douze mois | anneau de focus de 3 px sur chaque colonne ; colonne partielle de l'an passé (fond pâle, tirets foncés) ; « Zoom du texte seulement » à 200 % | ☐ fait ☐ pas fait |
+| Un vrai téléphone (390 px de large environ) | connexion, accueil, saisie d'une dépense | barre du bas : aucune cible masquée ni touche manquée ; clavier à l'écran qui ne cache pas le champ saisi ni le bouton « Ajouter » ; cibles faciles à toucher (colonnes des graphiques comprises) ; rotation en paysage | ☐ fait ☐ pas fait |
+| Un vrai téléphone | catégorisation d'une ligne, import d'un CSV synthétique | choix de catégorie du bout du doigt ; étapes de l'import lisibles ; résumé chiffré avant confirmation ; rien d'enregistré avant la confirmation | ☐ fait ☐ pas fait |
+| Une vraie tablette (820 px de large environ) | rattachement d'un remboursement, accueil | « Santé » atteint par « Plus » ; ligne d'une dépense avec « non compté » ; deux orientations | ☐ fait ☐ pas fait |
+| VoiceOver (macOS ou iOS) | connexion, saisie d'une dépense, catégorisation d'une ligne | le message de résultat est annoncé sans déplacer le focus (zones `status` et `alert`) ; l'annonce de R-18 est lue avant le bouton de validation ; les champs ont un nom ; la recherche de catégorie annonce ce que fera le choix | ☐ fait ☐ pas fait |
+| VoiceOver | import d'un CSV synthétique, rattachement d'un remboursement | tableaux en pile : chaque valeur est lue avec le nom de sa colonne ; messages de l'import (lignes invalides, signe contraire) annoncés ; résultat du rattachement annoncé | ☐ fait ☐ pas fait |
+| NVDA sous Windows (Firefox ou Chrome) | connexion, saisie d'une dépense, catégorisation d'une ligne, accueil | mêmes annonces que ci-dessus ; liens de colonnes du graphique nommés avec leur mois et leur montant ; avis « Actions récentes vous concernant » annoncé (rôle `status`) | ☐ fait ☐ pas fait |
+| NVDA | import d'un CSV synthétique, rattachement d'un remboursement | mêmes observations que pour VoiceOver | ☐ fait ☐ pas fait |
+
+À noter à chaque essai : le matériel et la version, ce qui a été annoncé ou non, tout message de résultat
+jamais annoncé (rôles `status` et `alert`), tout élément masqué par la barre du bas, tout débordement
+horizontal. Un défaut constaté est un constat à rapporter, pas une raison de modifier les objectifs de §7.
+
+**États rares.** Rejeu à deux tailles (ordinateur et téléphone) de quinze écrans pour une personne sans compte
+(« dora »), puis des cas particuliers : import d'autrui (404), administration sans droit (403), import inconnu
+(404), adresse inconnue (404), recherche sans résultat, période future, lignes à venir, paramètre inconnu,
+accueil avec dates hors de la période nommée, patrimoine futur et passé lointain, foyer à période illisible,
+montants illisibles, date illisible. Résultat : 74 pages, 0 débordement horizontal, 0 violation d'axe-core, 0
+erreur JavaScript, aucune fuite technique (aucune exception, aucun `SQLSTATE` à l'écran). Chaque écran vide
+dit quoi faire (« Aucun compte en service. Créer un compte », « Pour importer un relevé, créez d'abord un
+compte »…) ; un filtre illisible est dit (« Montant ≥ « abc » (illisible, ignoré) » et message sur le champ) ;
+une recherche vide dit « Aucune opération ne correspond. » avec « Tout effacer ». Les 33 messages « Aucun… »
+de l'application sont homogènes (`class="hint"`). Feuille de style : 171 classes, toutes employées ; aucune
+variable sans usage ; rien n'a été retiré.
+
+**Validation financière transversale.** Même base synthétique restaurée, servie deux fois : l'ancien code
+(`935c44e`, port 18800) et la branche (port 18801). Tous les montants affichés de seize écrans (accueil du
+mois courant, du mois précédent et de l'année ; analyses de l'année précédente et par défaut ; comptes ;
+registre, page 1 ; détail d'import ; virements ; catégories ; charges ; santé ; crédits ; patrimoine ; foyer ;
+alertes) sont relevés pour Alice, Bob et Carol, détails ouverts. *Fait vérifié* : aucun montant de l'ancien
+code n'a disparu du nouveau, sauf trois cas expliqués — registre (les parts de répartition sont passées de la
+ligne au détail, UX-02), Santé et détail d'import (listes raccourcies par UX-06 et UX-07) ; listes dépliées :
+Santé 117 sur 117 pour Alice et 65 sur 65 pour Bob, import 28 sur 28, aucun montant manquant. Identiques en
+nombre et en valeur : analyses (143 / 110 / 95), comptes, crédits, patrimoine (144 / 125 / 78), foyer,
+alertes. Montants nouveaux seulement : accueil (valeurs du graphique des douze mois et son tableau accessible,
+UX-04) et charges (colonne « Payé sur douze mois », UX-07). Un oracle SQL des soldes (ouverture plus lignes
+non supprimées, non futures, postérieures à la date d'ouverture) égale la page « Comptes » au centime pour les
+sept comptes ; un solde d'ouverture inconnu reste « inconnu » (R-03) ; Carol ne voit que son compte ; Bob ne
+voit ni le compte courant ni le livret d'Alice. `LedgerOracleTest` : cinq passages verts (1 109 assertions).
+*Limite* : c'est une comparaison de ce qui est affiché, pas de chaque calcul intermédiaire ; elle montre que
+la refonte n'a changé aucun montant affiché sur ce jeu, pas que les règles sont exactes (ce que les tests
+financiers établissent).
+
+**Revues indépendantes** (agents qui n'ont pas écrit le code, sur `862f305..2a72258`) : finances, aucun
+constat bloquant — `uncounted()` est le complément exact de `refunded()`, la confidentialité passe par la
+portée du modèle, les formulations sont conformes à R-19 ; qualité et sécurité, aucun constat bloquant — aucun
+fichier protégé touché (harnais, `.claude`, CI, `composer`, migrations), échappement Blade, pas de N+1,
+contrastes recalculés exacts. Corrections faites ensuite (`27e90a2`) : trois tests manquants ajoutés, « revenu
+diminué » rétabli dans le manuel (terme d'AD-033), dépense à remboursement non compté ajoutée au manuel. Contre-revue de ce
+seul commit (Opus High) : aucun bloquant ; deux retouches faites ensuite — « virement confirmé » dans le manuel,
+« daté dans le futur » dans le message du détail de la dépense — et quatre assertions ajoutées (valeurs absolues
+des totaux, état avant chaque bascule, virement seulement supposé qui laisse le remboursement compté, message
+du cas daté dans le futur). Les relecteurs n'ont vérifié ni le rendu en navigateur, ni un
+lecteur d'écran, ni un téléphone ; `HealthPrivacyTest` n'a pas pu être exécuté par le relecteur (base partagée
+occupée) et est couvert par `make ci`. Mineurs laissés : pas de test structurel du nombre de requêtes de
+`uncounted()` ; le texte du détail « non compté » ne cite pas la date future (exact, préexistant) ; le conseil
+et le lien « Voir tout le journal » de l'avis ne sont pas testés (préexistant).
+
+**Durée de la suite de tests** (mesurée le 2026-12-14, conteneur à 4 cœurs, sur `2a72258`, sans les tests
+ajoutés par `27e90a2`). `make check` 3,5 s (PHPStan absent de ce conteneur) ; `make test-harness` 36,8 s ;
+`php artisan test` 554,9 s pour 1 362 tests et 276 326 assertions ; total d'environ 595 s. CI sur `main`
+(`862f305`) : étape `checks` 802 s (limite de 30 minutes), `docker` 96 s, `static-analysis` 8 s, préparation
+environ 27 s. Répartition mesurée sur `Feature/Health` (46 s) : PHP 27,3 s de CPU (59 %), PostgreSQL 12,8 s
+(28 %), attente et allers-retours environ 6 s (13 %). Familles : Finance 89 s, Transactions 76, Imports 69,
+Households 52, Categories 51, Health 47, Wealth 46, Loans 34, Recurring 24, Exports 23, Auth 16 ; `Unit` 362
+tests, environ 1,3 s. Médiane 0,12 s, 90e centile 1,0 s ; 45 tests de plus de 2 s font 187 s (34 %). Les plus
+coûteux : santé forgée 17,3 s, import à la taille maximale 16,0 s, `LedgerOracleTest` 15,8 s, saisies fausses
+du patrimoine 11,2 s, `PreviousReadingTest` 6,8 s, confidentialité du patrimoine 6,7 s, deux tests de
+limitation de connexion 5,1 s chacun. Aucun nom de test dupliqué ; les longs tests couvrent chacun une limite
+distincte : rien à retirer sans réduire la couverture. **Rien n'est appliqué.** Deux pistes, toutes deux hors
+de ce lot et soumises à arbitrage (Q8) : exécution en parallèle (dépendance `paratest`, base à isoler) et
+PostgreSQL de test sans `fsync` (fichiers Compose et CI, donc harnais).
+
+**Étude des doubles versions d'historique** (rien n'est modifié). Cause exacte : `Transaction::choose(lines,
+null)` sur une ligne au choix manuel appelle `categoriseMany(…, null, null)`, qui écrit une version « rendue
+aux règles » (catégorie et source vides) ; puis `Categorizer::recompute(label)` reclasse la ligne et
+`categoriseMany` écrit une seconde version (catégorie apprise ou du dictionnaire). Même transaction, même
+auteur, deux instants à quelques millisecondes. Ne concerne que le retour aux règles d'un choix manuel que les
+règles reclassent aussitôt (UX-03, C02, a déjà supprimé le cas de la ligne automatique). L'historique est
+exact (l'état intermédiaire a existé dans la transaction) et ne s'est jamais vu hors de la transaction. Trois
+options dans le dossier (Q6), recommandation : garder.
+
+**Décision sur les essais en navigateur dans le dépôt et la CI (AD-030, Q6).** Le dépôt n'a ni Node ni
+`package.json` ; la CI compte trois jobs (`checks` 30 minutes, `static-analysis` 10, `docker` 15). Les scripts
+navigateur de UX-01 à UX-08 sont hors dépôt, perdus avec chaque conteneur : UX-06, UX-07 et UX-08 ont chacun
+réécrit leurs scripts d'écrans et de parcours. Bugs vus seulement en navigateur : LOT-03 (conflit de nom avec
+une fonction de Livewire) ; UX-08 aucun bug de l'application, mais quatre défauts du script de mesure lui-même
+(délai de Livewire, CSP, cibles repliées, cadres focalisables). Options A, B et C, avec leur coût, dans le
+dossier (Q7) ; recommandation B. **Décision renvoyée au porteur.**
+
+**Matrice de réception UX-00 à UX-08.** Chaque ligne se lit comme un état, après les mesures de UX-08, tiré de
+§10.1 à §10.7, de `ROADMAP.md` et de la table ci-dessus ; « non consigné » veut dire que ce document n'en dit
+rien. Une ligne ne vaut pas validation de la refonte : celle-ci attend la réception du porteur.
+
+| Lot | Livré (PR, commit de fusion) | Objectifs atteints | Écarts acceptés par le porteur | Écarts ouverts | Tests manuels non faits | Reporté |
+|---|---|---|---|---|---|---|
+| UX-00 audit | PR nº 11 (clôture documentaire), `6842f7b` ; audit mesuré sur `935c44e` (fusion de la PR nº 10, LOT-08) ; validé le 2026-12-07 (AD-030) | objectifs de §7 arrêtés ; mesures de départ (`design/mesures-de-depart.md`) | — | — | audit sans utilisateurs, un seul navigateur, ni appareil ni lecteur d'écran réels (§9) | tableau annuel des catégories, thème sombre (après UX-08, selon le besoin) |
+| UX-01 socle | PR nº 14, `eaca48d` ; validé le 2026-12-10 (AD-032) | navigation 14,3 % du premier écran du téléphone, 1 ou 2 touchers, 1 arrêt de tabulation (lien d'évitement), 0 débordement, 0 page signalée par axe-core | six arbitrages de clôture (AD-032, 14) : tableaux en pile, cibles dans les lignes, dérogations du contrôle des textes absents ; arrêts de tabulation selon la lecture validée | aucun propre au lot ; reprises tenues par UX-02 et UX-07 (cibles, longueur sur téléphone) | libellés des piles et panneau « Plus » au lecteur d'écran ; navigateurs antérieurs à 2024 ; aucun appareil réel | liste sur deux lignes écran par écran (UX-02 à UX-07) |
+| UX-02 registre | PR nº 16, `d355baf` ; validé le 2026-12-12 (AD-033) | densité du registre aux trois tailles (§7.1 : 5 mesures sur 5), cibles du registre sous 24 px : 0 | saisie sur téléphone à 6 gestes la première fois (T5, Q3), note absente du détail (Q4) | défilé téléphone de T2 : 3,2 pour ≤ 2 (Q3 du dossier) | grille sur deux lignes, hauteur des lignes et cibles non gardées par un test du dépôt ; navigateur, appareil, lecteur d'écran | message « ont suivi » (C05, repris par UX-03) ; correction du faux positif du garde du harnais |
+| UX-03 catégorisation | PR nº 17, `bf3b3fc` ; validé le 2026-12-12 (AD-034) | T1 (3 gestes, 2 saisies, défilé nul), R-18 annoncé avant validation sur tous les parcours, message de résultat visible | T2 (23 gestes pour ≤ 21), T2b (16 / 16 / 17 pour ≤ 15) : C03 | défilé téléphone de T2 : 3,2 pour ≤ 2 (Q3) | recherche de catégorie d'une ligne (zone d'annonce) au lecteur d'écran ; concurrence à deux processus pour les nouveaux avertissements | résultat des reclassements automatiques, message de succès quand rien ne change, façon dont comptent les opérations futures, constats mineurs (dont les doubles versions : Q6) |
+| UX-04 accueil | PR nº 19, `f9188f5` ; validé le 2026-12-13 (AD-035) | reste à vivre sans défilement ; premier chiffre à 0,24 / 0,19 / 0,30 sans avis ; 5 indicateurs sur 5 sur ordinateur et tablette | écarts de densité sur téléphone et premier chiffre avec l'avis (C03, 2026-12-13) | avec l'avis DF-023 : premier chiffre 0,38 / 0,36 / 0,68 et indicateurs 5 / 5 / 2 ; sans l'avis : 5e indicateur du téléphone à 789 px pour 784 (Q1) | annonces du graphique et du tableau accessible ; navigateur, appareil, lecteur d'écran | colonnes mensuelles et cellules « Écart » à des montants extrêmes (défaut antérieur, `ROADMAP.md`) |
+| UX-05 analyses | PR nº 20, `9fa4550` ; validé le 2026-12-13 (AD-036) | parcours principal à 2 gestes (objectif tenu) ; 0 violation d'axe | séquence complète à 5 gestes pour 4 : minimum atteignable de 5 (T7) | analyses 4,29 écrans sur ordinateur et 11,45 sur téléphone (F : Q11) | navigateur, appareil, lecteur d'écran | limites résiduelles du moteur monétaire, hors mandat (§10.5) |
+| UX-06 imports | PR nº 21, `b622d46` ; validé le 2026-12-13 (AD-037) | relevé suivant : 5 gestes et 0 écran sur ordinateur ; rien enregistré avant la confirmation | T4 à 6 gestes sur tablette et téléphone (menu « Plus ») | imports 7,73 écrans sur téléphone (V : Q11) | Safari, Firefox, lecteur d'écran (inscrits à UX-08) ; durée d'un envoi de 10 fichiers non mesurée | formats de date et conventions de signe non détectés à la lecture directe (§10.6) |
+| UX-07 suivi et organisation | PR nº 22, `862f305` ; validé le 2026-12-14 (AD-038) | T11 : 2 gestes et 0 écran sur ordinateur ; aucune cible sous 40 px (hors colonnes des graphiques) ; 0 violation d'axe | T11 à 3 gestes sur tablette et téléphone ; patrimoine à 6,75 écrans (téléphone) ; listes raccourcies sous réserve des avertissements | catégories 3,57, alertes 3,71 (V), patrimoine 3,71 (F) sur ordinateur ; charges 7,41, catégories 6,23, alertes 6,24 (V), patrimoine 7,27 (F) sur téléphone (Q11) | navigateur, appareil, lecteur d'écran | équivalents mensuels dits deux fois (mineur) |
+| UX-08 finitions | PR en brouillon (branche `claude/ux-08-finitions`), aucune fusion ; en attente des arbitrages et de la réception | voir « Audit final contre §7 » : 19 mesures sur 32 atteintes, aucun objectif modifié | aucun encore : ce sont les arbitrages Q1 à Q11 du dossier | T9 (Q2), avis DF-023 (Q1), zoom du texte seul (Q4), colonnes des graphiques sous 40 px (Q10) | Safari, Firefox, téléphone et tablette réels, VoiceOver, NVDA : procédure ci-dessus, à faire | essais en navigateur dans le dépôt (Q7), durée de la suite (Q8), doubles versions (Q6) |
+
+**Résultats vérifiés** (faits établis par mesure, test ou lecture dans ce lot).
+
+- 19 des 32 mesures de §7 atteintes dans Chromium ; aucun objectif modifié ; somme des parcours 3,70 / 2,88 /
+  16,38 écrans de défilement pour les objectifs ≤ 10 et ≤ 35.
+- axe-core : 0 violation sur 75 états ; 0 tableau empilé sans libellé ; 0 débordement horizontal sur 25 écrans
+  × 8 largeurs ; 0 cible de moins de 24 px sans espacement sur les écrans contrôlés.
+- États rares : 74 pages, 0 erreur JavaScript, aucune fuite technique, chaque écran vide dit quoi faire.
+- Aucun montant affiché n'a changé sur le jeu synthétique ; soldes égaux à l'oracle SQL au centime pour les
+  sept comptes ; confidentialité vérifiée à l'écran pour Bob et Carol.
+- `LedgerOracleTest` : 1 109 assertions à chaque passage sur cinq ; cause identifiée et corrigée.
+- Aucune règle financière, migration, dépendance, harnais ni CI modifié.
+
+**Écarts acceptés par le porteur** (rappel, sans nouvelle acceptation dans ce lot) : T2 et T2b en gestes
+(UX-03, C03) ; T5 à 6 gestes la première fois (UX-02) ; T7 à 5 gestes (UX-05) ; T4 à 6 gestes sur tablette et
+téléphone (UX-06) ; T11 à 3 gestes sur tablette et téléphone (UX-07) ; patrimoine à 6,75 écrans sur téléphone
+(UX-07) ; écarts de densité de l'accueil sur téléphone (UX-04, C03). Les valeurs finales de UX-08 pour ces
+mesures sont dans le tableau.
+
+**Anomalies.** Trouvées et corrigées dans ce lot : série pâle des graphiques à 2,06:1 (1.4.11) ; anneau de
+focus absent sur les douze colonnes du graphique de l'accueil (2.4.7) ; liste « Organisme » de la santé sur
+téléphone ramenée sous la barre du bas (2.4.11) ; test à assertions variables (`LedgerOracleTest`) ; dépense à
+remboursement non compté invisible sur sa ligne. Trouvées et non corrigées : débordement des tuiles de
+l'accueil avec le texte seul à 200 % (Q4) ; colonnes de graphique sous 40 px sur téléphone (Q10). Constat sans
+anomalie de l'application : quatre défauts du script de mesure lui-même (délai de Livewire, CSP, cibles
+repliées, cadres focalisables), sans effet sur l'application.
+
+**Arbitrages demandés au porteur** (détail, options et recommandations : `design/ux-08-arbitrages.md`) : Q1
+avis DF-023 ; Q2 T9 ; Q3 T2 sur téléphone ; Q4 zoom du texte seul ; Q5 `Coverage::uncounted()` ; Q6 doubles
+versions d'historique ; Q7 essais en navigateur dans le dépôt (AD-030, Q6) ; Q8 durée de la suite ; Q9 double
+formulation « revenu négatif » et « revenu diminué » ; Q10 colonnes des graphiques sous 40 px ; Q11 longueur
+de quatre écrans d'ordinateur et de six écrans de téléphone.
+
+**Tests manuels non réalisés.** Safari sur macOS ; Firefox ; un vrai téléphone ; une vraie tablette ;
+VoiceOver ; NVDA ; zoom du texte seul à 200 % dans Firefox et Safari ; essais par de vrais utilisateurs
+(prévus par le mandat de UX-00, jamais faits). Procédure : ci-dessus.
+
+**Fonctionnalités et études reportées.** Aucune fonctionnalité n'est ajoutée. Restent reportés, hors de ce lot
+: essais en navigateur dans le dépôt et la CI (Q7) ; correction du zoom du texte seul (Q4) ; parallélisme et
+PostgreSQL sans `fsync` pour la suite (Q8) ; tableau annuel des catégories et thème sombre (après UX-08, selon
+le besoin) ; lots bancaires (BANK), non commencés.
+

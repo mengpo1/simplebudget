@@ -1,0 +1,289 @@
+# UX-08 — dossier d'arbitrages
+
+Dossier unique des points que le lot UX-08 soumet au porteur, avec la PR en brouillon
+(`claude/ux-08-finitions`). Les choix pris en autonomie sont dans AD-039 (`docs/DECISIONS.md`) ; les mesures,
+l'accessibilité, la procédure manuelle et la matrice de réception sont dans `docs/DESIGN.md` §10.8. Chaque
+point donne le constat (fait vérifié, sauf mention d'hypothèse), les options, leurs conséquences et une
+recommandation. **Rien n'est appliqué tant que le porteur n'a pas répondu** ; aucun objectif de `DESIGN.md` §7
+n'est modifié. Les mesures sont celles de Chromium (Playwright 1.63) du 2026-12-14, sur la base synthétique de
+UX-08 ; aucun essai dans Firefox ou Safari, sur appareil réel ou avec un lecteur d'écran n'a été fait. Nature
+des écarts : **O** ordinaire, **F** dû à une information financière obligatoire, **V** dû au volume de données
+du jeu.
+
+Réponse attendue : une lettre par point (« Q1-A »…), ou une consigne différente.
+
+## Q1 — Avis « Actions récentes vous concernant » (DF-023) sur l'accueil
+
+**Constat.** L'avis, obligatoire (DF-023), est en tête de l'accueil. Avec deux actions d'administration, comme
+à l'audit, il pèse 102 / 169 / 304 px (ordinateur / tablette / téléphone) après compactage — 124 / 192 px
+avant — et le premier chiffre de l'accueil est à 0,38 / 0,36 / 0,68 écran pour une cible de 0,30 ; cinq
+indicateurs sur cinq sur ordinateur et tablette, deux sur cinq sur téléphone. Sans l'avis : 0,24 / 0,19 /
+0,30, cinq sur cinq sur ordinateur et tablette, quatre sur cinq sur téléphone (la 5e carte finit à 789 px pour
+784 px utiles). L'avis n'existe que s'il y a des actions récentes. Rien n'en est retiré : le conseil et le
+lien « Voir tout le journal » sont sur la ligne du titre.
+
+**Options.**
+
+- **A** — Le garder en tête, compacté, et accepter l'écart (F).
+- **B** — Le placer sous les indicateurs.
+- **C** — Une ligne de résumé en tête, la liste sous les indicateurs.
+
+**Conséquences.**
+
+- A : aucune modification de plus ; l'écart au premier chiffre (0,38 pour 0,30) et au cinquième indicateur sur
+  téléphone n'existe que les jours où des actions récentes existent.
+- B : retrouve 0,24 / 0,19 / 0,30 (mesuré) ; une information de sécurité qui concerne la personne passe sous
+  la lecture financière : c'est un choix qui touche à la sécurité, donc au porteur.
+- C : garde une trace en tête ; la hauteur de la ligne n'est pas mesurée, et le texte de la ligne et de la
+  liste serait à écrire et à tester.
+
+**Recommandation.** **A** : c'est une information de sécurité qui vous concerne, présente seulement quand des
+actions récentes existent ; l'écart est classé F.
+
+## Q2 — T9, l'alerte visée est la 13e sur 16
+
+**Constat.** La tâche la plus coûteuse (traiter l'alerte de hausse visée) demande 2,35 / 1,80 / 4,27 écrans de
+défilement pour 1,5 sur ordinateur et 4,0 sur téléphone visés (tablette : 1,80, sans cible propre) : manquée
+aux deux tailles visées. L'alerte de hausse visée est la 13e de 16 alertes ouvertes, triées par date ; c'est
+le même cas qu'à l'audit (2 126 px). Avant : 7,0 / 18,8.
+
+**Options.**
+
+- **A** — Accepter l'écart (O).
+- **B** — Trier autrement les alertes ouvertes, dans un lot ultérieur.
+
+**Conséquences.**
+
+- A : aucun changement ; le résultat dépend de la place de l'alerte dans la liste du jeu synthétique, donc du
+  volume (hypothèse, non mesurée : l'objectif serait tenu avec moins d'alertes ouvertes).
+- B : un ordre d'affichage à définir (non défini ici) ; aucune règle de détection ni d'alerte ne devrait
+  changer, mais un autre tri est un choix de présentation à valider ; mesure à refaire.
+
+**Recommandation.** **A**.
+
+## Q3 — T2 sur téléphone : défilé de 3,2 écrans
+
+**Constat.** Classer dix opérations une à une demande 23 gestes (objectif ≤ 21 : écart de gestes accepté par
+le porteur en UX-03, C03) et, sur téléphone, 3,2 écrans de défilement pour ≤ 2,0. Après « Entrée », le focus
+ne passe pas à la ligne suivante (les 13 gestes mesurés en UX-03 pour cette tâche ne sont pas reproduits), et
+chaque ligne suivante est ramenée au centre de la fenêtre. Faire passer le focus à la ligne suivante
+demanderait du JavaScript applicatif, ce que le mandat interdit.
+
+**Options.**
+
+- **A** — Accepter l'écart (O).
+- **B** — Autoriser plus tard ce petit comportement en JavaScript.
+
+**Conséquences.**
+
+- A : aucun changement ; sur ordinateur et tablette, le défilé est nul.
+- B : du JavaScript applicatif, aujourd'hui exclu, à tester et à garder sous la politique de sécurité de
+  contenu ; ne s'applique que par un mandat explicite.
+
+**Recommandation.** **A**.
+
+## Q4 — Zoom du texte seul à 200 % (WCAG 1.4.4)
+
+**Constat.** Le zoom de la page est conforme (0 débordement de 320 à 1 440 px). `html { font-size: 16px }`
+fige la racine : avec le texte seul agrandi à 200 %, les tuiles de l'en-tête de l'accueil débordent de 85 px
+(Carol : 56 px) à 1 280 px, et les libellés du registre sont tronqués par des points de suspension (voulus ;
+le libellé entier est dans le détail). Cette fonction n'existe que dans Firefox (« Zoom du texte seulement »)
+et dans Safari, que ce lot n'a pas pu essayer ; la mesure a été faite dans Chromium, en portant à 200 % la taille de
+police de la racine du document (ce qui reproduit l'agrandissement du texte seul) : elle ne remplace pas un
+essai dans ces navigateurs.
+
+**Options.**
+
+- **A** — Consigner la limite et corriger dans un lot ultérieur (requêtes de conteneur, ou racine à 100 %).
+- **B** — Corriger maintenant.
+
+**Conséquences.**
+
+- A : la limite reste inscrite dans `DESIGN.md` §9 ; elle ne touche pas un montant ni une règle.
+- B : modifie la feuille de style de tous les écrans (taille de la racine, tailles en `rem`) : toutes les
+  mesures de §7 seraient à refaire, et aucun navigateur concerné n'est disponible pour contrôler le résultat.
+
+**Recommandation.** **A**.
+
+## Q5 — Santé « non compté » : validation de `Coverage::uncounted()`
+
+**Constat.** Le détail d'une dépense de santé disait qu'un remboursement rattaché ne compte nulle part
+(supprimé, daté dans le futur, entré dans un virement confirmé, plus une somme reçue ou classé hors Santé). La
+ligne de la dépense le dit maintenant — « N remboursement(s) non compté(s) : voir « Remboursements » » — et la
+dépense reste affichée au-delà des dix premières. La nouvelle lecture, `Coverage::uncounted()`, est le
+complément exact de `refunded()` ; elle ne lit aucun montant, aucun calcul n'est changé (totaux, reste à
+charge, R-29). Elle a son test négatif de confidentialité (le remboursement privé d'un autre membre n'est
+jamais compté) ; elle ajoute une requête groupée, payée aussi par l'accueil (qui ne lit que
+`totals.remaining`) et par la liste des candidates. La revue financière indépendante : aucun constat bloquant.
+
+**Options.**
+
+- **A** — Valider la lecture.
+- **B** — La retirer (le détail garde son message, la ligne ne le dit plus).
+
+**Conséquences.**
+
+- A : une requête de plus à coût constant ; la dépense à vérifier se retrouve sans ouvrir son détail.
+- B : une dépense dont le remboursement ne compte pas reste invisible sur sa ligne ; la requête en moins est
+  sans effet financier.
+
+**Recommandation.** **A**.
+
+## Q6 — Doubles versions d'historique pour un seul geste
+
+**Constat.** *Cause exacte* : `Transaction::choose(lines, null)` sur une ligne au choix manuel écrit une
+version « rendue aux règles » (catégorie et source vides), puis `Categorizer::recompute(label)` reclasse la
+ligne et écrit une seconde version (catégorie apprise ou du dictionnaire). Même transaction, même auteur, deux
+instants à quelques millisecondes. Ne concerne que le retour aux règles d'un choix manuel que les règles
+reclassent aussitôt (UX-03, C02, a déjà supprimé le cas de la ligne automatique). L'historique est exact :
+l'état intermédiaire a existé dans la transaction ; il ne s'est jamais vu hors de la transaction.
+
+**Options.**
+
+- **A** — Garder.
+- **B** — Calculer d'abord ce que donnent les règles et n'écrire qu'une version.
+- **C** — Fusionner à l'affichage les versions d'un même auteur dans une même seconde.
+
+**Conséquences.**
+
+- A : aucun risque ; l'historique montre deux lignes pour un geste.
+- B : touche le moteur de catégorisation, l'ordre des verrous (AD-034) et la journalisation : arbitrage
+  obligatoire ; à tester à deux processus.
+- C : aucune écriture changée, mais une logique d'affichage nouvelle, qui risque de masquer deux vrais gestes
+  rapprochés.
+
+**Recommandation.** **A**.
+
+## Q7 — AD-030, Q6 : essais en navigateur dans le dépôt et la CI
+
+**Constat.** Le dépôt n'a ni Node ni `package.json`. La CI compte trois jobs : `checks` (30 minutes),
+`static-analysis` (10), `docker` (15). Les scripts navigateur de UX-01 à UX-08 sont hors dépôt, perdus avec
+chaque conteneur : UX-06, UX-07 et UX-08 ont chacun réécrit leurs scripts d'écrans et de parcours. Bug vu
+seulement en navigateur : LOT-03 (conflit de nom avec une fonction de Livewire). UX-08 : aucun bug de
+l'application, mais quatre défauts du script de mesure lui-même (délai de Livewire, CSP, cibles repliées,
+cadres focalisables). Les tests Livewire couvrent les actions côté serveur.
+
+**Options.**
+
+- **A** — Rien ne change.
+- **B** — Les scripts d'UX-08, nettoyés, dans le dépôt (par exemple `tests/browser/*.js` et un README), lancés
+  à la main avec un Playwright déjà présent ou par `npx` ; pas de CI.
+- **C** — B, plus un job de CI minimal (Chromium seul : connexion, saisie d'une opération, import CSV,
+  catégorisation, santé, confidentialité d'un compte privé à l'écran, axe-core sur dix écrans).
+
+**Conséquences.**
+
+- A : les scripts sont à réécrire à chaque lot ; les mesures ne sont pas reproductibles par une autre personne
+  ; aucune protection contre une régression vue seulement en navigateur.
+- B : demande de décider du dossier, et d'un `package.json` (dépendance de développement, licence Apache-2.0)
+  ou d'un usage sans manifeste ; aucun JavaScript applicatif (scripts de test seulement) ; coût de maintenance
+  des sélecteurs ; données synthétiques seulement, créées par un script du dépôt ; mesures reproductibles.
+- C : un job de plus (environ 3 à 5 minutes, dont 1 à 2 pour installer le navigateur), une dépendance npm
+  verrouillée, un audit des dépendances JavaScript à ajouter, et une modification de la CI : autorisation du
+  harnais requise (règle permanente nº 9).
+
+**Recommandation.** **B** maintenant ; C reporté au premier défaut que seul un navigateur aurait vu, ou avant
+les lots BANK si l'interface d'import change. Motif : simplicité — aucun bug de l'application trouvé en
+navigateur depuis LOT-03, et les tests Livewire couvrent les actions.
+
+## Q8 — Durée de la suite de tests
+
+**Constat.** Mesure du 2026-12-14 (conteneur à 4 cœurs, sur `2a72258`) : `make check` 3,5 s ; `make
+test-harness` 36,8 s ; `php artisan test` 554,9 s pour 1 362 tests et 276 326 assertions ; total d'environ 595
+s. CI sur `main` (`862f305`) : étape `checks` 802 s (limite de 30 minutes), `docker` 96 s, `static-analysis` 8
+s. Sur `Feature/Health` (46 s) : PHP 59 %, PostgreSQL 28 %, attente 13 %. Médiane 0,12 s ; 45 tests de plus de
+2 s font 187 s (34 %). Aucun nom de test dupliqué ; les longs tests couvrent chacun une limite distincte :
+rien à retirer sans réduire la couverture. Rien n'est appliqué.
+
+**Options.**
+
+- **A** — Ne rien changer.
+- **B** — Exécution en parallèle : dépendance `paratest`, base à isoler par processus.
+- **C** — PostgreSQL de test sans `fsync` : fichiers Compose et CI.
+
+**Conséquences.**
+
+- A : la CI reste autour de 13 à 14 minutes (802 s mesurés) sous une limite de 30.
+- B : nouvelle dépendance de développement, à auditer ; risque de tests qui partagent une base ou un fichier ;
+  gain non mesuré.
+- C : modifie la configuration de la pile de test ; touche le harnais et la CI (autorisation requise) ; gain
+  non mesuré ; ne doit jamais s'appliquer à une base de production.
+
+**Recommandation.** **A** : ne rien changer tant que la CI reste sous 15 minutes ; B ou C seraient à mesurer
+avant tout choix.
+
+## Q9 — Deux formulations validées : « Revenu négatif enregistré » et « revenu diminué »
+
+**Constat.** L'inventaire du vocabulaire (R-19) est cohérent ; une seule formulation a été changée (« ni comme
+dépenses ni comme revenus », import). Reste une double formulation, toutes deux validées : la notice de saisie
+« Revenu négatif enregistré » (AD-034, 8) et « revenu diminué » (AD-033, Q2 et C03), employé dans le manuel.
+La revue qualité a fait rétablir « revenu diminué » dans le manuel, qui l'avait remplacé par « revenu négatif
+».
+
+**Options.**
+
+- **A** — Garder les deux.
+- **B** — Aligner l'écran sur « revenu diminué ».
+
+**Conséquences.**
+
+- A : aucune décision validée n'est touchée ; deux mots pour une même règle, aux deux endroits où chacun a été
+  validé.
+- B : modifie une notice d'AD-034 (décision validée, arbitrage du porteur obligatoire) et les tests qui
+  vérifient son texte.
+
+**Recommandation.** **A**.
+
+## Q10 — Colonnes des graphiques sous la règle maison de 40 px
+
+**Constat.** Sur téléphone, les colonnes des graphiques mesurent 24 × 77 px (analyses) et 22 × 77 px
+(patrimoine), adjacentes : sous la règle maison de 40 px (`DESIGN.md` §5.2). WCAG 2.5.8 (24 px) est tenu par
+l'exception « équivalent » : chaque colonne a le même lien, d'au moins 24 px, dans le tableau sous le
+graphique (vérifié pour toutes). Même écart depuis UX-07 pour le patrimoine, accepté alors.
+
+**Options.**
+
+- **A** — Accepter l'écart.
+
+**Conséquences.**
+
+- A : un doigt peut manquer une colonne ; le tableau équivalent est toujours à portée. Hypothèse : des
+  colonnes plus larges ne tiendraient plus à douze sur la largeur d'un téléphone.
+
+**Recommandation.** **A**.
+
+## Q11 — Longueur de quatre écrans d'ordinateur et de six écrans de téléphone
+
+**Constat.** Objectifs : aucun écran par défaut au-delà de 3,5 écrans d'ordinateur ni de 6 écrans de téléphone
+(25 écrans mesurés). Sur ordinateur, quatre dépassent : catégories 3,57 ; analyses 4,29 ; patrimoine 3,71 ;
+alertes 3,71 (avant : 7 sur 18 ; rejeu de l'ancien code : 6 sur 25). Sur téléphone, six dépassent : imports
+7,73 ; catégories 6,23 ; analyses 11,45 ; charges 7,41 ; patrimoine 7,27 ; alertes 6,24 (avant : 10 sur 18 ;
+rejeu : 10 sur 25). Nature : catégories, alertes, imports et charges, V (volume du jeu) ; analyses et
+patrimoine, F (tableaux équivalents aux graphiques, mois sans donnée, manquants listés).
+
+**Options.**
+
+- **A** — Accepter les écarts en les classant V et F.
+
+**Conséquences.**
+
+- A : les objectifs restent inscrits dans `DESIGN.md` §7, manqués, et rapportés tels quels ; raccourcir
+  davantage ces écrans passerait par masquer des informations obligatoires (F) ou des lignes (V), arbitrage de
+  chaque écran.
+
+**Recommandation.** **A**.
+
+## Tests manuels à faire par le porteur
+
+Chromium seul était disponible pour ce lot ; **aucun de ces essais n'a été fait**. La procédure, avec ce qu'il
+faut observer et une case « fait / pas fait » par essai, est dans `docs/DESIGN.md` §10.8. Résumé :
+
+- Safari sur macOS : connexion, accueil, saisie d'une dépense, catégorisation d'une ligne, texte seul agrandi
+  à 200 %.
+- Firefox, si disponible : accueil, graphique des douze mois, texte seul agrandi à 200 %.
+- Un vrai téléphone et une vraie tablette : connexion, accueil, saisie d'une dépense, catégorisation d'une
+  ligne, import d'un CSV synthétique, rattachement d'un remboursement.
+- VoiceOver et NVDA : les mêmes parcours, avec l'annonce des messages de résultat (rôles `status` et `alert`),
+  de l'annonce de R-18 avant la validation, des tableaux en pile et de la recherche de catégorie.
+
+La refonte n'est pas déclarée définitivement validée avant ces essais et les réponses à Q1 à Q11.

@@ -254,7 +254,7 @@
                                                                         @elseif ($entry['counts'])
                                                                             compté
                                                                         @else
-                                                                            <span class="error">non compté : le remboursement est supprimé, classé hors Santé ou n'est plus une somme reçue ordinaire — défaire pour libérer</span>
+                                                                            <span class="error">non compté : le remboursement est supprimé, daté dans le futur, classé hors Santé ou n'est plus une somme reçue ordinaire — défaire pour libérer</span>
                                                                         @endif
                                                                     </td>
                                                                     <td class="actions">

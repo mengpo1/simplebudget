@@ -603,7 +603,7 @@ Menu « Santé ». La page suit ce que vos soins vous coûtent une fois les remb
   sont affichés ; « Afficher les N autres… » donne le reste. Un remboursement dont l'imputation n'est plus
   sûre, une dépense dont le remboursement dépasse le montant payé (« à vérifier ») et une dépense dont un
   remboursement rattaché ne compte plus (« N remboursement(s) non compté(s) » : supprimé, daté dans le futur,
-  entré dans un virement ou classé hors Santé) sont toujours affichés. Ouvrez alors ses « Remboursements »
+  entré dans un virement confirmé ou classé hors Santé) sont toujours affichés. Ouvrez alors ses « Remboursements »
   pour défaire ou vérifier le rattachement : rien n'est changé à votre place.
 - **Plusieurs remboursements.** Une dépense peut en recevoir plusieurs (assurance maladie, puis mutuelle),
   et un remboursement peut couvrir plusieurs dépenses. « Organisme » précise qui a remboursé.

@@ -217,7 +217,8 @@ class HealthLayoutTest extends HealthCase
         $this->assertSame(1, substr_count($page->html(), 'non compté(s)'));
         $page->call('open', $oldest->id)->assertSeeInOrder(['Remboursements de « CARTE DOCTEUR ANCIEN »', 'VIR CPAM ANCIEN', 'non compté : le remboursement est supprimé']);
         $this->assertSame([1, 0, 'none'], [$this->row($oldest)['uncounted'], $this->row($oldest)['refunded'], $this->row($oldest)['state']]);
-        $this->assertSame([$before['paid'], $before['refunded'] - 2500, $before['remaining'] + 2500], [$totals['paid'], $totals['refunded'], $totals['remaining']]);
+        $this->assertSame([13500, 2500, 11000], [$before['paid'], $before['refunded'], $before['remaining']]);
+        $this->assertSame([13500, 0, 13500], [$totals['paid'], $totals['refunded'], $totals['remaining']]);
 
         // Back, the refund counts again: the row says nothing more, and the two oldest are one click away.
         $refund->restore();
@@ -241,12 +242,17 @@ class HealthLayoutTest extends HealthCase
         $later = $this->line($this->courant, '2026-03-04', -3000, 'CARTE DOCTEUR PLUS TARD');
         $toCome = $this->line($this->courant, '2026-03-11', 3000, 'VIR CPAM PLUS TARD', 'health.care');
         $toComeRelation = Reimbursement::attach($later, $toCome, 3000);
+        $this->assertSame([0, 3000], [$this->row($later)['uncounted'], $this->row($later)['refunded']]);
         DB::table('transactions')->where('id', $toCome->id)->update(['booked_on' => '2026-06-30']);
         $this->assertSame([1, 0], [$this->row($later)['uncounted'], $this->row($later)['refunded']]);
+        $this->page($this->alice)->call('open', $later->id)->assertSee('non compté : le remboursement est supprimé, daté dans le futur');
         $transferred = $this->line($this->courant, '2026-03-05', -2000, 'CARTE DOCTEUR VIREMENT');
         $received = $this->line($this->courant, '2026-03-12', 2000, 'VIR CPAM VIREMENT', 'health.care');
         $receivedRelation = Reimbursement::attach($transferred, $received, 2000);
-        Transfer::ofSingleLeg($received, confirmed: true);
+        // A transfer only supposed leaves the line ordinary: the refund still counts. Confirmed, it counts nowhere.
+        $supposed = Transfer::ofSingleLeg($received, confirmed: false);
+        $this->assertSame([0, 2000], [$this->row($transferred)['uncounted'], $this->row($transferred)['refunded']]);
+        $supposed->confirm();
         $this->assertSame([1, 0], [$this->row($transferred)['uncounted'], $this->row($transferred)['refunded']]);
         $toComeRelation->undo();
         $receivedRelation->undo();
