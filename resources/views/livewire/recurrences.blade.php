@@ -67,7 +67,7 @@
             <div class="card-head">
                 <h2>Hausses de prix récentes ({{ $rises->count() }})</h2>
             </div>
-            <p class="hint">Constatées sur les paiements de ce que vous suivez, depuis moins de 90 jours, tant que le prix payé reste au-dessus de l'ancien. Rien n'est décidé ici : les alertes de hausse se traitent dans les <a href="{{ route('alerts') }}">alertes</a>.</p>
+            <p class="hint">Variations constatées aujourd'hui sur les paiements de ce que vous suivez : la dernière hausse qui n'est pas ponctuelle — durable ou encore à suivre —, datant de 90 jours au plus, tant que le dernier paiement reste au-dessus de l'ancien prix. Rien n'est décidé ici : les alertes de hausse se traitent dans les <a href="{{ route('alerts') }}">alertes</a>. Celles-ci datent de la dernière détection (« Relancer les détections ») et restent ouvertes jusqu'à votre réponse, même après 90 jours : elles peuvent différer un temps de cette carte.</p>
             <x-table class="plain compact" label="Hausses de prix récentes">
                 <thead><tr><th>Nom</th><th>Date</th><th class="amount">Ancien montant</th><th class="amount">Nouveau montant</th><th class="amount">Écart</th><th>Nature</th></tr></thead>
                 <tbody>
@@ -78,7 +78,7 @@
                             <td class="amount">{{ Money::format(-$row['rise']['from']) }}</td>
                             <td class="amount">{{ Money::format(-$row['rise']['to']) }}</td>
                             <td class="amount key">+{{ Money::format($row['rise']['from'] - $row['rise']['to']) }} <span class="hint">({{ \App\Finance\Analysis::percent(\App\Finance\Analysis::variation(-$row['rise']['from'], -$row['rise']['to'])) }})</span></td>
-                            <td>{{ $row['rise']['lasting'] === true ? 'changement durable' : 'à suivre : un seul paiement à ce montant' }}</td>
+                            <td>{{ $row['rise']['lasting'] === true ? 'durable : le paiement suivant a répété ce montant' : 'à suivre : aucun paiement suivant au même montant' }}</td>
                         </tr>
                     @endforeach
                 </tbody>

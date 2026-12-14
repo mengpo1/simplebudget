@@ -176,6 +176,45 @@ class RecurringPagesTest extends TestCase
         $this->charges($this->alice)->assertDontSee('Hausses de prix récentes');
     }
 
+    public function test_the_rises_at_the_head_follow_r24_and_change_no_alert(): void
+    {
+        // Durable: 10,00 twice, then 12,00 twice. One-off: 12,00 once, then back to 10,00. Back to the old price after a
+        // durable rise. To follow: Streamflix, 14,99 once on 5 June after 13,49.
+        $this->pay($this->checking, 'PRLV SEPA DURABLE EXEMPLE', ['2026-02-10' => -1000, '2026-03-10' => -1000, '2026-04-10' => -1200, '2026-05-11' => -1200]);
+        $this->pay($this->checking, 'PRLV SEPA PONCTUEL EXEMPLE', ['2026-02-16' => -1000, '2026-03-16' => -1000, '2026-04-15' => -1200, '2026-05-15' => -1000]);
+        $this->pay($this->checking, 'PRLV SEPA RETOUR EXEMPLE', ['2026-01-20' => -1000, '2026-02-20' => -1000, '2026-03-20' => -1200, '2026-04-20' => -1200, '2026-05-20' => -1000]);
+        $page = $this->charges($this->alice);
+        foreach (['DURABLE EXEMPLE', 'PONCTUEL EXEMPLE', 'RETOUR EXEMPLE', 'STREAMFLIX'] as $key) {
+            $page->call('confirm', $this->recurrence($key)->id, 'subscription')->assertHasNoErrors();
+        }
+        $page->call('detect')->assertHasNoErrors();
+
+        $page->assertSeeInOrder(['Hausses de prix récentes (2)', 'Streamflix', '05/06/2026', 'à suivre : aucun paiement suivant au même montant',
+            'Durable Exemple', '10/04/2026', $this->euros('10,00'), $this->euros('12,00'), '+'.$this->euros('2,00'), 'durable : le paiement suivant a répété ce montant', 'Ce qui est suivi']);
+        foreach (['PONCTUEL EXEMPLE', 'RETOUR EXEMPLE'] as $key) {
+            $page->assertDontSeeHtml('wire:key="rise-'.$this->recurrence($key)->id.'"');
+        }
+        $risen = fn () => Alert::query()->where('type', 'price_increase')->get()->map(fn (Alert $alert) => $alert->recurrence?->name)->sort()->values()->all();
+        $this->assertSame(['Durable Exemple', 'Streamflix'], $risen());
+
+        // Reading the card, in every view, changes no alert.
+        $alerts = fn () => Alert::query()->orderBy('id')->get(['id', 'type', 'state', 'fingerprint', 'occurred_on', 'updated_at'])->toArray();
+        $before = $alerts();
+        foreach (array_keys(Recurrences::VIEWS) as $view) {
+            $this->charges($this->alice)->set('view', $view);
+        }
+        $this->assertSame($before, $alerts());
+
+        // Ninety days after 5 June, bound included, the rise is still at the head; ninety-one days after, it leaves it —
+        // while its alert, raised by the detection, stays open until somebody answers it.
+        $this->travelTo(CarbonImmutable::parse('2026-09-03 12:00'));
+        $this->charges($this->alice)->assertSeeInOrder(['Hausses de prix récentes (1)', 'Streamflix', '05/06/2026']);
+        $this->travelTo(CarbonImmutable::parse('2026-09-04 12:00'));
+        $this->charges($this->alice)->assertDontSee('Hausses de prix récentes');
+        $this->assertContains('Streamflix', $risen());
+        $this->assertSame('open', Alert::query()->where('type', 'price_increase')->get()->first(fn (Alert $alert) => $alert->recurrence?->name === 'Streamflix')->state->value);
+    }
+
     public function test_the_alerts_to_handle_come_before_the_history(): void
     {
         $page = $this->alertsPage($this->alice);

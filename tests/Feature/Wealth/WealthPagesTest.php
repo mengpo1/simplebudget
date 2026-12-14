@@ -253,6 +253,29 @@ class WealthPagesTest extends WealthCase
         }
     }
 
+    public function test_a_folded_table_says_how_many_of_its_figures_are_incomplete(): void
+    {
+        // Everything known: the folded table of the year ends warns of nothing.
+        $this->page($this->alice)->assertSee('Patrimoine à la fin de chaque année')->assertDontSee('incomplète(s) ou inconnue(s)');
+
+        // An account whose balance is never known: each year end it belongs to is incomplete, and the title of the folded
+        // table says how many — the warning is never folded away with the table.
+        Account::factory()->ownedBy($this->alice)->opening(null, null)->create(['name' => 'Compte sans solde']);
+        $html = $this->page($this->alice)->html();
+        preg_match('/<summary>Patrimoine à la fin de chaque année.*?<\/details>/s', $html, $table);
+        preg_match('/^<summary>[^<]*(?:<!--.*?-->\s*)?<span class="error">— (\d+) fin\(s\) d\'année incomplète\(s\) ou inconnue\(s\)<\/span>/', $table[0], $count);
+        $this->assertNotEmpty($count, 'The title of the folded table names its incomplete year ends.');
+        $this->assertGreaterThan(0, (int) $count[1]);
+        // As many as the rows whose net wealth, the last cell, is incomplete or unknown.
+        preg_match_all('/<tr>.*?<\/tr>/s', explode('<tbody>', $table[0])[1], $rows);
+        $short = array_filter($rows[0], function (string $row): bool {
+            preg_match_all('/<td class="amount">(.*?)<\/td>/s', $row, $cells);
+
+            return preg_match('/incomplet|inconnu/', end($cells[1])) === 1;
+        });
+        $this->assertSame((int) $count[1], count($short));
+    }
+
     public function test_an_overdraft_is_owed_once_and_a_negative_net_wealth_is_shown_as_it_is(): void
     {
         // Carol's only account held 9 999,99; 12 000,00 leave it on 1 June: 2 000,01 overdrawn.

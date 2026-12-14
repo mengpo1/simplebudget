@@ -22,7 +22,9 @@
             {{-- What is to undo comes first, then what a click attaches; the order of the rest is kept (the most recent first). --}}
             @php($waiting = collect($refunds)->sortBy(fn (array $refund) => $refund['stale'] !== [] ? 0 : ($refund['proposal'] === null ? 2 : 1))->values())
             @php($pending = $waiting->where('pending', true)->count())
-            @php($shownRefunds = $allRefunds ? $waiting : $waiting->take(Health::FIRST_REFUNDS))
+            {{-- Five at first — but an imputation that no longer holds is a warning, never cut short: all of them are shown (UX07-C02). --}}
+            @php($staleCount = $waiting->filter(fn (array $refund) => $refund['stale'] !== [])->count())
+            @php($shownRefunds = $allRefunds ? $waiting : $waiting->take(max(Health::FIRST_REFUNDS, $staleCount)))
             <section class="card follow">
                 <div class="card-head">
                     <h2>Remboursements à rattacher</h2>

@@ -468,8 +468,13 @@
             </div>
         </div>
 
+        {{-- A folded table never hides that a figure is incomplete or unknown: its title says how many are (UX07-C02). --}}
+        @php($yearsShort = collect($history['years'])->filter(fn (array $point) => in_array(NetWorth::known($point, 'net'), [NetWorth::PARTIAL, NetWorth::UNKNOWN], true))->count())
         <details class="more-text" wire:ignore.self>
-            <summary>Patrimoine à la fin de chaque année</summary>
+            <summary>Patrimoine à la fin de chaque année
+                @if ($yearsShort > 0) <span class="error">— {{ $yearsShort }} fin(s) d'année incomplète(s) ou inconnue(s)</span>
+                @endif
+            </summary>
             <x-table class="plain compact" label="Patrimoine à la fin de chaque année">
                 <thead><tr><th>Date</th><th class="amount">Patrimoine brut</th><th class="amount">Dettes</th><th class="amount">Patrimoine net</th></tr></thead>
                 <tbody>
@@ -516,8 +521,12 @@
                 </tbody>
             </x-table>
 
+            @php($movesUnknown = collect($savings['years'])->sum(fn (array $year) => collect($year['rows'])->filter(fn (array $row) => $row['moved']['change'] === null)->count()))
             <details class="more-text" wire:ignore.self>
-                <summary>Mouvements de l'épargne, année par année</summary>
+                <summary>Mouvements de l'épargne, année par année
+                @if ($movesUnknown > 0) <span class="error">— {{ $movesUnknown }} variation(s) de solde inconnue(s)</span>
+                @endif
+            </summary>
             @foreach ($savings['years'] as $year)
                 <h3>Mouvements de l'épargne du {{ $date($year['from']) }} au {{ $date($year['to']) }}</h3>
                 <x-table class="plain" :label="'Mouvements de l’épargne du '.$date($year['from']).' au '.$date($year['to'])">
@@ -549,8 +558,12 @@
 
             </details>
 
+            @php($monthsShort = collect($savings['months'])->filter(fn (array $point) => $point['unknown'] > 0)->count())
             <details class="more-text" wire:ignore.self>
-                <summary>Épargne à la fin de chaque mois</summary>
+                <summary>Épargne à la fin de chaque mois
+                @if ($monthsShort > 0) <span class="error">— {{ $monthsShort }} fin(s) de mois partielle(s) ou inconnue(s)</span>
+                @endif
+            </summary>
             @include('livewire.partials.columns', [
                 'name' => 'Total de l\'épargne à la fin de chaque mois',
                 'columns' => array_map(fn (array $point) => [

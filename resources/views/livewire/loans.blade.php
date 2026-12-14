@@ -11,10 +11,13 @@
         Son échéancier dit, pour information, quelle part de chaque échéance rembourse le capital et quelle part paie les intérêts, l'assurance et les frais.
         Une échéance à venir n'est pas une opération, et n'est jamais « payée » sans un paiement réel rapproché.
     </p>
-    <details class="more-text">
-        <summary>Ce qui est calculé, et ce qui ne l'est pas</summary>
-        <p class="hint">
+    {{-- The calculation is an estimation: said outside the fold, never folded away (UX07-C02). --}}
+    <p class="hint">
         Seuls les prêts amortissables à taux fixe et à échéances constantes sont calculés ici, et ce calcul est une <strong>estimation</strong>, jamais l'échéancier de votre banque.
+    </p>
+    <details class="more-text">
+        <summary>Ce qui n'est pas calculé</summary>
+        <p class="hint">
         Ne sont pas calculés : taux variable ou révisable, différé, prêt in fine, paliers, lissage, assurance calculée sur le capital restant dû,
         première échéance majorée d'intérêts intercalaires. Dans ces cas, importez l'échéancier du prêteur (CSV) ou corrigez les échéances : il est suivi tel quel.
         </p>
