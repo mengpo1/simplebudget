@@ -368,7 +368,7 @@
 
             @if (($summary['sign_mismatches'] ?? 0) > 0)
                 <p class="notice"><strong>{{ $summary['sign_mismatches'] }} ligne(s) portent un débit de signe contraire à la convention du profil</strong>
-                    (débits {{ ($import->settings['debit_sign'] ?? '') === 'negative' ? 'négatifs' : 'positifs' }}). Elles ne sont pas importées, ni comme dépenses ni comme recettes.
+                    (débits {{ ($import->settings['debit_sign'] ?? '') === 'negative' ? 'négatifs' : 'positifs' }}). Elles ne sont pas importées, ni comme dépenses ni comme revenus.
                     Si ce sont des contre-passations, saisissez-les à la main après vérification ; si la convention déclarée est fausse, {{ $draft ? 'modifiez la lecture du fichier.' : 'annulez cet import et reprenez-le avec la bonne convention.' }}</p>
             @endif
 

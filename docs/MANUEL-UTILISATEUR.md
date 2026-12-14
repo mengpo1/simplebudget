@@ -144,7 +144,7 @@ Menu « Opérations » : c'est le registre, la liste de toutes les opérations d
   dépensé sous une catégorie de revenus diminue les revenus de cette catégorie. Si cet avertissement n'a pas
   été affiché pour la saisie telle qu'elle est validée, « Ajouter » l'affiche et attend une seconde
   validation. Une opération de montant nul ne compte dans aucun total : elle n'est annoncée ni comme un
-  remboursement ni comme un revenu diminué.
+  remboursement ni comme un revenu négatif.
 - **Retrouver.** Le champ de recherche trouve une opération par un mot de son libellé ou par son montant
   exact, avec ou sans signe, avec ou sans « € » (« 45,90 »). Les flèches autour du mois font défiler les
   mois un à un.
