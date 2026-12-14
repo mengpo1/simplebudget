@@ -17,9 +17,14 @@ model="${db%_essai}_modele_essai"
 user=${DB_USERNAME:-simplebudget}
 
 case "$db" in
+  *[!a-z0-9_]*) echo "Refus : le nom de base « $db » ne doit contenir que a-z, 0-9 et _." >&2; exit 1 ;;
   *_essai) ;;
   *) echo "Refus : la base « $db » ne finit pas par _essai." >&2; exit 1 ;;
 esac
+if [ -n "${SB_COMPOSE:-}" ] && [ "${SB_SEED_IN:-host}" != container ]; then
+  # The PHP of this machine would reach the database of .env, not the one of this Docker project.
+  echo "Refus : avec SB_COMPOSE, il faut aussi SB_SEED_IN=container." >&2; exit 1
+fi
 
 compose() {
   # shellcheck disable=SC2086 # SB_COMPOSE holds several arguments on purpose.
@@ -43,6 +48,10 @@ case "$action" in
     exists "$db" || compose exec -T db createdb -U "$user" "$db"
     ;;
   seed)
+    if [ "${SB_SEED_IN:-host}" = container ]; then
+      used=$(compose exec -T app printenv DB_DATABASE)
+      [ "$used" = "$db" ] || { echo "Refus : l'application du conteneur utilise « $used », pas SB_DB=« $db »." >&2; exit 1; }
+    fi
     exists "$db" || compose exec -T db createdb -U "$user" "$db"
     mkdir -p "$here/out/files"
     if [ "${SB_SEED_IN:-host}" = container ]; then
@@ -55,6 +64,8 @@ case "$action" in
     sh "$0" save
     ;;
   save)
+    # A page still open on the application may reconnect between these two steps: createdb then fails
+    # ("being accessed by other users"); run it again.
     quiet
     sql "drop database if exists $model;" >/dev/null
     compose exec -T db createdb -U "$user" -T "$db" "$model"

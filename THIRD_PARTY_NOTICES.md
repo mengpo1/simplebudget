@@ -19,6 +19,10 @@ transaction prise une seule fois — et a été écrit pour ce projet, avec des 
 (`docs/FINANCE.md` R-15) ; les lecteurs CSV et OFX (`app/Imports/`) ont été écrits sans reprise, puis comparés
 aux parseurs d'Actual Budget et de Data Importer (`docs/UPSTREAM.md` §6). La lecture des CSV repose sur la
 bibliothèque `league/csv` (MIT, © Ignace Nyamagana Butera), installée par Composer.
+Les essais manuels en navigateur (`tests/browser`) utilisent deux dépendances de développement installées par
+npm, versions verrouillées dans `tests/browser/package-lock.json` : Playwright 1.63.0 (Apache-2.0, © Microsoft
+Corporation) et axe-core 4.14.1 (MPL-2.0, © Deque Systems). Aucun de leurs fichiers n'est copié dans le dépôt ni
+livré avec l'application ; `axe-core` est injecté dans la page essayée par le script de mesure, pendant l'essai.
 La détection des dépenses récurrentes (`app/Recurring/Patterns.php`, `app/Recurring/Detector.php`) s'inspire des
 principes de la recherche d'échéances d'Actual Budget (`packages/loot-core/src/server/schedules/find-schedules.ts`,
 même commit, licence MIT, © Actual Budget contributors) — paiements groupés par libellé, virements exclus, plusieurs

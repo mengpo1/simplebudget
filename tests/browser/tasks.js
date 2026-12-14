@@ -17,7 +17,7 @@ fs.mkdirSync(path.join(OUT, 'captures'), { recursive: true });
 async function journey(browser, size, name, steps) {
   restore();
   const [w, h] = sizes[size];
-  const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: size === 'P', bypassCSP: true });
+  const context = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, hasTouch: size === 'P' });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));

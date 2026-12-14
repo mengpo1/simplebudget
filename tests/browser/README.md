@@ -15,7 +15,7 @@ données réelles.
 
 | Fichier | Rôle |
 |---|---|
-| `seed.php` | Base synthétique : un foyer de deux personnes (alice, bob), une personne seule (carol), une personne sans compte (dora), un administrateur (admin) ; 7 comptes dont un archivé ; environ 3 470 lignes sur 36 mois, dont 229 sans catégorie ; 37 imports ; deux crédits ; cinq actifs, dont un jamais valorisé ; remboursements de santé ; alertes. Tirages fixes ; « aujourd'hui » donné par `--today` (par défaut, la date du jour). `--demo` ajoute les situations de la réception (ci-dessous). Écrit aussi deux relevés CSV du compte joint dans `out/files/`. |
+| `seed.php` | Base synthétique : un foyer de deux personnes (alice, bob), une personne seule (carol), une personne sans compte (dora), un administrateur (admin) ; 7 comptes dont un archivé ; environ 3 470 lignes sur 36 mois, dont environ 230 sans catégorie (les nombres varient avec la date) ; 37 imports ; deux crédits ; cinq actifs, dont un jamais valorisé ; remboursements de santé ; alertes. Tirages fixes ; « aujourd'hui » donné par `--today` (par défaut, la date du jour). `--demo` ajoute les situations de la réception (ci-dessous). Écrit aussi deux relevés CSV du compte joint dans `out/files/`. |
 | `base.sh` | Crée la base, la remplit (`seed`), en garde une copie (`save`) et la remet (`restore`), dans le conteneur PostgreSQL de Docker Compose. |
 | `lib.js` | Réglages communs : adresse de l'application, mot de passe synthétique, dossier des résultats, axe-core. |
 | `screens.js` | 25 écrans × trois tailles (1440 × 900, 820 × 1180, 390 × 844 au toucher) : longueur en écrans, cibles (WCAG 2.5.8 avec ses exceptions d'espacement et d'équivalent), axe-core, tabulation et anneau de focus, tableaux en pile, débordement à huit largeurs (320 à 1 440 px), texte agrandi à 200 % et espacement du texte (1.4.12). |
@@ -55,7 +55,7 @@ npm ci                          # versions exactes du package-lock.json
 npx playwright install chromium # le navigateur de Playwright 1.63.0 (à faire une fois par machine)
 cd ../..
 sh tests/browser/base.sh seed --today=2026-12-14   # la base des mesures d'UX-08 ; sans --today : la date du jour
-DB_DATABASE=simplebudget_essai APP_DEBUG=false php artisan serve --host=127.0.0.1 --port=8090
+DB_DATABASE=simplebudget_essai APP_DEBUG=false php artisan serve --host=127.0.0.1 --port=8090 --no-reload
 ```
 
 Les mesures dépendent aussi de la date réelle du jour où elles sont faites (mois en cours, périodes) : pour
@@ -91,7 +91,10 @@ une minute.
 **Limites.** Ces scripts mesurent ce que voit Chromium : ils ne remplacent ni Safari, ni un vrai téléphone,
 ni un lecteur d'écran, ni des utilisateurs. axe-core et les heuristiques des scripts ne prouvent pas la
 conformité WCAG 2.2 AA. Les sélecteurs suivent l'interface d'UX-08 : un écran modifié peut demander d'adapter un
-script, ce qui se voit à un parcours en échec (capture dans `out/captures/`).
+script, ce qui se voit à un parcours en échec (capture dans `out/captures/`). La procédure ci-dessous a été
+vérifiée le 2026-12-14 depuis un clone propre, dans un conteneur Linux, pas sur un Mac ; l'image y a été
+construite avec une copie du `Dockerfile` adaptée au mandataire réseau de cet environnement (le `Dockerfile` du
+dépôt est construit tel quel par la CI).
 
 ## Instance de réception isolée, sur Mac
 
@@ -100,7 +103,8 @@ Pour les essais manuels de la fiche `docs/design/ux-08-reception.md`, sur le Mac
 exclusivement synthétiques. Il faut **Docker Desktop** (Apple Silicon ou Intel) et `git` ; ni PHP ni Node ne
 sont nécessaires pour l'instance elle-même.
 
-**1. Récupérer la branche**, dans un dossier neuf qui ne touche à aucune autre copie :
+**1. Récupérer la branche** de la PR (après sa fusion : `main`, sans `--branch`), dans un dossier neuf qui ne
+touche à aucune autre copie :
 
 ```sh
 git clone --branch claude/ux-08-finitions https://github.com/mengpo1/simplebudget.git ~/simplebudget-essai
@@ -125,7 +129,8 @@ export SB_COMPOSE="-p sb-essai --env-file .env.essai" SB_SEED_IN=container SB_DB
 
 L'`export` vaut pour le terminal ouvert : le refaire dans chaque nouveau terminal, depuis `~/simplebudget-essai`.
 
-**3. Installer et démarrer** (la première construction prend quelques minutes) :
+**3. Installer et démarrer** (la première construction prend quelques minutes et demande un accès à Internet :
+images Docker, paquets Debian, dépendances PHP) :
 
 ```sh
 docker compose $SB_COMPOSE up -d --build --wait
@@ -140,7 +145,7 @@ sh tests/browser/base.sh seed --demo --today=$(date +%F)
 `--demo` ajoute : deux actions de l'administrateur concernant Alice (avis « Actions récentes vous concernant »
 de l'accueil) ; un remboursement de santé rattaché puis supprimé (dépense dite « 1 remboursement(s) non
 compté(s) » dans Santé). Le reste est dans toute base : mois en cours partiel dans les graphiques (« mois non
-terminé »), 229 opérations sans catégorie et la file « À catégoriser », comptes privés et joints, solde
+terminé »), environ 230 opérations sans catégorie (le nombre varie avec la date) et la file « À catégoriser », comptes privés et joints, solde
 d'ouverture inconnu (compte de Bob), compte titres jamais valorisé (patrimoine incomplet), compte archivé. Les
 relevés du compte joint sont écrits dans `tests/browser/out/files/`, et le relevé à lignes invalides est
 `tests/browser/fixtures/releve-essai-lignes-invalides.csv` (à importer sur « Compte courant Alice » : le profil
@@ -173,19 +178,25 @@ docker compose $SB_COMPOSE down -v     # arrête et efface la base d'essai
 
 ### Depuis un téléphone ou une tablette du réseau local
 
-L'instance n'écoute d'abord que sur le Mac (`APP_BIND=127.0.0.1`). Pour l'ouvrir aux appareils du même réseau
-Wi-Fi, **et à eux seulement** :
+L'instance n'écoute d'abord que sur le Mac (`APP_BIND=127.0.0.1`). Le mot de passe des personnes synthétiques,
+compte `admin` compris, est public (il est écrit ici) : ouvrir l'instance au réseau, c'est la donner à tout
+appareil de ce réseau. Le faire seulement sur le réseau Wi-Fi de la maison, jamais sur un réseau public, et
+seulement le temps des essais :
 
 1. Trouver l'adresse du Mac : `ipconfig getifaddr en0` (par exemple `192.168.1.20`).
-2. Dans `.env.essai`, mettre `APP_BIND=0.0.0.0` et `APP_URL=http://192.168.1.20:8090`, puis relancer :
-   `docker compose $SB_COMPOSE up -d`. Si macOS demande d'autoriser les connexions entrantes de Docker,
-   accepter.
+2. Dans `.env.essai`, mettre `APP_BIND=192.168.1.20` (cette adresse seulement) et
+   `APP_URL=http://192.168.1.20:8090`, puis relancer : `docker compose $SB_COMPOSE up -d`. Si Docker refuse cette
+   adresse, `APP_BIND=0.0.0.0` ouvre l'instance sur toutes les interfaces du Mac (VPN et autres réseaux
+   compris). Si macOS demande d'autoriser les connexions entrantes de Docker, accepter : cette autorisation
+   reste ensuite, elle se retire dans Réglages Système, Réseau, Coupe-feu.
 3. Sur le téléphone ou la tablette, ouvrir `http://192.168.1.20:8090`.
 
-Ne rien ouvrir sur la box ou le routeur (aucune redirection de port) : l'instance n'est pas faite pour être
-exposée sur Internet. La connexion est en HTTP simple, ce qui suffit à des données synthétiques sur un réseau
-domestique, jamais à des données réelles. Les essais finis, remettre `APP_BIND=127.0.0.1` et relancer, ou
-arrêter l'instance.
+La base PostgreSQL reste sur le Mac seul (`127.0.0.1:55432`), quel que soit `APP_BIND`. Ne rien ouvrir sur la box
+ou le routeur (aucune redirection de port) : l'instance n'est pas faite pour être exposée sur Internet. La
+connexion est en HTTP simple, ce qui suffit à des données synthétiques sur un réseau domestique, jamais à des
+données réelles. **Les essais finis**, remettre `APP_BIND=127.0.0.1` et `APP_URL=http://localhost:8090` dans
+`.env.essai`, puis arrêter l'instance (`docker compose $SB_COMPOSE down`) : elle redémarre sinon d'elle-même
+avec Docker Desktop (`restart: unless-stopped`), avec les réglages qu'elle avait.
 
 ### Lancer les essais automatiques contre cette instance (facultatif)
 

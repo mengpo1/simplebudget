@@ -35,7 +35,7 @@ const cases = [
     for (const [size, vp] of [['O', [1440, 900]], ['P', [390, 844]]]) {
       const key = user + size;
       if (!ctx[key]) {
-        const c = await browser.newContext({ viewport: { width: vp[0], height: vp[1] }, hasTouch: size === 'P', bypassCSP: true });
+        const c = await browser.newContext({ viewport: { width: vp[0], height: vp[1] }, hasTouch: size === 'P' });
         const p = await c.newPage();
         await signIn(p, user);
         ctx[key] = p;
@@ -45,7 +45,7 @@ const cases = [
       page.removeAllListeners('pageerror');
       page.on('pageerror', e => errors.push(e.message));
       const response = await page.goto(base + path, { waitUntil: 'networkidle' });
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE); // evaluated by the browser tools, outside the page's content security policy
       const r = await page.evaluate(async (tags) => {
         const axe = await window.axe.run(document, { runOnly: tags });
         const main = document.querySelector('main');

@@ -22,7 +22,7 @@ const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
 
 const cookies = {};
 async function open(browser, user, viewport, touch) {
-  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: false, bypassCSP: true });
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1, hasTouch: touch, isMobile: false });
   const page = await context.newPage();
   if (user) {
     if (!cookies[user]) {
@@ -170,7 +170,7 @@ async function keyboard(page) {
       const loaded = Date.now() - started;
       const m = await page.evaluate(MEASURE);
       m.screens = Math.round(m.height / h * 100) / 100; m.loaded = loaded; m.errors = errors; m.url = page.url();
-      await page.addScriptTag({ content: AXE });
+      await page.evaluate(AXE); // evaluated by the browser tools, outside the page's content security policy
       m.axe = await page.evaluate(async () => {
         const r = await axe.run(document, { resultTypes: ['violations', 'incomplete'] });
         return { violations: r.violations.map(v => ({ id: v.id, impact: v.impact, tags: v.tags.filter(t => t.startsWith('wcag')).join(','), nodes: v.nodes.length, example: v.nodes[0]?.html.slice(0, 120) })),

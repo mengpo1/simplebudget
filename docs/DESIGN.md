@@ -473,9 +473,9 @@ Fenêtre de 390 × 844 px, au toucher.
   de débordement horizontal aux sept largeurs de §7.4, sous la politique de sécurité de contenu.
 - Les mesures de ses écrans sont refaites avant et après, sur le même jeu synthétique, par le même procédé ;
   UX-08 les refait toutes et dit chaque objectif atteint ou manqué.
-- Les essais en navigateur restent des scripts hors dépôt, rejoués et rapportés à chaque lot ; leur entrée
-  dans le dépôt et dans la CI se décide en UX-08 (Q6) : UX-08 a étudié les trois options et la décision est
-  renvoyée au porteur (§10.8 ; `design/ux-08-arbitrages.md`, Q7).
+- Les essais en navigateur sont dans le dépôt, hors CI, depuis UX-08 (décision du porteur du 2026-12-14,
+  Q7-B ; AD-039) : `tests/browser` (Playwright et axe-core à versions verrouillées), lancés à la main, rejoués
+  et rapportés à chaque lot qui touche l'interface. Aucun job de la CI ne les exécute.
 - **Contrôle des textes affirmés absents** (Q6, option A, autorisé pour UX-01 dans le périmètre d'AD-030) : un
   texte littéral qu'un test affirme absent d'une page doit exister dans ce que l'application affiche ou dans
   les données que les tests créent ; sinon l'affirmation ne peut plus échouer et le contrôle la refuse. C'est
@@ -490,11 +490,14 @@ Fenêtre de 390 × 844 px, au toucher.
   prévus en UX-08, n'ont pas eu lieu (§10.8). Si leurs gênes principales sont ailleurs, l'ordre des lots change.
 - **Un seul navigateur** (Chromium sans écran) : ni Safari, ni Firefox, ni téléphone réel, ni lecteur d'écran
   réel. Le contrôle automatique d'accessibilité ne détecte qu'une partie des défauts. UX-08 n'a pas pu les
-  essayer non plus (Firefox et WebKit absents) : la procédure manuelle du porteur est en §10.8.
+  essayer non plus (Firefox et WebKit absents) : les essais manuels sont dans la fiche unique
+  `design/ux-08-reception.md`, à faire par le porteur.
 - **Zoom du texte seul à 200 % (WCAG 1.4.4)** : le zoom de la page est conforme, mais `html { font-size: 16px }`
   fige la racine ; avec le texte seul agrandi à 200 %, les tuiles de l'en-tête de l'accueil débordent (85 px
-  à 1 280 px) et les libellés du registre sont tronqués. Limite consignée, correction renvoyée au porteur
-  (§10.8 ; `design/ux-08-arbitrages.md`, Q4).
+  à 1 280 px) et les libellés du registre sont tronqués. Anomalie laissée ouverte par le porteur (Q4-A, 2026-12-14) :
+  report de la correction accepté sous réserve des essais manuels (`design/ux-08-reception.md`, G) ; une perte
+  d'information ou de fonctionnalité constatée dans Safari ou Firefox lui est soumise. Aucune conformité complète
+  à WCAG 2.2 AA n'est déclarée.
 - **Un seul foyer synthétique.** Les décomptes de gestes sont ceux du chemin le plus court suivi par un
   script ; la hauteur défilée est un modèle, qui sous-estime ; aucun temps humain n'est mesuré.
 - **Les maquettes sont des images fixes** en HTML et CSS, avec des chiffres inventés : les décomptes « après »
@@ -504,7 +507,9 @@ Fenêtre de 390 × 844 px, au toucher.
   leurs mesures —, ni dans Git ni dans une sauvegarde ; les 592 captures de l'audit (217 Mo) ne sont pas
   conservées et se refont. Les scripts portent les chemins de la session d'audit et n'ont tourné
   que là. Sans cette archive, refaire les mesures demande de réécrire les scripts à partir des méthodes
-  décrites dans `design/mesures-de-depart.md`.
+  décrites dans `design/mesures-de-depart.md`. *Depuis UX-08 (Q7-B)* : les scripts de mesure de UX-08, ses
+  parcours, ses contrôles axe-core et le générateur du jeu synthétique sont dans `tests/browser`, sans chemin
+  propre à une session ; ceux de l'audit et des lots UX-01 à UX-07 restent dans les archives.
 - **Contrôle des textes absents** : un filet, pas une preuve. Il dit qu'un texte existe dans le dépôt, pas
   qu'il est sur la page testée. À l'essai, hors dépôt, sur cinq libellés renommés : deux signalés aussitôt, un
   après correction des autres tests, deux jamais (l'ancien libellé subsistait ailleurs dans le code). Il ne lit
@@ -2101,8 +2106,8 @@ mesure de UX-00 (§7, colonne « Avant »).
 | 7.2 | T1 retrouver par un mot et changer la catégorie | 4 gestes, 1 saisie · 0,7 / 2,4 | ≤ 3 gestes, 2 saisies · 0 / ≤ 0,5 | 3 gestes, 2 saisies · 0 / 0 / 0 | −1 geste ; défilé nul | oui | |
 | 7.2 | T2 dix opérations une à une | 33 gestes · 3,0 / 8,2 | ≤ 21 · ≤ 1,0 / ≤ 2,0 | 23 gestes · 0 / 0 / 3,2 | −10 gestes ; −100 % / −61 % | non (gestes, défilé P) | O — écart de gestes accepté par le porteur (UX-03, C03) ; défilé téléphone : le focus ne passe pas à la ligne suivante après validation, chaque ligne suivante est ramenée au centre |
 | 7.2 | T2b dix opérations cochées | 18 gestes · 2,2 / 8,3 | ≤ 15 · ≤ 0,5 / ≤ 2,0 | 16 / 16 / 17 gestes · 0 / 0 / 0,66 | −2 gestes ; défilé ✓ | non (gestes) | O — accepté UX-03 (C03) |
-| 7.2 | File : un libellé classé | non mesuré | ≤ 3 gestes par libellé | non rejoué en UX-08 (mesure UX-03 : DESIGN §10.3) | — | non revérifié | — |
-| 7.2 | Catégorie parmi les 8 premières après trois lettres | 63 entrées | 64 / 64 | non rejoué en UX-08 (mesure UX-03) | — | non revérifié | — |
+| 7.2 | File : un libellé classé | non mesuré | ≤ 3 gestes par libellé | 3 / 3 / 3 gestes au pire, défilé 0 (10 libellés par taille ; rejoué le 2026-12-14, `tests/browser/categorise.js`) | — | oui | |
+| 7.2 | Catégorie parmi les 8 premières après trois lettres | 63 entrées | 64 / 64 | 64 / 64, rang 4 au pire (128 recherches, dépense et revenu : 110 au premier rang, 126 dans les trois premiers ; rejoué le 2026-12-14) | — | oui | |
 | 7.2 | R-18 annoncé avant validation | aucun | tous les parcours | ligne, lot, saisie, file : annoncé (T1, T2, T2b, T10 rejoués) | — | oui | |
 | 7.2 | Message de résultat visible sans défiler | non | oui, trois tailles | oui dans les 14 parcours | — | oui | |
 | 7.3 | Tâche la plus coûteuse (défilé) | 7,0 / 18,8 | ≤ 1,5 / ≤ 4,0 | T9 (alerte) 2,35 / 1,80 / 4,27 | −66 % / −77 % | non | O — l'alerte de hausse visée est la 13e de 16 alertes ouvertes, triées par date (même cas qu'à l'audit) ; voir dossier |
@@ -2126,11 +2131,12 @@ mesure de UX-00 (§7, colonne « Avant »).
 | 7.5 | Arrêts de tabulation avant le contenu | 17 | 1, le lien d'évitement | 1 (lien d'évitement en premier) ; sans lui, 15 à 20 | — | oui | |
 | 7.5 | Pages signalées par axe-core | 8 sur 75 (rejeu ancien : 6 sur 75) | 0 | 0 sur 75 | −6 | oui | axe-core ne prouve pas la conformité |
 
-Bilan : 32 mesures ; 19 atteintes ; 10 non atteintes — 6 écarts de gestes déjà acceptés par le porteur (T2,
+Bilan : 32 mesures ; 21 atteintes ; 10 non atteintes — 6 écarts de gestes déjà acceptés par le porteur (T2,
 T2b, T4, T5, T7, T11 ; T2 manque aussi son défilement sur téléphone, 3,2 pour ≤ 2,0, écart ordinaire non
 encore accepté), 1 écart de défilement ordinaire (T9), 2 écarts de longueur d'écran (volume du jeu et
 information financière obligatoire), le 5e indicateur sur téléphone (F) ; 1 mixte : premier chiffre de
-l'accueil atteint sans l'avis DF-023, manqué avec lui (F) ; 2 non revérifiées (mesures UX-03 conservées).
+l'accueil atteint sans l'avis DF-023, manqué avec lui (F). À la livraison, 19 atteintes et 2 non revérifiées :
+les deux mesures de catégorisation, rejouées le 2026-12-14 après la validation des arbitrages, sont atteintes.
 Aucun objectif n'a été modifié.
 
 Parcours (13 comptés, 11b exclue) : somme des gestes 104 (ordinateur), 109 (tablette), 110 (téléphone) pour
@@ -2207,27 +2213,10 @@ ligne (§10.3) : leur lecture par un lecteur d'écran n'est pas essayée.
 écrans × 8 largeurs). Non essayés : Firefox, WebKit et Safari ; tout appareil réel ; tout lecteur d'écran
 (VoiceOver, NVDA ou autre) ; tout navigateur antérieur à 2024 (§10.1).
 
-**Procédure manuelle courte à suivre par le porteur.** Ces essais n'ont pas été faits : la case « fait / pas
-fait » est à remplir par la personne qui les fait, avec la date et le matériel. Utiliser une installation
-d'essai avec des données synthétiques, jamais un relevé ni des identifiants bancaires réels. Pour chaque
-parcours : le faire entièrement au clavier ou au toucher, puis noter ce qui diffère de l'attendu.
-
-| Matériel | Parcours | À observer | Fait / pas fait |
-|---|---|---|---|
-| Safari sur macOS (version récente) | connexion, puis accueil | formulaire de connexion et gestionnaire de mots de passe (`autocomplete`) ; accueil lisible sans débordement ; menu « Plus » et panneau fermés correctement ; texte seul agrandi à 200 % (menu Présentation, « Zoom du texte seulement » si disponible) : tuiles de l'en-tête de l'accueil et registre | ☐ fait ☐ pas fait |
-| Safari sur macOS | saisie d'une dépense, catégorisation d'une ligne | annonce de ce qui suivra avant la validation (R-18), message de résultat visible sans défiler, anneau de focus visible | ☐ fait ☐ pas fait |
-| Firefox (si disponible) | accueil, graphique des douze mois | anneau de focus de 3 px sur chaque colonne ; colonne partielle de l'an passé (fond pâle, tirets foncés) ; « Zoom du texte seulement » à 200 % | ☐ fait ☐ pas fait |
-| Un vrai téléphone (390 px de large environ) | connexion, accueil, saisie d'une dépense | barre du bas : aucune cible masquée ni touche manquée ; clavier à l'écran qui ne cache pas le champ saisi ni le bouton « Ajouter » ; cibles faciles à toucher (colonnes des graphiques comprises) ; rotation en paysage | ☐ fait ☐ pas fait |
-| Un vrai téléphone | catégorisation d'une ligne, import d'un CSV synthétique | choix de catégorie du bout du doigt ; étapes de l'import lisibles ; résumé chiffré avant confirmation ; rien d'enregistré avant la confirmation | ☐ fait ☐ pas fait |
-| Une vraie tablette (820 px de large environ) | rattachement d'un remboursement, accueil | « Santé » atteint par « Plus » ; ligne d'une dépense avec « non compté » ; deux orientations | ☐ fait ☐ pas fait |
-| VoiceOver (macOS ou iOS) | connexion, saisie d'une dépense, catégorisation d'une ligne | le message de résultat est annoncé sans déplacer le focus (zones `status` et `alert`) ; l'annonce de R-18 est lue avant le bouton de validation ; les champs ont un nom ; la recherche de catégorie annonce ce que fera le choix | ☐ fait ☐ pas fait |
-| VoiceOver | import d'un CSV synthétique, rattachement d'un remboursement | tableaux en pile : chaque valeur est lue avec le nom de sa colonne ; messages de l'import (lignes invalides, signe contraire) annoncés ; résultat du rattachement annoncé | ☐ fait ☐ pas fait |
-| NVDA sous Windows (Firefox ou Chrome) | connexion, saisie d'une dépense, catégorisation d'une ligne, accueil | mêmes annonces que ci-dessus ; liens de colonnes du graphique nommés avec leur mois et leur montant ; avis « Actions récentes vous concernant » annoncé (rôle `status`) | ☐ fait ☐ pas fait |
-| NVDA | import d'un CSV synthétique, rattachement d'un remboursement | mêmes observations que pour VoiceOver | ☐ fait ☐ pas fait |
-
-À noter à chaque essai : le matériel et la version, ce qui a été annoncé ou non, tout message de résultat
-jamais annoncé (rôles `status` et `alert`), tout élément masqué par la barre du bas, tout débordement
-horizontal. Un défaut constaté est un constat à rapporter, pas une raison de modifier les objectifs de §7.
+**Procédure manuelle.** Remplacée, après la validation des arbitrages, par la fiche unique
+`design/ux-08-reception.md` : Safari, Firefox, téléphone et tablette réels, VoiceOver, NVDA si disponible, zoom
+du texte seul à 200 %, essais par les utilisateurs ; pour chaque essai, le parcours exact, l'attendu et les
+observations à noter. Aucun de ces essais n'est fait.
 
 **États rares.** Rejeu à deux tailles (ordinateur et téléphone) de quinze écrans pour une personne sans compte
 (« dora »), puis des cas particuliers : import d'autrui (404), administration sans droit (403), import inconnu
@@ -2304,7 +2293,8 @@ navigateur de UX-01 à UX-08 sont hors dépôt, perdus avec chaque conteneur : U
 réécrit leurs scripts d'écrans et de parcours. Bugs vus seulement en navigateur : LOT-03 (conflit de nom avec
 une fonction de Livewire) ; UX-08 aucun bug de l'application, mais quatre défauts du script de mesure lui-même
 (délai de Livewire, CSP, cibles repliées, cadres focalisables). Options A, B et C, avec leur coût, dans le
-dossier (Q7) ; recommandation B. **Décision renvoyée au porteur.**
+dossier (Q7) ; recommandation B. **Décision du porteur (2026-12-14) : B** — scripts dans `tests/browser`,
+lancés à la main, hors CI (voir « Après la validation des arbitrages »).
 
 **Matrice de réception UX-00 à UX-08.** Chaque ligne se lit comme un état, après les mesures de UX-08, tiré de
 §10.1 à §10.7, de `ROADMAP.md` et de la table ci-dessus ; « non consigné » veut dire que ce document n'en dit
@@ -2320,11 +2310,11 @@ rien. Une ligne ne vaut pas validation de la refonte : celle-ci attend la récep
 | UX-05 analyses | PR nº 20, `9fa4550` ; validé le 2026-12-13 (AD-036) | parcours principal à 2 gestes (objectif tenu) ; 0 violation d'axe | séquence complète à 5 gestes pour 4 : minimum atteignable de 5 (T7) | analyses 4,29 écrans sur ordinateur et 11,45 sur téléphone (F : Q11) | navigateur, appareil, lecteur d'écran | limites résiduelles du moteur monétaire, hors mandat (§10.5) |
 | UX-06 imports | PR nº 21, `b622d46` ; validé le 2026-12-13 (AD-037) | relevé suivant : 5 gestes et 0 écran sur ordinateur ; rien enregistré avant la confirmation | T4 à 6 gestes sur tablette et téléphone (menu « Plus ») | imports 7,73 écrans sur téléphone (V : Q11) | Safari, Firefox, lecteur d'écran (inscrits à UX-08) ; durée d'un envoi de 10 fichiers non mesurée | formats de date et conventions de signe non détectés à la lecture directe (§10.6) |
 | UX-07 suivi et organisation | PR nº 22, `862f305` ; validé le 2026-12-14 (AD-038) | T11 : 2 gestes et 0 écran sur ordinateur ; aucune cible sous 40 px (hors colonnes des graphiques) ; 0 violation d'axe | T11 à 3 gestes sur tablette et téléphone ; patrimoine à 6,75 écrans (téléphone) ; listes raccourcies sous réserve des avertissements | catégories 3,57, alertes 3,71 (V), patrimoine 3,71 (F) sur ordinateur ; charges 7,41, catégories 6,23, alertes 6,24 (V), patrimoine 7,27 (F) sur téléphone (Q11) | navigateur, appareil, lecteur d'écran | équivalents mensuels dits deux fois (mineur) |
-| UX-08 finitions | PR en brouillon (branche `claude/ux-08-finitions`), aucune fusion ; en attente des arbitrages et de la réception | voir « Audit final contre §7 » : 19 mesures sur 32 atteintes, aucun objectif modifié | aucun encore : ce sont les arbitrages Q1 à Q11 du dossier | T9 (Q2), avis DF-023 (Q1), zoom du texte seul (Q4), colonnes des graphiques sous 40 px (Q10) | Safari, Firefox, téléphone et tablette réels, VoiceOver, NVDA : procédure ci-dessus, à faire | essais en navigateur dans le dépôt (Q7), durée de la suite (Q8), doubles versions (Q6) |
+| UX-08 finitions | PR en brouillon (branche `claude/ux-08-finitions`), aucune fusion ; arbitrages validés le 2026-12-14, réception en attente | voir « Audit final contre §7 » : 21 mesures sur 32 atteintes, aucun objectif modifié | arbitrages Q1 à Q11 validés (recommandations retenues, Q7-B ; AD-039) : T9 (Q2), DF-023 en tête (Q1), colonnes des graphiques (Q10), longueurs d'écran (Q11) | zoom du texte seul (Q4), laissé ouvert sous réserve des essais manuels | Safari, Firefox, téléphone et tablette réels, VoiceOver, NVDA, zoom du texte, utilisateurs : `design/ux-08-reception.md`, à faire | essais en navigateur dans la CI (non : Q7-B), parallélisme de la suite (Q8), doubles versions gardées (Q6) |
 
 **Résultats vérifiés** (faits établis par mesure, test ou lecture dans ce lot).
 
-- 19 des 32 mesures de §7 atteintes dans Chromium ; aucun objectif modifié ; somme des parcours 3,70 / 2,88 /
+- 21 des 32 mesures de §7 atteintes dans Chromium (19 à la livraison, puis les deux mesures de catégorisation) ; aucun objectif modifié ; somme des parcours 3,70 / 2,88 /
   16,38 écrans de défilement pour les objectifs ≤ 10 et ≤ 35.
 - axe-core : 0 violation sur 75 états ; 0 tableau empilé sans libellé ; 0 débordement horizontal sur 25 écrans
   × 8 largeurs ; 0 cible de moins de 24 px sans espacement sur les écrans contrôlés.
@@ -2352,14 +2342,54 @@ repliées, cadres focalisables), sans effet sur l'application.
 avis DF-023 ; Q2 T9 ; Q3 T2 sur téléphone ; Q4 zoom du texte seul ; Q5 `Coverage::uncounted()` ; Q6 doubles
 versions d'historique ; Q7 essais en navigateur dans le dépôt (AD-030, Q6) ; Q8 durée de la suite ; Q9 double
 formulation « revenu négatif » et « revenu diminué » ; Q10 colonnes des graphiques sous 40 px ; Q11 longueur
-de quatre écrans d'ordinateur et de six écrans de téléphone.
+de quatre écrans d'ordinateur et de six écrans de téléphone. **Tous validés par le porteur le 2026-12-14**
+(recommandations retenues, Q7-B) : AD-039.
 
 **Tests manuels non réalisés.** Safari sur macOS ; Firefox ; un vrai téléphone ; une vraie tablette ;
 VoiceOver ; NVDA ; zoom du texte seul à 200 % dans Firefox et Safari ; essais par de vrais utilisateurs
-(prévus par le mandat de UX-00, jamais faits). Procédure : ci-dessus.
+(prévus par le mandat de UX-00, jamais faits). Fiche : `design/ux-08-reception.md`.
 
 **Fonctionnalités et études reportées.** Aucune fonctionnalité n'est ajoutée. Restent reportés, hors de ce lot
-: essais en navigateur dans le dépôt et la CI (Q7) ; correction du zoom du texte seul (Q4) ; parallélisme et
+: essais en navigateur dans la CI (Q7-B : dans le dépôt, hors CI) ; correction du zoom du texte seul (Q4) ; parallélisme et
 PostgreSQL sans `fsync` pour la suite (Q8) ; tableau annuel des catégories et thème sombre (après UX-08, selon
 le besoin) ; lots bancaires (BANK), non commencés.
 
+**Après la validation des arbitrages (2026-12-14).** Le porteur a validé Q1-A à Q11-A, sauf Q7 (B), avec les
+réserves de la vérification externe. Rien n'est changé dans l'application ni dans les mécanismes concernés
+(placement de l'avis DF-023, règles de catégorisation, `Coverage::uncounted()`, doubles versions d'historique,
+stratégie d'exécution des tests, formulations R-19). Valider les arbitrages n'est pas recevoir la refonte.
+
+- *Essais en navigateur dans le dépôt (Q7-B)* : `tests/browser` — `screens.js` (longueurs, cibles, focus,
+  axe-core, tabulation), `tasks.js` (parcours de §7), `categorise.js` (file et recherche de catégorie),
+  `rare.js` (états rares), `amounts.js` (montants comparés entre deux versions), `seed.php` (générateur du jeu
+  synthétique, qui refuse toute base dont le nom ne finit pas par `_essai`), `base.sh` (créer, générer,
+  sauvegarder, remettre, supprimer la base d'essai), un relevé CSV synthétique à lignes invalides, et le
+  `README.md` (préparation, lancement, versions exactes, instance de réception sur Mac, accès du réseau local).
+  Dépendances de développement limitées à ces essais : Playwright 1.63.0 (Apache-2.0) et axe-core 4.14.1
+  (MPL-2.0), versions exactes dans `package.json` et `package-lock.json`, `npm audit` sans vulnérabilité. Aucun
+  JavaScript applicatif, aucun job de CI, harnais et hooks inchangés.
+- *Reproductibilité, vérifiée depuis un clone propre* : instance Docker à part (projet `sb-essai`, base
+  `simplebudget_essai`, ports 8090 et 55432), `npm ci`, jeu généré dans le conteneur avec `--demo`, puis
+  `screens.js` (accueil, registre, santé), `tasks.js` (T1, T3, T4), `categorise.js` (file sur téléphone, recherche) et
+  `rare.js` rejoués sans échec ; situations de la réception constatées (avis DF-023, dépense « non compté »,
+  mois partiel, patrimoine incomplet, Carol sans rien du foyer Martin) ; ouverture au réseau local puis retour
+  à la seule machine vérifiés. *Limite* : dans l'environnement de Claude, l'image n'a pu être construite
+  qu'avec une copie du `Dockerfile` adaptée au mandataire réseau (certificat, sources Debian en HTTPS,
+  dépendances PHP installées hors du conteneur) ; le `Dockerfile` du dépôt lui-même est construit par le job
+  `docker` de la CI. La construction sur un Mac n'a pas été essayée.
+- *Mesures de catégorisation rejouées* (2026-12-14, Chromium, jeu synthétique du jour) : file « À
+  catégoriser », 10 libellés par taille, 3 gestes au pire par libellé (2 pour arriver à la file), défilé 0,
+  aux trois tailles ; recherche, 64 catégories × 2 sens, catégorie au rang 4 au pire (110 au premier rang).
+  Objectifs de §7.2 atteints ; cohérent avec la mesure de UX-03.
+- *Relevé à lignes invalides* : lu directement avec les réglages du dernier import d'Alice ; 8 lignes, 3 à
+  créer (45,00 € d'entrées, 55,50 € de sorties), 5 invalides, chacune avec son motif ; rien n'est écrit avant
+  la confirmation.
+- *Revue ciblée* (agent de revue, Opus, sans bloquant) ; corrigé ensuite : la garde du générateur lit le nom de
+  base réellement utilisé et refuse `DB_URL` ; `base.sh` refuse un nom de base hors `a-z0-9_`, un projet Docker
+  sans génération dans son conteneur, et une base différente de celle de l'application du conteneur ; la
+  procédure d'accès du réseau local dit que le mot de passe synthétique est public, conseille l'adresse du Mac
+  plutôt que `0.0.0.0` et finit par l'arrêt de l'instance. Les scripts de mesure ne contournent plus la
+  politique de sécurité de contenu (axe-core est évalué par l'outil, hors de la page) : les mesures de UX-08
+  avaient été prises avec ce contournement ; rejouées sous la politique sur l'accueil, le registre, la santé,
+  T1, T3 et les états rares (58 pages), elles donnent les mêmes valeurs, 0 violation d'axe-core et 0 erreur.
+- *Réception* : fiche unique `design/ux-08-reception.md`, 41 essais, tous « non fait ».

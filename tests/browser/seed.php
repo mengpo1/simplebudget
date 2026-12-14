@@ -2,8 +2,8 @@
 
 // Synthetic base of the browser trials (tests/browser/README.md), rebuilt after the composition the UX-00 audit
 // describes (docs/design/mesures-de-depart.md): a household of two, a person alone, a new person without
-// account, an administrator; 7 accounts, one archived; about 3 500 lines over 35 months, a few hundred
-// uncategorised; 60 initial categories and four custom ones; 37 imports; two loans, five assets, health
+// account, an administrator; 7 accounts, one archived; about 3 500 lines over 36 months, a few hundred
+// uncategorised (counts depend on --today); 60 initial categories and four custom ones; 37 imports; two loans, five assets, health
 // refunds; alerts left to the detection. Everything is invented. Deterministic: fixed draws; "today" given.
 // With --demo, the situations of the manual reception are added (tests/browser/README.md).
 //
@@ -46,9 +46,10 @@ require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 
-$database = (string) config('database.connections.'.config('database.default').'.database');
-if (! str_ends_with($database, '_essai') || ! isset($options['erase'])) {
-    fwrite(STDERR, "Refus : ce script efface la base. Il faut une base dont le nom finit par « _essai » (ici « {$database} ») et l'option --erase.\n");
+// The name the connection really uses (DB_URL, when set, would override DB_DATABASE): refused unless a trial base.
+$database = (string) DB::connection()->getDatabaseName();
+if (! str_ends_with($database, '_essai') || ! isset($options['erase']) || (string) env('DB_URL') !== '') {
+    fwrite(STDERR, "Refus : ce script efface la base. Il faut une base dont le nom finit par « _essai » (ici « {$database} »), l'option --erase, et DB_URL vide.\n");
     exit(1);
 }
 Artisan::call('migrate:fresh', ['--force' => true]);
@@ -100,10 +101,9 @@ $carolCourant = $account($carol, 'Compte courant Carol', AccountType::Checking, 
 $lines = [];   // account id => list of lines
 $add = function (Account $a, CarbonImmutable|string $on, int $cents, string $label) use (&$lines, $today) {
     $on = $on instanceof CarbonImmutable ? $on : CarbonImmutable::parse($on);
-    if ($on->gt($today)) {
-        return;
+    if ($on->lte($today)) {   // nothing after today
+        $lines[$a->id][] = ['booked_on' => $on->toDateString(), 'amount_cents' => $cents, 'label' => $label];
     }
-    $lines[$a->id][] = ['booked_on' => $on->toDateString(), 'amount_cents' => $cents, 'label' => $label];
 };
 $pick = fn (array $list) => $list[mt_rand(0, count($list) - 1)];
 $cents = fn (int $min, int $max) => mt_rand($min, $max);
