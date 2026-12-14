@@ -14,6 +14,8 @@ class LoanLayoutTest extends LoanCase
         // Twelve monthly instalments from February: five are due on 15 June, none paid.
         $this->loan();
 
+        // The calculation is an estimation: said before the fold, never in it.
+        $this->page($this->alice)->assertSeeInOrder(['ce calcul est une', 'estimation', 'jamais l\'échéancier de votre banque', 'Ce qui n\'est pas calculé']);
         $this->page($this->alice)->assertSeeInOrder(['À rapprocher', '5 échéance(s) échue(s)', '« Prêt auto » (Courant Alice) : 5 échéance(s) échue(s) non rapprochée(s)', 'Voir l\'échéancier', 'Vos crédits', 'Prêt auto']);
     }
 

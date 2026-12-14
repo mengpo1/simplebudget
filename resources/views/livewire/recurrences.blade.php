@@ -67,7 +67,7 @@
             <div class="card-head">
                 <h2>Hausses de prix récentes ({{ $rises->count() }})</h2>
             </div>
-            <p class="hint">Variations constatées aujourd'hui sur les paiements de ce que vous suivez : la dernière hausse qui n'est pas ponctuelle — durable ou encore à suivre —, datant de 90 jours au plus, tant que le dernier paiement reste au-dessus de l'ancien prix. Rien n'est décidé ici : les alertes de hausse se traitent dans les <a href="{{ route('alerts') }}">alertes</a>. Celles-ci datent de la dernière détection (« Relancer les détections ») et restent ouvertes jusqu'à votre réponse, même après 90 jours : elles peuvent différer un temps de cette carte.</p>
+            <p class="hint">Variations constatées aujourd'hui sur les paiements de ce que vous suivez : la dernière hausse qui n'est pas ponctuelle — durable ou encore à suivre —, datant de 90 jours au plus, tant que le dernier paiement reste au-dessus de l'ancien prix. Rien n'est décidé ici : les alertes de hausse se traitent dans les <a href="{{ route('alerts') }}">alertes</a>. Celles-ci datent de la dernière détection (« Relancer les détections ») et, au-delà de 90 jours, restent ouvertes jusqu'à votre réponse : elles peuvent différer un temps de cette carte.</p>
             <x-table class="plain compact" label="Hausses de prix récentes">
                 <thead><tr><th>Nom</th><th>Date</th><th class="amount">Ancien montant</th><th class="amount">Nouveau montant</th><th class="amount">Écart</th><th>Nature</th></tr></thead>
                 <tbody>
