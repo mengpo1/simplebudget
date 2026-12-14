@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Health;
 
+use App\Health\Coverage;
 use App\Models\Reimbursement;
 use App\Models\Transaction;
 
@@ -192,5 +193,69 @@ class HealthLayoutTest extends HealthCase
         $this->actingAs($this->alice);
         $this->page($this->alice)->assertDontSee('MUTUELLE BOB')->assertDontSee('SOIN BOB')->assertDontSee('défaire pour libérer')
             ->assertSee('Aucun remboursement n\'attend.', false);
+    }
+
+    public function test_an_expense_whose_refund_counts_nowhere_says_so_on_its_row_however_far_down(): void
+    {
+        // Twelve expenses: the oldest was refunded in full by a refund removed since. Its detail says « non compté »; its
+        // row says it too, and is shown with the first ten, the eleventh one click away. The totals stay what they were.
+        foreach (range(1, 11) as $day) {
+            $this->line($this->courant, sprintf('2026-03-%02d', 10 + $day), -1000, sprintf('CARTE DOCTEUR %02d', $day));
+        }
+        $oldest = $this->line($this->courant, '2026-03-01', -2500, 'CARTE DOCTEUR ANCIEN');
+        $refund = $this->line($this->courant, '2026-03-05', 2500, 'VIR CPAM ANCIEN', 'health.care');
+        Reimbursement::attach($oldest, $refund, 2500);
+        $before = $this->coverage()['totals'];
+        $refund->delete();
+        $totals = $this->coverage()['totals'];
+
+        $page = $this->page($this->alice)->assertSee('Afficher les 1 dépenses plus anciennes')
+            ->assertDontSee('CARTE DOCTEUR 01')->assertSeeInOrder(['CARTE DOCTEUR 02', 'CARTE DOCTEUR ANCIEN', 'non remboursée', '1 remboursement(s) non compté(s) : voir « Remboursements »']);
+        $this->assertSame(11, substr_count($page->html(), 'wire:key="expense-'));
+        $this->assertSame(1, substr_count($page->html(), 'non compté(s)'));
+        $page->call('open', $oldest->id)->assertSeeInOrder(['Remboursements de « CARTE DOCTEUR ANCIEN »', 'VIR CPAM ANCIEN', 'non compté : le remboursement est supprimé']);
+        $this->assertSame([1, 0, 'none'], [$this->row($oldest)['uncounted'], $this->row($oldest)['refunded'], $this->row($oldest)['state']]);
+        $this->assertSame([$before['paid'], $before['refunded'] - 2500], [$totals['paid'], $totals['refunded']]);
+
+        // Back, the refund counts again: the row says nothing more, and the two oldest are one click away.
+        $refund->restore();
+        $page = $this->page($this->alice)->assertDontSee('non compté(s)')->assertSee('Afficher les 2 dépenses plus anciennes');
+        $this->assertSame(10, substr_count($page->html(), 'wire:key="expense-'));
+        $this->assertSame(0, $this->row($oldest)['uncounted']);
+    }
+
+    public function test_an_imputation_undone_or_out_of_reach_is_not_said_uncounted(): void
+    {
+        // Classified out of health, the refund counts nowhere: said on the row. The relation undone: nothing more to say.
+        $expense = $this->line($this->courant, '2026-03-03', -4000, 'CARTE DOCTEUR ALICE');
+        $refund = $this->line($this->courant, '2026-03-10', 4000, 'VIR CPAM ALICE', 'health.care');
+        $relation = Reimbursement::attach($expense, $refund, 4000);
+        $refund->categorise($this->category('food.groceries'));
+        $this->assertSame(1, $this->row($expense)['uncounted']);
+        $relation->undo();
+        $this->assertSame(0, $this->row($expense)['uncounted']);
+
+        // A joint expense, refunded on Bob's private account by Bob, the refund then removed by Bob: Bob is told; Alice
+        // sees neither the refund nor the relation, and nothing on the row tells her of it; Carol sees nothing at all.
+        $joint = $this->line($this->joint, '2026-04-02', -6000, 'CARTE DOCTEUR COMMUN');
+        $this->actingAs($this->bob);
+        $private = $this->line($this->bobCourant, '2026-04-09', 6000, 'VIR MUTUELLE BOB', 'health.care');
+        Reimbursement::attach($joint, $private, 6000);
+        $private->delete();
+        $this->assertSame(1, $this->row($joint)['uncounted']);
+        $this->page($this->bob)->assertSeeInOrder(['CARTE DOCTEUR COMMUN', '1 remboursement(s) non compté(s)']);
+
+        $this->actingAs($this->alice);
+        $this->assertSame(0, $this->row($joint)['uncounted']);
+        $this->page($this->alice)->assertSee('CARTE DOCTEUR COMMUN')->assertDontSee('non compté(s)')->assertDontSee('MUTUELLE BOB');
+        $this->actingAs($this->carol);
+        $this->assertNull($this->row($joint));
+        $this->assertSame([], Coverage::uncounted(Transaction::query()->withoutGlobalScopes())->all());
+    }
+
+    /** @return array<string, mixed>|null the row of an expense, as the current user reads it */
+    private function row(Transaction $expense): ?array
+    {
+        return collect($this->coverage()['rows'])->first(fn (array $row) => $row['line']->id === $expense->id);
     }
 }

@@ -174,9 +174,9 @@
                     </p>
                 @else
                     {{-- The first rows, or all of them once asked for — or once the expense that is open is further down; an expense
-                         refunded beyond what it cost is always shown, with what is to check. --}}
+                         refunded beyond what it cost, or with a refund that counts nowhere, is always shown, with what is to check. --}}
                     @php($openAt = $open === null ? null : collect($rows)->search(fn (array $row) => $row['line']->id === $open['line']->id))
-                    @php($shownRows = $allExpenses || ($openAt !== null && $openAt >= Health::FIRST_EXPENSES) ? $rows : array_values(array_filter($rows, fn (array $row, int $at) => $at < Health::FIRST_EXPENSES || $row['excess'] > 0, ARRAY_FILTER_USE_BOTH)))
+                    @php($shownRows = $allExpenses || ($openAt !== null && $openAt >= Health::FIRST_EXPENSES) ? $rows : array_values(array_filter($rows, fn (array $row, int $at) => $at < Health::FIRST_EXPENSES || $row['excess'] > 0 || $row['uncounted'] > 0, ARRAY_FILTER_USE_BOTH)))
                     <x-table class="plain compact" label="Dépenses de santé">
                         <thead>
                             <tr>
@@ -199,6 +199,10 @@
                                         <span @class(['badge', 'success' => $row['state'] === 'full', 'warning' => in_array($row['state'], ['none', 'partial'], true)])>{{ match ($row['state']) { 'closed' => 'suivi terminé', 'none' => 'non remboursée', 'partial' => 'partiellement remboursée', default => 'remboursée' } }}</span>
                                         @if ($row['excess'] > 0)
                                             <br><span class="error">remboursements supérieurs à la dépense de {{ Money::format($row['excess']) }} : à vérifier</span>
+                                        @endif
+                                        {{-- What the detail says « non compté », said on the row: the expense is found without opening it. --}}
+                                        @if ($row['uncounted'] > 0)
+                                            <br><span class="error">{{ $row['uncounted'] }} remboursement(s) non compté(s) : voir « Remboursements »</span>
                                         @endif
                                     </td>
                                     <td class="actions">
