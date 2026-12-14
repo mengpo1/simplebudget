@@ -178,7 +178,8 @@ fieldset.perimeter .hint { flex-basis: 100%; margin: 0; }
 /* Charts: thin marks in one hue, hairline grid, every figure also printed in a table. */
 td.bars { width: 30%; vertical-align: middle; }
 .bar { height: 12px; min-width: 1px; border-radius: 0 4px 4px 0; background: var(--series); }
-.bar.soft { background: var(--series-soft); }
+/* The light series keeps its fill, drawn inside a line of the series colour: 4.1:1 on white (WCAG 1.4.11; UX-08). */
+.bar.soft { background: var(--series-soft); box-shadow: inset 0 0 0 1px var(--series); }
 .bar.empty { min-width: 0; }
 .bar + .bar { margin-top: 2px; }
 table.ranked, table.plain { border: 0; }
@@ -186,17 +187,19 @@ table.ranked th, table.plain th { background: none; }
 tr.sub td { color: var(--ink-2); }
 .legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); margin: var(--s1) 0 var(--s2); color: var(--muted); font-size: var(--fs-xs); }
 .swatch { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--series); vertical-align: -1px; }
-.swatch.soft { background: var(--series-soft); }
+.swatch.soft { background: var(--series-soft); box-shadow: inset 0 0 0 1px var(--series); }
 svg.chart { display: block; width: 100%; height: auto; }
 svg.chart text { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 svg.chart .grid { stroke: var(--grid); stroke-width: 1; }
 svg.chart .axis { stroke: var(--axis); stroke-width: 1; }
 svg.chart .col { fill: var(--series); }
-svg.chart .col.soft { fill: var(--series-soft); }
+svg.chart .col.soft { fill: var(--series-soft); stroke: var(--series); stroke-width: 1; }
 svg.chart .hit { fill: transparent; }
 svg.chart a:hover .col, svg.chart a:focus .col { fill: var(--series-hover); }
 svg.chart a:hover .hit, svg.chart a:focus .hit { fill: rgba(30, 64, 175, 0.06); }
 svg.chart a:focus { outline: none; }
+/* The ring of the keyboard focus, drawn around the band of the month: the darker column alone said too little (WCAG 2.4.7; UX-08). */
+svg.chart a:focus-visible .hit { stroke: var(--primary); stroke-width: 3; }
 
 /* ---------- 6. Register of the operations (DESIGN.md §4.1) ---------- */
 /* A button stands 16 px under what precedes it; in a bar, a row of chips or a line of the register it does not. */
@@ -333,6 +336,8 @@ button.chip:hover::before { background: #D5E0F7; }
 }
 @media (max-width: 1023px) {
   :root { --top: 56px; --target: 44px; }
+  /* What takes the keyboard focus is brought above the bottom bar, never under it (WCAG 2.4.11; UX-08). */
+  html { scroll-padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom, 0px) + var(--s4)); }
   .wide-only { display: none !important; }
   .app { grid-template-columns: minmax(0, 1fr); }
   .main { padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom, 0px)); }
@@ -659,11 +664,11 @@ div.notice.dash-gaps ul { margin: 2px 0 0; }
 .todo-list a { display: flex; align-items: center; gap: var(--s2); min-height: var(--target); color: var(--ink-2); text-decoration: none; }
 .todo-list a:hover { color: var(--primary); }
 .todo-list .count { margin-left: 0; min-width: 2.25rem; text-align: center; }
-.swatch.earlier { background: var(--series-soft); }
+.swatch.earlier { background: var(--series-soft); box-shadow: inset 0 0 0 1px var(--series); }
 .swatch.partial { background: var(--surface); border: 1px dashed var(--series); }
-svg.chart .col.earlier { fill: var(--series-soft); }
+svg.chart .col.earlier { fill: var(--series-soft); stroke: var(--series); stroke-width: 1; }
 svg.chart.paired .col.soft { fill: var(--surface); stroke: var(--series); stroke-width: 1; stroke-dasharray: 3 2; }
-svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
+svg.chart.paired .col.earlier.soft { fill: var(--series-soft); }
 @media (max-width: 1099px) {
   .tiles.five { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .tiles.five .tile { grid-column: span 2; }
