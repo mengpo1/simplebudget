@@ -10,7 +10,24 @@ UX-08 ; aucun essai dans Firefox ou Safari, sur appareil réel ou avec un lecteu
 des écarts : **O** ordinaire, **F** dû à une information financière obligatoire, **V** dû au volume de données
 du jeu.
 
-Réponse attendue : une lettre par point (« Q1-A »…), ou une consigne différente.
+## Décisions du porteur (2026-12-14)
+
+Le porteur a validé, le 2026-12-14, **Q1-A, Q2-A, Q3-A, Q4-A, Q5-A, Q6-A, Q7-B, Q8-A, Q9-A, Q10-A et Q11-A**,
+ainsi que les réserves et conditions complémentaires formulées lors de la vérification par ChatGPT. Ces
+décisions sont consignées dans AD-039. Les mécanismes concernés ne sont pas modifiés davantage : placement de
+l'avis (Q1), règles de catégorisation, `Coverage::uncounted()` (Q5), deux versions d'historique (Q6),
+stratégie d'exécution des tests (Q8), formulations de R-19 (Q9).
+
+- **Q4, réserve** : l'anomalie du zoom du texte seul à 200 % **reste ouverte**. Le report de sa correction est
+  accepté sous réserve des essais manuels ; si une perte d'information ou de fonction est constatée dans Safari
+  ou Firefox, le résultat est soumis au porteur. Aucune conformité complète à WCAG 2.2 AA n'est déclarée.
+- **Q7-B, mise en œuvre** : les scripts de mesure, les parcours Playwright, les contrôles axe-core et le
+  générateur des données synthétiques sont dans `tests/browser`, avec leur README, leurs versions exactes et un
+  manifeste npm verrouillé, limité à ces essais. Ils se lancent à la main ; aucune modification de la CI, du
+  harnais ou des hooks, aucun job ajouté.
+- **Validation des arbitrages et réception** : valider ces onze points n'est pas recevoir la refonte. La
+  réception définitive attend les essais manuels de la fiche `design/ux-08-reception.md`, dont aucun n'est fait
+  à ce jour. Les objectifs de `DESIGN.md` §7 restent inchangés.
 
 ## Q1 — Avis « Actions récentes vous concernant » (DF-023) sur l'accueil
 
@@ -286,4 +303,5 @@ faut observer et une case « fait / pas fait » par essai, est dans `docs/DESIGN
 - VoiceOver et NVDA : les mêmes parcours, avec l'annonce des messages de résultat (rôles `status` et `alert`),
   de l'annonce de R-18 avant la validation, des tableaux en pile et de la recherche de catégorie.
 
-La refonte n'est pas déclarée définitivement validée avant ces essais et les réponses à Q1 à Q11.
+La fiche unique de réception, qui remplace ce résumé pour les essais, est `design/ux-08-reception.md`. La
+refonte n'est pas déclarée définitivement validée avant ces essais.
