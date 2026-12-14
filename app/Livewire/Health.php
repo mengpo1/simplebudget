@@ -67,6 +67,16 @@ class Health extends Component
     /** @var array<string, mixed> for the expense that is open: the refund chosen, the amount to set against it, and what is still expected — as the browser sends them */
     public array $form = ['refund' => '', 'amount' => '', 'expected' => ''];
 
+    /** Rows shown before « Afficher les autres » (DESIGN.md §10.7): the others are one click away, and in every figure. */
+    public const FIRST_EXPENSES = 10;
+
+    public const FIRST_REFUNDS = 5;
+
+    /** Whether every expense of the period is listed, and every refund that waits. */
+    public bool $allExpenses = false;
+
+    public bool $allRefunds = false;
+
     public ?string $notice = null;
 
     public function mount(): void
@@ -82,6 +92,12 @@ class Health extends Component
     public function updating(string $property, mixed $value): void
     {
         abort_if($value === null && $property !== 'notice', 404);
+    }
+
+    /** Another period lists its first expenses again. */
+    public function updatedPeriod(): void
+    {
+        $this->allExpenses = false;
     }
 
     /**

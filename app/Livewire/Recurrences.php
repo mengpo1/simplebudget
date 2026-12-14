@@ -211,10 +211,33 @@ class Recurrences extends Component
             default => $followed,
         };
         $open = $rows->first(fn (array $row) => $row['recurrence']->id === $this->openId);
+        // A price that went up lately, on what is followed — what R-24 calls a rise, read as the Detector reads it: the
+        // latest increase that was no one-off, of the last ALERT_DAYS days, while what is paid now is still more than the
+        // old price. Nothing more is read than the changes of the payments (Patterns::priceChanges).
+        $since = CarbonImmutable::today()->subDays(Detector::ALERT_DAYS)->toDateString();
+        $rise = function (array $row) use ($since): ?array {
+            if ($row['recurrence']->amount_cents !== null || $row['last'] === null) {
+                return null;
+            }
+            // Paying more is a lower amount in the register: lines of money going out are negative.
+            $increases = array_filter($row['changes'], fn (array $change) => $change['to'] < $change['from'] && $change['lasting'] !== false);
+            $latest = end($increases);
+
+            return $latest === false || $latest['on'] < $since || -$row['last'] >= $latest['from'] ? null : $latest;
+        };
 
         return view('livewire.recurrences', [
             'proposals' => $rows->filter($is(RecurrenceState::Proposed))->values(),
             'listed' => $listed->values(),
+            'counts' => [
+                '' => $followed->count(),
+                'fixed' => $followed->filter(fn (array $row) => $row['recurrence']->fixed_charge)->count(),
+                'subscriptions' => $followed->filter(fn (array $row) => $row['recurrence']->subscription)->count(),
+                'stopped' => $rows->filter($is(RecurrenceState::Stopped))->count(),
+                'rejected' => $rows->filter($is(RecurrenceState::Rejected))->count(),
+            ],
+            // Of what the view lists and is followed: a view never names what it leaves out.
+            'rises' => $listed->filter($is(RecurrenceState::Confirmed))->map(fn (array $row) => $rise($row) === null ? null : $row + ['rise' => $rise($row)])->filter()->values(),
             'open' => $open,
             'payments' => $open === null ? collect() : $open['recurrence']->payments()
                 ->reorder()->orderByDesc('transactions.booked_on')->orderBy('transactions.amount_cents')->orderByDesc('transactions.created_at')->limit(24)->get(),

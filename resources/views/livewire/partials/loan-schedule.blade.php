@@ -14,7 +14,19 @@
         Une ligne du compte, du montant exact de l'échéance et datée de 7 jours avant à 10 jours après elle, est proposée quand elle est la seule : rien n'est jamais rapproché d'office.
         Si le paiement diffère de l'échéance, l'écart reste affiché ; corrigez l'échéance pour qu'elle dise ce que la banque a prélevé, ou laissez l'écart visible.
     </p>
-    <x-table class="plain" label="Tableau d’amortissement">
+    {{-- A long schedule shows what waits — and the instalment being corrected or matched — with the instalments around today; the
+         rest is one click away, and in every figure above. --}}
+    @php($today = now()->toDateString())
+    @php($nextAt = collect($rows)->search(fn (array $row) => $row['instalment']->due_on->toDateString() > $today))
+    @php($nextAt = $nextAt === false ? count($rows) : $nextAt)
+    @php($shown = $wholeSchedule || count($rows) <= \App\Livewire\Loans::SCHEDULE_SHORT ? $rows : array_filter($rows, fn (array $row, int $at) => abs($at - $nextAt) <= \App\Livewire\Loans::SCHEDULE_AROUND
+        || in_array($row['state'], ['unmatched', 'partial', 'over'], true) || $row['dormant'] || $row['proposal'] !== null
+        || in_array($row['instalment']->id, [$correctingId, $matchingId], true), ARRAY_FILTER_USE_BOTH))
+    @if (count($shown) < count($rows))
+        <p class="hint">{{ count($shown) }} échéance(s) sur {{ count($rows) }} : celles qui attendent un paiement et les plus proches d'aujourd'hui.
+            <button type="button" class="link" wire:click="$set('wholeSchedule', true)">Afficher les {{ count($rows) }} échéances</button></p>
+    @endif
+    <x-table class="plain compact" label="Tableau d’amortissement">
         <thead>
             <tr>
                 <th>N°</th><th>Date</th><th class="amount">Restant dû avant</th><th class="amount">Capital</th><th class="amount">Intérêts</th><th class="amount">Assurance</th>
@@ -22,11 +34,11 @@
             </tr>
         </thead>
         <tbody>
-            @foreach ($rows as $row)
+            @foreach ($shown as $row)
                 @php($instalment = $row['instalment'])
                 <tr wire:key="instalment-{{ $instalment->id }}">
                     <td>{{ $instalment->number }}</td>
-                    <td>{{ $instalment->due_on->format('d/m/Y') }}</td>
+                    <td class="nowrap">{{ $instalment->due_on->format('d/m/Y') }}</td>
                     <td class="amount">{{ Money::format($row['before']) }}</td>
                     <td class="amount">{{ Money::format($instalment->principal_cents) }}</td>
                     <td class="amount">{{ Money::format($instalment->interest_cents) }}</td>

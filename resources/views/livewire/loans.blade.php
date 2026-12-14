@@ -11,11 +11,17 @@
         Son échéancier dit, pour information, quelle part de chaque échéance rembourse le capital et quelle part paie les intérêts, l'assurance et les frais.
         Une échéance à venir n'est pas une opération, et n'est jamais « payée » sans un paiement réel rapproché.
     </p>
+    {{-- The calculation is an estimation: said outside the fold, never folded away (UX07-C02). --}}
     <p class="hint">
         Seuls les prêts amortissables à taux fixe et à échéances constantes sont calculés ici, et ce calcul est une <strong>estimation</strong>, jamais l'échéancier de votre banque.
+    </p>
+    <details class="more-text">
+        <summary>Ce qui n'est pas calculé</summary>
+        <p class="hint">
         Ne sont pas calculés : taux variable ou révisable, différé, prêt in fine, paliers, lissage, assurance calculée sur le capital restant dû,
         première échéance majorée d'intérêts intercalaires. Dans ces cas, importez l'échéancier du prêteur (CSV) ou corrigez les échéances : il est suivi tel quel.
-    </p>
+        </p>
+    </details>
 
     @if ($accounts->isEmpty() && $loans->isEmpty())
         <p class="card">Aucun compte à suivre. <a href="{{ route('accounts') }}">Créer un compte</a></p>
@@ -112,15 +118,35 @@
             </form>
         @endif
 
-        <section class="card">
+        @php($waiting = $loans->filter(fn (array $entry) => $entry['figures']['overdue'] > 0))
+        @if ($waiting->isNotEmpty())
+            <section class="card follow">
+                <div class="card-head">
+                    <h2>À rapprocher</h2>
+                    <span class="badge warning">{{ $waiting->sum(fn (array $entry) => $entry['figures']['overdue']) }} échéance(s) échue(s)</span>
+                </div>
+                <ul class="waits">
+                    @foreach ($waiting as $entry)
+                        <li wire:key="waiting-{{ $entry['loan']->id }}">
+                            <span>« {{ $entry['loan']->name }} » ({{ $entry['loan']->account->name }}) : {{ $entry['figures']['overdue'] }} échéance(s) échue(s) non rapprochée(s) d'un paiement.</span>
+                            @if (! ($open && $open->is($entry['loan'])))
+                                <button type="button" class="secondary" wire:click="open('{{ $entry['loan']->id }}')">Voir l'échéancier</button>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
+        <section class="card follow">
             <h2>Vos crédits</h2>
             @if ($loans->isEmpty())
                 <p class="hint">Aucun crédit n'est suivi sur les comptes que vous voyez.</p>
             @else
-                <x-table class="plain" label="Vos crédits">
+                <x-table class="plain compact" label="Vos crédits">
                     <thead>
                         <tr>
-                            <th>Crédit</th><th>Compte</th><th class="amount">Capital restant dû retenu</th><th class="amount">Capital restant dû théorique</th>
+                            <th>Crédit et compte</th><th class="amount">Capital restant dû retenu</th><th class="amount">Capital restant dû théorique</th>
                             <th class="amount">Capital restant dû d'après les paiements</th><th class="amount">Dernier constat</th>
                             <th class="amount">Échéance</th><th>Prochaine échéance</th><th>État</th><th>Actions</th>
                         </tr>
@@ -129,9 +155,8 @@
                         @foreach ($loans as $entry)
                             @php([$loan, $sums, $kept] = [$entry['loan'], $entry['figures'], $entry['figures']['outstanding']])
                             <tr wire:key="loan-{{ $loan->id }}">
-                                <td>{{ $loan->name }}<br><span class="hint">{{ $loan->lender ?? 'prêteur non précisé' }}</span></td>
-                                <td>{{ $loan->account->name }}</td>
-                                <td class="amount">
+                                <td class="lead">{{ $loan->name }}<br><span class="hint">{{ $loan->lender ?? 'prêteur non précisé' }} · {{ $loan->account->name }}</span></td>
+                                <td class="amount key">
                                     @if ($kept['cents'] === null) <span class="unknown">inconnu</span> @else {{ Money::format($kept['cents']) }} @endif
                                     <br>@include('livewire.partials.loan-outstanding', ['kept' => $kept])
                                 </td>
@@ -159,7 +184,7 @@
                                     @endif
                                 </td>
                                 <td>
-                                    {{ $loan->isEnded() ? 'terminé le '.$loan->ended_on->format('d/m/Y') : 'en cours' }}
+                                    <span @class(['badge', 'success' => ! $loan->isEnded()])>{{ $loan->isEnded() ? 'terminé le '.$loan->ended_on->format('d/m/Y') : 'en cours' }}</span>
                                     @if ($sums['overdue'] > 0) <br><span class="hint">{{ $sums['overdue'] }} échéance(s) échue(s) non rapprochée(s)</span> @endif
                                 </td>
                                 <td class="actions">

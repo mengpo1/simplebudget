@@ -25,7 +25,7 @@ use Livewire\Livewire;
 class WealthPagesTest extends WealthCase
 {
     /** A table in its frame: the frame scrolls, carries the name of the table and is reached from the keyboard. */
-    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table style="--c1: [^"]+" class="labelled plain">/';
+    private const FRAME = '/<div class="scroll" role="region" aria-label="[^"]+" tabindex="0">\s*<table style="--c1: [^"]+" class="labelled plain(?: compact)?">/';
 
     /** What the page says of a date it does not show. */
     private const REFUSED = "Cette date n'est pas un jour passé ou d'aujourd'hui : le patrimoine est montré à aujourd'hui.";
@@ -237,7 +237,7 @@ class WealthPagesTest extends WealthCase
             ->assertDontSee('Non calculé')->assertDontSee('ni crédit en cours, ni découvert')->assertDontSee('<strong>'.$this->euros('0,00'), false);
         $this->assertSame(['inconnu', 'aucune dette connue', 'inconnu'], $this->tiles($early));
         // Nothing of that day is a figure: neither in the tiles, nor in what is owned, nor in what is owed.
-        $this->assertStringNotContainsString('€', Str::between($early->html(), '<div class="tiles wide">', '<h2>Actifs hors comptes bancaires</h2>'));
+        $this->assertStringNotContainsString('€', Str::between($early->html(), '<div class="tiles wide trio">', '<h2>Actifs hors comptes bancaires</h2>'));
 
         // The home page says it too, and counts nothing for zero.
         $this->home($this->alice)
@@ -251,6 +251,29 @@ class WealthPagesTest extends WealthCase
         foreach (['accessible', 'common'] as $none) {
             $this->page($this->admin, ['perimetre' => $none])->assertSee('Périmètre privé : vos comptes privés')->assertDontSee('Périmètre accessible')->assertDontSee('Périmètre commun')->assertDontSee('Maison exemple');
         }
+    }
+
+    public function test_a_folded_table_says_how_many_of_its_figures_are_incomplete(): void
+    {
+        // Everything known: the folded table of the year ends warns of nothing.
+        $this->page($this->alice)->assertSee('Patrimoine à la fin de chaque année')->assertDontSee('incomplète(s) ou inconnue(s)');
+
+        // An account whose balance is never known: each year end it belongs to is incomplete, and the title of the folded
+        // table says how many — the warning is never folded away with the table.
+        Account::factory()->ownedBy($this->alice)->opening(null, null)->create(['name' => 'Compte sans solde']);
+        $html = $this->page($this->alice)->html();
+        preg_match('/<summary>Patrimoine à la fin de chaque année.*?<\/details>/s', $html, $table);
+        preg_match('/^<summary>[^<]*(?:<!--.*?-->\s*)?<span class="error">— (\d+) fin\(s\) d\'année incomplète\(s\) ou inconnue\(s\)<\/span>/', $table[0], $count);
+        $this->assertNotEmpty($count, 'The title of the folded table names its incomplete year ends.');
+        $this->assertGreaterThan(0, (int) $count[1]);
+        // As many as the rows whose net wealth, the last cell, is incomplete or unknown.
+        preg_match_all('/<tr>.*?<\/tr>/s', explode('<tbody>', $table[0])[1], $rows);
+        $short = array_filter($rows[0], function (string $row): bool {
+            preg_match_all('/<td class="amount">(.*?)<\/td>/s', $row, $cells);
+
+            return preg_match('/incomplet|inconnu/', end($cells[1])) === 1;
+        });
+        $this->assertSame((int) $count[1], count($short));
     }
 
     public function test_an_overdraft_is_owed_once_and_a_negative_net_wealth_is_shown_as_it_is(): void

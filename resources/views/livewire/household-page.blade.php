@@ -115,26 +115,31 @@
         </section>
 
         <section class="card">
-            <h2>Dépenses communes sur une période</h2>
-            <div class="row">
-                <div>
-                    <label for="household-period">Période</label>
-                    <select id="household-period" wire:model.live="period">
-                        @foreach (Dashboard::PERIODS as $value => $name)
-                            <option value="{{ $value }}">{{ $name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                @if ($this->period === 'custom')
-                    <div>
-                        <label for="household-from">Du</label>
-                        <input id="household-from" type="date" wire:model.live="from">
+            <div class="dash-head">
+                <h2>Dépenses communes sur une période</h2>
+                <details class="dash-choose" wire:ignore.self @if ($span === null || $this->period !== 'this-month') open @endif>
+                    <summary>Période</summary>
+                    <div class="row">
+                        <div>
+                            <label for="household-period">Période</label>
+                            <select id="household-period" wire:model.live="period">
+                                @foreach (Dashboard::PERIODS as $value => $name)
+                                    <option value="{{ $value }}">{{ $name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        @if ($this->period === 'custom')
+                            <div>
+                                <label for="household-from">Du</label>
+                                <input id="household-from" type="date" wire:model.live="from">
+                            </div>
+                            <div>
+                                <label for="household-to">Au</label>
+                                <input id="household-to" type="date" wire:model.live="to">
+                            </div>
+                        @endif
                     </div>
-                    <div>
-                        <label for="household-to">Au</label>
-                        <input id="household-to" type="date" wire:model.live="to">
-                    </div>
-                @endif
+                </details>
             </div>
             @error('period') <p class="error" role="alert">{{ $message }}</p> @enderror
 
@@ -143,7 +148,7 @@
             @else
                 @php($days = ['du' => $span->from->toDateString(), 'au' => $span->to->toDateString()])
                 <h3>{{ Str::ucfirst($span->label()) }}</h3>
-                <div class="tiles wide">
+                <div class="tiles five">
                     <div class="tile">
                         <p class="label">Mes dépenses privées</p>
                         <p class="value">{{ $spent($reading['private']) }}</p>
@@ -167,7 +172,7 @@
                             Ce n'est ni le solde des flux, ni les liquidités disponibles, ni le reste à vivre.
                         </p>
                     </div>
-                    <div class="tile">
+                    <div @class(['tile', 'warn' => $reading['unassigned']['lines'] > 0])>
                         <p class="label">Dépenses communes non réparties</p>
                         <p class="value">{{ $spent($reading['unassigned']['cents']) }}</p>
                         <p class="hint">
@@ -182,7 +187,7 @@
                 </div>
 
                 <h3>Part de chaque membre</h3>
-                <x-table class="plain" label="Part de chaque membre">
+                <x-table class="plain compact" label="Part de chaque membre">
                     <thead>
                         <tr><th>Membre</th><th class="amount">Part des dépenses communes réparties</th></tr>
                     </thead>
@@ -209,7 +214,7 @@
                 @if ($reading['corrected'] === [])
                     <p class="hint">Aucune dépense commune de la période n'a de répartition corrigée à la main.</p>
                 @else
-                    <x-table class="plain" label="Opérations dont la répartition est corrigée">
+                    <x-table class="plain compact" label="Opérations dont la répartition est corrigée">
                         <thead>
                             <tr><th>Date</th><th>Libellé</th><th>Compte</th><th class="amount">Montant</th><th>Répartition</th><th>Corrigée par</th></tr>
                         </thead>
@@ -236,7 +241,7 @@
             @if ($history === [])
                 <p class="hint">Aucune clé n'a encore été définie pour ce foyer.</p>
             @else
-                <x-table class="plain" label="Historique des clés">
+                <x-table class="plain compact" label="Historique des clés">
                     <thead>
                         <tr><th>Date d'effet</th><th>Répartition</th><th>Décidée par</th><th>Décidée le</th><th>État</th></tr>
                     </thead>

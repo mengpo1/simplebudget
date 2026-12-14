@@ -61,6 +61,14 @@ class Loans extends Component
     #[Url(as: 'detail')]
     public string $openId = '';
 
+    /** Whether the whole schedule of the open loan is listed, beyond what waits and the instalments around today (DESIGN.md §10.7). */
+    public bool $wholeSchedule = false;
+
+    /** A schedule longer than this shows what waits and SCHEDULE_AROUND instalments each side of today, the rest on demand. */
+    public const SCHEDULE_SHORT = 24;
+
+    public const SCHEDULE_AROUND = 6;
+
     /** '' when no loan is being entered or corrected, 'new' for a new one, or the identifier of the one corrected. */
     public string $editing = '';
 
@@ -125,6 +133,7 @@ class Loans extends Component
      */
     public function open(string $id): void
     {
+        $this->wholeSchedule = false;
         $this->begin();
         $this->forgetUpload();
         $this->reset('correctingId', 'matchingId', 'part', 'early', 'observingId', 'observation');

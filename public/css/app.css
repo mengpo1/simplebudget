@@ -712,3 +712,76 @@ svg.chart.paired .col.earlier.soft { stroke: var(--series-soft); }
   .import-tiles .tile .value { font-size: var(--fs-lg); }
   .import-tiles .tile .hint { font-size: var(--fs-xs); }
 }
+
+/* ---------- 10. Follow-up and organisation screens (UX-07, DESIGN.md §10.7) ---------- */
+/* A row of tabs that switches a list in place: buttons drawn as the tabs of the register, the one shown said pressed. */
+.tabs > button { display: inline-flex; align-items: center; gap: var(--s2); min-height: 44px; margin: 0; padding: 0 var(--s3); border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ink-2); font: 500 var(--fs-md)/1.2 var(--font); white-space: nowrap; }
+.tabs > button:hover { background: none; color: var(--ink); }
+.tabs > button[aria-pressed="true"] { border-bottom-color: var(--primary); color: var(--primary); font-weight: 600; }
+.tabs > button:focus-visible { outline-offset: -3px; }
+@media (max-width: 1099px) {
+  .tabs > button { padding: 0 var(--s2); font-size: var(--fs-sm); }
+}
+/* The head of a card: its title, and how many things wait in it. */
+.card-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin: 0 0 var(--s1); }
+.card-head h2 { margin: 0; }
+/* A longer explanation, folded away under one line of its own. */
+.more-text { margin: 0 0 var(--s2); }
+.more-text > summary { display: inline-flex; align-items: center; min-height: var(--target); font-size: var(--fs-sm); }
+.more-text > p { margin: 0 0 var(--s2); }
+/* A table of these screens: a date, an amount and the actions of a row stay on one line; the row that is open is marked. */
+.compact td.nowrap, .compact td.amount { white-space: nowrap; }
+.compact td.lead { min-width: 14rem; }
+.compact td.whole { min-width: 15rem; }
+.compact td.wider { min-width: 10rem; }
+.compact td.amount .hint, .compact th { white-space: normal; }
+.compact td.amount.key:has(.hint) { min-width: 12rem; }
+.compact td.actions { min-width: 15rem; }
+.compact td.actions > * { white-space: nowrap; }
+.compact td select { width: 100%; }
+.compact button.decide { margin: var(--s1) 0 0; }
+.compact > tbody > tr.open > td { background: var(--primary-soft); }
+.compact > tbody > tr.open > td > .card { margin: 0; }
+/* What waits on a screen, one line each: what it is, and the button that leads to it. */
+.waits { margin: 0; padding: 0; list-style: none; }
+.waits > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.waits > li:first-child { border-top: 0; }
+.waits > li > span { flex: 1 1 18rem; }
+.waits button { margin: 0; }
+/* Two cards side by side on a wide screen: what is owned and what is owed. */
+@media (min-width: 1280px) {
+  .side-by-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); align-items: start; }
+  .side-by-side > .card { margin: 0; }
+}
+.side-by-side { margin: var(--s4) 0; }
+/* Two figures side by side, on a phone too. */
+.tiles.pair { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: var(--s2) 0; }
+/* The rest of a long list, on demand. */
+button.show-all { margin: var(--s3) 0 0; }
+/* What one acts with in a row stands 40 px high at every width (DESIGN.md §5.2), links of a sentence excepted. */
+.compact td.actions :is(button.link, a), .more-text > summary, .compact td.lead > a, .compact td br + a { display: inline-flex; align-items: center; min-height: 40px; padding-block: 0; }
+.compact td.actions :is(button.link, a) { min-width: 40px; justify-content: center; }
+/* A tick box of these screens is touched by its label, as high as any control. */
+.fold label.inline, .follow > label.inline { min-height: 40px; }
+@media (max-width: 719px) {
+  /* A row is a few lines, not a pile: its name and the figure that matters first, then each other cell after the
+     heading of its column, side by side; what one acts with takes a line of its own. */
+  .labelled.compact > * > tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--s3); padding: var(--s3); }
+  .labelled.compact > * > tr > td { display: block; padding: 0; }
+  .labelled.compact > * > tr > td::before { display: inline; float: none; width: auto; margin: 0 var(--s1) 0 0; line-height: inherit; }
+  .labelled.compact > * > tr > td.lead, .labelled.compact > * > tr.sub > td:first-child, .labelled.compact > * > tr > th:first-child { flex: 1 1 60%; order: -2; padding: 0; font-weight: 600; }
+  .labelled.compact > * > tr > td.lead::before, .labelled.compact > * > tr.sub > td:first-child::before { content: none; }
+  .labelled.compact > * > tr:is(.sub, :has(> th:first-child)) > td.amount:last-child { order: -1; }
+  .labelled.compact > * > tr > td:empty { display: none; }
+  .labelled.compact > * > tr > td.key { order: -1; font-weight: 650; }
+  .labelled.compact > * > tr > td.whole, .labelled.compact > * > tr > td.actions, .labelled.compact > * > tr > td[colspan] { flex-basis: 100%; }
+  .labelled.compact > * > tr > td.whole::before { display: block; }
+  .labelled.compact > * > tr > td.actions { display: flex; flex-wrap: wrap; gap: 0 var(--s4); white-space: normal; }
+  .labelled.compact > * > tr > td.actions > * { margin: 0; }
+  .labelled.compact > * > tr > td.lead .hint { font-weight: 400; }
+  .labelled.compact > * > tr > td.amount { text-align: left; }
+  .tiles.pair .value, .tiles.trio .value { font-size: var(--fs-lg); }
+  .tiles.trio { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tiles.trio > .tile:last-child { grid-column: 1 / -1; }
+  .tiles.trio .hint { font-size: var(--fs-xs); }
+}
