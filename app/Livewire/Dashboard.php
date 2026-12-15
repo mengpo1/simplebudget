@@ -204,7 +204,7 @@ class Dashboard extends Component
             'imports' => ['Imports à terminer', Import::query()->withoutFile()->where('status', 'draft')->where('created_at', '>=', Import::draftsKeptSince())->count(), route('imports').'#a-terminer'],
             // The proposals the page of the recurring expenses lists to confirm (Overview::of() reads every recurrence the reader sees).
             'recurrences' => ['Dépenses récurrentes proposées', Recurrence::query()->where('state', RecurrenceState::Proposed)->count(), route('recurrences')],
-            'health' => ['Remboursements de santé à rattacher', count(Coverage::refunds()), route('health')],
+            'health' => ['Remboursements de santé à associer', count(Coverage::refunds()), route('health')],
         ];
     }
 

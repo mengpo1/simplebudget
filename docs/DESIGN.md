@@ -58,7 +58,7 @@ Cinq liens quittent le menu, sans que leur page ni leur adresse change :
   l'écran — Accueil, Opérations, un bouton « Saisir » (une action, pas une rubrique), Analyses, « Plus ».
   « Plus » ouvre un panneau qui contient les huit autres entrées, puis Exports, Sécurité et la déconnexion.
   Ce sont les mêmes liens, dans le même ordre : seule la feuille de style les place autrement.
-- **Mes comptes** (Q3, ajout 5) : sous le menu latéral, le **nom** des comptes que la personne voit, sans
+- **Accès rapide aux comptes** (Q3, ajout 5 ; « Mes comptes » jusqu'à la réception d'UX-08, REC-003) : sous le menu latéral, le **nom** des comptes que la personne voit, sans
   aucun montant ; chaque nom mène aux opérations du compte. Les comptes archivés n'y sont pas. Test négatif :
   un compte privé n'est jamais listé chez une autre personne.
 - **Compteurs** (Q3, ajout 2) : le nombre d'opérations à catégoriser à côté d'« Opérations » ; le nombre
@@ -101,7 +101,7 @@ solde des flux, puis les liquidités, puis le reste à vivre). Réalisation : AD
   téléphone.
 - **« À traiter »** (Q3, ajout 2) : ce qui attend une décision, avec un nombre par ligne — opérations à
   catégoriser, alertes ouvertes, virements supposés, imports à terminer, dépenses récurrentes proposées,
-  remboursements de santé à rattacher. Chaque nombre compte ce que son écran liste déjà : aucune règle
+  remboursements de santé à associer (« à rattacher » jusqu'à la réception d'UX-08, REC-002). Chaque nombre compte ce que son écran liste déjà : aucune règle
   nouvelle, mais une lecture nouvelle, avec son test négatif.
 - **Écarts** (Q3, ajout 3) : sous les revenus et sous les dépenses, l'écart avec le mois précédent et avec le
   même mois un an avant, par le calcul des analyses (R-21). **Pour une période terminée seulement** : tant que
@@ -190,7 +190,9 @@ ni réglage, ni moyen de s'y soustraire.
 - Bascule mois ou année ; n'importe quel mois accessible par deux flèches ; tableau des écarts en euros et en
   pourcentage, trié par écart ; chaque montant mène à ses opérations.
 - Le tableau annuel des catégories, mois par mois, est **reporté** (Q3, ajout 6).
-- *Réalisé en UX-05* : AD-036 et §10.5.
+- *Réalisé en UX-05* : AD-036 et §10.5. *Réception d'UX-08 (REC-001)* : « Mois » et « Année » sont des boutons
+  segmentés à côté de la période ; la référence et « Période en cours » sont regroupées dans un cadre (§10.8,
+  « Corrections de la réception »), avec les mêmes liens.
 
 ### 4.4 Imports (UX-06)
 
@@ -2393,3 +2395,39 @@ stratégie d'exécution des tests, formulations R-19). Valider les arbitrages n'
   avaient été prises avec ce contournement ; rejouées sous la politique sur l'accueil, le registre, la santé,
   T1, T3 et les états rares (58 pages), elles donnent les mêmes valeurs, 0 violation d'axe-core et 0 erreur.
 - *Réception* : fiche unique `design/ux-08-reception.md`, 41 essais, tous « non fait ».
+
+**Corrections de la réception (2026-12-15, REC-001 à REC-003).** Demandées par le porteur après ses premiers
+essais ; aucun mécanisme financier, aucune règle (R-21, R-29), aucune lecture de données ni aucune autorisation
+ne change.
+
+- *REC-001, analyses* : « Mois » et « Année » deviennent des boutons segmentés à côté de la période étudiée ; la
+  référence (« Comparer … à ») et « Période en cours » sont regroupées dans un cadre unique, chaque groupe nommé
+  au-dessus de ses boutons, alignés sur une ligne sur ordinateur, l'un sous l'autre sur téléphone où chaque
+  bouton prend sa part de la largeur (44 px de haut). Le choix en cours est dit par un cadre et la graisse, et
+  reste `aria-current="page"`. Mêmes liens, même ordre, un geste par choix. Titre de la comparaison : 304 → 279 px
+  du haut de page sur ordinateur, 296 → 279 sur tablette, 378 → 376 sur téléphone. Page : 4,29 / 3,65 / 11,45 →
+  4,27 / 3,63 / 11,44 écrans. T7 : 5 gestes aux trois tailles (inchangé), défilé 0,71 / 0,62 / 2,94 (UX-08 :
+  0,74 / 0,60 / 2,87, mesuré la veille). Classes `compare-bar` retirées ; `compare-panel`, `compare-group`,
+  `seg`, `study-head` ajoutées.
+- *REC-002, Santé* : « Remboursements à associer », « Associer … à cette dépense » (proposition), « Remboursement
+  à associer », « Montant associé », « Associer à la dépense », « Montant restant à associer », « Dissocier le
+  remboursement » (bouton, confirmation et message « Remboursement dissocié : … »), « remboursement(s) non pris
+  en compte » et « remboursement non pris en compte : … » (colonne « État » du détail, en minuscule comme ses deux voisins) ; messages de refus du modèle, compteur de l'accueil
+  et manuel harmonisés. « Rapprochement bancaire » et « Rapprocher » restent dans la gestion des comptes, comme le
+  rapprochement des imports et des échéances de crédit, qui ne sont pas des remboursements de santé.
+  `FINANCE.md` garde ses termes (imputation) : c'est la règle, non l'écran. Santé : 3,24 / 2,72 / 5,73 →
+  3,26 / 2,75 / 5,85 écrans (libellés plus longs, dont l'en-tête « Montant restant à associer » sur trois lignes) ;
+  T11 2 / 3 / 3 et T11b 5 / 6 / 6 gestes, inchangés. La formule demandée « Associer à une dépense » est rendue par
+  « Associer … à cette dépense » sur la proposition (le montant y est écrit) et « Associer à la dépense » dans le
+  formulaire de la dépense ouverte.
+- *REC-003, comptes* : menu « Organisation », « Gestion des comptes » (titre et en-tête de la page aussi) ; sous
+  le menu, « Accès rapide aux comptes » ; accueil, « Soldes de mes comptes ». Liens, raccourcis et règles de
+  confidentialité inchangés (les tests négatifs de la navigation portent sur le nouveau nom) ; T12 1 / 2 / 2 gestes,
+  inchangé. README du dépôt harmonisé.
+- *Vérifié* : tests des écrans touchés ; mesures avant et après sur la même base (accueil,
+  comptes, analyses, santé, personne sans compte, Carol) : 0 débordement aux huit largeurs de 320 à 1 440 px
+  (les sept prévues comprises), 0 violation d'axe-core, 0 erreur. Revue ciblée (agent de revue, Opus) : aucun
+  changement de logique ; corrigés ensuite trois tests qui cherchaient encore le lien « Comptes », un test négatif
+  devenu incapable d'échouer (apostrophe échappée), le parcours T12 du script, le cadre du choix en cours (une
+  bordure, visible en contraste forcé, au lieu d'une ombre) et trois formulations. Fiche de réception : section I (trois essais,
+  non faits) ; 44 essais au total.

@@ -59,7 +59,7 @@
                     </ul>
                     <p class="nav-title" id="nav-organisation">Organisation</p>
                     <ul aria-labelledby="nav-organisation">
-                        <li><x-nav-link route="accounts" icon="credit-card">Comptes</x-nav-link></li>
+                        <li><x-nav-link route="accounts" icon="credit-card">Gestion des comptes</x-nav-link></li>
                         <li><x-nav-link route="categories" icon="tag">Catégories</x-nav-link></li>
                         <li><x-nav-link route="household" icon="users">Foyer</x-nav-link></li>
                     </ul>
@@ -69,7 +69,7 @@
                     </div>
                     @if ($myAccounts->isNotEmpty())
                         <div class="side-accounts wide-only">
-                            <p class="nav-title" id="nav-comptes">Mes comptes</p>
+                            <p class="nav-title" id="nav-comptes">Accès rapide aux comptes</p>
                             <ul aria-labelledby="nav-comptes">
                                 @foreach ($myAccounts as $id => $name)
                                     <li><a href="{{ route('transactions', ['compte' => $id]) }}">{{ $name }}</a></li>

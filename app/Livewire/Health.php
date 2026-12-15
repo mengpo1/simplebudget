@@ -144,9 +144,9 @@ class Health extends Component
         });
         $this->reset('form');
         // A category chosen by hand teaches the other lines of the same label (R-18): said, with how many followed.
-        $this->notice = Money::format($cents)." de « {$refund->label} » imputés à « {$expense->label} ». ".($followed === null
+        $this->notice = Money::format($cents)." de « {$refund->label} » associés à « {$expense->label} ». ".($followed === null
             ? 'Aucune opération n’est créée ni modifiée : chacune garde son montant et sa date.'
-            : 'Aucune opération n’est créée, et chacune garde son montant et sa date. Ce rapprochement vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées.'
+            : 'Aucune opération n’est créée, et chacune garde son montant et sa date. Cette association vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées.'
                 .($followed > 0 ? " {$followed} autre(s) opération(s) de même libellé ont suivi : une somme reçue ainsi classée en Santé compte comme un remboursement de son mois, non comme un revenu." : ''));
     }
 
@@ -158,7 +158,7 @@ class Health extends Component
         [$refund, $amount] = [Arr::get($this->form, 'refund'), Arr::get($this->form, 'amount')];
         if (! is_string($refund) || $refund === '') {
             $this->begin();
-            throw ValidationException::withMessages(['health' => 'Choisissez le remboursement à imputer.']);
+            throw ValidationException::withMessages(['health' => 'Choisissez le remboursement à associer.']);
         }
         $this->attach($this->openId, $refund, is_string($amount) ? $amount : '');
     }
@@ -172,7 +172,7 @@ class Health extends Component
         $relation = Str::isUuid($id) ? Reimbursement::query()->find($id) : null;
         abort_if($relation === null, 404);
         $this->attempt(fn () => $relation->undo());
-        $this->notice = 'Rapprochement défait : '.Money::format($relation->amount_cents).' sont de nouveau disponibles sur le remboursement. Les opérations ne changent pas, et le remboursement garde sa catégorie.';
+        $this->notice = 'Remboursement dissocié : '.Money::format($relation->amount_cents).' sont de nouveau disponibles, à associer. Les opérations ne changent pas, et le remboursement garde sa catégorie.';
     }
 
     /**

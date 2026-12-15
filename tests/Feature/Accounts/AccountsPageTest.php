@@ -157,7 +157,7 @@ class AccountsPageTest extends TestCase
 
         $this->page($this->alice)->call('unarchive', $joint->id);
         $this->assertFalse($joint->refresh()->isArchived());
-        // In the page itself, after the menu: « Mes comptes » says the name too, and must not be what answers.
+        // In the page itself, after the menu: « Accès rapide aux comptes » says the name too, and must not be what answers.
         $this->actingAs($this->alice)->get('/')->assertSeeInOrder(['<main', 'Compte commun'], false);
     }
 

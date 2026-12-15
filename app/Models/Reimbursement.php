@@ -56,7 +56,7 @@ class Reimbursement extends Model
     use IdentifiedByUuid;
 
     /** The same answer whether a line is unknown, removed, or on an account the person acting does not see. */
-    private const NOT_FOUND = 'La dépense et le remboursement à rapprocher doivent exister et vous être accessibles.';
+    private const NOT_FOUND = 'La dépense et le remboursement à associer doivent exister et vous être accessibles.';
 
     /**
      * What attach() wrote in the register beside the relation, told once to the person who set it and
@@ -167,12 +167,12 @@ class Reimbursement extends Model
             Gate::authorize('update', $expense->account);
             Gate::authorize('update', $refund->account);
             if (! self::allowedBetween($expense->account, $refund->account)) {
-                throw new DomainException('Ce rapprochement n’est pas pris en charge entre ces deux comptes : une dépense d’un compte privé ne se rapproche pas d’un remboursement reçu sur un compte joint.');
+                throw new DomainException('Ces deux opérations ne peuvent pas être associées : une dépense d’un compte privé ne s’associe pas à un remboursement reçu sur un compte joint.');
             }
 
             // What happened only: a line dated after today justifies nothing before its day (AD-022).
             if ($expense->isFutureDated() || $refund->isFutureDated()) {
-                throw new DomainException('Une opération datée après aujourd’hui ne se rapproche pas avant son jour : elle ne justifie encore ni une dépense, ni un remboursement reçu.');
+                throw new DomainException('Une opération datée après aujourd’hui ne s’associe pas avant son jour : elle ne justifie encore ni une dépense, ni un remboursement reçu.');
             }
             if ($expense->amount_cents >= 0 || $expense->nature() !== TransactionNature::Expense) {
                 throw new DomainException('Seule une dépense — une sortie d’argent ordinaire, hors virement — reçoit un remboursement.');
@@ -188,7 +188,7 @@ class Reimbursement extends Model
                 throw new DomainException('Un remboursement est une somme reçue : une entrée d’argent ordinaire, hors virement confirmé.');
             }
             if ($cents <= 0) {
-                throw new DomainException('Le montant imputé est strictement positif.');
+                throw new DomainException('Le montant associé est strictement positif.');
             }
 
             // The relation these two lines already have, if any: whoever sees both lines sees it.
@@ -197,7 +197,7 @@ class Reimbursement extends Model
             // Never more than was received: every relation of the refund counts, whatever became of its expense.
             $available = $refund->amount_cents - self::consumed($refund->id) + $already;
             if ($cents > $available) {
-                throw new DomainException('Ce remboursement n’a que '.Money::format(max(0, $available)).' de disponible : il ne s’impute jamais au-delà du montant reçu.');
+                throw new DomainException('Ce remboursement n’a que '.Money::format(max(0, $available)).' de disponible : il ne s’associe jamais au-delà du montant reçu.');
             }
             // Never more than is left of the expense — as the person acting sees it, and no further. What is already
             // set between the two is in that count only while the refund is classified as health (Coverage::refunded()).
@@ -206,7 +206,7 @@ class Reimbursement extends Model
             if ($cents > $left) {
                 throw new DomainException($left <= 0
                     ? 'Cette dépense est déjà entièrement remboursée.'
-                    : 'Le reste à charge de cette dépense est de '.Money::format($left).' : seul ce montant s’impute, le surplus du remboursement reste disponible.');
+                    : 'Le reste à charge de cette dépense est de '.Money::format($left).' : seul ce montant s’associe, le surplus du remboursement reste disponible.');
             }
 
             if ($current !== null && $current->amount_cents === $cents) {
@@ -221,9 +221,9 @@ class Reimbursement extends Model
             // A person says that this sum is a refund: it is classified as one, or it would count as income too (INV-14).
             // And what each line is classified as is from now on that person's choice, which no later choice made for
             // another line of the same label undoes (R-18).
-            $ofExpense = 'La catégorie de cette dépense est archivée : remettez-la en service, ou reclassez la dépense, avant de la rapprocher.';
+            $ofExpense = 'La catégorie de cette dépense est archivée : remettez-la en service, ou reclassez la dépense, avant d’y associer un remboursement.';
             $choices = $classified
-                ? [[$refund, $refund->category, 'La catégorie de ce remboursement est archivée : remettez-la en service, ou reclassez-le, avant de le rapprocher.']]
+                ? [[$refund, $refund->category, 'La catégorie de ce remboursement est archivée : remettez-la en service, ou reclassez-le, avant de l’associer.']]
                 : [[$refund, $expense->category, $ofExpense]];
             // Never on a joint expense for a refund its other readers do not see: no trace of it there (DF-016).
             if ($expense->account->sharesAudienceWith($refund->account)) {
@@ -262,7 +262,7 @@ class Reimbursement extends Model
             $lines = Transaction::withTrashed()->with('account')->whereKey([$this->expense_id, $this->refund_id])->orderBy('transactions.id')->lockForUpdate()->get();
             $own = self::query()->active()->whereKey($this->id)->lockForUpdate()->first();
             if ($own === null || $lines->count() !== 2) {
-                throw new DomainException('Ce rapprochement n’existe pas, ou a déjà été défait.');
+                throw new DomainException('Cette association n’existe pas, ou le remboursement a déjà été dissocié.');
             }
             $lines->each(fn (Transaction $line) => Gate::authorize('update', $line->account));
             $own->markUndone($author);
@@ -308,7 +308,7 @@ class Reimbursement extends Model
     {
         $consumed = self::consumed($line->id);
         if ($consumed > 0 && $line->amount_cents < $consumed) {
-            throw new DomainException('Cette somme est imputée à des dépenses de santé pour '.Money::format($consumed).' : défaites d’abord ces rapprochements (page « Santé et remboursements »), ou gardez un montant d’au moins '.Money::format($consumed).'.');
+            throw new DomainException('Cette somme est associée à des dépenses de santé pour '.Money::format($consumed).' : dissociez-la d’abord de ces dépenses (page « Santé et remboursements »), ou gardez un montant d’au moins '.Money::format($consumed).'.');
         }
     }
 

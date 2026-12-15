@@ -53,7 +53,7 @@ class HealthPagesTest extends HealthCase
         $page = $this->page($this->alice)
             ->assertSeeInOrder(['Dépenses de santé payées', $this->euros('145,00'), 'Remboursements reçus', $this->euros('0,00'), 'Reste à charge actuel', $this->euros('145,00'), 'Remboursements attendus', $this->euros('0,00'), 'Suivis terminés', '0'])
             ->assertSeeInOrder(['10/04/2026', self::PHARMACY, 'Santé › Pharmacie', 'Courant Alice', $this->euros('45,00'), 'non remboursée', '03/03/2026', self::DOCTOR, $this->euros('100,00'), 'non remboursée'])
-            ->assertSeeInOrder(['Remboursements à rattacher', '17/03/2026', self::CPAM, 'sans doute : Assurance maladie', $this->euros('70,00'), $this->euros('70,00'), '« '.self::DOCTOR.' » du 03/03/2026', 'reste à charge '.$this->euros('100,00'), 'seule dépense compatible', 'Rattacher '.$this->euros('70,00')])
+            ->assertSeeInOrder(['Remboursements à associer', '17/03/2026', self::CPAM, 'sans doute : Assurance maladie', $this->euros('70,00'), $this->euros('70,00'), '« '.self::DOCTOR.' » du 03/03/2026', 'reste à charge '.$this->euros('100,00'), 'seule dépense compatible', 'Associer '.$this->euros('70,00')])
             ->assertSee('ni une recette, ni une certitude')->assertSee('les dates ne sont pas modifiées')
             ->assertSeeHtml('/transactions?compte='.$this->courant->id.'&amp;libelle=DOCTEUR%20MARTIN&amp;du=2026-03-03&amp;au=2026-03-03');
         // A proposal is worked out when the page is shown: nothing was stored, nothing applied.
@@ -61,31 +61,31 @@ class HealthPagesTest extends HealthCase
 
         // The doctor is opened; the refund chosen fills in the smaller of what is left of the two: 70,00.
         $page->call('open', $doctor->id)
-            ->assertSee('Remboursements de « '.self::DOCTOR.' »')->assertSee('Aucun remboursement n\'est imputé à cette dépense.', false)
+            ->assertSee('Remboursements de « '.self::DOCTOR.' »')->assertSee('Aucun remboursement n\'est associé à cette dépense.', false)
             ->assertSee('17/03/2026 — '.self::CPAM.' (Courant Alice) —')->assertSee('au plus '.$this->euros('70,00'))
             ->set('form.refund', $refund->id)->assertSet('form.amount', '70,00')
             // She sets 50,00 only. The dictionary alone had classified the doctor: setting a refund against it makes that her choice,
             // and the notice no longer says that no line was changed. No other line bears either label: none followed.
             ->set('form.amount', '50,00')->call('attachChosen')->assertHasNoErrors()
-            ->assertSee($this->euros('50,00').' de « '.self::CPAM.' » imputés à « '.self::DOCTOR.' ». Aucune opération n’est créée, et chacune garde son montant et sa date. Ce rapprochement vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées.')
+            ->assertSee($this->euros('50,00').' de « '.self::CPAM.' » associés à « '.self::DOCTOR.' ». Aucune opération n’est créée, et chacune garde son montant et sa date. Cette association vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées.')
             ->assertDontSee('ni modifiée')->assertDontSee('ont suivi')
             ->assertSet('form.refund', '')->assertSet('form.amount', '')
             ->assertSeeInOrder(['03/03/2026', self::DOCTOR, $this->euros('100,00'), $this->euros('50,00'), $this->euros('50,00'), 'partiellement remboursée'])
-            ->assertSeeInOrder(['Remboursements de «', '17/03/2026 — '.self::CPAM, 'reçu '.$this->euros('70,00'), $this->euros('50,00'), 'Alice Martin', '15/06/2026', 'compté', 'Défaire'])
+            ->assertSeeInOrder(['Remboursements de «', '17/03/2026 — '.self::CPAM, 'reçu '.$this->euros('70,00'), $this->euros('50,00'), 'Alice Martin', '15/06/2026', 'pris en compte', 'Dissocier le remboursement'])
             // 145,00 - 50,00 = 95,00 left; 20,00 of the refund still wait, and nothing else is proposed for them.
             ->assertSeeInOrder(['Remboursements reçus', $this->euros('50,00'), 'Reste à charge actuel', $this->euros('95,00')])
-            ->assertSeeInOrder(['Remboursements à rattacher', self::CPAM, $this->euros('70,00'), $this->euros('20,00'), 'Aucune dépense compatible']);
+            ->assertSeeInOrder(['Remboursements à associer', self::CPAM, $this->euros('70,00'), $this->euros('20,00'), 'Aucune dépense compatible']);
         // The payer guessed from the label is kept with the refund.
         $this->assertSame(HealthPayer::HealthInsurance, HealthFollowup::query()->findOrFail($refund->id)->payer);
 
         // The same refund chosen again corrects the amount: 70,00 at most, instead of the 50,00 already set. Both lines
         // now carry a choice made by hand: this time nothing of them is written, and the notice says so.
         $this->travel(2)->minutes();
-        $page->assertSee('déjà imputé '.$this->euros('50,00').', au plus '.$this->euros('70,00'))
+        $page->assertSee('déjà associé '.$this->euros('50,00').', au plus '.$this->euros('70,00'))
             ->set('form.refund', $refund->id)->assertSet('form.amount', '70,00')->call('attachChosen')->assertHasNoErrors()
-            ->assertSee($this->euros('70,00').' de « '.self::CPAM.' » imputés à « '.self::DOCTOR.' ». Aucune opération n’est créée ni modifiée : chacune garde son montant et sa date.')
+            ->assertSee($this->euros('70,00').' de « '.self::CPAM.' » associés à « '.self::DOCTOR.' ». Aucune opération n’est créée ni modifiée : chacune garde son montant et sa date.')
             ->assertSeeInOrder(['03/03/2026', self::DOCTOR, $this->euros('100,00'), $this->euros('70,00'), $this->euros('30,00'), 'partiellement remboursée'])
-            ->assertSeeInOrder(['Remboursements de «', $this->euros('50,00'), 'Alice Martin', 'défait le 15/06/2026 par Alice Martin', $this->euros('70,00'), 'compté'])
+            ->assertSeeInOrder(['Remboursements de «', $this->euros('50,00'), 'Alice Martin', 'dissocié le 15/06/2026 par Alice Martin', $this->euros('70,00'), 'pris en compte'])
             ->assertSee('Aucun remboursement n\'attend.', false);
         $this->assertSame([[5000, false], [7000, true]], DB::table('reimbursements')->orderBy('created_at')->get()->map(fn (object $row) => [$row->amount_cents, $row->undone_at === null])->all());
 
@@ -111,9 +111,9 @@ class HealthPagesTest extends HealthCase
 
         // Undone from the detail: the doctor is not refunded any more, the refund waits again — and nothing was erased.
         $page->call('undo', $this->relation($doctor, $refund)->id)->assertHasNoErrors()
-            ->assertSee('Rapprochement défait : '.$this->euros('70,00').' sont de nouveau disponibles')
+            ->assertSee('Remboursement dissocié : '.$this->euros('70,00').' sont de nouveau disponibles')
             ->assertSeeInOrder(['03/03/2026', self::DOCTOR, $this->euros('100,00'), $this->euros('0,00'), $this->euros('100,00'), 'non remboursée'])
-            ->assertSeeInOrder(['Remboursements à rattacher', self::CPAM, $this->euros('70,00'), $this->euros('70,00')]);
+            ->assertSeeInOrder(['Remboursements à associer', self::CPAM, $this->euros('70,00'), $this->euros('70,00')]);
         $this->assertSame([2, 0, 3], [DB::table('reimbursements')->count(), DB::table('reimbursements')->whereNull('undone_at')->count(), DB::table('transactions')->count()]);
     }
 
@@ -139,11 +139,11 @@ class HealthPagesTest extends HealthCase
             $waiting['proposal']['line']->id, $waiting['proposal']['amount'], $waiting['proposal']['exact'],
         ]);
         $page = $this->page($this->alice)
-            ->assertSeeInOrder(['Remboursements à rattacher', '17/03/2026', self::CPAM, 'non classée — sera classée en Santé au rattachement', 'sans doute : Assurance maladie', $this->euros('70,00'), $this->euros('70,00'), '« '.self::DOCTOR.' » du 03/03/2026', 'seule dépense compatible', 'Rattacher '.$this->euros('70,00')])
+            ->assertSeeInOrder(['Remboursements à associer', '17/03/2026', self::CPAM, 'non classée — sera classée en Santé une fois associée', 'sans doute : Assurance maladie', $this->euros('70,00'), $this->euros('70,00'), '« '.self::DOCTOR.' » du 03/03/2026', 'seule dépense compatible', 'Associer '.$this->euros('70,00')])
             ->assertDontSee('CREDIT MUTUEL')->assertDontSee('CPAM IJ')->assertDontSee('MSA RETRAITE');
         // It is one of the refunds to choose from for the doctor, and says what choosing it will do.
         $page->call('open', $doctor->id)->assertSee('17/03/2026 — '.self::CPAM.' (Courant Alice) —')
-            ->assertSee('au plus '.$this->euros('70,00').' — sera classée en Santé au rattachement');
+            ->assertSee('au plus '.$this->euros('70,00').' — sera classée en Santé une fois associée');
         // Showing it wrote nothing: it is income until a person says otherwise.
         $this->assertSame([0, 0, null, ['income' => 95000, 'expense' => -10000]], [DB::table('reimbursements')->count(), DB::table('health_followups')->count(), $cpam->refresh()->category_id, $march()]);
 
@@ -171,15 +171,15 @@ class HealthPagesTest extends HealthCase
         // The first is set against the doctor. Saying what it is teaches the two others (R-18), and the notice says so:
         // it no longer tells that no line was changed.
         $page = $this->page($this->alice)->call('attach', $doctor->id, $first->id, '70,00')->assertHasNoErrors()
-            ->assertSee($this->euros('70,00').' de « '.self::CPAM.' » imputés à « '.self::DOCTOR.' ». Aucune opération n’est créée, et chacune garde son montant et sa date. '
-                .'Ce rapprochement vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées. '
+            ->assertSee($this->euros('70,00').' de « '.self::CPAM.' » associés à « '.self::DOCTOR.' ». Aucune opération n’est créée, et chacune garde son montant et sa date. '
+                .'Cette association vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées. '
                 .'2 autre(s) opération(s) de même libellé ont suivi : une somme reçue ainsi classée en Santé compte comme un remboursement de son mois, non comme un revenu.')
             ->assertDontSee('ni modifiée');
         // What it says is what happened: the two others are refunds of April and of May, no income, and wait to be set
         // against an expense — each proposed for the doctor, of which 100,00 − 70,00 = 30,00 are left.
         $this->assertSame([0, 0, 0], $income());
-        $page->assertSeeInOrder(['Remboursements à rattacher', '12/05/2026', self::CPAM, $this->euros('900,00'), 'Rattacher '.$this->euros('30,00'), '14/04/2026', self::CPAM, $this->euros('20,00'), 'Rattacher '.$this->euros('20,00')])
-            ->assertDontSee('sera classée en Santé au rattachement');
+        $page->assertSeeInOrder(['Remboursements à associer', '12/05/2026', self::CPAM, $this->euros('900,00'), 'Associer '.$this->euros('30,00'), '14/04/2026', self::CPAM, $this->euros('20,00'), 'Associer '.$this->euros('20,00')])
+            ->assertDontSee('sera classée en Santé');
     }
 
     public function test_proposals_at_volume_are_what_the_days_say_and_read_each_day_once(): void
@@ -265,7 +265,7 @@ class HealthPagesTest extends HealthCase
         $this->page($this->alice, ['periode' => 'custom', 'du' => '2026-04-01', 'au' => '2026-04-30'])
             ->assertSee('Aucune dépense classée en Santé sur cette période.')->assertSeeInOrder(['Dépenses de santé payées', $this->euros('0,00')])
             // A refund that waits shows whatever the period.
-            ->assertSeeInOrder(['Remboursements à rattacher', 'VIR SEPA AMELI', $this->euros('12,00')]);
+            ->assertSeeInOrder(['Remboursements à associer', 'VIR SEPA AMELI', $this->euros('12,00')]);
         // Last month — May —: the pharmacy of the joint account.
         $this->page($this->alice, ['periode' => 'last-month'])->assertSee('Mai 2026')->assertSee(self::PHARMACY)->assertDontSee(self::DOCTOR);
         // A custom period waits for its two days, and says what is wrong with them.
@@ -304,11 +304,11 @@ class HealthPagesTest extends HealthCase
         // Two expenses, neither of exactly the amount: a person chooses.
         $this->line($this->courant, '2026-05-10', -3000, 'CARTE DOCTEUR B');
         $this->assertSame([2, null], $proposal());
-        $this->page($this->alice)->assertSee('2 dépenses compatibles : à choisir, depuis la dépense concernée.')->assertDontSee('Rattacher '.$this->euros('25,00'));
+        $this->page($this->alice)->assertSee('2 dépenses compatibles : à choisir, depuis la dépense concernée.')->assertDontSee('Associer '.$this->euros('25,00'));
         // A third one, of exactly 25,00: the only one of that amount is proposed.
         $exact = $this->line($this->courant, '2026-05-12', -2500, 'CARTE DOCTEUR C');
         $this->assertSame([3, ['CARTE DOCTEUR C', 2500, true]], $proposal());
-        $this->page($this->alice)->assertSeeInOrder(['Remboursements à rattacher', self::CPAM, '« CARTE DOCTEUR C » du 12/05/2026', 'reste à charge '.$this->euros('25,00'), 'montant identique', 'Rattacher '.$this->euros('25,00')]);
+        $this->page($this->alice)->assertSeeInOrder(['Remboursements à associer', self::CPAM, '« CARTE DOCTEUR C » du 12/05/2026', 'reste à charge '.$this->euros('25,00'), 'montant identique', 'Associer '.$this->euros('25,00')]);
         // A fourth one, of 25,00 too: two stand out, none is proposed.
         $twin = $this->line($this->courant, '2026-05-14', -2500, 'CARTE DOCTEUR D');
         $this->assertSame([4, null], $proposal());
@@ -327,7 +327,7 @@ class HealthPagesTest extends HealthCase
         $this->relation($first, $refund)->undo();
         $this->assertSame([3, ['CARTE DOCTEUR C', 2500, true]], $proposal());
         $before = DB::table('reimbursements')->whereNull('undone_at')->count();
-        $this->page($this->alice)->call('attach', $exact->id, $refund->id, '25,00')->assertHasNoErrors()->assertDontSee('Rattacher '.$this->euros('25,00'));
+        $this->page($this->alice)->call('attach', $exact->id, $refund->id, '25,00')->assertHasNoErrors()->assertDontSee('Associer '.$this->euros('25,00'));
         $this->assertSame([$before + 1, [2500, 2500, 0, 0, 'full']], [DB::table('reimbursements')->whereNull('undone_at')->count(), $this->read($exact)]);
     }
 
@@ -401,7 +401,7 @@ class HealthPagesTest extends HealthCase
 
         // Every public property, forged: the form as anything but texts, a detail, a period, days and accounts that are none.
         $page = $this->page($this->alice)->set('openId', $doctor->id);
-        $page->set('form', ['refund' => ['x'], 'amount' => ['y'], 'expected' => ['z']])->call('attachChosen')->assertHasErrors('health')->assertSee('Choisissez le remboursement à imputer.');
+        $page->set('form', ['refund' => ['x'], 'amount' => ['y'], 'expected' => ['z']])->call('attachChosen')->assertHasErrors('health')->assertSee('Choisissez le remboursement à associer.');
         $page->set('form', ['refund' => $refund->id, 'amount' => 7])->call('attachChosen')->assertHasErrors('health')->assertSee('Montant invalide');
         $page->set('form', [])->call('attachChosen')->assertHasErrors('health');
         $page->set('form.refund', $bobs->id)->assertSet('form.amount', '')->set('form.amount', '1,00')->call('attachChosen')->assertNotFound();

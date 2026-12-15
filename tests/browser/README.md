@@ -155,7 +155,7 @@ enregistré d'Alice le lit directement).
 
 | Identifiant | Profil |
 |---|---|
-| `alice` | membre du foyer Martin, titulaire de ses comptes privés, du compte joint et de l'épargne commune ; avis DF-023 et Santé « non compté » avec `--demo` |
+| `alice` | membre du foyer Martin, titulaire de ses comptes privés, du compte joint et de l'épargne commune ; avis DF-023 et Santé « non pris en compte » avec `--demo` |
 | `bob` | membre du même foyer ; son compte privé (solde d'ouverture inconnu), le compte joint |
 | `carol` | personne seule, un compte privé : ne voit rien du foyer Martin |
 | `dora` | personne sans aucun compte : écrans vides |

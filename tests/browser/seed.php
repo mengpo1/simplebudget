@@ -421,7 +421,7 @@ if (isset($options['demo'])) {
     Auth::login($admin);
     AdminAction::record(AdminActionType::PasswordReset, $alice);
     AdminAction::record(AdminActionType::TwoFactorRemoved, $alice);
-    // Santé « non compté »: the most recent refund attached to a doctor's visit is removed; its imputation counts
+    // Santé, refund not counted (« non pris en compte »): the most recent refund attached to a doctor's visit is removed; its imputation counts
     // nowhere, and the row of the expense says so.
     Auth::login($alice);
     $attached = Reimbursement::query()->active()->join('transactions', 'transactions.id', '=', 'reimbursements.refund_id')

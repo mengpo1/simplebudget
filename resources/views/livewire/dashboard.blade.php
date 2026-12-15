@@ -120,7 +120,7 @@
                     <div class="label">Liquidités disponibles au {{ $cashOn->format('d/m/Y') }} {!! $help('Liquidités disponibles', 'La somme des soldes, à cette date, des comptes retenus comme disponibles — un choix fait compte par compte, par défaut les comptes courants et non l\'épargne. Un solde inconnu n\'est pas compté pour zéro.') !!}</div>
                     @if ($cash['accounts'] === [])
                         <p class="value unknown">aucun compte</p>
-                        <p class="hint">Aucun compte de ce périmètre n'est retenu comme disponible : ce choix se fait compte par compte, dans <a href="{{ route('accounts') }}">Comptes</a>.</p>
+                        <p class="hint">Aucun compte de ce périmètre n'est retenu comme disponible : ce choix se fait compte par compte, dans <a href="{{ route('accounts') }}">Gestion des comptes</a>.</p>
                     @else
                         @if ($cash['unknown'] === count($cash['accounts']))
                             <p class="value unknown">inconnu</p>
@@ -238,12 +238,12 @@
         @endif
     @endif
 
-    <h2>Mes comptes</h2>
+    <h2>Soldes de mes comptes</h2>
     @if ($listed->isEmpty())
         <p class="card">Aucun compte en service. <a href="{{ route('accounts') }}">Créer un compte</a></p>
     @else
         <p><a href="{{ route('transactions') }}">Saisir ou consulter des opérations</a> · <a href="{{ route('accounts') }}">Gérer les comptes</a></p>
-        <x-table label="Mes comptes">
+        <x-table label="Soldes de mes comptes">
             <thead>
                 <tr>
                     <th>Compte</th>

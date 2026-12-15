@@ -688,10 +688,27 @@ svg.chart.paired .col.earlier.soft { fill: var(--series-soft); }
 }
 .dash-choose > summary, .dash-pair details > summary { display: flex; align-items: center; min-height: var(--target); }
 
-/* Analyses (UX-05): the reference and the days compared, each a row of tabs under the period studied. */
-.compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s3); margin: 0 0 var(--s2); }
-.compare-bar > span { color: var(--muted); font-size: var(--fs-sm); }
-.compare-bar .tabs, .dash-head .tabs { margin: 0; }
+/* Analyses (UX-05; UX-08 reception, REC-001): month or year as segmented links beside the period studied; the
+   reference and whole periods or equal dates in one panel under it, each a named group of segmented links. Side by
+   side on a wide screen, one under the other on a phone, where each link of the panel takes its share of the width
+   and stays 44 px high. The link chosen is said by its frame and its weight, not by its colour alone. */
+.compare-panel { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s2) var(--s5); margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); }
+.compare-group { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.compare-group > span { color: var(--muted); font-size: var(--fs-xs); font-weight: 500; }
+.seg { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 2px; border: 1px solid var(--line-strong); border-radius: var(--r1); background: var(--surface-2); }
+.seg a { display: inline-flex; align-items: center; justify-content: center; min-height: var(--target); padding: 0 var(--s3); border: 1px solid transparent; border-radius: 4px; color: var(--ink-2); font-size: var(--fs-sm); font-weight: 500; text-decoration: none; white-space: nowrap; }
+.seg a:hover { background: var(--surface); color: var(--ink); }
+.dash-head .seg { margin-left: var(--s2); }
+.compare-panel + h2 { margin-top: var(--s3); }
+.seg a[aria-current="page"] { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); font-weight: 600; }
+@media (max-width: 719px) {
+  .study-head { row-gap: 0; margin-bottom: var(--s1); }
+  .compare-panel { flex-direction: column; align-items: stretch; gap: 2px; margin-bottom: var(--s2); padding: var(--s1) 6px 6px; }
+  .compare-panel + h2 { margin-top: var(--s2); }
+  .compare-group { align-items: stretch; }
+  .compare-panel .seg { display: flex; }
+  .compare-panel .seg a { flex: 1 1 0; min-height: 44px; padding: 0 var(--s2); line-height: 1.2; text-align: center; white-space: normal; }
+}
 
 /* Imports (UX-06): the four steps, the counts of what confirming does, the lines to decide. */
 .steps { display: flex; margin: 0 0 var(--s4); padding: 0; list-style: none; counter-reset: step; }

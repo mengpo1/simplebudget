@@ -7,10 +7,11 @@
     @if ($visible->isEmpty())
         <p class="card">Aucun compte à analyser. <a href="{{ route('accounts') }}">Créer un compte</a></p>
     @else
-        {{-- The period studied and how it is compared, one gesture each, by links (AD-036): the arrows, month or
-             year, the reference, and — while the period lasts — whole periods or equal dates (R-21). Any other
-             period, and the accounts, behind « Autres périodes et comptes ». --}}
-        <div class="dash-head">
+        {{-- What is studied: the period between its arrows, month or year, and any other period and the accounts behind
+             « Autres périodes et comptes ». Then what it is compared to, grouped in one panel: the reference and — while
+             the period lasts — whole periods or equal dates (R-21). One gesture each, by links (AD-036; UX-08 reception,
+             REC-001). Side by side on a wide screen, one under the other on a phone. --}}
+        <div class="dash-head study-head">
             @if ($arrows['previous'])
                 <a class="icon-btn" href="{{ $arrows['previous'] }}" aria-label="{{ $this->unit === 'year' ? 'Année précédente' : 'Mois précédent' }}"><x-icon name="chevron-left" /></a>
             @endif
@@ -18,7 +19,7 @@
             @if ($arrows['next'])
                 <a class="icon-btn" href="{{ $arrows['next'] }}" aria-label="{{ $this->unit === 'year' ? 'Année suivante' : 'Mois suivant' }}"><x-icon name="chevron-right" /></a>
             @endif
-            <nav class="tabs" aria-label="Comparer des mois ou des années">
+            <nav class="seg" aria-label="Comparer des mois ou des années">
                 {{-- The tab of the unit shown leads to this very page, so that « page actuelle » is true. --}}
                 <a href="{{ $this->unit !== 'year' ? $here([]) : $here(['par' => null, 'periode' => null, 'reference' => null]) }}" @if ($this->unit !== 'year') aria-current="page" @endif>Mois</a>
                 <a href="{{ $this->unit === 'year' ? $here([]) : $here(['par' => 'year', 'periode' => null, 'reference' => null]) }}" @if ($this->unit === 'year') aria-current="page" @endif>Année</a>
@@ -52,24 +53,26 @@
             </details>
         </div>
 
-        <div class="compare-bar">
-            <span id="compare-to">Comparer {{ Str::lower($studiedWhole->label()) }} à</span>
-            <nav class="tabs" aria-labelledby="compare-to">
-                @foreach ($references as $reference)
-                    <a href="{{ $reference['href'] }}" @if ($reference['current']) aria-current="page" @endif>{{ $reference['label'] }}</a>
-                @endforeach
-            </nav>
-        </div>
-        @if ($equalDates)
-            {{-- Whole periods by default; equal dates on request, the dates compared written in the link (R-21). --}}
-            <div class="compare-bar">
-                <span id="compare-days">Période en cours</span>
-                <nav class="tabs" aria-labelledby="compare-days">
-                    <a href="{{ $equalDates['whole'] }}" @if ($this->equal !== '1') aria-current="page" @endif>Périodes entières</a>
-                    <a href="{{ $equalDates['equal'] }}" @if ($this->equal === '1') aria-current="page" @endif>À date égale{{ $equalDates['elapsed'] ? ', jusqu’au '.$equalDates['elapsed']->to->format('d/m') : '' }}</a>
+        <div class="compare-panel">
+            <div class="compare-group">
+                <span id="compare-to">Comparer {{ Str::lower($studiedWhole->label()) }} à</span>
+                <nav class="seg" aria-labelledby="compare-to">
+                    @foreach ($references as $reference)
+                        <a href="{{ $reference['href'] }}" @if ($reference['current']) aria-current="page" @endif>{{ $reference['label'] }}</a>
+                    @endforeach
                 </nav>
             </div>
-        @endif
+            @if ($equalDates)
+                {{-- Whole periods by default; equal dates on request, the dates compared written in the link (R-21). --}}
+                <div class="compare-group">
+                    <span id="compare-days">Période en cours</span>
+                    <nav class="seg" aria-labelledby="compare-days">
+                        <a href="{{ $equalDates['whole'] }}" @if ($this->equal !== '1') aria-current="page" @endif>Périodes entières</a>
+                        <a href="{{ $equalDates['equal'] }}" @if ($this->equal === '1') aria-current="page" @endif>À date égale{{ $equalDates['elapsed'] ? ', jusqu’au '.$equalDates['elapsed']->to->format('d/m') : '' }}</a>
+                    </nav>
+                </div>
+            @endif
+        </div>
 
         <h2>{{ Str::ucfirst($second->label()) }} comparé à {{ str_starts_with($first->label(), 'du ') ? 'la période ' : '' }}{{ $first->label() }}</h2>
 

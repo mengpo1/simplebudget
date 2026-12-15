@@ -77,7 +77,7 @@ class HealthPrivacyTest extends HealthCase
             ->assertSeeInOrder([self::CLINIC, 'Compte commun', $this->euros('100,00'), $this->euros('0,00'), $this->euros('100,00'), 'non remboursée'])
             ->assertSee('Aucun remboursement n\'attend.', false)
             ->call('open', $this->expense->id)
-            ->assertSee('Aucun remboursement n\'est imputé à cette dépense.', false)->assertSee('Aucun remboursement disponible pour cette dépense.');
+            ->assertSee('Aucun remboursement n\'est associé à cette dépense.', false)->assertSee('Aucun remboursement disponible pour cette dépense.');
         foreach (['CPAM', 'partiellement', 'Assurance maladie', 'Courant Alice', $this->euros('30,00'), $this->euros('70,00'), $this->hidden->id, $this->private->id, 'à vérifier'] as $secret) {
             $page->assertDontSee($secret);
         }
@@ -171,13 +171,13 @@ class HealthPrivacyTest extends HealthCase
         // Alice sees 30,00 left of the clinic: that is what is proposed to her.
         $forAlice = collect(Coverage::refunds())->sole();
         $this->assertSame([$shared->id, 1, 3000, 3000, false], [$forAlice['line']->id, $forAlice['candidates'], $forAlice['proposal']['remaining'], $forAlice['proposal']['amount'], $forAlice['proposal']['exact']]);
-        $this->page($this->alice)->assertSeeInOrder(['Remboursements à rattacher', self::MUTUAL, '« '.self::CLINIC.' » du 04/05/2026', 'reste à charge '.$this->euros('30,00'), 'seule dépense compatible', 'Rattacher '.$this->euros('30,00')]);
+        $this->page($this->alice)->assertSeeInOrder(['Remboursements à associer', self::MUTUAL, '« '.self::CLINIC.' » du 04/05/2026', 'reste à charge '.$this->euros('30,00'), 'seule dépense compatible', 'Associer '.$this->euros('30,00')]);
 
         // Bob sees 100,00 left: that is what is proposed to him, and nothing tells him another figure exists.
         $this->actingAs($this->bob);
         $forBob = collect(Coverage::refunds())->sole();
         $this->assertSame([$shared->id, 1, 10000, 10000, false], [$forBob['line']->id, $forBob['candidates'], $forBob['proposal']['remaining'], $forBob['proposal']['amount'], $forBob['proposal']['exact']]);
-        $this->page($this->bob)->assertSeeInOrder(['Remboursements à rattacher', self::MUTUAL, '« '.self::CLINIC.' » du 04/05/2026', 'reste à charge '.$this->euros('100,00'), 'Rattacher '.$this->euros('100,00')])
+        $this->page($this->bob)->assertSeeInOrder(['Remboursements à associer', self::MUTUAL, '« '.self::CLINIC.' » du 04/05/2026', 'reste à charge '.$this->euros('100,00'), 'Associer '.$this->euros('100,00')])
             ->assertDontSee($this->euros('30,00'))->assertDontSee('CPAM');
         // The refunds he may choose for the clinic: the joint one, up to 100,00 — never Alice's.
         $choices = Coverage::attachable($this->coverage()['rows'][0]);
@@ -201,21 +201,21 @@ class HealthPrivacyTest extends HealthCase
         $forBob = collect(Coverage::refunds())->sole();
         $this->assertSame([$shared->id, 'none', 10000, 1000], [$forBob['line']->id, $forBob['classified'], $forBob['proposal']['remaining'], $forBob['proposal']['amount']]);
         $this->assertSame([[$shared->id, 'none', 0, 1000]], array_map(fn (array $choice) => [$choice['line']->id, $choice['classified'], $choice['already'], $choice['most']], Coverage::attachable($this->coverage()['rows'][0])));
-        $this->page($this->bob)->assertSeeInOrder(['Remboursements à rattacher', 'VIR SEPA AMELI', 'non classée — sera classée en Santé au rattachement', 'sans doute : Assurance maladie', 'Rattacher '.$this->euros('10,00')])
+        $this->page($this->bob)->assertSeeInOrder(['Remboursements à associer', 'VIR SEPA AMELI', 'non classée — sera classée en Santé une fois associée', 'sans doute : Assurance maladie', 'Associer '.$this->euros('10,00')])
             ->assertDontSee('MGEN')->assertDontSee('CPAM')->assertDontSee($this->euros('25,00'))->assertDontSee($own->id);
         $this->page($this->bob)->call('attach', $this->expense->id, $own->id, '10,00')->assertNotFound();
         $this->page($this->bob)->call('setPayer', $own->id, 'mutual')->assertNotFound();
         $this->actingAs($this->bob);
         $this->assertStringContainsString('doivent exister et vous être accessibles', $this->refusal(fn () => Reimbursement::attach($this->expense, $own, 1000)));
         // The home page counts what each page lists: two for Alice, one for Bob, whatever the accounts ticked.
-        Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Remboursements de santé à rattacher</a>');
-        Livewire::actingAs($this->alice)->withQueryParams(['comptes' => $this->joint->id])->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Remboursements de santé à rattacher</a>');
-        Livewire::actingAs($this->bob)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">1</span>Remboursements de santé à rattacher</a>');
+        Livewire::actingAs($this->alice)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Remboursements de santé à associer</a>');
+        Livewire::actingAs($this->alice)->withQueryParams(['comptes' => $this->joint->id])->test(Dashboard::class)->assertSeeHtml('<span class="count hot">2</span>Remboursements de santé à associer</a>');
+        Livewire::actingAs($this->bob)->test(Dashboard::class)->assertSeeHtml('<span class="count hot">1</span>Remboursements de santé à associer</a>');
         // Someone of another household and an administrator see neither.
         foreach ([$this->carol, $this->admin] as $other) {
             $this->actingAs($other);
             $this->assertSame([], Coverage::refunds());
-            Livewire::actingAs($other)->test(Dashboard::class)->assertDontSeeHtml('<span class="count hot">1</span>Remboursements de santé à rattacher')->assertDontSeeHtml('<span class="count hot">2</span>Remboursements de santé à rattacher');
+            Livewire::actingAs($other)->test(Dashboard::class)->assertDontSeeHtml('<span class="count hot">1</span>Remboursements de santé à associer')->assertDontSeeHtml('<span class="count hot">2</span>Remboursements de santé à associer');
         }
         // Showing them wrote nothing, for anybody.
         $this->assertSame($stored, [$this->stored($own), $this->stored($shared), DB::table('health_followups')->count()]);

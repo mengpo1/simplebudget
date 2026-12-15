@@ -4,7 +4,7 @@ Fiche unique des essais manuels qui conditionnent la réception définitive de l
 les arbitrages Q1 à Q11 (2026-12-14) n'est pas recevoir la refonte : elle est reçue, ou non, par le porteur
 une fois ces essais faits et leurs constats examinés.
 
-**État au 2026-12-14 : aucun essai de cette fiche n'a été fait.** Chaque case reste « non fait » jusqu'à
+**État au 2026-12-15 : aucun essai de cette fiche n'est consigné comme fait.** Les premiers constats du porteur (REC-001 à REC-003, 2026-12-15) sont corrigés et ajoutés en section I. Chaque case reste « non fait » jusqu'à
 l'exécution effective de l'essai, par la personne qui le fait, avec la date et le matériel. Une case n'est
 jamais cochée d'avance, ni d'après un essai automatique : les scripts de `tests/browser` mesurent Chromium, pas
 Safari, Firefox, un appareil réel ni un lecteur d'écran.
@@ -19,7 +19,7 @@ pas une raison de changer un objectif.
    de réception isolée, sur Mac » (dossier `~/simplebudget-essai`, projet Docker `sb-essai`, base
    `simplebudget_essai`, port 8090). Jamais de relevé, d'identifiant ni de mot de passe bancaire réels.
 2. Données : `sh tests/browser/base.sh seed --demo --today=$(date +%F)`. Entre deux essais qui écrivent
-   (import, classement, rattachement) : `sh tests/browser/base.sh restore`.
+   (import, classement, association d'un remboursement) : `sh tests/browser/base.sh restore`.
 3. Connexion sur http://localhost:8090 (sur le Mac) ou http://ADRESSE-DU-MAC:8090 (téléphone, tablette :
    README, « Depuis un téléphone ou une tablette du réseau local »). Mot de passe de toutes les personnes
    synthétiques : `essai-ux08-mot-de-passe`. Cinq essais de connexion manqués bloquent une minute.
@@ -29,7 +29,7 @@ pas une raison de changer un objectif.
 
 | Identifiant | Pour quoi |
 |---|---|
-| `alice` | parcours principal : avis DF-023, Santé « non compté », catégorisation, import, comptes privés et joints |
+| `alice` | parcours principal : avis DF-023, Santé « non pris en compte », catégorisation, import, comptes privés et joints |
 | `bob` | même foyer : compte privé d'Alice invisible, solde d'ouverture inconnu sur son compte |
 | `carol` | personne seule : rien du foyer Martin ne doit apparaître |
 | `dora` | aucune donnée : écrans vides qui disent quoi faire |
@@ -46,8 +46,8 @@ Toutes présentes après l'étape 2 ; vérifiées sur une instance neuve constru
 | S2 — périodes partielles des graphiques | `alice`, Accueil (douze mois) et Analyses | le mois en cours est marqué partiel (« mois non terminé ») : colonne pâle à tirets foncés, et la mention dans le tableau |
 | S3 — catégorisation | `alice`, Opérations, onglet « À catégoriser » | environ 230 opérations sans catégorie (229 avec la date du 2026-12-14), groupées par libellé ; un choix + « Classer les N opérations » classe le groupe ; R-18 annoncé avant la validation |
 | S4 — import d'un CSV à lignes invalides | `alice`, Importer, « Compte courant Alice », le fichier ci-dessus | réglages repris du dernier import ; 8 lignes lues, 3 « À créer », 5 « Invalides » avec leur motif (date illisible, montant illisible, débit et crédit, montant absent, débit de signe contraire) ; rien n'est écrit avant « Confirmer l'import », qui exige la case « J'importe ce relevé sans ses 5 ligne(s) invalide(s) » |
-| S5 — remboursement de santé non compté | `alice`, Santé | une dépense dit « 1 remboursement(s) non compté(s) : voir « Remboursements » » sur sa ligne ; le détail dit pourquoi ; les totaux ne le comptent pas |
-| S6 — comptes privés et joints | `alice`, `bob`, `carol`, Comptes et Accueil | Alice voit ses comptes privés, le compte joint et l'épargne commune ; Bob ne voit aucun compte privé d'Alice, ni dans les listes ni dans les totaux ; Carol ne voit rien du foyer Martin |
+| S5 — remboursement de santé non pris en compte | `alice`, Santé | une dépense dit « 1 remboursement(s) non pris en compte : voir « Remboursements » » sur sa ligne ; le détail dit pourquoi ; les totaux ne le comptent pas |
+| S6 — comptes privés et joints | `alice`, `bob`, `carol`, « Gestion des comptes », « Accès rapide aux comptes » et « Soldes de mes comptes » de l'Accueil | Alice voit ses comptes privés, le compte joint et l'épargne commune ; Bob ne voit aucun compte privé d'Alice, ni dans les listes ni dans les totaux ; Carol ne voit rien du foyer Martin |
 | S7 — patrimoine incomplet | `alice` puis `bob`, Patrimoine | le compte titres jamais valorisé est listé comme manquant et le total est dit incomplet, jamais compté pour zéro ; chez Bob, le solde d'ouverture inconnu est dit |
 
 ## 3. Comment remplir
@@ -77,7 +77,7 @@ Matériel : ______ · Safari ______ · date ______ · personne ______
 | A4 | Opérations, « Saisir » : saisir une dépense de 12,50 € sur « Compte courant Alice » avec une catégorie, valider | ce qui suivra est annoncé avant la validation (R-18) ; message de résultat visible sans défiler ; l'opération apparaît dans le registre avec 12,50 € | | non fait |
 | A5 | Onglet « À catégoriser » (S3) : choisir une catégorie pour le premier groupe, « Classer les N opérations » | le groupe disparaît de la file ; le message dit combien d'opérations sont classées | | non fait |
 | A6 | Importer (S4) : « Compte courant Alice », le fichier, « Continuer » ; lire la vérification ; « Voir ces lignes » ; cocher la case, « Confirmer l'import » | 3 à créer, 5 invalides avec leur motif ; rien d'écrit avant la confirmation ; rapport final avec 3 opérations créées | | non fait |
-| A7 | Santé (S5), Patrimoine (S7), Analyses (S2) | mentions « non compté », « incomplet » et « mois non terminé » visibles et compréhensibles | | non fait |
+| A7 | Santé (S5), Patrimoine (S7), Analyses (S2) | mentions « non pris en compte », « incomplet » et « mois non terminé » visibles et compréhensibles | | non fait |
 
 ## B. Firefox (macOS ou Windows)
 
@@ -103,7 +103,7 @@ Matériel : ______ · système ______ · navigateur ______ · date ______ · per
 | C4 | « + » de la barre du bas : saisir une dépense | le clavier ne cache ni le champ saisi ni le bouton de validation ; message de résultat visible | | non fait |
 | C5 | « À catégoriser » (S3) : classer un groupe du bout du doigt | choix de catégorie utilisable au doigt ; groupe classé | | non fait |
 | C6 | Importer (S4) depuis le téléphone, le fichier transféré par AirDrop ou dossier partagé | étapes lisibles ; résumé chiffré avant confirmation ; rien d'enregistré avant la confirmation | | non fait |
-| C7 | Connexion `bob` puis `carol` (S6) : Accueil et Comptes | aucune donnée privée d'Alice chez Bob ; rien du foyer Martin chez Carol | | non fait |
+| C7 | Connexion `bob` puis `carol` (S6) : Accueil et « Gestion des comptes » | aucune donnée privée d'Alice chez Bob ; rien du foyer Martin chez Carol | | non fait |
 
 ## D. Une vraie tablette (environ 820 px de large)
 
@@ -112,7 +112,7 @@ Matériel : ______ · système ______ · navigateur ______ · date ______ · per
 | N° | Parcours exact | Attendu | Observations | Statut |
 |---|---|---|---|---|
 | D1 | Connexion `alice` ; Accueil en portrait puis en paysage | mise en page adaptée aux deux orientations, aucun débordement | | non fait |
-| D2 | « Plus », « Santé » (S5) : repérer la dépense « non compté » ; « Rattacher un remboursement » sur une autre dépense | ligne « non compté » lisible ; rattachement fait, résultat affiché, totaux mis à jour | | non fait |
+| D2 | « Plus », « Santé » (S5) : repérer la dépense « non pris en compte » ; « Remboursements », « Remboursement à associer », « Associer à la dépense » sur une autre dépense | ligne « non pris en compte » lisible ; association faite, résultat affiché, totaux mis à jour | | non fait |
 | D3 | Patrimoine (S7), puis Analyses (S2) | total dit incomplet ; mois partiel dit | | non fait |
 | D4 | Import (S4) | comme C6 | | non fait |
 
@@ -127,7 +127,7 @@ Matériel : ______ · système ______ · navigateur ______ · date ______ · per
 | E3 | Saisie d'une dépense (A4) | l'annonce de R-18 est lue avant le bouton de validation ; le message de résultat est annoncé sans déplacer le focus | | non fait |
 | E4 | Catégorisation (S3) : recherche de catégorie d'une ligne | le nombre de résultats et ce que fera le choix sont annoncés | | non fait |
 | E5 | Import (S4) | tableau de vérification : chaque valeur lue avec le nom de sa colonne ; lignes invalides et débit de signe contraire annoncés ; case de confirmation nommée | | non fait |
-| E6 | Santé (S5) : la dépense « non compté », puis un rattachement | la mention « non compté » est lue avec la dépense ; le résultat du rattachement est annoncé | | non fait |
+| E6 | Santé (S5) : la dépense « non pris en compte », puis une association | la mention « non pris en compte » est lue avec la dépense ; le résultat de l'association est annoncé | | non fait |
 
 ## F. NVDA sous Windows, si disponible (Firefox ou Chrome)
 
@@ -172,11 +172,24 @@ mal compris, durée approximative ; puis la remarque libre de la personne.
 | H5 | « Votre patrimoine total est-il complet ? » (S7) | la personne voit qu'il est incomplet et ce qui manque | | non fait |
 | H6 | « Bob peut-il voir le compte privé d'Alice ? » (S6, avec `bob`) | la personne constate que non | | non fait |
 
+## I. Corrections de la réception (2026-12-15)
+
+Corrections demandées par le porteur après ses premiers essais (REC-001 à REC-003), faites dans la même PR.
+Chacune est à revoir sur le même matériel que la constatation, de préférence Safari sur Mac et un vrai téléphone.
+
+Matériel : ______ · navigateur ______ · date ______ · personne ______
+
+| N° | Parcours exact | Attendu | Observations | Statut |
+|---|---|---|---|---|
+| I1 | REC-001 — Analyses, en largeur ordinateur, puis tablette, puis téléphone ; passer de « Mois » à « Année » et revenir ; choisir l'autre référence ; « À date égale » puis « Périodes entières » | « Mois » et « Année » à côté de la période ; « Comparer … à » et « Période en cours » regroupés dans un même cadre, alignés ; le choix en cours encadré et en gras ; sur téléphone, chaque groupe sur sa ligne, sans débordement ; un geste par choix, comme avant ; mêmes chiffres | | non fait |
+| I2 | REC-002 — Santé : lire le bloc « Remboursements à associer » ; « Associer … à cette dépense » d'une proposition ; sur une dépense, « Remboursements », « Remboursement à associer », « Montant associé », « Associer à la dépense » ; puis « Dissocier le remboursement » | vocabulaire compris sans explication ; colonnes « Montant restant à associer » et « Montant associé » ; confirmation « Dissocier le remboursement ? » ; message « Remboursement dissocié : … » ; une dépense dont le remboursement ne compte plus dit « remboursement(s) non pris en compte » ; la page Gestion des comptes garde « Rapprocher » (rapprochement bancaire) | | non fait |
+| I3 | REC-003 — Menu latéral : « Organisation », « Gestion des comptes » ; sous le menu, « Accès rapide aux comptes » ; Accueil, « Soldes de mes comptes » ; sur téléphone, « Plus », « Gestion des comptes » | aucune hésitation entre les trois rubriques ; chaque nom de compte mène à ses opérations ; Bob ne voit les comptes privés d'Alice dans aucune des trois | | non fait |
+
 ## Résultat de la réception
 
 À remplir par le porteur une fois les essais faits.
 
-- Essais faits : ___ sur 41 ; impossibles : ___ (lesquels) ; non faits : ___.
+- Essais faits : ___ sur 44 ; impossibles : ___ (lesquels) ; non faits : ___.
 - Constats bloquants (perte d'information ou de fonctionnalité), en particulier en G : ______
 - Décision du porteur : ☐ refonte reçue ☐ refonte reçue avec réserves (lesquelles) ☐ refonte non reçue —
   date ______

@@ -254,7 +254,7 @@
                     @error('form.'.$field) <p class="error" role="alert">{{ $message }}</p> @enderror
                 @endforeach
                 <p class="hint">
-                    Un compte bancaire ou d'épargne suivi dans <a href="{{ route('accounts') }}">Comptes</a> fait déjà partie du patrimoine, par son solde : ne le saisissez pas ici, il serait compté deux fois.
+                    Un compte bancaire ou d'épargne suivi dans <a href="{{ route('accounts') }}">Gestion des comptes</a> fait déjà partie du patrimoine, par son solde : ne le saisissez pas ici, il serait compté deux fois.
                     De même, un crédit suivi dans <a href="{{ route('loans') }}">Crédits</a> y figure déjà en dette.
                     L'appartenance — privé ou commun au foyer — se choisit à la création et ne change plus. Avant le début de son suivi, un actif n'est pas compté.
                 </p>
@@ -495,7 +495,7 @@
     <section class="card">
         <h2>Épargne</h2>
         @if ($savings['accounts'] === [])
-            <p class="hint">Aucun compte d'épargne dans ce périmètre. Un compte d'épargne se crée dans <a href="{{ route('accounts') }}">Comptes</a>.</p>
+            <p class="hint">Aucun compte d'épargne dans ce périmètre. Un compte d'épargne se crée dans <a href="{{ route('accounts') }}">Gestion des comptes</a>.</p>
         @else
             <p class="hint">
                 Les comptes d'épargne de ce périmètre, déjà comptés plus haut dans la classe « Épargne » : rien n'est ajouté ici.

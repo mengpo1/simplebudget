@@ -31,7 +31,7 @@ use Livewire\Component;
  * that is not visible answers "not found", whatever its identifier.
  */
 #[Layout('components.layout')]
-#[Title('Comptes')]
+#[Title('Gestion des comptes')]
 class Accounts extends Component
 {
     use ParsesAmounts;

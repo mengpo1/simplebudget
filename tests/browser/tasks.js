@@ -310,9 +310,9 @@ const tasks = {
   // 11. Attach a health refund to its expense, as the application proposes.
   async t11(a) {
     await a.nav('Santé');
-    const button = a.main().getByRole('button', { name: /^Rattacher/ }).first();
+    const button = a.main().getByRole('button', { name: /^Associer .* à cette dépense$/ }).first();
     await a.read(button.locator('xpath=ancestor::*[self::li or self::tr or self::article][1]'), 'le remboursement et sa proposition');
-    await a.click(button, '« Rattacher »');
+    await a.click(button, '« Associer … à cette dépense »');
     a.note(await a.status());
   },
   // 11b. From the line of the expense, with no proposal.
@@ -325,12 +325,12 @@ const tasks = {
     const form = a.main().locator('form').filter({ has: a.page.locator('#health-refund') });
     a.note('choix offerts : ' + (await form.locator('#health-refund option').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).join(' / ').slice(0, 300));
     await a.choose(form.locator('#health-refund'), { index: 1 }, 'remboursement');
-    await a.click(form.getByRole('button', { name: 'Rattacher' }), '« Rattacher »');
+    await a.click(form.getByRole('button', { name: 'Associer à la dépense' }), '« Associer à la dépense »');
     a.note(await a.status());
   },
   // 12. Go from one account to another and read the balance of each.
   async t12(a) {
-    await a.nav('Comptes');
+    await a.nav('Gestion des comptes');
     const rows = a.main().locator('tbody tr, li.account').filter({ hasText: /€/ });
     const n = await rows.count();
     for (let i = 0; i < n; i++) a.note(await a.read(rows.nth(i), `compte ${i + 1}`));

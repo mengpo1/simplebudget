@@ -102,7 +102,7 @@ class WealthPagesTest extends WealthCase
 
         $this->get('/patrimoine')->assertOk()
             ->assertSee('<a href="'.route('wealth').'" aria-current="page"', false)
-            ->assertSeeInOrder(['Crédits</a>', 'Patrimoine</a>', 'Comptes</a>'], false)
+            ->assertSeeInOrder(['Crédits</a>', 'Patrimoine</a>', 'Gestion des comptes</a>'], false)
             ->assertSeeInOrder(['<h1>Patrimoine</h1>', 'Patrimoine au 15/06/2026', $this->euros('272 906,79'), $this->euros('11 096,60'), $this->euros('261 810,19')], false);
 
         // Everything Alice sees, the perimeter shown unless another is asked for: 2 131,79 + 5 175,00 + 10 600,00 + 255 000,00
@@ -301,7 +301,7 @@ class WealthPagesTest extends WealthCase
         // Entered: nothing is asked but a name, what it is, whose it is and since when — and the page says what is in the wealth already.
         $page = $this->page($this->alice)->assertDontSee('Nouvel actif')->call('startCreating')
             ->assertSeeInOrder(['Nouvel actif', 'Privé : vous seul le voyez', 'Commun au foyer : chaque membre le voit et peut le modifier',
-                "Un compte bancaire ou d'épargne suivi dans", 'Comptes</a>', 'fait déjà partie du patrimoine, par son solde : ne le saisissez pas ici, il serait compté deux fois.', 'Suivre cet actif'], false)
+                "Un compte bancaire ou d'épargne suivi dans", 'Gestion des comptes</a>', 'fait déjà partie du patrimoine, par son solde : ne le saisissez pas ici, il serait compté deux fois.', 'Suivre cet actif'], false)
             ->assertSet('form.sharing', 'private')
             ->set(['form.name' => '  Assurance-vie exemple ', 'form.type' => 'life_insurance', 'form.followed_from' => '2026-02-01'])->call('save')->assertHasNoErrors();
         $asset = Asset::query()->where('name', 'Assurance-vie exemple')->sole();

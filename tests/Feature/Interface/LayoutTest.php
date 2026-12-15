@@ -113,7 +113,7 @@ class LayoutTest extends TestCase
             'health' => ['/sante', 'Santé et remboursements', 'Santé et remboursements', 'Santé'],
             'loans' => ['/credits', 'Crédits', 'Crédits', 'Crédits'],
             'wealth' => ['/patrimoine', 'Patrimoine', 'Patrimoine', 'Patrimoine'],
-            'accounts' => ['/comptes', 'Comptes', 'Comptes', 'Comptes'],
+            'accounts' => ['/comptes', 'Gestion des comptes', 'Gestion des comptes', 'Gestion des comptes'],
             'categories' => ['/categories', 'Catégories', 'Catégories', 'Catégories'],
             'household' => ['/foyer', 'Foyer', 'Foyer', 'Foyer'],
             'alerts' => ['/alertes', 'Alertes', 'Alertes', 'Alertes : aucune à traiter'],
@@ -170,7 +170,7 @@ class LayoutTest extends TestCase
         );
         $this->assertSame('Organisation', $this->said($this->one($page, '//*[@id="nav-organisation"]')));
         $this->assertSame(
-            [['Comptes', '/comptes'], ['Catégories', '/categories'], ['Foyer', '/foyer']],
+            [['Gestion des comptes', '/comptes'], ['Catégories', '/categories'], ['Foyer', '/foyer']],
             $this->links($page, self::MENU.'/ul[@aria-labelledby="nav-organisation"]//a'),
         );
         // The eleven entries and no other link: « Virements » is no entry (DESIGN.md §2). Its page keeps its address
