@@ -510,6 +510,8 @@ button.chip:hover::before { background: #D5E0F7; }
   .under-720 { display: none !important; }
   table.summary th { width: 30%; }
   table.ranked td:first-child, table.plain td:first-child { min-width: 12rem; }
+  /* A date opening the row needs no such room: the room goes to the columns that end the row, its actions among them. */
+  .compact td.nowrap:first-child { min-width: 0; }
   tr.sub td:first-child { padding-left: var(--s6); }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -653,10 +655,34 @@ div.notice.dash-gaps ul { margin: 2px 0 0; }
 .tiles.five .hint { font-size: var(--fs-xs); line-height: 1.4; }
 .tiles.five .hint + .hint { margin-top: 2px; }
 .tile .label { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s1); }
-.help { position: relative; flex: none; }
-.help > summary { display: grid; place-items: center; width: 24px; height: 24px; min-height: 0; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--muted); font-size: var(--fs-xs); font-weight: 600; list-style: none; }
-.help > summary::-webkit-details-marker { display: none; }
-.help > p { position: absolute; z-index: 5; right: 0; width: min(18rem, 80vw); margin: var(--s1) 0 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r1); background: var(--surface); box-shadow: var(--shadow); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 400; }
+/* An explanation behind an « ⓘ » (components/info.blade.php; UX-08 reception, REC-004): one icon for every page.
+   The popover lies above the page, so no frame cuts it nor makes the page wider; where the browser anchors it,
+   it opens under its button, else in the middle of the screen. 24 px to the mouse, 32 px to the finger. */
+.info { display: inline-flex; flex: none; vertical-align: middle; }
+.info-btn { -webkit-tap-highlight-color: transparent; display: inline-grid; place-items: center; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
+.info-btn:hover, .info-btn:focus-visible { background: var(--primary-soft); color: var(--primary); }
+.info-btn svg { width: 16px; height: 16px; }
+@media (max-width: 1023px) {
+  .info-btn { width: 32px; height: 32px; margin: -4px; }
+}
+.info-pop { max-width: min(22rem, calc(100vw - 32px)); margin: auto; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r1); background: var(--surface); box-shadow: var(--shadow); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.5; text-align: left; white-space: normal; }
+@supports (position-area: block-end) {
+  .info-pop { inset: auto; margin: var(--s1); position-area: block-end span-inline-end; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline; }
+  /* On a phone, the width of the screen, under its button. */
+  @media (max-width: 719px) {
+    .info-pop { max-width: none; margin: var(--s1) var(--s4); position-area: block-end span-all; justify-self: stretch; position-try-fallbacks: flip-block; }
+  }
+}
+/* A title or a field's label and its « ⓘ » side by side, spaced as the title or the label alone. */
+.with-info { display: flex; align-items: center; gap: var(--s1); margin: var(--s3) 0 var(--s1); }
+.with-info > :is(label, h1, h2, h3) { margin: 0; }
+.with-info:has(> h1) { margin: 0 0 var(--s4); }
+.with-info:has(> h2) { margin: var(--s5) 0 var(--s3); }
+.with-info:has(> h3) { margin: var(--s4) 0 var(--s2); }
+.card > .with-info:first-child { margin-top: 0; }
+/* Dissociating a refund (UX-08 reception, REC-005): a button of its own, not a link lost among the others. */
+button.unlink { margin: var(--s1) 0 0; padding: 0 12px; color: var(--negative); white-space: nowrap; }
+button.unlink:hover { color: #991B1B; }
 .dash-compare { margin: 0 0 var(--s3); }
 .dash-pair { display: grid; grid-template-columns: minmax(16rem, 1fr) minmax(0, 2fr); gap: var(--s3); align-items: start; }
 .dash-pair > .card { margin: 0; min-width: 0; }
@@ -680,7 +706,6 @@ svg.chart.paired .col.earlier.soft { fill: var(--series-soft); }
   .tiles.five .tile, .tiles.five .tile:nth-child(-n+2) { grid-column: span 1; }
   .tiles.five .tile:last-child { grid-column: 1 / -1; }
   .tiles.five .tile .value { font-size: var(--fs-lg); }
-  .help > summary { width: 32px; height: 32px; margin: -4px -6px -4px 0; }
   .todo-list a { min-height: 44px; }
   /* Twelve months on a phone: the narrower padding gives each month about 24 px to touch on a 390 px screen,
      a little less on narrower ones — the table under the chart has the same links. */
@@ -765,6 +790,8 @@ svg.chart.paired .col.earlier.soft { fill: var(--series-soft); }
 .compact button.decide { margin: var(--s1) 0 0; }
 .compact > tbody > tr.open > td { background: var(--primary-soft); }
 .compact > tbody > tr.open > td > .card { margin: 0; }
+/* Reached from the notice of an association (REC-005): it comes below the notice that stays at the top of the window. */
+.compact > tbody > tr#detail { scroll-margin-top: 40vh; }
 /* What waits on a screen, one line each: what it is, and the button that leads to it. */
 .waits { margin: 0; padding: 0; list-style: none; }
 .waits > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); padding: var(--s2) 0; border-top: 1px solid var(--line); }

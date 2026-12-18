@@ -115,7 +115,10 @@
         @php($heads = [Str::ucfirst($first->label()).($gapsFirst === [] ? '' : ' (incomplète)'), Str::ucfirst($second->label()).($gapsSecond === [] ? '' : ' (incomplète)')])
 
         <section class="card">
-            <h2>Totaux</h2>
+            <div class="with-info">
+                <h2>Totaux</h2>
+                <x-info label="Totaux">Les dépenses et les sorties de fonds sont données en montants dépensés, remboursements déduits. Écart : période étudiée moins période de référence. La variation n'est pas calculée quand la référence vaut zéro, ni quand l'écart est trop grand pour être calculé exactement. Les virements entre vos comptes ne sont ni revenus ni dépenses ; les ajustements restent à part.</x-info>
+            </div>
             <x-table class="plain" label="Totaux des deux périodes">
                 <thead>
                     <tr><th><span class="sr">Total</span></th><th class="amount">{{ $heads[0] }}</th><th class="amount">{{ $heads[1] }}</th><th class="amount">Écart</th><th class="amount">Variation</th></tr>
@@ -135,7 +138,6 @@
             @if ($beyond(array_map(fn (array $row) => [$row[1], $row[2]], $totals)))
                 <p class="hint">{{ $unknownGap }}</p>
             @endif
-            <p class="hint">Les dépenses et les sorties de fonds sont données en montants dépensés, remboursements déduits. Écart : période étudiée moins période de référence. La variation n'est pas calculée quand la référence vaut zéro, ni quand l'écart est trop grand pour être calculé exactement. Les virements entre vos comptes ne sont ni revenus ni dépenses ; les ajustements restent à part.</p>
         </section>
 
         @foreach ([['Dépenses par catégorie', $expenses, 'expense'], ['Revenus par catégorie', $income, 'income']] as [$title, $rows, $type])

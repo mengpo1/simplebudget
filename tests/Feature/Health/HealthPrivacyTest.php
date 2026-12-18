@@ -97,6 +97,29 @@ class HealthPrivacyTest extends HealthCase
         $this->assertSame([null, HealthPayer::HealthInsurance, [10000, 7000, 3000, 0, 'partial']], [$this->hidden->refresh()->undone_at, HealthFollowup::query()->findOrFail($this->private->id)->payer, $this->read($this->expense)]);
     }
 
+    public function test_the_notice_of_a_dissociation_names_only_what_its_reader_sees(): void
+    {
+        // Bob cannot reach Alice's relation: no notice, no link, nothing of her refund (label, category, account).
+        $this->page($this->bob)->call('undo', $this->hidden->id)->assertNotFound();
+        // Alice undoes it: the notice names the category of her refund and leads to it, on her account.
+        $this->private->categorise($this->category('health.care'));
+        $this->page($this->alice)->call('undo', $this->hidden->id)->assertHasNoErrors()
+            ->assertSee('le remboursement reste classé en « Santé ›')
+            ->assertSeeHtml('/transactions?compte='.$this->courant->id.'&amp;libelle=CPAM%20DU%20RHONE')
+            ->assertSet('noticeMore', 'Changer sa catégorie dans les opérations');
+        // A relation of two joint lines, undone by Bob: what he reads is what he sees, and nothing of Alice's own account.
+        $jointRefund = $this->line($this->joint, '2026-05-21', 2000, self::MUTUAL, 'health.care');
+        $shared = Reimbursement::attach($this->expense, $jointRefund, 2000);
+        $this->page($this->bob)->call('undo', $shared->id)->assertHasNoErrors()
+            ->assertSeeHtml('/transactions?compte='.$this->joint->id.'&amp;')
+            ->assertDontSeeHtml('compte='.$this->courant->id)->assertDontSee(self::CPAM)->assertDontSee('Courant Alice');
+        // A refund deleted since: the notice says it is dissociated, and leads nowhere.
+        $gone = $this->line($this->joint, '2026-05-22', 1000, self::MUTUAL, 'health.care');
+        $relation = Reimbursement::attach($this->expense, $gone, 1000);
+        $gone->delete();
+        $this->page($this->alice)->call('undo', $relation->id)->assertHasNoErrors()->assertSee('Remboursement dissocié')->assertSet('noticeHref', null);
+    }
+
     public function test_the_other_member_acts_on_the_joint_expense_as_if_nothing_were_set_against_it(): void
     {
         $privateBefore = $this->stored($this->private);

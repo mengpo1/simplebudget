@@ -305,3 +305,36 @@ faut observer et une case « fait / pas fait » par essai, est dans `docs/DESIGN
 
 La fiche unique de réception, qui remplace ce résumé pour les essais, est `design/ux-08-reception.md`. La
 refonte n'est pas déclarée définitivement validée avant ces essais.
+
+## Complément de réception (2026-12-18) — choix soumis (R1 à R3)
+
+Demandé par le porteur (REC-002, REC-004, REC-005) et réalisé en autonomie, comme il l'a autorisé ; aucun de
+ces choix ne touche une règle financière, une décision validée ni la sécurité. Ils sont regroupés ici pour être
+confirmés ou changés d'un mot. Mesures et détails : `DESIGN.md` §10.8, « Complément de réception ».
+
+### R1 — Ce qui passe derrière un ⓘ, et ce qui reste écrit
+
+- **A (réalisé, recommandé)** : derrière un ⓘ, les seules explications (introductions de page, définitions
+  d'indicateurs et de colonnes, aide d'un champ) ; restent écrits les montants, états, avertissements et
+  alertes, l'incomplet et l'estimé, ce qu'une action va changer (R-18, R-19), les consignes pour agir, la
+  sécurité et les états vides (règle au `DESIGN.md` §5.2). Douze ⓘ hors accueil et Santé.
+- B : en plus, passer derrière un ⓘ des textes laissés visibles faute de certitude — avis R-18 des opérations
+  et de la file, carte « Hausses de prix récentes » (formulations de UX07-C01), aide de l'import et de
+  l'échéancier de crédit. Pages plus courtes, mais des avertissements validés deviendraient invisibles sans clic.
+- C : revenir aux textes visibles hors Santé (REC-004 réduit au seul composant).
+
+### R2 — Les définitions « ? » de l'accueil deviennent des ⓘ
+
+- **A (réalisé, recommandé)** : un seul composant et un seul pictogramme pour toute l'application ; le texte
+  des cinq définitions est inchangé, il s'ouvre dans une bulle au lieu d'un repli.
+- B : garder le « ? » de l'accueil (deux signes pour la même fonction).
+
+### R3 — Associer une dépense hors de la période affichée
+
+Une proposition peut associer un remboursement à une dépense d'une autre période (jusqu'à 180 jours avant
+lui), par exemple une dépense de décembre remboursée en janvier, vue depuis l'année en cours.
+
+- **A (réalisé, recommandé)** : la période affichée ne change pas ; le lien du message affiche le jour de la
+  dépense (période personnalisée d'un jour), la dépense ouverte avec sa dissociation.
+- B : passer la page entière sur la période de la dépense après l'association (les indicateurs changent
+  sous les yeux de la personne).

@@ -2,15 +2,16 @@
 @use('App\Livewire\Recurrences')
 
 <div>
-    <h1>Charges et abonnements</h1>
+    <div class="with-info">
+        <h1>Charges et abonnements</h1>
+        <x-info label="Charges et abonnements">
+            Une dépense récurrente revient à une fréquence identifiable. Vous dites ce qu'elle est : une <strong>charge fixe</strong> — ses paiements
+            comptent alors dans le reste à vivre —, un <strong>abonnement</strong>, les deux, ou une simple récurrence. Rien n'est jamais prévu ni écrit
+            dans le registre : seuls les paiements réellement effectués comptent.
+        </x-info>
+    </div>
 
     <x-result :message="$notice" :error="$errors->first('recurrences')" />
-
-    <p class="hint">
-        Une dépense récurrente revient à une fréquence identifiable. Vous dites ce qu'elle est : une <strong>charge fixe</strong> — ses paiements
-        comptent alors dans le reste à vivre —, un <strong>abonnement</strong>, les deux, ou une simple récurrence. Rien n'est jamais prévu ni écrit
-        dans le registre : seuls les paiements réellement effectués comptent.
-    </p>
 
     @if ($toFollow)
         <section class="card" wire:key="follow-{{ $toFollow->id }}">

@@ -4,7 +4,7 @@ Fiche unique des essais manuels qui conditionnent la réception définitive de l
 les arbitrages Q1 à Q11 (2026-12-14) n'est pas recevoir la refonte : elle est reçue, ou non, par le porteur
 une fois ces essais faits et leurs constats examinés.
 
-**État au 2026-12-15 : aucun essai de cette fiche n'est consigné comme fait.** Les premiers constats du porteur (REC-001 à REC-003, 2026-12-15) sont corrigés et ajoutés en section I. Chaque case reste « non fait » jusqu'à
+**État au 2026-12-18 : aucun essai de cette fiche n'est consigné comme fait par la personne qui le fait** ; REC-001 et REC-003 (I1, I3) sont consignées validées par le porteur sur sa déclaration du 2026-12-18. Les premiers constats du porteur (REC-001 à REC-003, 2026-12-15) sont corrigés et ajoutés en section I, ceux du complément de réception (REC-002, REC-004, REC-005, 2026-12-18) en section J. Chaque case reste « non fait » jusqu'à
 l'exécution effective de l'essai, par la personne qui le fait, avec la date et le matériel. Une case n'est
 jamais cochée d'avance, ni d'après un essai automatique : les scripts de `tests/browser` mesurent Chromium, pas
 Safari, Firefox, un appareil réel ni un lecteur d'écran.
@@ -181,15 +181,29 @@ Matériel : ______ · navigateur ______ · date ______ · personne ______
 
 | N° | Parcours exact | Attendu | Observations | Statut |
 |---|---|---|---|---|
-| I1 | REC-001 — Analyses, en largeur ordinateur, puis tablette, puis téléphone ; passer de « Mois » à « Année » et revenir ; choisir l'autre référence ; « À date égale » puis « Périodes entières » | « Mois » et « Année » à côté de la période ; « Comparer … à » et « Période en cours » regroupés dans un même cadre, alignés ; le choix en cours encadré et en gras ; sur téléphone, chaque groupe sur sa ligne, sans débordement ; un geste par choix, comme avant ; mêmes chiffres | | non fait |
-| I2 | REC-002 — Santé : lire le bloc « Remboursements à associer » ; « Associer … à cette dépense » d'une proposition ; sur une dépense, « Remboursements », « Remboursement à associer », « Montant associé », « Associer à la dépense » ; puis « Dissocier le remboursement » | vocabulaire compris sans explication ; colonnes « Montant restant à associer » et « Montant associé » ; confirmation « Dissocier le remboursement ? » ; message « Remboursement dissocié : … » ; une dépense dont le remboursement ne compte plus dit « remboursement(s) non pris en compte » ; la page Gestion des comptes garde « Rapprocher » (rapprochement bancaire) | | non fait |
-| I3 | REC-003 — Menu latéral : « Organisation », « Gestion des comptes » ; sous le menu, « Accès rapide aux comptes » ; Accueil, « Soldes de mes comptes » ; sur téléphone, « Plus », « Gestion des comptes » | aucune hésitation entre les trois rubriques ; chaque nom de compte mène à ses opérations ; Bob ne voit les comptes privés d'Alice dans aucune des trois | | non fait |
+| I1 | REC-001 — Analyses, en largeur ordinateur, puis tablette, puis téléphone ; passer de « Mois » à « Année » et revenir ; choisir l'autre référence ; « À date égale » puis « Périodes entières » | « Mois » et « Année » à côté de la période ; « Comparer … à » et « Période en cours » regroupés dans un même cadre, alignés ; le choix en cours encadré et en gras ; sur téléphone, chaque groupe sur sa ligne, sans débordement ; un geste par choix, comme avant ; mêmes chiffres | validée par le porteur (message du 2026-12-18) ; matériel et date de l'essai non précisés | validé par le porteur |
+| I2 | REC-002 — Santé : lire le bloc « Remboursements à associer » ; « Associer … à cette dépense » d'une proposition ; sur une dépense, « Remboursements », « Remboursement à associer », « Montant associé », « Associer à la dépense » ; puis « Dissocier le remboursement » | vocabulaire compris sans explication ; colonnes « Montant restant à associer » et « Montant associé » ; confirmation « Dissocier le remboursement ? » ; message « Remboursement dissocié : … » ; une dépense dont le remboursement ne compte plus dit « remboursement(s) non pris en compte » ; la page Gestion des comptes garde « Rapprocher » (rapprochement bancaire) | remplacé par J1 et J2 (complément du 2026-12-18 : « Remboursements » s'appelle désormais « Associer un remboursement » ou « Associer ou dissocier ») | non fait |
+| I3 | REC-003 — Menu latéral : « Organisation », « Gestion des comptes » ; sous le menu, « Accès rapide aux comptes » ; Accueil, « Soldes de mes comptes » ; sur téléphone, « Plus », « Gestion des comptes » | aucune hésitation entre les trois rubriques ; chaque nom de compte mène à ses opérations ; Bob ne voit les comptes privés d'Alice dans aucune des trois | validée par le porteur (message du 2026-12-18) ; matériel et date de l'essai non précisés | validé par le porteur |
+
+## J. Complément de réception (2026-12-18)
+
+Demandé par le porteur (REC-002, REC-004, REC-005), fait dans la même PR. À revoir de préférence dans Safari sur
+Mac, sur un vrai téléphone, puis avec VoiceOver.
+
+Matériel : ______ · navigateur ______ · date ______ · personne ______
+
+| N° | Parcours exact | Attendu | Observations | Statut |
+|---|---|---|---|---|
+| J1 | REC-002 — Santé, ordinateur puis téléphone : lire la page sans rien ouvrir ; puis ouvrir chaque ⓘ (titre « Remboursements à associer », cinq indicateurs, « Dépenses de santé », et dans une dépense ouverte « Montant associé » et « Remboursement encore attendu ») | sans rien ouvrir : tous les montants, le nombre de dépenses, les pastilles d'état, les propositions, « à vérifier », « non pris en compte » et les associations à dissocier sont lisibles ; chaque ⓘ ouvre une bulle lisible, entière, sans débordement de la page, refermée par un clic ailleurs | | non fait |
+| J2 | REC-005 — Santé : « Associer … à cette dépense » sur une proposition ; puis « Voir la dépense, et dissocier si besoin » dans le message ; « Dissocier le remboursement », lire la confirmation, confirmer, lire le message ; enfin rouvrir plus tard la même dépense par « Associer ou dissocier » | la dépense est ouverte après l'association ; le lien mène au détail, visible sous le message ; le bouton de dissociation se voit sans le chercher ; confirmation et message disent que ce n'est pas une annulation et que la catégorie reste ; le lien du message mène à l'opération du remboursement ; la ligne « dissocié le … » reste dans le détail | | non fait |
+| J3 | REC-004 — Accueil, Alertes, Catégories, Charges et abonnements, Virements, Foyer, Crédits, Patrimoine, Analyses (« Totaux ») : ouvrir chaque ⓘ à la souris, au toucher, puis au clavier (Tab jusqu'au ⓘ, Entrée, Échap) | une bulle par ⓘ, sous son bouton ou au milieu de l'écran, jamais coupée ; Échap la referme et le focus reste sur le bouton ; les avertissements (estimation des crédits, valeurs inconnues du patrimoine, répartition du foyer) restent écrits sans rien ouvrir | | non fait |
+| J4 | REC-004 — VoiceOver (Safari) ou NVDA (Firefox) : atteindre un ⓘ, l'ouvrir, lire la bulle, la refermer | le bouton est annoncé « Explication : … » avec son état (réduit, développé) ; la bulle ouverte est lue après lui ; rien n'est lu deux fois | | non fait |
 
 ## Résultat de la réception
 
 À remplir par le porteur une fois les essais faits.
 
-- Essais faits : ___ sur 44 ; impossibles : ___ (lesquels) ; non faits : ___.
+- Essais faits : ___ sur 48 (dont I1 et I3 validés par le porteur le 2026-12-18) ; impossibles : ___ (lesquels) ; non faits : ___.
 - Constats bloquants (perte d'information ou de fonctionnalité), en particulier en G : ______
 - Décision du porteur : ☐ refonte reçue ☐ refonte reçue avec réserves (lesquelles) ☐ refonte non reçue —
   date ______

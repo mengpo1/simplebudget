@@ -13,6 +13,7 @@ use App\Models\Transaction;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 
 /**
@@ -54,7 +55,9 @@ class HealthPagesTest extends HealthCase
             ->assertSeeInOrder(['Dépenses de santé payées', $this->euros('145,00'), 'Remboursements reçus', $this->euros('0,00'), 'Reste à charge actuel', $this->euros('145,00'), 'Remboursements attendus', $this->euros('0,00'), 'Suivis terminés', '0'])
             ->assertSeeInOrder(['10/04/2026', self::PHARMACY, 'Santé › Pharmacie', 'Courant Alice', $this->euros('45,00'), 'non remboursée', '03/03/2026', self::DOCTOR, $this->euros('100,00'), 'non remboursée'])
             ->assertSeeInOrder(['Remboursements à associer', '17/03/2026', self::CPAM, 'sans doute : Assurance maladie', $this->euros('70,00'), $this->euros('70,00'), '« '.self::DOCTOR.' » du 03/03/2026', 'reste à charge '.$this->euros('100,00'), 'seule dépense compatible', 'Associer '.$this->euros('70,00')])
-            ->assertSee('ni une recette, ni une certitude')->assertSee('les dates ne sont pas modifiées')
+            // What the expected refunds are not stays written under their amount; how attaching works is behind the « ⓘ ».
+            ->assertSeeInOrder(['Remboursements attendus', $this->euros('0,00'), 'Noté par vous : ni une recette, ni une certitude.'])
+            ->assertSeeHtmlInOrder(['Remboursements à associer', 'class="info-pop"', 'ni leurs dates ni leurs montants ne changent'])
             ->assertSeeHtml('/transactions?compte='.$this->courant->id.'&amp;libelle=DOCTEUR%20MARTIN&amp;du=2026-03-03&amp;au=2026-03-03');
         // A proposal is worked out when the page is shown: nothing was stored, nothing applied.
         $this->assertSame([0, 0], [DB::table('reimbursements')->count(), DB::table('health_followups')->count()]);
@@ -69,6 +72,8 @@ class HealthPagesTest extends HealthCase
             ->set('form.amount', '50,00')->call('attachChosen')->assertHasNoErrors()
             ->assertSee($this->euros('50,00').' de « '.self::CPAM.' » associés à « '.self::DOCTOR.' ». Aucune opération n’est créée, et chacune garde son montant et sa date. Cette association vaut choix de catégorie fait à la main, gardé dans l’historique des opérations concernées.')
             ->assertDontSee('ni modifiée')->assertDontSee('ont suivi')
+            // The expense stays open, its « Dissocier » in sight, and the notice leads there (REC-005).
+            ->assertSet('openId', $doctor->id)->assertSeeHtml('<a href="#detail">Voir la dépense, et dissocier si besoin</a>')->assertSeeHtml('id="detail"')
             ->assertSet('form.refund', '')->assertSet('form.amount', '')
             ->assertSeeInOrder(['03/03/2026', self::DOCTOR, $this->euros('100,00'), $this->euros('50,00'), $this->euros('50,00'), 'partiellement remboursée'])
             ->assertSeeInOrder(['Remboursements de «', '17/03/2026 — '.self::CPAM, 'reçu '.$this->euros('70,00'), $this->euros('50,00'), 'Alice Martin', '15/06/2026', 'pris en compte', 'Dissocier le remboursement'])
@@ -102,7 +107,7 @@ class HealthPagesTest extends HealthCase
             ->assertSeeInOrder(['03/03/2026', self::DOCTOR, $this->euros('100,00'), $this->euros('70,00'), $this->euros('40,00'), $this->euros('30,00')]);
         // The follow-up of the pharmacy ends with its 45,00 left: nothing is expected for it; that is what it cost.
         $page->call('close', $pharmacy->id)->assertSee('Suivi terminé : plus rien n’est attendu pour cette dépense.')
-            ->assertSeeInOrder(['Suivis terminés', '1', 'Reste à charge définitif de ces dépenses : '.$this->euros('45,00')])
+            ->assertSeeInOrder(['Suivis terminés', '1', 'Reste à charge définitif : '.$this->euros('45,00')])
             ->assertSeeInOrder([self::PHARMACY, 'suivi terminé', 'Rouvrir le suivi', self::DOCTOR, 'partiellement remboursée', 'Terminer le suivi']);
         $this->assertSame([$this->alice->id, 4000], [HealthFollowup::query()->findOrFail($pharmacy->id)->closed_by, HealthFollowup::query()->findOrFail($doctor->id)->expected_cents]);
         $page->call('reopen', $pharmacy->id)->assertSee('Suivi rouvert.')->assertSeeInOrder(['Suivis terminés', '0']);
@@ -111,7 +116,9 @@ class HealthPagesTest extends HealthCase
 
         // Undone from the detail: the doctor is not refunded any more, the refund waits again — and nothing was erased.
         $page->call('undo', $this->relation($doctor, $refund)->id)->assertHasNoErrors()
-            ->assertSee('Remboursement dissocié : '.$this->euros('70,00').' sont de nouveau disponibles')
+            // Not said as an undoing of everything: the category chosen when attaching stays, and where to change it is one link away.
+            ->assertSee('Remboursement dissocié : '.$this->euros('70,00').' redeviennent à associer. Ce n’est pas une annulation : les deux opérations gardent leur montant, leur date et leur catégorie (le remboursement reste classé en « Santé ›')
+            ->assertSeeHtml('/transactions?compte='.$this->courant->id.'&amp;libelle=CPAM%20DU%20RHONE&amp;du=2026-03-17&amp;au=2026-03-17">Changer sa catégorie dans les opérations</a>')
             ->assertSeeInOrder(['03/03/2026', self::DOCTOR, $this->euros('100,00'), $this->euros('0,00'), $this->euros('100,00'), 'non remboursée'])
             ->assertSeeInOrder(['Remboursements à associer', self::CPAM, $this->euros('70,00'), $this->euros('70,00')]);
         $this->assertSame([2, 0, 3], [DB::table('reimbursements')->count(), DB::table('reimbursements')->whereNull('undone_at')->count(), DB::table('transactions')->count()]);
@@ -356,6 +363,35 @@ class HealthPagesTest extends HealthCase
         $this->assertSame([self::CPAM], array_map(fn (array $choice) => $choice['line']->label, Coverage::attachable($private)));
     }
 
+    public function test_after_attaching_the_expense_and_its_dissociation_are_one_click_away(): void
+    {
+        // December's expense, refunded in January: from the year 2026, the expense is not on the page.
+        $december = $this->line($this->courant, '2025-12-20', -4000, self::DOCTOR);
+        $january = $this->received('2026-01-08', 4000);
+        $page = $this->page($this->alice)->assertDontSee('Remboursements de «')
+            ->call('attach', $december->id, $january->id, '40,00')->assertHasNoErrors()
+            ->assertSet('openId', $december->id)
+            // The link shows that day, the expense open, with its « Dissocier »; the period of the page is left as it was.
+            ->assertSeeHtml('<a href="'.e(route('health', ['periode' => 'custom', 'du' => '2025-12-20', 'au' => '2025-12-20', 'detail' => $december->id])).'#detail">Voir la dépense, et dissocier si besoin</a>')
+            ->assertSet('period', 'this-year');
+        $this->page($this->alice, ['periode' => 'custom', 'du' => '2025-12-20', 'au' => '2025-12-20', 'detail' => $december->id])
+            ->assertSeeInOrder(['Remboursements de « '.self::DOCTOR.' »', self::CPAM, $this->euros('40,00'), 'pris en compte', 'Dissocier le remboursement'])
+            ->assertSeeHtml('wire:confirm="Dissocier ce remboursement de la dépense ? Le montant associé redevient à associer. Ce n\'est pas une annulation : les deux opérations gardent leur montant, leur date et leur catégorie."');
+
+        // Within the period, the expense opens on the page itself; a refusal opens nothing and leads nowhere.
+        $march = $this->line($this->courant, '2026-03-03', -1000, self::PHARMACY);
+        $refund = $this->received('2026-03-17', 1500, 'VIR SEPA MUTUELLE');
+        $page->call('attach', $march->id, $refund->id, '20,00')->assertHasErrors('health')->assertSet('openId', $december->id)
+            ->assertSet('noticeHref', null)->assertDontSee('Voir la dépense, et dissocier si besoin');
+        $page->call('attach', $march->id, $refund->id, '10,00')->assertHasNoErrors()->assertSet('openId', $march->id)
+            ->assertSeeHtml('<a href="#detail">Voir la dépense, et dissocier si besoin</a>')
+            ->assertSeeInOrder(['Remboursements de « '.self::PHARMACY.' »', 'VIR SEPA MUTUELLE', $this->euros('10,00'), 'Dissocier le remboursement']);
+        // The expense with a refund set against it says where to dissociate it; the others, where to attach one.
+        $this->line($this->courant, '2026-04-04', -900, self::PHARMACY);
+        $page->call('open', $march->id)->assertSeeHtml('>Associer ou dissocier</button>')->assertSeeHtml('>Associer un remboursement</button>');
+        $this->assertSame([4000, 1000], DB::table('reimbursements')->whereNull('undone_at')->orderBy('amount_cents', 'desc')->pluck('amount_cents')->all());
+    }
+
     public function test_what_a_browser_never_sends_is_answered_like_nothing(): void
     {
         $doctor = $this->line($this->courant, '2026-03-03', -10000, self::DOCTOR);
@@ -423,6 +459,10 @@ class HealthPagesTest extends HealthCase
             $this->page($this->alice)->set('openId', $doctor->id)->set($property, null)->assertNotFound();
         }
         $this->page($this->alice)->set('notice', null)->assertOk();
+        // Where the notice leads is written by the page alone: a browser that sends it is turned away.
+        foreach (['noticeHref' => 'javascript:alert(1)', 'noticeMore' => 'Cliquez ici'] as $property => $forged) {
+            $this->assertThrows(fn () => $this->page($this->alice)->set($property, $forged), CannotUpdateLockedPropertyException::class);
+        }
         config(['app.debug' => false]);
         foreach (['period', 'from', 'to', 'accounts', 'openId', 'notice'] as $property) {
             $this->page($this->alice)->set($property, ['x'])->assertStatus(419);

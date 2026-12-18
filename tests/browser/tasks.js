@@ -318,14 +318,40 @@ const tasks = {
   // 11b. From the line of the expense, with no proposal.
   async t11b(a) {
     await a.nav('Santé');
-    const row = a.main().locator('tr').filter({ hasText: /non remboursée/ }).filter({ has: a.page.getByRole('button', { name: 'Remboursements' }) }).first();
+    // « Remboursements » before the reception (REC-005), named after what it opens since.
+    const opens = /^(Remboursements|Associer un remboursement|Associer ou dissocier)$/;
+    const row = a.main().locator('tr').filter({ hasText: /non remboursée/ }).filter({ has: a.page.getByRole('button', { name: opens }) }).first();
     if (!(await row.count())) await a.click(a.main().getByRole('button', { name: /^Afficher les \d+ dépenses plus anciennes/ }), '« Afficher les dépenses plus anciennes »');
     a.note('dépense : ' + await a.read(row, 'la dépense non remboursée'));
-    await a.click(row.getByRole('button', { name: 'Remboursements' }), '« Remboursements »');
+    await a.click(row.getByRole('button', { name: opens }), '« Associer un remboursement »');
     const form = a.main().locator('form').filter({ has: a.page.locator('#health-refund') });
     a.note('choix offerts : ' + (await form.locator('#health-refund option').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).join(' / ').slice(0, 300));
     await a.choose(form.locator('#health-refund'), { index: 1 }, 'remboursement');
     await a.click(form.getByRole('button', { name: 'Associer à la dépense' }), '« Associer à la dépense »');
+    a.note(await a.status());
+  },
+  // 11c. Dissociate the refund just attached, as T11 attached it (UX-08 reception, REC-005): only the dissociation is counted.
+  async t11c(a) {
+    let expense = '';
+    await a.quiet(async () => {
+      await a.nav('Santé');
+      const button = a.main().getByRole('button', { name: /^Associer .* à cette dépense$/ }).first();
+      expense = (await button.locator('xpath=ancestor::td[1]').innerText()).match(/« (.+?) » du (\d\d\/\d\d\/\d{4})/).slice(1).join(' du ');
+      await a.click(button, '« Associer … à cette dépense »');
+    });
+    a.note('associée : ' + expense + ' — ' + await a.status());
+    const direct = a.main().locator('[role=status] a').filter({ hasText: /dissocier/ });
+    if (await direct.count()) {
+      await a.click(direct, '« Voir la dépense, et dissocier si besoin »');
+    } else {
+      // Before the reception: find the expense in the list, then open it.
+      const [label, day] = expense.split(' du ');
+      const row = () => a.main().locator('tr').filter({ hasText: label }).filter({ hasText: day }).filter({ has: a.page.getByRole('button', { name: /^(Remboursements|Associer ou dissocier)$/ }) }).first();
+      if (!(await row().count())) await a.click(a.main().getByRole('button', { name: /^Afficher les \d+ dépenses plus anciennes/ }), '« Afficher les dépenses plus anciennes »');
+      await a.click(row().getByRole('button', { name: /^(Remboursements|Associer ou dissocier)$/ }), '« Remboursements » de la dépense');
+    }
+    a.page.once('dialog', d => { a.note('confirmation : ' + d.message()); d.accept(); });
+    await a.click(a.main().locator('tr.open').getByRole('button', { name: 'Dissocier le remboursement' }).first(), '« Dissocier le remboursement » (et confirmer)');
     a.note(await a.status());
   },
   // 12. Go from one account to another and read the balance of each.

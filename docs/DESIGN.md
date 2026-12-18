@@ -292,6 +292,17 @@ ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
   chaque écart sa flèche et son signe.
 - **Messages** : le résultat d'une action s'affiche à proximité de l'endroit où l'on vient d'agir, visible
   sans défiler.
+- **Explications derrière ⓘ** *(réception de UX-08, REC-002 et REC-004)* : une explication longue — ce qu'un
+  chiffre, un écran ou un champ veut dire, comment il se calcule — s'ouvre par un bouton ⓘ placé après le
+  titre, le nom de l'indicateur ou le libellé du champ (`x-info`, un seul composant et un seul pictogramme
+  pour toute l'application). Restent toujours écrits sur la page : les montants, les états (pastilles), les
+  avertissements et les alertes, ce qui est incomplet, inconnu ou estimé, ce qu'une action va changer
+  (R-18, R-19), les consignes nécessaires pour agir (formats, limites d'un fichier), les informations de
+  sécurité et les états vides qui disent quoi faire. Le bouton est nommé « Explication : … » ; il s'ouvre au
+  clic, au toucher, par Entrée ou Espace, se ferme par Échap ou un clic ailleurs, sans script (attribut
+  `popover`, périmètre de compatibilité d'AD-032). Sa cible fait 24 px à partir de 1 024 px et 32 px en
+  dessous. **Écart déclaré** avec la règle des cibles ci-dessus (40 px, 44 px sous 1 024 px) : le ⓘ suit un
+  titre ou un libellé dont il garde la hauteur ; il reste au-dessus du seuil de 24 px du critère 2.5.8.
 - **Mouvement** : transitions de 120 ms sur les survols, rien d'autre, et rien du tout si le système demande
   un mouvement réduit.
 
@@ -2431,3 +2442,88 @@ ne change.
   devenu incapable d'échouer (apostrophe échappée), le parcours T12 du script, le cadre du choix en cours (une
   bordure, visible en contraste forcé, au lieu d'une ombre) et trois formulations. Fiche de réception : section I (trois essais,
   non faits) ; 44 essais au total.
+
+**REC-001 et REC-003 validées par le porteur** (message du 2026-12-18, « Complément de réception ») ; consigné
+dans la fiche de réception (I1, I3). REC-002 est reprise ci-dessous.
+
+**Complément de réception (2026-12-18, REC-002, REC-004, REC-005).** Demandé par le porteur ; réalisé en
+autonomie sur la même PR, toujours en brouillon. Aucune règle financière, aucun calcul, aucune lecture de
+données, aucune autorisation, aucune migration, aucune dépendance, aucun script applicatif ; harnais, hooks et
+CI inchangés. Une seule lecture s'ajoute, à travers la portée de visibilité : le message d'une dissociation
+nomme la catégorie du remboursement et mène à son opération ; une relation qu'un membre ne voit pas en entier
+lui reste introuvable (test négatif). Choix soumis : `design/ux-08-arbitrages.md`, « Complément de réception »
+(R1 à R3).
+
+- *Composant commun* `x-info` (`resources/views/components/info.blade.php`, règle au §5.2) : un bouton ⓘ qui
+  ouvre une bulle par l'attribut `popover` — le même mécanisme que le menu « Plus » (AD-032) —, placée sous
+  son bouton là où le navigateur sait l'ancrer (`position-area`), au milieu de l'écran sinon ; la bulle est
+  au-dessus de la page : aucun cadre ne la coupe et elle n'élargit jamais la page. Il remplace les définitions
+  « ? » des cinq indicateurs de l'accueil (`details.help`, retiré) et les quatre textes repliés
+  « Lesquels apparaissent ici », « Ce qui n'est pas calculé », « Comment il est calculé » et « Comment leur
+  valeur est suivie » (`details.more-text` ; les replis de tableaux du patrimoine restent). Vérifié dans
+  Chromium : ouverture au clic, au toucher et par Entrée, fermeture par Échap et par un clic ailleurs, bulle
+  ancrée sous son bouton, largeur de page inchangée à 1 440 et 390 px, aucune erreur. L'ancre est celle que le
+  navigateur établit entre une bulle et son bouton : la nommer demanderait un attribut `style`, que les pages
+  n'emploient pas (`CategoriesScreenTest`).
+- *REC-002, Santé* : l'introduction sous le titre, « Lesquels apparaissent ici », l'explication de chaque
+  indicateur, la note sur les cotisations de mutuelle, l'aide du montant proposé et celle de l'attendu passent
+  derrière un ⓘ. Restent visibles : chaque montant, le nombre de dépenses, les pastilles d'état,
+  « Dont … au-delà des dépenses : à vérifier » (désormais en rouge), le reste à charge définitif, les
+  propositions, « non classée — sera classée en Santé une fois associée », les associations à dissocier et
+  « remboursement(s) non pris en compte » ; dans le détail, « non pris en compte — dissocier pour libérer »
+  reste écrit, sa raison passe derrière un ⓘ ; sous l'attendu, « Noté par vous : ni une recette, ni une
+  certitude. » reste écrit (constat de la revue). Une colonne de dates qui ouvre un tableau compact ne réserve
+  plus 12 rem (Santé, échéancier des crédits, charges et abonnements) : le tableau des dépenses de Santé tient
+  dans son cadre à 1 440 px (1 155 px pour 1 062 avant, ce qui cachait le début de la colonne « Actions »).
+- *REC-005, dissociation* : « Dissocier le remboursement » devient un bouton à part entière (bordure, texte
+  rouge, 40 px de haut, 44 au toucher), dans le détail et sur les associations à dissocier ; le bouton d'une dépense dit ce qu'il
+  ouvre : « Associer un remboursement », ou « Associer ou dissocier » quand un remboursement lui est associé.
+  Après une association, la dépense est ouverte et le message offre « Voir la dépense, et dissocier si
+  besoin » : un lien vers le détail (`#detail`, arrêté sous le message), ou, si la dépense est hors de la
+  période affichée, vers son jour, la dépense ouverte (R3) ; un changement de période retire le lien. Le lien du message est écrit par le serveur seul
+  (`#[Locked]`, test). La dissociation reste possible à tout moment depuis la dépense. Confirmation et message
+  ne la présentent plus comme une annulation : « Le montant associé redevient à associer. Ce n'est pas une
+  annulation : les deux opérations gardent leur montant, leur date et leur catégorie », le message nommant la
+  catégorie du remboursement et menant à l'opération (« Changer sa catégorie dans les opérations »).
+- *REC-004, audit des pages* : chaque texte d'aide de plus de 110 signes des vues a été relu (100 textes dans
+  26 fichiers, à `0195cc9`). Passent derrière un ⓘ, après le titre : l'introduction d'Alertes, Catégories, Charges et
+  abonnements, Virements (la consigne « Pour en saisir un nouveau… » reste écrite), Alertes (« Chaque alerte
+  est une question, jamais une certitude. » reste écrit), Foyer (« Une répartition
+  n'est ni un virement ni une dette. » reste écrit), Crédits (l'avertissement « estimation, jamais
+  l'échéancier de votre banque » reste écrit, ce qu'il ne calcule pas passe derrière un ⓘ, UX07-C02),
+  Patrimoine (« Ce qui n'est pas connu n'est jamais compté pour zéro… » reste écrit) ; les définitions des
+  colonnes de « Vos crédits », de « Constats du capital restant dû », de « Totaux » (analyses) et
+  d'« Actifs hors comptes bancaires ». Restent écrits, par la règle du §5.2 : les avertissements (exports en
+  clair, transmission d'un compte, opérations datées dans le futur, R-18 et R-19 dans les opérations et la
+  file, hausses de prix de UX07-C01), les textes qui portent des montants ou des nombres (accueil, crédits,
+  foyer, charges, patrimoine), les consignes d'import et d'échéancier, la sécurité (profil, administration)
+  et les états vides ; dans Catégories, la portée d'une catégorie commune ou privée reste écrite sous le
+  champ « Partage » (constat de la revue). Douze ⓘ hors accueil et Santé, un par explication, aucun autre
+  pictogramme.
+- *Mesures*, même base (`--demo --today=2026-12-18`), avant (`0195cc9`) et après, Chromium : 25 écrans,
+  0 débordement aux trois tailles, 0 violation d'axe-core, 0 erreur ; longueur en écrans (ordinateur /
+  tablette / téléphone) : Santé 3,23 / 2,72 / 5,96 → 3,04 / 2,59 / 5,64 ; Crédits 1,53 / 1,29 / 2,66 →
+  1,27 / 1,03 / 2,01 ; Alertes 3,95 / 3,13 / 6,66 → 3,18 / 3,08 / 6,53 ; Patrimoine 3,71 / 3,79 / 7,27 →
+  3,58 / 3,67 / 7,08 ; Catégories 3,57 / 3,08 / 6,23 → 3,49 / 3,02 / 6,05 ; Charges 3,28 / 3,21 / 7,41 →
+  3,21 / 3,15 / 7,26 ; Analyses 4,39 / 3,78 / 12 → 4,30 / 3,69 / 11,79 ; Foyer 1,64 / 1,52 / 2,79 →
+  1,60 / 1,47 / 2,60 ; les autres écrans inchangés. Mots lus dans le premier écran de téléphone : Santé
+  198 → 107, Crédits 196 → 126, Foyer 148 → 115, Charges 141 → 96, Catégories 121 → 69 (le compteur compte
+  aussi le texte d'un `details` fermé : le recul de l'accueil, 357 → 209, n'est que celui de ses définitions
+  déjà repliées). Cibles sous 44 px sur téléphone : un ⓘ de 32 px de plus par explication. Mesures prises
+  avant les corrections de la revue, qui ajoutent trois lignes courtes visibles (Catégories, Alertes, Santé). Parcours : T8 1,
+  T11 2 / 3 / 3 et T11b 5 / 6 / 6 gestes, inchangés (T11b défile 1,07 / 1,14 / 3,27 → 0,83 / 0,97 / 2,85
+  écran) ; **T11c**, nouveau — dissocier le remboursement qu'on vient d'associer — 2 gestes avant comme après,
+  défilé 1,28 / 1,09 / 4,39 → 0 / 0,10 / 0,51 écran, deux allers-retours au serveur → un. Montants :
+  1 700 montants de 47 écrans (Alice, Bob, Carol) identiques entre les deux versions, aucun perdu, aucun ajouté.
+- *Revue indépendante* (agent de revue qualité et sécurité, Opus, effort élevé, sans exécuter de test) :
+  aucun constat bloquant ; corrigés : la portée des catégories et la mise en garde de l'attendu redevenues
+  visibles, la mise en garde des alertes en partie, la cible du ⓘ portée à 32 px sous 1 024 px (au lieu de
+  720), le lien du message retiré à un changement de période, un test négatif sur
+  le message de dissociation, un test qui vérifiait un texte devenu caché (il vérifie désormais l'un visible,
+  l'autre dans sa bulle), et quatre phrases de ce document. Laissé tel quel, comme avant : le bouton
+  « Dissocier le remboursement » d'une association à défaire, dans la liste d'attente, sans confirmation.
+- *Limites* : Chromium seul ; l'ancrage de la bulle sous son bouton n'existe pas dans tous les navigateurs
+  du périmètre (elle s'ouvre alors au milieu de l'écran) ; un navigateur qui saurait placer par ancre sans
+  relier la bulle à son bouton l'ouvrirait en bas de l'écran (non essayé, constat de la revue) ; aucun essai
+  avec un lecteur d'écran. Fiche de
+  réception : section J (quatre essais, non faits) ; 48 essais au total.

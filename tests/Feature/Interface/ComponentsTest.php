@@ -191,6 +191,19 @@ class ComponentsTest extends TestCase
         $this->blade('<x-message type="no-such-kind">Texte</x-message>');
     }
 
+    public function test_an_explanation_opens_from_its_button_by_html_alone_and_is_named_after_what_it_explains(): void
+    {
+        // UX-08 reception, REC-004: a button that opens a popover — no script —, named for the reader who does not see the « ⓘ ».
+        $id = 'info-'.substr(md5('Solde des flux|Entrées <strong>moins</strong> sorties.'), 0, 12);
+        $this->assertSame(
+            '<span class="info"><button type="button" class="info-btn" popovertarget="'.$id.'" aria-label="Explication : Solde des flux">[svg]</button><span id="'.$id.'" popover class="info-pop">Entrées <strong>moins</strong> sorties.</span></span>',
+            $this->rendered('<x-info label="Solde des flux">Entrées <strong>moins</strong> sorties.</x-info>'),
+        );
+        // The same explanation twice on a page takes an id of its own; a name is written as text, never as markup.
+        $this->assertStringContainsString('popovertarget="info-ligne-1" aria-label="Explication : A &lt;b&gt;">[svg]<', $this->rendered('<x-info label="A <b>" id="info-ligne-1">B</x-info>'));
+        $this->assertStringContainsString('<span id="info-ligne-1" popover', $this->rendered('<x-info label="A" id="info-ligne-1">B</x-info>'));
+    }
+
     public function test_a_pictogram_is_never_read_and_never_stands_for_a_name_that_does_not_exist(): void
     {
         $icon = (string) $this->blade('<x-icon name="bell" class="big" />');

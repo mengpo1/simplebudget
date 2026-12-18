@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -79,6 +80,13 @@ class Health extends Component
 
     public ?string $notice = null;
 
+    /** Where the notice leads, and what its link says: the expense just set against, or the refund just undone (REC-005). Written here only. */
+    #[Locked]
+    public ?string $noticeHref = null;
+
+    #[Locked]
+    public ?string $noticeMore = null;
+
     public function mount(): void
     {
         $this->dropInvalidText('period', 'from', 'to', 'accounts', 'openId');
@@ -94,10 +102,11 @@ class Health extends Component
         abort_if($value === null && $property !== 'notice', 404);
     }
 
-    /** Another period lists its first expenses again. */
+    /** Another period lists its first expenses again; a notice that led to an expense of the period before leads nowhere now. */
     public function updatedPeriod(): void
     {
         $this->allExpenses = false;
+        $this->noticeHref = $this->noticeMore = null;
     }
 
     /**
@@ -143,6 +152,14 @@ class Health extends Component
             $followed = Reimbursement::attach($expense, $refund, $cents, $payer)->followed;
         });
         $this->reset('form');
+        // The expense is opened, its refunds and their « Dissocier » in sight; one link away when its day is not of
+        // the period shown — the link shows that day, the expense open (REC-005).
+        $this->openId = $expense->id;
+        $period = $this->chosenPeriod(CarbonImmutable::today());
+        $day = $expense->booked_on->toDateString();
+        $this->noticeHref = ($period !== null && $period->from->toDateString() <= $day && $day <= $period->to->toDateString()
+            ? '' : route('health', ['periode' => 'custom', 'du' => $day, 'au' => $day, 'detail' => $expense->id])).'#detail';
+        $this->noticeMore = 'Voir la dépense, et dissocier si besoin';
         // A category chosen by hand teaches the other lines of the same label (R-18): said, with how many followed.
         $this->notice = Money::format($cents)." de « {$refund->label} » associés à « {$expense->label} ». ".($followed === null
             ? 'Aucune opération n’est créée ni modifiée : chacune garde son montant et sa date.'
@@ -172,7 +189,15 @@ class Health extends Component
         $relation = Str::isUuid($id) ? Reimbursement::query()->find($id) : null;
         abort_if($relation === null, 404);
         $this->attempt(fn () => $relation->undo());
-        $this->notice = 'Remboursement dissocié : '.Money::format($relation->amount_cents).' sont de nouveau disponibles, à associer. Les opérations ne changent pas, et le remboursement garde sa catégorie.';
+        // Not an undoing of everything: the category the association chose stays, said with where to change it (REC-005).
+        $refund = $relation->refund;
+        $category = $refund?->category?->path();
+        $this->notice = 'Remboursement dissocié : '.Money::format($relation->amount_cents).' redeviennent à associer. Ce n’est pas une annulation : '
+            .'les deux opérations gardent leur montant, leur date et leur catégorie'.($category === null ? '' : " (le remboursement reste classé en « {$category} »)").'.';
+        if ($refund !== null && ! $refund->trashed()) {
+            $this->noticeHref = route('transactions', ['compte' => $refund->account_id, 'libelle' => $refund->label_key, 'du' => $refund->booked_on->toDateString(), 'au' => $refund->booked_on->toDateString()]);
+            $this->noticeMore = 'Changer sa catégorie dans les opérations';
+        }
     }
 
     /**
@@ -282,6 +307,7 @@ class Health extends Component
     {
         $this->resetErrorBag();
         $this->notice = null;
+        $this->noticeHref = $this->noticeMore = null;
     }
 
     /** A line the current user sees, or "not found": the rules then say what it may be used for. */

@@ -29,20 +29,17 @@
 @endphp
 
 <div>
-    <h1>Patrimoine</h1>
+    <div class="with-info">
+        <h1>Patrimoine</h1>
+        <x-info label="Patrimoine">
+            Le patrimoine est un état à une date, jamais un flux : ce qui est possédé (patrimoine brut), ce qui est dû (dettes), et la différence (patrimoine net).
+            Il est recalculé à chaque lecture à partir des soldes de vos comptes, des valorisations que vous saisissez et de vos crédits : rien n'est enregistré, et aucune opération n'est créée.
+        </x-info>
+    </div>
 
     <x-result :message="$notice" :error="$errors->first('wealth')" />
 
-    <p class="hint">
-        Le patrimoine est un état à une date, jamais un flux : ce qui est possédé (patrimoine brut), ce qui est dû (dettes), et la différence (patrimoine net).
-        Ce qui n'est pas connu n'est jamais compté pour zéro : il est listé comme manquant, et le total est dit incomplet.
-    </p>
-    <details class="more-text">
-        <summary>Comment il est calculé</summary>
-        <p class="hint">
-        Il est recalculé à chaque lecture à partir des soldes de vos comptes, des valorisations que vous saisissez et de vos crédits : rien n'est enregistré, et aucune opération n'est créée.
-        </p>
-    </details>
+    <p class="hint">Ce qui n'est pas connu n'est jamais compté pour zéro : il est listé comme manquant, et le total est dit incomplet.</p>
 
     <div class="dash-head">
         <h2>Patrimoine au {{ $date($day) }}</h2>
@@ -206,15 +203,14 @@
     </div>
 
     <section class="card">
-        <h2>Actifs hors comptes bancaires</h2>
-        <details class="more-text">
-            <summary>Comment leur valeur est suivie</summary>
-        <p class="hint">
-            Placements financiers, assurance-vie, portefeuilles de titres, immobilier, autres biens : leur valeur est celle que vous saisissez, à la date que vous indiquez.
-            Rien n'est coté ni revalorisé automatiquement, et chaque valeur est montrée avec la date de sa valorisation.
-            Une valorisation ne crée aucune opération : un changement de valeur n'est ni un revenu, ni une dépense.
-        </p>
-        </details>
+        <div class="with-info">
+            <h2>Actifs hors comptes bancaires</h2>
+            <x-info label="Actifs hors comptes bancaires">
+                Placements financiers, assurance-vie, portefeuilles de titres, immobilier, autres biens : leur valeur est celle que vous saisissez, à la date que vous indiquez.
+                Rien n'est coté ni revalorisé automatiquement, et chaque valeur est montrée avec la date de sa valorisation.
+                Une valorisation ne crée aucune opération : un changement de valeur n'est ni un revenu, ni une dépense.
+            </x-info>
+        </div>
 
         @if ($editing === '')
             <p><button type="button" wire:click="startCreating">Ajouter un actif</button></p>

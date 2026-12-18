@@ -49,6 +49,9 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 - Un tableau plus large que l'écran défile dans son cadre, sans déplacer la page. Sur téléphone, chaque
   ligne d'un tableau est écrite en pile : chaque valeur suit le nom de sa colonne.
 - Au clavier, le premier arrêt de tabulation de chaque page est « Aller au contenu ».
+- **Le bouton ⓘ** à côté d'un titre, d'un indicateur ou d'un champ ouvre son explication : d'un clic, d'un
+  toucher, ou au clavier par Entrée ou Espace ; Échap, un clic ailleurs ou un second appui la referment. Seules
+  les explications y sont : les montants, les états et les avertissements restent écrits sur la page.
 
 ## 1. Connexion et sécurité du compte
 
@@ -423,7 +426,7 @@ les « Comptes » à prendre en compte ; aucun coché, tous vos comptes le sont.
 reste au-dessus des chiffres (section 16).
 
 Cinq indicateurs se suivent, sur une rangée sur ordinateur, par deux puis trois sur tablette, par deux, deux
-puis un sur téléphone. Le bouton « ? » à côté de chaque nom ouvre sa définition :
+puis un sur téléphone. Le bouton ⓘ à côté de chaque nom ouvre sa définition :
 
 - **Revenus encaissés**, puis **Dépenses effectuées** (remboursements déduits).
 - **Solde des flux** = revenus − dépenses + entrées de fonds − sorties de fonds. Il mesure ce qui est entré
@@ -596,19 +599,28 @@ Menu « Santé ». La page suit ce que vos soins vous coûtent une fois les remb
 
 - **Ce qui apparaît.** Une dépense figure ici dès qu'elle est classée en « Santé » ou dans une de ses
   sous-catégories. Les cotisations de mutuelle sont des primes d'assurance, pas des soins : elles ne sont
-  pas suivies ici.
+  pas suivies ici. Les explications de la page (ce qui attend d'être associé, chaque indicateur, le montant
+  proposé, l'attendu) sont derrière les boutons ⓘ ; montants, états et alertes restent affichés.
 - **Associer un remboursement à une dépense.** Associer relie deux opérations déjà présentes : rien n'est
   créé, aucun montant ni aucune date ne change. Depuis le bloc « Remboursements à associer », quand une seule
   dépense convient, la colonne « Proposition » offre « Associer … à cette dépense » ; la colonne « Montant
-  restant à associer » dit ce qui reste du remboursement. Depuis la dépense : « Remboursements », liste
-  « Remboursement à associer », « Montant associé », puis « Associer à la dépense ». « Dissocier le
-  remboursement » retire le lien.
+  restant à associer » dit ce qui reste du remboursement. Depuis la dépense : « Associer un remboursement »
+  (« Associer ou dissocier » quand un remboursement lui est déjà associé), liste « Remboursement à associer »,
+  « Montant associé », puis « Associer à la dépense ». Après une association, la dépense reste ouverte et le
+  message offre « Voir la dépense, et dissocier si besoin » ; si la dépense est hors de la période affichée,
+  ce lien affiche son jour.
+- **Dissocier un remboursement.** Dans la dépense ouverte, le bouton « Dissocier le remboursement », sur la
+  ligne du remboursement, retire le lien après confirmation, à tout moment : le montant associé redevient à
+  associer. Ce n'est pas une annulation : les deux opérations gardent leur montant, leur date et leur
+  catégorie — un remboursement classé en Santé lors de l'association le reste. Le message mène à l'opération
+  (« Changer sa catégorie dans les opérations ») si ce classement ne convient plus. La ligne dissociée reste
+  visible dans la dépense (« dissocié le … »).
 - **Listes raccourcies.** Les cinq premiers remboursements à associer et les dix dépenses les plus récentes
   sont affichés ; « Afficher les N autres… » donne le reste. Un remboursement dont l'association n'est plus
   sûre, une dépense dont le remboursement dépasse le montant payé (« à vérifier ») et une dépense dont un
   remboursement associé ne compte plus (« N remboursement(s) non pris en compte » : supprimé, daté dans le
   futur, entré dans un virement confirmé ou classé hors Santé) sont toujours affichés. Ouvrez alors ses
-  « Remboursements » pour dissocier ou vérifier : rien n'est changé à votre place.
+  « Associer ou dissocier » pour dissocier ou vérifier : rien n'est changé à votre place.
 - **Plusieurs remboursements.** Une dépense peut en recevoir plusieurs (assurance maladie, puis mutuelle),
   et un remboursement peut couvrir plusieurs dépenses. « Organisme » précise qui a remboursé.
 - **Reste à charge.** C'est le montant payé moins les remboursements associés, tels que vous les voyez ; il
