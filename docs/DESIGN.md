@@ -303,12 +303,46 @@ ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
   `popover`, périmètre de compatibilité d'AD-032). Sa cible fait 24 px à partir de 1 024 px et 32 px en
   dessous. **Écart déclaré** avec la règle des cibles ci-dessus (40 px, 44 px sous 1 024 px) : le ⓘ suit un
   titre ou un libellé dont il garde la hauteur ; il reste au-dessus du seuil de 24 px du critère 2.5.8.
+  *Choix du porteur R2-B (2026-12-18)* : sur l'accueil, les définitions des chiffres gardent leur « ? »
+  (même composant, `mark="question"`, bouton nommé « Définition : … ») ; partout ailleurs, ⓘ.
+- **Champs, listes et boutons d'une même hauteur** *(réception de UX-08, REC-006)* : tout champ d'une ligne
+  et toute liste déroulante mesurent exactement la cible (`height`, et non plus seulement `min-height`) :
+  40 px à partir de 1 024 px, 44 px en dessous ; ils ne grandissent qu'avec leur texte, quand le texte seul
+  est agrandi (zoom du texte, police par défaut plus grande), pour ne jamais le couper. **Exception
+  déclarée** : la recherche de catégorie d'une ligne du registre, dessinée à 32 px (40 px sous 1 024 px)
+  dans la zone de 40 px de sa ligne (AD-033). Le dessin propre au navigateur est écarté (`appearance:
+  none`) : Safari dessinait les listes, les champs de recherche et les dates vides à ses propres mesures, ce
+  qu'une hauteur minimale ne corrige pas. La liste garde un chevron (`chevron-down`, dessiné par la feuille
+  de style). Bordure de 1 px `--control` (contraste de 3:1 au moins, critère 1.4.11) pour les champs et
+  listes, dont elle est la seule limite ; les boutons secondaires gardent `--line-strong`, leur texte les
+  désignant. Rayon de 10 px pour tous. Dans une ligne de formulaire, les contrôles s'alignent sur leur bord
+  inférieur. Sous 1 024 px, le texte des champs passe à 16 px au moins : en dessous, iOS agrandit la page quand un
+  champ prend le focus. En contraste forcé, la liste retrouve le dessin du système. Les boutons gardent une hauteur minimale : un libellé long passe à la ligne sans
+  être coupé.
+- **Actions d'une ligne** *(réception de UX-08, REC-007)* : restent visibles la réponse principale à la
+  question que pose la ligne et les actions fréquentes (« Décider », « C'est une hausse » et « Ce n'en est
+  pas une », « En effet » et « Rien d'inhabituel », « Associer un remboursement », « Rapprocher »,
+  « Modifier », « Corriger », « Paiements », « Nouveau mot de passe »). « Refuser » une proposition et « Vu »
+  passent au menu (une alerte de charge ou d'abonnement ne garde visible que « Décider », qui mène à la
+  décision) : choix soumis au porteur (`ux-08-arbitrages.md`, S1). Les autres, plus rares
+  ou plus lourdes, passent dans un menu « Autres actions » (`x-actions-menu`) : un bouton toujours libellé,
+  nommé « Autres actions : <ce que la ligne désigne> », qui ouvre sans script (attribut `popover`) une liste
+  d'actions chacune avec son pictogramme et son libellé. Une confirmation existante reste attachée à son
+  action. Jamais de pictogramme seul ; une ligne de deux actions ou moins n'a pas de menu ; les choix qui
+  sont la décision elle-même (charges détectées) restent visibles.
+- **Saisie et navigation** *(réception de UX-08, REC-008)* : un lien du contenu qui ne fait que répéter
+  le menu est retiré ; un raccourci qui apporte un contexte (un filtre, un compte, un nombre à traiter)
+  reste. Sous 1 024 px, le « + » de la barre du bas est le seul accès à la saisie ; ouvert depuis le
+  registre, il garde ses filtres : le registre les relit dans l'adresse de la page d'où l'on vient
+  (en-tête `Referer`), prise en compte seulement si c'est le registre de la même application. Sans cet
+  en-tête (navigateur ou extension qui le retire), le formulaire s'ouvre sur le registre sans filtre, comme
+  avant. À partir de 1 024 px, le registre garde son bouton « Saisir ».
 - **Mouvement** : transitions de 120 ms sur les survols, rien d'autre, et rien du tout si le système demande
   un mouvement réduit.
 
 ### 5.3 Pictogrammes
 
-Vingt-neuf pictogrammes, en SVG dans les pages, copiés sans modification du jeu libre Lucide, version
+Les pictogrammes, en SVG dans les pages, sont copiés sans modification du jeu libre Lucide, version
 1.88.0 (licence ISC ; certains dérivent de Feather, licence MIT) : provenance et licences dans
 `THIRD_PARTY_NOTICES.md` et `docs/design/maquettes/LUCIDE-LICENSE.txt`. Aucune dépendance n'est installée. Un
 pictogramme accompagne un texte ou porte un nom accessible ; il n'est jamais le seul porteur d'un état.
@@ -324,6 +358,13 @@ maquettes et trois autres du même paquet — `settings` (« Administration »),
 `list-checks` (« Sélectionner », sur téléphone). `arrow-left-right`, employé par UX-01 pour le lien transitoire
 « Virements », est retiré avec ce lien. Les trois autres des maquettes (`arrow-down`, `arrow-up`, `pencil`)
 arrivent avec les écrans qui les emploient.
+
+Depuis la réception de UX-08 (REC-007, 2026-12-18), trente-quatre : cinq de plus, du même paquet à la même
+version, pour les menus « Autres actions » — `archive` (« Archiver »), `eye` (« Voir l'opération »),
+`shield-off` (« Retirer la 2FA »), `user-check` (« Réactiver ») et `user-x` (« Désactiver »). Les autres
+entrées de ces menus reprennent des pictogrammes déjà employés (`check`, `repeat`, `settings`, `tag`, `users`,
+`x`). La feuille de style reprend en
+outre le tracé de `chevron-down` pour les listes déroulantes (REC-006).
 
 ## 6. Maquettes
 
@@ -2527,3 +2568,73 @@ lui reste introuvable (test négatif). Choix soumis : `design/ux-08-arbitrages.m
   relier la bulle à son bouton l'ouvrirait en bas de l'écran (non essayé, constat de la revue) ; aucun essai
   avec un lecteur d'écran. Fiche de
   réception : section J (quatre essais, non faits) ; 48 essais au total.
+
+**Deuxième complément de réception (2026-12-18, REC-006, REC-007, REC-008).** Demandé par le porteur ;
+réalisé en autonomie sur la même PR, toujours en brouillon. Aucune règle financière, aucun calcul, aucune
+permission, aucune règle de catégorisation, aucune migration, aucune dépendance nouvelle, aucun script
+applicatif ; harnais, hooks et CI inchangés. Choix soumis : `design/ux-08-arbitrages.md`, S1 à S5. Dans la
+même PR, au choix du porteur, une mise à jour corrective des dépendances (`composer.lock` seul, commit à
+part : `ROADMAP.md`, « Maintenance »), l'audit de la CI ayant refusé `69a3a20`.
+
+- *REC-006, cause des différences de hauteur* : la feuille de style ne donnait aux champs et aux listes
+  qu'une hauteur **minimale**, en laissant au navigateur son propre dessin. Chromium respecte cette hauteur
+  (mesuré : tous les champs, listes et boutons à 40 px sur ordinateur et 44 px sous 1 024 px, avant comme
+  après) ; Safari dessine une liste déroulante, un champ de recherche et une date vide à ses propres mesures,
+  qu'une hauteur minimale ne corrige pas, et Firefox les siennes (cause établie par la lecture de la feuille
+  de style et du comportement documenté des moteurs ; **non observée ici**, Safari et Firefox n'étant pas
+  disponibles dans le conteneur : à constater en K1 à K3). Correction : hauteur exacte (`height`), dessin du
+  navigateur écarté (`appearance: none`), chevron de la liste dessiné par la feuille de style, date et
+  recherche alignées à gauche ; le champ ne grandit qu'avec son texte agrandi (zoom du texte seul, constat
+  de la revue) ; texte des champs à 16 px au moins sous 1 024 px (iOS n'agrandit plus la page au focus) ;
+  liste au dessin du système en contraste forcé. Règle au §5.2.
+- *REC-007, menus « Autres actions »* : composant `x-actions-menu` (bouton secondaire libellé « Autres
+  actions », nommé « Autres actions : … », liste en `popover`, sans script), appliqué aux Alertes d'abord,
+  puis à Santé, Gestion des comptes, Charges et abonnements (charges suivies) et Administration. Audit des
+  autres rubriques : aucune autre ligne n'a trois actions ou plus, sauf les charges détectées, dont les
+  choix sont la décision elle-même (laissés visibles) ; les catégories gardent leurs deux actions. Cinq
+  pictogrammes Lucide ajoutés (§5.3).
+- *REC-008, doublons* : audit des liens du contenu qui mènent à une page du menu, à 1 440 et 390 px. Vrais
+  doublons retirés : « Saisir ou consulter des opérations · Gérer les comptes » sous « Soldes de mes
+  comptes » (accueil ; les comptes restent des liens par leur nom), « Importer » dans l'en-tête du registre
+  (à côté du même lien du menu) et « Saisir » de l'en-tête sous 1 024 px (le « + » de la barre du bas y
+  mène). Gardés, parce qu'ils portent un contexte : les nombres à traiter de l'accueil, « Voir les opérations
+  concernées », les liens d'aide qui mènent à une rubrique précise, Patrimoine vers Crédits ; le panneau
+  « Plus » répète les entrées de la barre du bas, ce qu'AD-032 (1) a validé. Le « + » ouvert depuis le
+  registre garde ses filtres (redirection vers le registre filtré, formulaire ouvert ; S3). Rien ne devient
+  inaccessible : à chaque largeur, la saisie (« Saisir » ou « + ») et l'import (menu) restent atteignables
+  (test de la mise en page).
+- *Mesures*, même base (`--demo --today=2026-12-18`), avant (`69a3a20`) et après, Chromium :
+  - 25 écrans aux trois tailles : 0 débordement, 0 violation d'axe-core, 0 erreur, avant comme après.
+    Longueur en écrans (ordinateur / tablette / téléphone) : Santé 3,05 / 2,60 / 5,68 → 2,61 / 2,30 /
+    5,73 ; Alertes 3,21 / 3,11 / 6,57 → 3,17 / 3,11 / 6,70 ; Gestion des comptes 1,00 / 1,00 / 1,48 → 1,08 /
+    1,00 / 1,68 ; Charges 3,21 / 3,15 / 7,26 → 3,21 / 3,17 / 7,57 ; Administration 1,25 / 1,20 / 2,08 →
+    1,25 / 1,05 / 1,86 ;
+    accueil 2,64 / 2,82 / 6,08 → 2,60 / 2,79 / 6,01. Total des 25 écrans : 46,74 / 44,87 / 87,92 →
+    46,26 / 44,36 / 88,23. **Écart** : sur téléphone, le bouton « Autres actions » (44 px) prend plus de
+    place que des liens de texte, et quatre écrans s'allongent (+0,05 à +0,31 écran) ; sur ordinateur et
+    tablette, les écrans raccourcissent ou ne changent pas, sauf Gestion des comptes sur ordinateur (+0,08)
+    et Charges sur tablette (+0,02).
+  - Éléments interactifs par écran : Alertes 74 → 59, Santé 61 → 51, Administration 28 → 23, Gestion des
+    comptes 27 → 25, accueil 89 → 87. Cibles sous 44 px sur téléphone : Alertes 71 → 39, Santé 42 → 22,
+    Administration 16 → 6, Gestion des comptes 19 → 13, Charges 97 → 91.
+  - Contrôles de formulaire (`controls.js`, 18 écrans, replis ouverts) : 0 hors cible et 0 ligne inégale,
+    avant comme après, dans Chromium.
+  - Parcours : tous faits, avant comme après ; T5 (saisie) sur tablette 7 → 6 gestes (le « + » au lieu de
+    « Opérations » puis « Saisir ») ; les autres inchangés (T9, l'alerte, 4 gestes, ses réponses restant
+    visibles). Une action passée dans un menu coûte un geste de plus : « Vu », « Refuser » une proposition,
+    « Dépense exceptionnelle », « Terminer le suivi », « Voir l'opération », « Archiver », « Transmettre »,
+    « Arrêter le suivi », et les actions d'administration autres que le mot de passe (1 → 2 gestes, plus
+    leur confirmation quand elle existait).
+  - Montants : 1 700 montants de 47 écrans (Alice, Bob, Carol) identiques entre les deux versions, aucun
+    perdu, aucun ajouté.
+- *Revue indépendante* (agent de revue qualité et sécurité, Opus, effort élevé, sans exécuter de test) :
+  aucun constat bloquant (redirection sans boucle ni redirection ouverte, aucune lecture de données, aucune
+  action perdue ni sortie de sa permission, confirmations conservées). Corrigés : la hauteur fixe aurait
+  coupé le texte agrandi seul (Firefox, Q4), la comparaison du `Referer` porte sur l'hôte et le chemin
+  (une application derrière un mandataire TLS reconnaît son registre), deux tests de plus (filtre en liste,
+  autre hôte ou port), contraste forcé, 16 px au moins, la règle du §5.2 et le texte de S1 dits comme
+  réalisés, l'exception de la recherche de catégorie déclarée, `controls.js` documenté.
+- *Limites* : Chromium seul ; aucune observation dans Safari ou Firefox, sur appareil réel ni au lecteur
+  d'écran ; zoom du texte seul (Q4) toujours ouvert ; un navigateur qui ne transmet pas l'adresse d'origine
+  ouvre le « + » sans les filtres. Fiche de réception : section K (dix essais) et réception ciblée
+  (section L) ; 58 essais au total.

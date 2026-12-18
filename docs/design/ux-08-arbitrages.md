@@ -308,6 +308,11 @@ refonte n'est pas déclarée définitivement validée avant ces essais.
 
 ## Complément de réception (2026-12-18) — choix soumis (R1 à R3)
 
+**Décision du porteur (2026-12-18)** : « Q1-A, Q2-B, Q3-A », lu comme **R1-A, R2-B et R3-A** (les seuls
+choix ouverts à cette date). R1 et R3 restent tels que réalisés ; pour R2-B, les cinq définitions de
+l'accueil retrouvent leur « ? », dans le même composant (`x-info mark="question"`, bouton nommé
+« Définition : … »), ⓘ restant le signe de toutes les autres explications (`DESIGN.md` §5.2).
+
 Demandé par le porteur (REC-002, REC-004, REC-005) et réalisé en autonomie, comme il l'a autorisé ; aucun de
 ces choix ne touche une règle financière, une décision validée ni la sécurité. Ils sont regroupés ici pour être
 confirmés ou changés d'un mot. Mesures et détails : `DESIGN.md` §10.8, « Complément de réception ».
@@ -338,3 +343,59 @@ lui), par exemple une dépense de décembre remboursée en janvier, vue depuis l
   dépense (période personnalisée d'un jour), la dépense ouverte avec sa dissociation.
 - B : passer la page entière sur la période de la dépense après l'association (les indicateurs changent
   sous les yeux de la personne).
+
+## Deuxième complément de réception (2026-12-18) — choix soumis (S1 à S5)
+
+Demandé par le porteur (REC-006, REC-007, REC-008) et réalisé en autonomie ; aucun de ces choix ne touche une
+règle financière, une permission, la catégorisation ni la sécurité. Règles au `DESIGN.md` §5.2, mesures au
+§10.8, « Deuxième complément de réception ». Chaque point se confirme ou se change d'un mot (S1-A…).
+
+### S1 — Quelles actions passent dans « Autres actions »
+
+Une ligne de trois actions ou plus garde visibles ses réponses et ses actions fréquentes ; le reste passe au
+menu. Alertes : « Vu », « Refuser » (proposition), « Dépense exceptionnelle » ; Santé : « Terminer / Rouvrir le
+suivi », « Voir l'opération » ; Comptes : « Archiver », « Transmettre » ; Charges suivies : « Arrêter /
+Reprendre le suivi » ; Administration : rôle, 2FA, « Désactiver / Réactiver ». Les choix d'une charge détectée
+(c'est la décision elle-même) et les deux actions d'une catégorie restent visibles.
+
+- **A (réalisé, recommandé)** : tel quel. Une alerte de charge ou d'abonnement ne garde visible que
+  « Décider » (« Refuser » et « Vu » au menu). Un geste de plus pour ces actions rares, ce qui éloigne aussi les
+  plus lourdes (archiver, désactiver) d'un clic par erreur ; un menu peut n'avoir qu'une entrée (compte non
+  joint, charge suivie).
+- B : laisser visible l'action seule d'un menu à une entrée (Comptes, Charges), le menu n'existant qu'à partir
+  de deux actions rares.
+- C : garder « Terminer le suivi » visible en Santé, si le porteur le juge fréquent.
+
+### S2 — « Importer » retiré de l'en-tête du registre
+
+- **A (réalisé, recommandé)** : à toutes les largeurs, « Importer » est dans le menu (latéral, ou « Plus »
+  sous 1 024 px) ; l'en-tête ne le répétait qu'à partir de 1 024 px, à côté du même lien du menu.
+- B : le garder comme raccourci de l'en-tête.
+
+### S3 — Le « + » garde les filtres du registre
+
+- **A (réalisé, recommandé)** : ouvert depuis le registre filtré, le « + » rouvre le registre avec les mêmes
+  filtres et le formulaire ouvert, l'adresse disant ces filtres. Le registre lit l'adresse de la page d'où
+  l'on vient (en-tête `Referer`), seulement si c'est son propre registre (même hôte, même chemin) ; seuls les
+  filtres connus du registre en sont repris, et ils passent par la même lecture que ceux de l'adresse : un
+  `Referer` forgé ne peut rien de plus qu'une adresse tapée à la main. Limite : sans `Referer` (navigateur ou
+  extension qui le retire), le « + » ouvre le registre sans filtre, comme avant. Sous 1 024 px, le bouton
+  « Saisir » du registre disparaît ; à partir de 1 024 px il reste, et ne change pas.
+- B : le « + » ouvre toujours un registre sans filtre (comportement d'avant ; le bouton « Saisir » serait
+  alors à garder sur téléphone pour saisir dans un registre filtré).
+
+### S4 — Texte des champs à 16 px sous 1 024 px
+
+- **A (réalisé, recommandé)** : sous 1 024 px, champs et listes écrivent en 16 px au lieu de 15 px : en
+  dessous, Safari sur iPhone agrandit la page quand un champ prend le focus, et la page ne tient plus dans
+  l'écran.
+- B : garder 15 px partout (l'agrandissement d'iOS reste).
+
+### S5 — Bordures des boutons secondaires
+
+- **A (réalisé, recommandé)** : champs et listes ont une bordure `--control` (contraste de 3:1, critère
+  1.4.11 : c'est leur seule limite) ; les boutons secondaires gardent `--line-strong`, plus claire, leur texte
+  les désignant. Les lignes de tableau, qui portent maintenant un bouton « Autres actions », restent légères.
+- B : bordure `--control` aussi pour les boutons secondaires (un seul trait pour tous les contrôles, des
+  pages plus chargées).
+

@@ -22,6 +22,7 @@ données réelles.
 | `tasks.js` | Les douze tâches de l'audit UX-00 et les variantes 2b et 11b : gestes, champs, chargements, défilement. Chaque parcours remet la base sauvegardée. |
 | `categorise.js` | Les deux mesures de catégorisation de §7.2 : la file « À catégoriser » (gestes par libellé) et la recherche d'une catégorie (rang après trois lettres, pour chaque catégorie, sur une sortie et sur une entrée d'argent). |
 | `rare.js` | États rares : personne sans compte, refus, adresses inconnues, recherches vides, périodes futures, filtres illisibles. |
+| `controls.js` | Hauteur de chaque champ, liste et bouton de 18 écrans, replis ouverts, aux trois tailles : écarts à la cible (40 px, 44 px sous 1 024 px) et lignes de formulaire dont les contrôles n'ont pas la même hauteur ou le même bord inférieur (réception d'UX-08, REC-006). Chromium seul. |
 | `amounts.js` | Tous les montants de seize écrans, comparés entre deux versions de l'application sur deux copies de la même base : aucun montant ne doit disparaître. |
 | `fixtures/releve-essai-lignes-invalides.csv` | Relevé synthétique pour le compte courant d'Alice : trois lignes valides et cinq invalides (date impossible, montant illisible, débit et crédit à la fois, aucun montant, débit de signe contraire). |
 

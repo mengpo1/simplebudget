@@ -211,8 +211,9 @@ const tasks = {
   },
   // 5. An expense entered by hand, category included.
   async t5(a) {
-    if (a.size === 'P') await a.click(a.page.getByRole('link', { name: 'Saisir une opération' }), '« + » de la barre du bas');
-    else { await a.nav('Opérations'); await a.click(a.main().getByRole('button', { name: 'Saisir' }).filter({ visible: true }).first(), '« Saisir »'); }
+    // Below 1 024 px the « + » of the bottom bar is the only way in (REC-008).
+    if (a.size !== 'O') await a.click(a.page.getByRole('link', { name: 'Saisir une opération' }), '« + » de la barre du bas');
+    else { await a.nav('Opérations'); await a.click(a.main().getByRole('button', { name: 'Saisir' }), '« Saisir »'); }
     a.note('à l\'arrivée : ' + JSON.stringify(await a.page.evaluate(() => [...document.querySelectorAll('main form select, main form input')].filter(e => e.offsetParent && e.id.startsWith('entry')).map(e => `${e.id}=${e.tagName === 'SELECT' ? e.selectedOptions[0]?.text : e.value}`))));
     await a.choose(a.page.locator('#entry-account'), { label: 'Compte joint' }, 'compte');
     await a.fill(a.page.locator('#entry-amount'), '18,60', 'montant');

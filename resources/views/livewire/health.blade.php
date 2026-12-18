@@ -200,12 +200,16 @@
                                     <td class="actions">
                                         {{-- Named after what it opens: with a refund set against the expense, its « Dissocier » is there (REC-005). --}}
                                         <button type="button" class="link" wire:click="open('{{ $line->id }}')" aria-expanded="{{ $open && $open['line']->id === $line->id ? 'true' : 'false' }}">{{ $open && $open['line']->id === $line->id ? 'Fermer' : ($row['refunded'] > 0 || $row['uncounted'] > 0 ? 'Associer ou dissocier' : 'Associer un remboursement') }}</button>
-                                        @if ($row['closed'])
-                                            <button type="button" class="link" wire:click="reopen('{{ $line->id }}')">Rouvrir le suivi</button>
-                                        @else
-                                            <button type="button" class="link" wire:click="close('{{ $line->id }}')">Terminer le suivi</button>
-                                        @endif
-                                        <a href="{{ route('transactions', ['compte' => $line->account_id, 'libelle' => $line->label_key, 'du' => $line->booked_on->toDateString(), 'au' => $line->booked_on->toDateString()]) }}">Voir l'opération</a>
+                                        {{-- The rest is behind « Autres actions » (REC-007). --}}
+                                        @php($menu = 'actions-expense-'.$line->id)
+                                        <x-actions-menu :id="$menu" :name="$line->label.' du '.$line->booked_on->format('d/m/Y')">
+                                            @if ($row['closed'])
+                                                <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="reopen('{{ $line->id }}')"><x-icon name="repeat" />Rouvrir le suivi</button>
+                                            @else
+                                                <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="close('{{ $line->id }}')"><x-icon name="check" />Terminer le suivi</button>
+                                            @endif
+                                            <a href="{{ route('transactions', ['compte' => $line->account_id, 'libelle' => $line->label_key, 'du' => $line->booked_on->toDateString(), 'au' => $line->booked_on->toDateString()]) }}"><x-icon name="eye" />Voir l'opération</a>
+                                        </x-actions-menu>
                                     </td>
                                 </tr>
                                 @if ($open && $open['line']->id === $line->id)

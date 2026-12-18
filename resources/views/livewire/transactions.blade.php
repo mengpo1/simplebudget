@@ -9,14 +9,13 @@
 <div>
     <div class="page-head">
         <h1>Opérations</h1>
-        {{-- Below 1 024 px « Importer » is behind « Plus » in the bottom bar. « Saisir » stays here at every width: the
-             « + » of that bar leads to the register without its filters, this button opens the form where one is. --}}
-        <div class="actions">
-            <x-button :href="route('imports')" class="secondary wide-only"><x-icon name="upload" />Importer</x-button>
-            @if ($inService->isNotEmpty() && $entering !== '1')
+        {{-- « Importer » is in the menu at every width (REC-008). Below 1 024 px the « + » of the bottom bar is the way
+             to enter an operation, and it keeps the register's filters (Transactions::referringRegister). --}}
+        @if ($inService->isNotEmpty() && $entering !== '1')
+            <div class="actions wide-only">
                 <button type="button" wire:click="$set('entering', '1')"><x-icon name="plus" />Saisir</button>
-            @endif
-        </div>
+            </div>
+        @endif
     </div>
 
     <x-register-tabs :current="match (true) { $this->category === 'none' => 'uncategorised', $this->fixed === '1' => 'fixed', $this->future === '1' => 'future', default => 'all' }" />

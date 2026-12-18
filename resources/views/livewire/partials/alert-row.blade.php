@@ -23,26 +23,30 @@
     </td>
     <td class="actions">
         @if ($alert->state->value === 'open')
+            {{-- The answers to the question the alert asks stay at hand; the rest is behind « Autres actions » (REC-007). --}}
+            @php($menu = 'actions-alert-'.$alert->id)
             @switch($alert->type)
                 @case(AlertType::Recurrence)
                 @case(AlertType::Subscription)
                     <a href="{{ route('recurrences') }}" aria-label="Décider dans « Charges et abonnements »">Décider</a>
-                    <button type="button" class="link danger" wire:click="decide('{{ $alert->id }}', 'rejected')">Refuser</button>
                     @break
                 @case(AlertType::PriceIncrease)
                     <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'confirmed')">C'est une hausse</button>
                     <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'rejected')">Ce n'en est pas une</button>
                     @break
-                @case(AlertType::UnusualPayment)
-                    <button type="button" class="link" wire:click="exceptional('{{ $alert->id }}')">Dépense exceptionnelle</button>
-                    <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'confirmed')">Inhabituelle, en effet</button>
-                    <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'rejected')">Rien d'inhabituel</button>
-                    @break
                 @default
-                    <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'confirmed')">En effet</button>
+                    <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'confirmed')">{{ $alert->type === AlertType::UnusualPayment ? 'Inhabituelle, en effet' : 'En effet' }}</button>
                     <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'rejected')">Rien d'inhabituel</button>
             @endswitch
-            <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'handled')">Vu</button>
+            <x-actions-menu :id="$menu" :name="$alert->type->label().' du '.$alert->occurred_on->format('d/m/Y')">
+                @if ($alert->type === AlertType::UnusualPayment)
+                    <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="exceptional('{{ $alert->id }}')"><x-icon name="tag" />Dépense exceptionnelle</button>
+                @endif
+                @if (in_array($alert->type, [AlertType::Recurrence, AlertType::Subscription], true))
+                    <button type="button" class="danger" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="decide('{{ $alert->id }}', 'rejected')"><x-icon name="x" />Refuser</button>
+                @endif
+                <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="decide('{{ $alert->id }}', 'handled')"><x-icon name="check" />Vu</button>
+            </x-actions-menu>
         @endif
     </td>
 </tr>

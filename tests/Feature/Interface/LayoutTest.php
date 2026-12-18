@@ -212,6 +212,10 @@ class LayoutTest extends TestCase
         $register = $this->page($this->member, '/transactions');
         $this->assertSame(0, $register->query('//*[@id="saisie"]')->length);
         $this->assertSame('Saisir', $this->said($this->one($register, '//main//div[contains(@class, "page-head")]//button')));
+        // That button is the wide screen's: below 1 024 px the « + » of the bar is the way to enter (REC-008). And
+        // « Importer » is the menu's only, at every width.
+        $this->assertSame('actions wide-only', $this->one($register, '//main//div[contains(@class, "page-head")]/div')->getAttribute('class'));
+        $this->assertSame(0, $register->query('//main//a[contains(@href, "/imports")]')->length);
     }
 
     public function test_what_concerns_the_person_is_in_their_menu_and_administration_only_for_an_administrator(): void

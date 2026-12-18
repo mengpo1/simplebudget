@@ -51,7 +51,11 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 - Au clavier, le premier arrêt de tabulation de chaque page est « Aller au contenu ».
 - **Le bouton ⓘ** à côté d'un titre, d'un indicateur ou d'un champ ouvre son explication : d'un clic, d'un
   toucher, ou au clavier par Entrée ou Espace ; Échap, un clic ailleurs ou un second appui la referment. Seules
-  les explications y sont : les montants, les états et les avertissements restent écrits sur la page.
+  les explications y sont : les montants, les états et les avertissements restent écrits sur la page. Sur
+  l'accueil, les définitions des chiffres s'ouvrent de la même façon, par un bouton « ? ».
+- **« Autres actions »**, au bout d'une ligne, ouvre les actions plus rares de cette ligne (archiver, arrêter
+  un suivi, marquer « Vu »…), chacune avec son libellé ; les actions courantes restent visibles à côté. Il
+  se referme par Échap ou un clic ailleurs.
 
 ## 1. Connexion et sécurité du compte
 
@@ -102,7 +106,7 @@ Menu « Gestion des comptes ». Un compte représente un compte bancaire réel :
   autres personnes, membres de votre foyer et administrateur compris.
 - **Compte joint.** Cochez « Compte joint, visible et utilisable par les membres de mon foyer » à la
   création. Tous les membres du foyer le voient et peuvent y saisir, importer et corriger. Seul le titulaire
-  peut le modifier, l'archiver ou le confier à un autre membre (« Transmettre », d'effet immédiat).
+  peut le modifier, l'archiver ou le confier à un autre membre (« Transmettre », d'effet immédiat, dans « Autres actions »).
 - **Ce choix est définitif** : un compte privé ne devient pas joint, ni l'inverse.
 - **Solde initial et sa date.** C'est le solde relevé sur votre banque à la fin d'un jour donné, aujourd'hui
   au plus tard. Seules les opérations datées après ce jour s'y ajoutent ; celles du jour même ou d'avant
@@ -113,7 +117,7 @@ Menu « Gestion des comptes ». Un compte représente un compte bancaire réel :
 - **Comptes « disponibles ».** Leurs soldes forment les liquidités disponibles de l'accueil
   (section 8). À la création, un compte courant en fait partie, un compte d'épargne non. Pour changer :
   « Modifier », case « Compter son solde dans les liquidités disponibles ».
-- **Archivage.** « Archiver » : le compte quitte les listes de l'accueil et ne reçoit plus d'opération
+- **Archivage.** « Archiver », dans « Autres actions » : le compte quitte les listes de l'accueil et ne reçoit plus d'opération
   nouvelle. Il garde ses opérations, corrigeables, son solde et sa place dans tous les totaux. Pour le
   rétablir : « Comptes archivés », puis « Remettre en service ». Un compte ne se supprime pas.
 
@@ -125,8 +129,9 @@ Menu « Opérations » : c'est le registre, la liste de toutes les opérations d
   le futur » : chacun ouvre la même liste, déjà filtrée, la file des opérations à catégoriser (§5) ou la
   page des virements. « À catégoriser » et « Virements à confirmer » portent le nombre de ce qui attend une
   décision de votre part.
-- **Saisie rapide.** Bouton « Saisir », en haut de la page (sur tablette et téléphone, le « + » de la barre
-  du bas y mène aussi, sans les filtres en cours) : il ouvre le bloc « Nouvelle opération » — « Type »
+- **Saisie rapide.** Sur ordinateur, bouton « Saisir », en haut de la page ; sur tablette et téléphone, le
+  « + » de la barre du bas, qui garde les filtres en cours quand vous êtes dans le registre (si votre
+  navigateur transmet la page d'origine, ce qu'il fait par défaut) : il ouvre le bloc « Nouvelle opération » — « Type »
   (« Dépense », « Revenu » ou « Virement »), « Date », « Compte », « Montant », « Libellé », « Catégorie
   (facultative) », puis « Ajouter ». Le montant se saisit sans signe : le sens vient du type. Le bloc reste
   ouvert, avec le type, la date et le compte, pour l'opération suivante ; « Fermer » le replie. Sans
@@ -426,7 +431,7 @@ les « Comptes » à prendre en compte ; aucun coché, tous vos comptes le sont.
 reste au-dessus des chiffres (section 16).
 
 Cinq indicateurs se suivent, sur une rangée sur ordinateur, par deux puis trois sur tablette, par deux, deux
-puis un sur téléphone. Le bouton ⓘ à côté de chaque nom ouvre sa définition :
+puis un sur téléphone. Le bouton « ? » à côté de chaque nom ouvre sa définition :
 
 - **Revenus encaissés**, puis **Dépenses effectuées** (remboursements déduits).
 - **Solde des flux** = revenus − dépenses + entrées de fonds − sorties de fonds. Il mesure ce qui est entré
@@ -569,7 +574,7 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   « Abonnements »… filtrent la liste ; pour chaque ligne, le dernier montant payé, le total payé sur
   douze mois et l'équivalent estimé sont dans des colonnes distinctes.
 - **Ensuite.** « Paiements » montre les paiements et les variations de montant ; « Corriger » change le
-  nom, la fréquence ou la nature ; « Arrêter le suivi » conserve l'historique. L'état « incertain »
+  nom, la fréquence ou la nature ; « Arrêter le suivi », dans « Autres actions », conserve l'historique. L'état « incertain »
   signale qu'aucun paiement n'est venu depuis plus longtemps qu'attendu : rien ne dit qu'elle est résiliée.
 - **Marque « charge fixe ».** Une opération isolée se marque dans « Opérations » : « Charge fixe », dans le
   détail de la ligne, ou « Marquer charges fixes », dans « Autres actions », pour les lignes cochées. Ce que vous dites d'une ligne l'emporte sur la
@@ -582,7 +587,8 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   dépense inhabituelle, hausse inhabituelle d'une catégorie. La page « Alertes » montre d'abord celles à
   traiter ; l'onglet « Toutes les alertes, traitées comprises » ajoute l'historique en dessous. Chacune donne ses chiffres et le lien « Voir
   les opérations concernées ». Vous répondez, par exemple « Inhabituelle, en effet », « Rien
-  d'inhabituel », « Dépense exceptionnelle », ou simplement « Vu ».
+  d'inhabituel » ; « Dépense exceptionnelle », « Refuser » (une proposition) et « Vu » sont dans « Autres
+  actions ».
 - **Dépense inhabituelle.** C'est une proposition à vérifier, jamais une accusation. Un paiement est
   signalé quand il dépasse chacun des paiements précédents du même libellé (cinq au moins sur un an) et
   vaut au moins le double de leur médiane. Inhabituel ne veut pas dire anormal : une alerte est une
@@ -629,7 +635,7 @@ Menu « Santé ». La page suit ce que vos soins vous coûtent une fois les remb
   de santé en janvier, 70 € de moins en février. Le suivi donne le coût net : reste à charge 30 €.
 - **Suivi.** Pour chaque dépense : « Remboursement encore attendu », puis « Noter » (facultatif : ni une
   recette, ni une opération) ; « Terminer le suivi » quand plus rien n'est attendu, « Rouvrir le suivi »
-  pour y revenir. L'état est « non remboursée », « partiellement remboursée », « remboursée » ou « suivi
+  pour y revenir ; ces deux actions et « Voir l'opération » sont dans « Autres actions ». L'état est « non remboursée », « partiellement remboursée », « remboursée » ou « suivi
   terminé ».
 - **Pièges.** Une somme reçue associée à une dépense est classée en Santé : elle diminue les dépenses de santé du mois
   où elle est encaissée et n'est pas un revenu. Une dépense d'un compte privé ne s'associe pas à un

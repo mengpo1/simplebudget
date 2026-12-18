@@ -71,7 +71,7 @@
 
             <div class="tiles five">
                 <div class="tile">
-                    <div class="label">Revenus encaissés <x-info label="Revenus encaissés">Les sommes reçues, classées en revenus, sur les comptes et la période choisis. Un remboursement n'en est pas un : il diminue les dépenses. Un virement entre vos comptes n'en est pas un non plus.</x-info></div>
+                    <div class="label">Revenus encaissés <x-info mark="question" label="Revenus encaissés">Les sommes reçues, classées en revenus, sur les comptes et la période choisis. Un remboursement n'en est pas un : il diminue les dépenses. Un virement entre vos comptes n'en est pas un non plus.</x-info></div>
                     <p class="value">{{ Money::format($totals['income']) }}</p>
                     @foreach ($compared as $other)
                         <p class="hint">{!! $versus($other, 'income') !!}</p>
@@ -79,7 +79,7 @@
                     <p class="hint"><a href="{{ route('transactions', $filters + ['type' => 'income']) }}">Voir les opérations</a></p>
                 </div>
                 <div class="tile">
-                    <div class="label">Dépenses effectuées <x-info label="Dépenses effectuées">Les sommes payées, classées en dépenses, sur les comptes et la période choisis, remboursements déduits. Un virement vers un autre de vos comptes n'en est pas une.</x-info></div>
+                    <div class="label">Dépenses effectuées <x-info mark="question" label="Dépenses effectuées">Les sommes payées, classées en dépenses, sur les comptes et la période choisis, remboursements déduits. Un virement vers un autre de vos comptes n'en est pas une.</x-info></div>
                     <p class="value">{{ Money::format(-$totals['expense']) }}</p>
                     @foreach ($compared as $other)
                         <p class="hint">{!! $versus($other, 'expense') !!}</p>
@@ -87,7 +87,7 @@
                     <p class="hint">Remboursements déduits. <a href="{{ route('transactions', $filters + ['type' => 'expense']) }}">Voir les opérations</a></p>
                 </div>
                 <div class="tile">
-                    <div class="label">Solde des flux <x-info label="Solde des flux">Ce qui est entré moins ce qui est sorti sur la période : revenus − dépenses + entrées − sorties de fonds. Ce n'est ni un solde de compte, ni un reste à dépenser. Les virements entre les comptes choisis n'y sont pas ; les ajustements non plus.</x-info></div>
+                    <div class="label">Solde des flux <x-info mark="question" label="Solde des flux">Ce qui est entré moins ce qui est sorti sur la période : revenus − dépenses + entrées − sorties de fonds. Ce n'est ni un solde de compte, ni un reste à dépenser. Les virements entre les comptes choisis n'y sont pas ; les ajustements non plus.</x-info></div>
                     <p class="value">{{ Money::format($totals['flow_balance']) }}</p>
                     <p class="hint">
                         <a href="{{ route('transactions', $filters + ['type' => 'funds_in']) }}">Entrées de fonds</a> {{ Money::format($totals['funds_in']) }} ·
@@ -96,7 +96,7 @@
                     <p class="hint"><a href="{{ route('transactions', $filters + ['type' => 'adjustment']) }}">Ajustements</a>, comptés à part : {{ Money::format($totals['adjustments']) }}</p>
                 </div>
                 <div class="tile">
-                    <div class="label">Reste à vivre après charges fixes <x-info label="Reste à vivre après charges fixes">Revenus encaissés moins les charges fixes payées sur la période. Seules les charges confirmées ou marquées comptent, chacune le mois où elle est payée : un paiement annuel n'est pas réparti sur douze mois.</x-info></div>
+                    <div class="label">Reste à vivre après charges fixes <x-info mark="question" label="Reste à vivre après charges fixes">Revenus encaissés moins les charges fixes payées sur la période. Seules les charges confirmées ou marquées comptent, chacune le mois où elle est payée : un paiement annuel n'est pas réparti sur douze mois.</x-info></div>
                     @if ($totals['left_after_fixed_charges'] === null)
                         <p class="value unknown">incomplet</p>
                         <p class="hint">
@@ -115,7 +115,7 @@
                     @endif
                 </div>
                 <div class="tile">
-                    <div class="label">Liquidités disponibles au {{ $cashOn->format('d/m/Y') }} <x-info label="Liquidités disponibles">La somme des soldes, à cette date, des comptes retenus comme disponibles — un choix fait compte par compte, par défaut les comptes courants et non l'épargne. Un solde inconnu n'est pas compté pour zéro.</x-info></div>
+                    <div class="label">Liquidités disponibles au {{ $cashOn->format('d/m/Y') }} <x-info mark="question" label="Liquidités disponibles">La somme des soldes, à cette date, des comptes retenus comme disponibles — un choix fait compte par compte, par défaut les comptes courants et non l'épargne. Un solde inconnu n'est pas compté pour zéro.</x-info></div>
                     @if ($cash['accounts'] === [])
                         <p class="value unknown">aucun compte</p>
                         <p class="hint">Aucun compte de ce périmètre n'est retenu comme disponible : ce choix se fait compte par compte, dans <a href="{{ route('accounts') }}">Gestion des comptes</a>.</p>
@@ -240,7 +240,6 @@
     @if ($listed->isEmpty())
         <p class="card">Aucun compte en service. <a href="{{ route('accounts') }}">Créer un compte</a></p>
     @else
-        <p><a href="{{ route('transactions') }}">Saisir ou consulter des opérations</a> · <a href="{{ route('accounts') }}">Gérer les comptes</a></p>
         <x-table label="Soldes de mes comptes">
             <thead>
                 <tr>

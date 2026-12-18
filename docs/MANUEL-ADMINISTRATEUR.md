@@ -278,7 +278,8 @@ Tout se fait dans l'application, page « Utilisateurs et foyers », par un admin
 créer un utilisateur (un **mot de passe provisoire** est affiché une fois, à transmettre ; il doit être
 changé à la première connexion), créer un foyer, placer un utilisateur dans un foyer, réinitialiser un mot
 de passe, retirer une double authentification, donner ou retirer le rôle administrateur, désactiver ou
-réactiver un compte. Ces actions sont consignées dans un journal ; la personne concernée lit ce qui la
+réactiver un compte. Sur la ligne d'une personne, « Nouveau mot de passe » est visible ; les autres actions
+sont dans « Autres actions ». Ces actions sont consignées dans un journal ; la personne concernée lit ce qui la
 concerne sur sa page « Sécurité ».
 
 Désactiver un compte ferme aussitôt toutes ses sessions et révoque son « Rester connecté » ; le réactiver ne

@@ -81,10 +81,14 @@
                             <button type="button" class="link" wire:click="startReconciling('{{ $account->id }}')">Rapprocher</button>
                             @can('manage', $account)
                                 <button type="button" class="link" wire:click="startEditing('{{ $account->id }}')">Modifier</button>
-                                <button type="button" class="link" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service.">Archiver</button>
-                                @if ($account->isJoint())
-                                    <button type="button" class="link" wire:click="startHandingOver('{{ $account->id }}')">Transmettre</button>
-                                @endif
+                                {{-- Rare actions behind « Autres actions » (REC-007). --}}
+                                @php($menu = 'actions-account-'.$account->id)
+                                <x-actions-menu :id="$menu" :name="$account->name">
+                                    @if ($account->isJoint())
+                                        <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="startHandingOver('{{ $account->id }}')"><x-icon name="users" />Transmettre</button>
+                                    @endif
+                                    <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service."><x-icon name="archive" />Archiver</button>
+                                </x-actions-menu>
                             @endcan
                         </td>
                     </tr>

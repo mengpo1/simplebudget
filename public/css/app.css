@@ -88,6 +88,16 @@ label { display: block; margin: var(--s3) 0 var(--s1); font-size: var(--fs-sm); 
 label.inline { display: flex; align-items: center; gap: var(--s2); font-size: var(--fs-md); font-weight: 400; }
 input, select, textarea { font: inherit; color: var(--ink); }
 input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select, textarea { width: 100%; min-height: var(--target); padding: 0 var(--s3); border: 1px solid var(--control); border-radius: var(--r2); background: var(--surface); }
+/* One height for every one-line field and every list, whatever the engine (UX-08 reception, REC-006): a minimum
+   height alone lets Safari draw a list, a search field or an empty date field with its own metrics, and Firefox
+   and Chromium with theirs. The engine's drawing is set aside; the list keeps a chevron of its own. With the
+   text alone enlarged (zoom of the text, a larger default font), the field grows with its text and never cuts it. */
+input:not([type="checkbox"], [type="radio"], [type="file"], [type="hidden"]), select { height: max(var(--target), calc(1.4em + 2px)); line-height: normal; -webkit-appearance: none; appearance: none; }
+select { padding-right: 36px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 16px 16px; text-overflow: ellipsis; }
+input::-webkit-date-and-time-value { min-height: 1.2em; text-align: left; }
+input::-webkit-search-decoration { -webkit-appearance: none; }
+/* In forced colours, the engine draws the list again: its arrow takes the colours of the system. */
+@media (forced-colors: active) { select { -webkit-appearance: auto; appearance: auto; padding-right: var(--s3); background-image: none; } }
 textarea { padding: var(--s2) var(--s3); }
 input[type="file"] { width: 100%; padding: var(--s2) 0; }
 input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; flex: none; margin: 0; accent-color: var(--primary); }
@@ -336,6 +346,8 @@ button.chip:hover::before { background: #D5E0F7; }
 }
 @media (max-width: 1023px) {
   :root { --top: 56px; --target: 44px; }
+  /* Below 16 px, iOS enlarges the page as a field takes the focus, and the page no longer fits the screen (REC-006). */
+  input, select, textarea { font-size: max(16px, 1rem); }
   /* What takes the keyboard focus is brought above the bottom bar, never under it (WCAG 2.4.11; UX-08). */
   html { scroll-padding-bottom: calc(var(--tabbar) + env(safe-area-inset-bottom, 0px) + var(--s4)); }
   .wide-only { display: none !important; }
@@ -662,6 +674,8 @@ div.notice.dash-gaps ul { margin: 2px 0 0; }
 .info-btn { -webkit-tap-highlight-color: transparent; display: inline-grid; place-items: center; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
 .info-btn:hover, .info-btn:focus-visible { background: var(--primary-soft); color: var(--primary); }
 .info-btn svg { width: 16px; height: 16px; }
+/* The « ? » of the home page's definitions (R2-B): the same button, drawn as before the reception. */
+.info-btn.question { border: 1px solid var(--line-strong); font-size: var(--fs-xs); font-weight: 600; }
 @media (max-width: 1023px) {
   .info-btn { width: 32px; height: 32px; margin: -4px; }
 }
@@ -672,6 +686,20 @@ div.notice.dash-gaps ul { margin: 2px 0 0; }
   @media (max-width: 719px) {
     .info-pop { max-width: none; margin: var(--s1) var(--s4); position-area: block-end span-all; justify-self: stretch; position-try-fallbacks: flip-block; }
   }
+}
+/* A row's less frequent actions behind one button (components/actions-menu.blade.php; UX-08 reception, REC-007). The
+   list lies above the page, like an explanation: under its button where the browser anchors it, else in the middle. */
+.more-actions { display: inline-block; }
+button.more-btn { margin: 0; padding: 0 10px; }
+.actions-pop { min-width: 14rem; max-width: calc(100vw - 32px); margin: auto; padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); }
+.actions-pop > :is(button, a) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); width: 100%; min-height: var(--target); margin: 0; padding: 0 var(--s3); border: 0; border-radius: var(--r1); background: none; color: var(--ink); font-weight: 500; text-align: left; text-decoration: none; white-space: nowrap; }
+.actions-pop > :is(button, a):hover { background: var(--surface-2); color: var(--ink); }
+.actions-pop > .danger, .actions-pop > .danger:hover { color: var(--negative); }
+td.actions .actions-pop > :is(button, a), .compact td.actions .actions-pop > :is(button, a) { display: flex; justify-content: flex-start; margin: 0; min-height: var(--target); }
+.actions-pop svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.actions-pop > .danger svg { color: var(--negative); }
+@supports (position-area: block-end) {
+  .actions-pop { inset: auto; margin: var(--s1) 0; position-area: block-end span-inline-start; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
 }
 /* A title or a field's label and its « ⓘ » side by side, spaced as the title or the label alone. */
 .with-info { display: flex; align-items: center; gap: var(--s1); margin: var(--s3) 0 var(--s1); }

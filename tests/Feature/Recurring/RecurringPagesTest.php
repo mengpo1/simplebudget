@@ -404,6 +404,9 @@ class RecurringPagesTest extends TestCase
         $unusual = Alert::query()->where('type', 'unusual_payment')->sole();
         // Each alert leads to the lines it is about.
         $page->assertSeeHtml('/transactions?compte='.$this->checking->id.'&amp;libelle=HYPER%20DU%20CENTRE&amp;du=2026-06-13&amp;au=2026-06-13');
+        // Its answers stay at hand; the rarer actions are behind « Autres actions », named after the alert (REC-007).
+        $page->assertSeeInOrder(['Inhabituelle, en effet</button>', 'Rien d\'inhabituel</button>', 'aria-label="Autres actions : Dépense inhabituelle du 13/06/2026"',
+            'popover class="actions-pop"', 'Dépense exceptionnelle</button>', 'Vu</button>'], false);
 
         // The unusual payment is said to be an exceptional expense: the line is marked, the alert confirmed.
         $page->call('exceptional', $unusual->id)->assertHasNoErrors()->assertSee('Dépense marquée exceptionnelle')->assertSee('Les alertes à traiter (3)');
