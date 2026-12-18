@@ -219,6 +219,18 @@ class Transactions extends Component
     {
         // Filters come from the address, as the texts they are: read as numbers, « 1e3 » would search a thousand
         // euros and « 12.50 » the label « 12.5 ». Text that is not valid UTF-8 cannot match anything.
+        // The « + » of the bottom bar opens the form over the register as the reader left it (REC-008): its link
+        // cannot know the filters the page has since written in its address, the browser's Referer can. Read
+        // only when the address names no filter, and only from this register; the address then says them, as
+        // if the reader had opened the form from the register itself.
+        if ($this->entering === '1' && array_intersect_key(request()->query(), array_flip(RegisterFilter::ADDRESS)) === []) {
+            $filters = $this->referringRegister();
+            if ($filters !== []) {
+                $this->redirect(route('transactions', $filters + ['saisir' => '1']));
+
+                return;
+            }
+        }
         foreach (self::FILTERS as $filter) {
             $written = request()->query(RegisterFilter::ADDRESS[$filter]);
             if (is_string($written)) {
@@ -235,6 +247,28 @@ class Transactions extends Component
         // The account filter may name several accounts (the perimeter of a synthesis): quick entry starts on one only.
         // Without a filter it starts on the account of the last entry of this session, or on the only one in service.
         $this->entry['account'] = Str::isUuid($this->account) ? $this->account : $this->usualAccount();
+    }
+
+    /**
+     * The filters of the register page the browser came from, as its address wrote them; none when it came from
+     * elsewhere — another host, another page. A forged Referer can do no more than an address typed by hand: its
+     * filters go through the same reading as those of the address itself. The scheme is not compared, for an
+     * application behind a proxy that ends TLS to see its own pages.
+     *
+     * @return array<string, mixed>
+     */
+    private function referringRegister(): array
+    {
+        $referer = request()->headers->get('referer');
+        $parts = is_string($referer) ? parse_url($referer) : false;
+        if (! is_array($parts) || ! isset($parts['host'], $parts['query'])
+            || strtolower($parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '')) !== strtolower(request()->getHttpHost())
+            || ($parts['path'] ?? '') !== route('transactions', [], false)) {
+            return [];
+        }
+        parse_str($parts['query'], $filters);
+
+        return array_intersect_key($filters, array_flip(RegisterFilter::ADDRESS));
     }
 
     public function updated(string $property): void

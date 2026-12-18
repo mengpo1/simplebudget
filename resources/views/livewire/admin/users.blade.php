@@ -82,15 +82,19 @@
                     </td>
                     <td class="actions">
                         <button type="button" class="link" wire:click="resetPassword({{ $user->id }})" wire:confirm="Réinitialiser le mot de passe de {{ $user->username }} ?">Nouveau mot de passe</button>
-                        @if ($user->two_factor_secret)
-                            <button type="button" class="link" wire:click="resetTwoFactor({{ $user->id }})" wire:confirm="Retirer la double authentification de {{ $user->username }} ?">Retirer la 2FA</button>
-                        @endif
-                        <button type="button" class="link" wire:click="toggleAdmin({{ $user->id }})" wire:confirm="{{ $user->is_admin ? 'Retirer le rôle administrateur à' : 'Donner le rôle administrateur à' }} {{ $user->username }} ?">{{ $user->is_admin ? 'Retirer le rôle administrateur' : 'Rendre administrateur' }}</button>
-                        @if ($user->isDisabled())
-                            <button type="button" class="link" wire:click="enable({{ $user->id }})">Réactiver</button>
-                        @else
-                            <button type="button" class="link danger" wire:click="disable({{ $user->id }})" wire:confirm="Désactiver {{ $user->username }} ?">Désactiver</button>
-                        @endif
+                        {{-- The other account actions are rarer: behind « Autres actions » (REC-007). --}}
+                        @php($menu = 'actions-user-'.$user->id)
+                        <x-actions-menu :id="$menu" :name="$user->username">
+                            @if ($user->two_factor_secret)
+                                <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="resetTwoFactor({{ $user->id }})" wire:confirm="Retirer la double authentification de {{ $user->username }} ?"><x-icon name="shield-off" />Retirer la 2FA</button>
+                            @endif
+                            <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="toggleAdmin({{ $user->id }})" wire:confirm="{{ $user->is_admin ? 'Retirer le rôle administrateur à' : 'Donner le rôle administrateur à' }} {{ $user->username }} ?"><x-icon name="settings" />{{ $user->is_admin ? 'Retirer le rôle administrateur' : 'Rendre administrateur' }}</button>
+                            @if ($user->isDisabled())
+                                <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="enable({{ $user->id }})"><x-icon name="user-check" />Réactiver</button>
+                            @else
+                                <button type="button" class="danger" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="disable({{ $user->id }})" wire:confirm="Désactiver {{ $user->username }} ?"><x-icon name="user-x" />Désactiver</button>
+                            @endif
+                        </x-actions-menu>
                     </td>
                 </tr>
             @endforeach

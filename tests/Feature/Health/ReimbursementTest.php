@@ -126,7 +126,7 @@ class ReimbursementTest extends HealthCase
 
         // An amount is strictly positive.
         foreach ([0, -100] as $cents) {
-            $this->assertSame('Le montant imputé est strictement positif.', $this->refusal(fn () => Reimbursement::attach($laboratory, $grouped, $cents)));
+            $this->assertSame('Le montant associé est strictement positif.', $this->refusal(fn () => Reimbursement::attach($laboratory, $grouped, $cents)));
         }
         $this->assertSame(3, DB::table('reimbursements')->count());
     }
@@ -215,7 +215,7 @@ class ReimbursementTest extends HealthCase
         $this->assertSame([self::CPAM => 7000], $this->waiting());
         $this->assertSame([$expense->category_id, 'manual'], [$refund->refresh()->category_id, $refund->category_source?->value]);
         $this->assertNotNull($third->undone_at);
-        $this->assertStringContainsString('déjà été défait', $this->refusal(fn () => $third->undo()));
+        $this->assertStringContainsString('déjà été dissocié', $this->refusal(fn () => $third->undo()));
 
         // Nothing was erased: three relations, each with its amount, its author and who undid it.
         $history = Coverage::relations($expense);
@@ -237,12 +237,12 @@ class ReimbursementTest extends HealthCase
 
         // 70,00 are set against an expense: the refund does not go below, nor change its sign.
         foreach ([6999, 0, -7000] as $cents) {
-            $this->assertStringContainsString('défaites d’abord ces rapprochements', $this->refusal(fn () => $refund->fresh()->update(['amount_cents' => $cents])));
+            $this->assertStringContainsString('dissociez-la d’abord de ces dépenses', $this->refusal(fn () => $refund->fresh()->update(['amount_cents' => $cents])));
         }
         $this->assertSame(7000, $refund->refresh()->amount_cents);
         // In the register the refusal is said on the form, like any other.
         Livewire::actingAs($this->alice)->test(Transactions::class)->call('startEditing', $refund->id)->set('edit.amount', '60,00')->call('save')
-            ->assertHasErrors('edit.amount')->assertSee('imputée à des dépenses de santé pour '.$this->euros('70,00').' : défaites d’abord ces rapprochements');
+            ->assertHasErrors('edit.amount')->assertSee('associée à des dépenses de santé pour '.$this->euros('70,00').' : dissociez-la d’abord de ces dépenses');
         $this->assertSame(7000, $refund->refresh()->amount_cents);
         // Above, it changes freely: 80,00 received leave 10,00 waiting; and back.
         $refund->update(['amount_cents' => 8000]);
@@ -447,7 +447,7 @@ class ReimbursementTest extends HealthCase
         $onJoint = $this->line($this->joint, '2026-05-22', 3000, 'VIR SEPA AMELI');
         $before = [DB::table('reimbursements')->count(), DB::table('health_followups')->count()];
         $this->assertSame(
-            'Ce rapprochement n’est pas pris en charge entre ces deux comptes : une dépense d’un compte privé ne se rapproche pas d’un remboursement reçu sur un compte joint.',
+            'Ces deux opérations ne peuvent pas être associées : une dépense d’un compte privé ne s’associe pas à un remboursement reçu sur un compte joint.',
             $this->refusal(fn () => Reimbursement::attach($mine, $onJoint, 3000, HealthPayer::HealthInsurance)),
         );
         $this->assertSame([$before, null, [3000, 0, 3000, 0, 'none']], [[DB::table('reimbursements')->count(), DB::table('health_followups')->count()], $onJoint->refresh()->category_id, $this->read($mine)]);
@@ -556,7 +556,7 @@ class ReimbursementTest extends HealthCase
         $held = collect(Coverage::refunds())->sole();
         $this->assertSame([$refund->id, 0, 'other', false, [[$relation->id, 'refund']]], [$held['line']->id, $held['available'], $held['classified'], $held['pending'], array_map(fn (array $stale) => [$stale['relation']->id, $stale['lost']], $held['stale'])]);
         $this->assertSame(7000, Reimbursement::consumed($refund->id));
-        $this->assertStringContainsString('défaites d’abord ces rapprochements', $this->refusal(fn () => $refund->fresh()->update(['amount_cents' => 6000])));
+        $this->assertStringContainsString('dissociez-la d’abord de ces dépenses', $this->refusal(fn () => $refund->fresh()->update(['amount_cents' => 6000])));
 
         // Classified as health again, it counts again: 30,00 left, no income.
         $refund->categorise($this->category('health.care'));

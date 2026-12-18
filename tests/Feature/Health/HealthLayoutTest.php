@@ -2,8 +2,11 @@
 
 namespace Tests\Feature\Health;
 
+use App\Health\Coverage;
 use App\Models\Reimbursement;
 use App\Models\Transaction;
+use App\Models\Transfer;
+use Illuminate\Support\Facades\DB;
 
 /**
  * How the health page is laid out (UX-07, DESIGN.md §10.7): the refunds that wait come first, those a click attaches at
@@ -22,7 +25,7 @@ class HealthLayoutTest extends HealthCase
         $this->line($this->courant, '2026-03-17', 7000, self::CPAM, 'health.care');
 
         $this->page($this->alice)
-            ->assertSeeInOrder(['Remboursements à rattacher', '1 en attente', self::CPAM, 'Rattacher '.$this->euros('70,00'), 'Période et comptes', 'Dépenses de santé payées', $this->euros('100,00'), 'Dépenses de santé', self::DOCTOR]);
+            ->assertSeeInOrder(['Remboursements à associer', '1 en attente', self::CPAM, 'Associer '.$this->euros('70,00'), 'Période et comptes', 'Dépenses de santé payées', $this->euros('100,00'), 'Dépenses de santé', self::DOCTOR]);
     }
 
     public function test_a_refund_a_click_attaches_comes_first(): void
@@ -34,7 +37,7 @@ class HealthLayoutTest extends HealthCase
         $this->line($this->courant, '2026-01-20', 1000, 'VIR CPAM JANVIER', 'health.care');
         $this->line($this->courant, '2026-05-20', 1000, 'VIR CPAM MAI', 'health.care');
 
-        $this->page($this->alice)->assertSeeInOrder(['VIR CPAM JANVIER', 'Rattacher '.$this->euros('10,00'), 'VIR CPAM MAI', 'dépenses compatibles : à choisir']);
+        $this->page($this->alice)->assertSeeInOrder(['VIR CPAM JANVIER', 'Associer '.$this->euros('10,00'), 'VIR CPAM MAI', 'dépenses compatibles : à choisir']);
     }
 
     public function test_a_long_list_shows_its_first_rows_and_the_rest_on_demand(): void
@@ -49,13 +52,13 @@ class HealthLayoutTest extends HealthCase
 
         $page = $this->page($this->alice)
             ->assertSeeInOrder(['Dépenses de santé payées', $this->euros('120,00'), '12 dépense(s)'])
-            ->assertSee('Afficher les 2 dépenses plus anciennes')->assertSee('Afficher les 2 autres remboursements à rattacher');
+            ->assertSee('Afficher les 2 dépenses plus anciennes')->assertSee('Afficher les 2 autres remboursements à associer');
         $this->assertSame(10, substr_count($page->html(), 'wire:key="expense-'));
         $this->assertSame(5, substr_count($page->html(), 'wire:key="refund-'));
 
         $page->set('allExpenses', true)->assertDontSee('dépenses plus anciennes');
         $this->assertSame(12, substr_count($page->html(), 'wire:key="expense-'));
-        $page->set('allRefunds', true)->assertDontSee('autres remboursements à rattacher');
+        $page->set('allRefunds', true)->assertDontSee('autres remboursements à associer');
         $this->assertSame(7, substr_count($page->html(), 'wire:key="refund-'));
     }
 
@@ -113,7 +116,7 @@ class HealthLayoutTest extends HealthCase
             $this->unmatched(sprintf('2026-04-%02d', $at + 1), $label);
         }
 
-        $page = $this->page($this->alice)->assertSee('3 en attente')->assertDontSee('autres remboursements à rattacher');
+        $page = $this->page($this->alice)->assertSee('3 en attente')->assertDontSee('autres remboursements à associer');
         $this->assertSame(['VIR CPAM TROIS', 'VIR CPAM DEUX', 'VIR CPAM UN'], $this->listedRefunds($page->html()));
     }
 
@@ -128,11 +131,11 @@ class HealthLayoutTest extends HealthCase
             $this->unmatched(sprintf('2026-05-%02d', $at), sprintf('VIR CPAM %02d', $at));
         }
 
-        $page = $this->page($this->alice)->assertSee('3 en attente')->assertSee('Afficher les 3 autres remboursements à rattacher');
+        $page = $this->page($this->alice)->assertSee('3 en attente')->assertSee('Afficher les 3 autres remboursements à associer');
         $this->assertSame(['VIR MUTUELLE 07', 'VIR MUTUELLE 06', 'VIR MUTUELLE 05', 'VIR MUTUELLE 04', 'VIR MUTUELLE 03', 'VIR MUTUELLE 02', 'VIR MUTUELLE 01'], $this->listedRefunds($page->html()));
-        $this->assertSame(7, substr_count($page->html(), 'défaire pour libérer'));
+        $this->assertSame(7, substr_count($page->html(), 'dissocier pour libérer'));
 
-        $page->set('allRefunds', true)->assertDontSee('autres remboursements à rattacher');
+        $page->set('allRefunds', true)->assertDontSee('autres remboursements à associer');
         $this->assertSame(10, substr_count($page->html(), 'wire:key="refund-'));
     }
 
@@ -142,7 +145,7 @@ class HealthLayoutTest extends HealthCase
             $this->unmatched(sprintf('2026-05-%02d', $at), sprintf('VIR CPAM %02d', $at));
         }
 
-        $page = $this->page($this->alice)->assertSee('8 en attente')->assertSee('Afficher les 3 autres remboursements à rattacher');
+        $page = $this->page($this->alice)->assertSee('8 en attente')->assertSee('Afficher les 3 autres remboursements à associer');
         $this->assertSame(['VIR CPAM 08', 'VIR CPAM 07', 'VIR CPAM 06', 'VIR CPAM 05', 'VIR CPAM 04'], $this->listedRefunds($page->html()));
     }
 
@@ -161,19 +164,19 @@ class HealthLayoutTest extends HealthCase
         }
         $totals = $this->coverage()['totals'];
 
-        $page = $this->page($this->alice)->assertSee('6 en attente')->assertSee('Afficher les 3 autres remboursements à rattacher');
+        $page = $this->page($this->alice)->assertSee('6 en attente')->assertSee('Afficher les 3 autres remboursements à associer');
         $this->assertSame(['VIR MUTUELLE B', 'VIR MUTUELLE A', 'VIR CPAM Q', 'VIR CPAM P', 'VIR CPAM 04'], $this->listedRefunds($page->html()));
-        $page->assertSeeInOrder(['VIR CPAM Q', 'Rattacher '.$this->euros('43,21'), 'VIR CPAM P', 'Rattacher '.$this->euros('12,34')]);
+        $page->assertSeeInOrder(['VIR CPAM Q', 'Associer '.$this->euros('43,21'), 'VIR CPAM P', 'Associer '.$this->euros('12,34')]);
 
         // Attached from the list: the refund leaves it, the next ordinary one takes its place, the count follows.
         $page->call('attach', Transaction::query()->where('label', 'CARTE DOCTEUR Q')->sole()->id, Transaction::query()->where('label', 'VIR CPAM Q')->sole()->id, '43,21')->assertHasNoErrors()
-            ->assertSee('5 en attente')->assertSee('Afficher les 2 autres remboursements à rattacher');
+            ->assertSee('5 en attente')->assertSee('Afficher les 2 autres remboursements à associer');
         $this->assertSame(['VIR MUTUELLE B', 'VIR MUTUELLE A', 'VIR CPAM P', 'VIR CPAM 04', 'VIR CPAM 03'], $this->listedRefunds($page->html()));
 
         // An imputation undone: its refund is free again, whole — an ordinary refund now, in its place by date.
         $page->call('undo', $gone->id)->assertHasNoErrors()->assertSee('6 en attente');
         $this->assertSame(['VIR MUTUELLE B', 'VIR CPAM P', 'VIR MUTUELLE A', 'VIR CPAM 04', 'VIR CPAM 03'], $this->listedRefunds($page->html()));
-        $this->assertSame(1, substr_count($page->html(), 'défaire pour libérer'));
+        $this->assertSame(1, substr_count($page->html(), 'dissocier pour libérer'));
 
         // What is shown changes no figure: only the attachment of 43,21 moved the totals.
         $after = $this->coverage()['totals'];
@@ -188,9 +191,98 @@ class HealthLayoutTest extends HealthCase
         Reimbursement::attach($expense, $refund, 5000);
         $expense->categorise($this->category('food.groceries'));
 
-        $this->page($this->bob)->assertSee('VIR MUTUELLE BOB')->assertSee('défaire pour libérer');
+        $this->page($this->bob)->assertSee('VIR MUTUELLE BOB')->assertSee('dissocier pour libérer');
         $this->actingAs($this->alice);
-        $this->page($this->alice)->assertDontSee('MUTUELLE BOB')->assertDontSee('SOIN BOB')->assertDontSee('défaire pour libérer')
+        $this->page($this->alice)->assertDontSee('MUTUELLE BOB')->assertDontSee('SOIN BOB')->assertDontSee('dissocier pour libérer')
             ->assertSee('Aucun remboursement n\'attend.', false);
+    }
+
+    public function test_an_expense_whose_refund_counts_nowhere_says_so_on_its_row_however_far_down(): void
+    {
+        // Twelve expenses: the oldest was refunded in full by a refund removed since. Its detail says « remboursement non pris en compte »; its
+        // row says it too, and is shown with the first ten, the eleventh one click away. The totals stay what they were.
+        foreach (range(1, 11) as $day) {
+            $this->line($this->courant, sprintf('2026-03-%02d', 10 + $day), -1000, sprintf('CARTE DOCTEUR %02d', $day));
+        }
+        $oldest = $this->line($this->courant, '2026-03-01', -2500, 'CARTE DOCTEUR ANCIEN');
+        $refund = $this->line($this->courant, '2026-03-05', 2500, 'VIR CPAM ANCIEN', 'health.care');
+        Reimbursement::attach($oldest, $refund, 2500);
+        $before = $this->coverage()['totals'];
+        $refund->delete();
+        $totals = $this->coverage()['totals'];
+
+        $page = $this->page($this->alice)->assertSee('Afficher les 1 dépenses plus anciennes')
+            ->assertDontSee('CARTE DOCTEUR 01')->assertSeeInOrder(['CARTE DOCTEUR 02', 'CARTE DOCTEUR ANCIEN', 'non remboursée', '1 remboursement(s) non pris en compte : voir « Associer ou dissocier »']);
+        $this->assertSame(11, substr_count($page->html(), 'wire:key="expense-'));
+        $this->assertSame(1, substr_count($page->html(), 'remboursement(s) non pris en compte'));
+        $page->call('open', $oldest->id)->assertSeeInOrder(['Remboursements de « CARTE DOCTEUR ANCIEN »', 'VIR CPAM ANCIEN', 'non pris en compte — dissocier pour libérer', 'Il est supprimé']);
+        $this->assertSame([1, 0, 'none'], [$this->row($oldest)['uncounted'], $this->row($oldest)['refunded'], $this->row($oldest)['state']]);
+        $this->assertSame([13500, 2500, 11000], [$before['paid'], $before['refunded'], $before['remaining']]);
+        $this->assertSame([13500, 0, 13500], [$totals['paid'], $totals['refunded'], $totals['remaining']]);
+
+        // Back, the refund counts again: the row says nothing more, and the two oldest are one click away.
+        $refund->restore();
+        $page = $this->page($this->alice)->assertDontSee('remboursement(s) non pris en compte')->assertSee('Afficher les 2 dépenses plus anciennes');
+        $this->assertSame(10, substr_count($page->html(), 'wire:key="expense-'));
+        $this->assertSame(0, $this->row($oldest)['uncounted']);
+    }
+
+    public function test_an_imputation_undone_or_out_of_reach_is_not_said_uncounted(): void
+    {
+        // Classified out of health, the refund counts nowhere: said on the row. The relation undone: nothing more to say.
+        $expense = $this->line($this->courant, '2026-03-03', -4000, 'CARTE DOCTEUR ALICE');
+        $refund = $this->line($this->courant, '2026-03-10', 4000, 'VIR CPAM ALICE', 'health.care');
+        $relation = Reimbursement::attach($expense, $refund, 4000);
+        $refund->categorise($this->category('food.groceries'));
+        $this->assertSame(1, $this->row($expense)['uncounted']);
+        $relation->undo();
+        $this->assertSame(0, $this->row($expense)['uncounted']);
+
+        // Found dated after today, or taken into a confirmed transfer, a refund counts nowhere either: said on the row.
+        $later = $this->line($this->courant, '2026-03-04', -3000, 'CARTE DOCTEUR PLUS TARD');
+        $toCome = $this->line($this->courant, '2026-03-11', 3000, 'VIR CPAM PLUS TARD', 'health.care');
+        $toComeRelation = Reimbursement::attach($later, $toCome, 3000);
+        $this->assertSame([0, 3000], [$this->row($later)['uncounted'], $this->row($later)['refunded']]);
+        DB::table('transactions')->where('id', $toCome->id)->update(['booked_on' => '2026-06-30']);
+        $this->assertSame([1, 0], [$this->row($later)['uncounted'], $this->row($later)['refunded']]);
+        $this->page($this->alice)->call('open', $later->id)->assertSeeInOrder(['non pris en compte — dissocier pour libérer', 'Il est supprimé, daté dans le futur']);
+        $transferred = $this->line($this->courant, '2026-03-05', -2000, 'CARTE DOCTEUR VIREMENT');
+        $received = $this->line($this->courant, '2026-03-12', 2000, 'VIR CPAM VIREMENT', 'health.care');
+        $receivedRelation = Reimbursement::attach($transferred, $received, 2000);
+        // A transfer only supposed leaves the line ordinary: the refund still counts. Confirmed, it counts nowhere.
+        $supposed = Transfer::ofSingleLeg($received, confirmed: false);
+        $this->assertSame([0, 2000], [$this->row($transferred)['uncounted'], $this->row($transferred)['refunded']]);
+        $supposed->confirm();
+        $this->assertSame([1, 0], [$this->row($transferred)['uncounted'], $this->row($transferred)['refunded']]);
+        $toComeRelation->undo();
+        $receivedRelation->undo();
+
+        // A joint expense, refunded on Bob's private account by Bob, the refund then removed by Bob: Bob is told; Alice
+        // sees neither the refund nor the relation, and nothing on the row tells her of it; Carol sees nothing at all.
+        // Before the removal, the refund counts for Bob, and Alice's row says nothing either way.
+        $joint = $this->line($this->joint, '2026-04-02', -6000, 'CARTE DOCTEUR COMMUN');
+        $this->actingAs($this->bob);
+        $private = $this->line($this->bobCourant, '2026-04-09', 6000, 'VIR MUTUELLE BOB', 'health.care');
+        Reimbursement::attach($joint, $private, 6000);
+        $this->assertSame([0, 6000], [$this->row($joint)['uncounted'], $this->row($joint)['refunded']]);
+        $this->actingAs($this->alice);
+        $this->assertSame([0, 0], [$this->row($joint)['uncounted'], $this->row($joint)['refunded']]);
+        $this->actingAs($this->bob);
+        $private->delete();
+        $this->assertSame(1, $this->row($joint)['uncounted']);
+        $this->page($this->bob)->assertSeeInOrder(['CARTE DOCTEUR COMMUN', '1 remboursement(s) non pris en compte']);
+
+        $this->actingAs($this->alice);
+        $this->assertSame(0, $this->row($joint)['uncounted']);
+        $this->page($this->alice)->assertSee('CARTE DOCTEUR COMMUN')->assertDontSee('remboursement(s) non pris en compte')->assertDontSee('MUTUELLE BOB');
+        $this->actingAs($this->carol);
+        $this->assertNull($this->row($joint));
+        $this->assertSame([], Coverage::uncounted(Transaction::query()->withoutGlobalScopes())->all());
+    }
+
+    /** @return array<string, mixed>|null the row of an expense, as the current user reads it */
+    private function row(Transaction $expense): ?array
+    {
+        return collect($this->coverage()['rows'])->first(fn (array $row) => $row['line']->id === $expense->id);
     }
 }

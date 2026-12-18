@@ -16,3 +16,5 @@ __pycache__/
 /.idea
 /.vscode
 /backups/
+/tests/browser/node_modules/
+/tests/browser/out/

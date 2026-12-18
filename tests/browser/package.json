@@ -1,0 +1,21 @@
+{
+  "name": "simplebudget-browser-trials",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Manual browser trials of SimpleBudget (screens, journeys, axe-core, rare states, amounts): synthetic data only, never run by the CI.",
+  "license": "AGPL-3.0-or-later",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "screens": "node screens.js",
+    "tasks": "node tasks.js",
+    "rare": "node rare.js",
+    "amounts": "node amounts.js",
+    "categorise": "node categorise.js"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "playwright": "1.63.0"
+  }
+}

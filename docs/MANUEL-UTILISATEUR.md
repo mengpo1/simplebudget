@@ -12,7 +12,7 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 ## Sommaire
 
 1. [Connexion et sécurité du compte](#1-connexion-et-sécurité-du-compte)
-2. [Comptes](#2-comptes)
+2. [Gestion des comptes](#2-gestion-des-comptes)
 3. [Saisie et correction des opérations](#3-saisie-et-correction-des-opérations)
 4. [Import de relevés CSV et OFX](#4-import-de-relevés-csv-et-ofx)
 5. [Catégorisation](#5-catégorisation)
@@ -33,9 +33,10 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 
 - **Sur un écran large** (à partir de 1 024 px), le menu est à gauche : « Accueil », « Opérations »,
   « Importer », « Analyses » ; sous « Suivis », « Charges et abonnements », « Santé », « Crédits »,
-  « Patrimoine » ; sous « Organisation », « Comptes », « Catégories », « Foyer ». Les virements à confirmer
-  sont un onglet de l'écran « Opérations ». Sous le menu, « Mes comptes » donne le nom de vos comptes en
-  service : chaque nom ouvre les opérations du compte.
+  « Patrimoine » ; sous « Organisation », « Gestion des comptes », « Catégories », « Foyer ». Les virements à confirmer
+  sont un onglet de l'écran « Opérations ». Sous le menu, « Accès rapide aux comptes » donne le nom de vos
+  comptes en service : chaque nom ouvre les opérations du compte. La gestion des comptes eux-mêmes (création,
+  modification, rapprochement bancaire, archivage) est sous « Organisation », « Gestion des comptes ».
 - **Sur tablette et téléphone**, une barre en bas de l'écran porte « Accueil », « Opérations », le bouton
   « + » pour saisir une opération, « Analyses » et « Plus », qui ouvre le reste du menu.
 - **En haut de l'écran** : la recherche d'une opération par son libellé ou son montant (absente sur téléphone ; l'écran
@@ -48,6 +49,13 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 - Un tableau plus large que l'écran défile dans son cadre, sans déplacer la page. Sur téléphone, chaque
   ligne d'un tableau est écrite en pile : chaque valeur suit le nom de sa colonne.
 - Au clavier, le premier arrêt de tabulation de chaque page est « Aller au contenu ».
+- **Le bouton ⓘ** à côté d'un titre, d'un indicateur ou d'un champ ouvre son explication : d'un clic, d'un
+  toucher, ou au clavier par Entrée ou Espace ; Échap, un clic ailleurs ou un second appui la referment. Seules
+  les explications y sont : les montants, les états et les avertissements restent écrits sur la page. Sur
+  l'accueil, les définitions des chiffres s'ouvrent de la même façon, par un bouton « ? ».
+- **« Autres actions »**, au bout d'une ligne, ouvre les actions plus rares de cette ligne (archiver, arrêter
+  un suivi, marquer « Vu »…), chacune avec son libellé ; les actions courantes restent visibles à côté. Il
+  se referme par Échap ou un clic ailleurs.
 
 ## 1. Connexion et sécurité du compte
 
@@ -88,9 +96,9 @@ votre nom.
   « Actions de l'administration sur votre compte ». Vous seul la lisez ; le journal ne peut être ni modifié
   ni effacé depuis l'application. L'arrivée d'un nouveau membre dans votre foyer y figure aussi.
 
-## 2. Comptes
+## 2. Gestion des comptes
 
-Menu « Comptes ». Un compte représente un compte bancaire réel : il porte ses opérations et son solde.
+Menu « Gestion des comptes ». Un compte représente un compte bancaire réel : il porte ses opérations et son solde.
 
 - **Création.** Bouton « Nouveau compte », qui ouvre le formulaire : « Nom », « Type » (« Compte courant » ou « Épargne »), « Solde
   initial (facultatif) » et sa date « à la fin du », puis « Créer le compte ».
@@ -98,7 +106,7 @@ Menu « Comptes ». Un compte représente un compte bancaire réel : il porte se
   autres personnes, membres de votre foyer et administrateur compris.
 - **Compte joint.** Cochez « Compte joint, visible et utilisable par les membres de mon foyer » à la
   création. Tous les membres du foyer le voient et peuvent y saisir, importer et corriger. Seul le titulaire
-  peut le modifier, l'archiver ou le confier à un autre membre (« Transmettre », d'effet immédiat).
+  peut le modifier, l'archiver ou le confier à un autre membre (« Transmettre », d'effet immédiat, dans « Autres actions »).
 - **Ce choix est définitif** : un compte privé ne devient pas joint, ni l'inverse.
 - **Solde initial et sa date.** C'est le solde relevé sur votre banque à la fin d'un jour donné, aujourd'hui
   au plus tard. Seules les opérations datées après ce jour s'y ajoutent ; celles du jour même ou d'avant
@@ -109,7 +117,7 @@ Menu « Comptes ». Un compte représente un compte bancaire réel : il porte se
 - **Comptes « disponibles ».** Leurs soldes forment les liquidités disponibles de l'accueil
   (section 8). À la création, un compte courant en fait partie, un compte d'épargne non. Pour changer :
   « Modifier », case « Compter son solde dans les liquidités disponibles ».
-- **Archivage.** « Archiver » : le compte quitte les listes de l'accueil et ne reçoit plus d'opération
+- **Archivage.** « Archiver », dans « Autres actions » : le compte quitte les listes de l'accueil et ne reçoit plus d'opération
   nouvelle. Il garde ses opérations, corrigeables, son solde et sa place dans tous les totaux. Pour le
   rétablir : « Comptes archivés », puis « Remettre en service ». Un compte ne se supprime pas.
 
@@ -121,8 +129,9 @@ Menu « Opérations » : c'est le registre, la liste de toutes les opérations d
   le futur » : chacun ouvre la même liste, déjà filtrée, la file des opérations à catégoriser (§5) ou la
   page des virements. « À catégoriser » et « Virements à confirmer » portent le nombre de ce qui attend une
   décision de votre part.
-- **Saisie rapide.** Bouton « Saisir », en haut de la page (sur tablette et téléphone, le « + » de la barre
-  du bas y mène aussi, sans les filtres en cours) : il ouvre le bloc « Nouvelle opération » — « Type »
+- **Saisie rapide.** Sur ordinateur, bouton « Saisir », en haut de la page ; sur tablette et téléphone, le
+  « + » de la barre du bas, qui garde les filtres en cours quand vous êtes dans le registre (si votre
+  navigateur transmet la page d'origine, ce qu'il fait par défaut) : il ouvre le bloc « Nouvelle opération » — « Type »
   (« Dépense », « Revenu » ou « Virement »), « Date », « Compte », « Montant », « Libellé », « Catégorie
   (facultative) », puis « Ajouter ». Le montant se saisit sans signe : le sens vient du type. Le bloc reste
   ouvert, avec le type, la date et le compte, pour l'opération suivante ; « Fermer » le replie. Sans
@@ -400,7 +409,7 @@ Un virement n'est ni un revenu ni une dépense : il relie une sortie d'un compte
 
 Le rapprochement vérifie que le solde calculé par SimpleBudget est bien celui de votre banque.
 
-1. Menu « Comptes », action « Rapprocher » sur la ligne du compte.
+1. Menu « Gestion des comptes », action « Rapprocher » sur la ligne du compte.
 2. Saisissez la « Date » et le « Solde constaté à la banque », puis « Comparer ».
 3. Lisez le « Solde calculé » à la fin de ce jour et l'« Écart (constaté − calculé) ». Rien n'est écrit.
 
@@ -451,7 +460,7 @@ Pendant le mois en cours, ou pour une année ou une période personnalisée, auc
 le dit et renvoie à « comparer dans les analyses ».
 
 **À traiter.** Six nombres, chacun un lien vers sa page : opérations à catégoriser, alertes ouvertes,
-virements supposés, imports à terminer, dépenses récurrentes proposées, remboursements de santé à rattacher.
+virements supposés, imports à terminer, dépenses récurrentes proposées, remboursements de santé à associer.
 Chacun compte ce que sa page liste : tous les comptes que vous voyez, quels que soient les comptes cochés.
 Les comptes cochés ne valent que pour les montants de l'accueil — indicateurs, écarts, graphique, catégories,
 suivis, sauf le patrimoine net et la quote-part du foyer, qui le disent — et pour le nombre de récurrences proposées affiché sous le reste à vivre ; l'écran le rappelle dès que
@@ -488,7 +497,7 @@ premières données d'un compte, est « partiel » : son contour est en pointill
 pas de barre, et le tableau dit « aucune donnée » : ce n'est pas zéro dépense. Chaque barre mène aux dépenses
 du mois ; « Voir les chiffres » ouvre le tableau des deux séries, avec un lien par montant.
 
-Le reste de la page est donné à part : « Où va l'argent » (les catégories), « Mes comptes » (le solde
+Le reste de la page est donné à part : « Où va l'argent » (les catégories), « Soldes de mes comptes » (le solde
 d'aujourd'hui) puis « Suivis » : abonnements payés, dépenses exceptionnelles, reste à charge santé, capital
 restant dû, patrimoine net et, pour un membre d'un foyer, « Ma quote-part des dépenses communes ». Piège :
 l'encadré « Période incomplète. » signale des données manquantes (section 16).
@@ -499,9 +508,10 @@ Menu « Analyses ». La page compare deux périodes, catégorie par catégorie, 
 
 - **Choisir la période.** En haut de la page, la période étudiée (un mois ou une année) est encadrée de deux
   flèches : « Mois précédent » et « Mois suivant » (« Année précédente » et « Année suivante » par année).
-  La flèche suivante s'arrête à la période en cours, et on ne remonte pas avant 1900. Les onglets « Mois » et
-  « Année » changent d'unité et reviennent à la période en cours. Chaque lien ne change qu'une chose.
-- **Choisir la référence.** La ligne « Comparer {période} à » propose des onglets : la période précédente
+  La flèche suivante s'arrête à la période en cours, et on ne remonte pas avant 1900. Les boutons « Mois » et
+  « Année », à côté de la période, changent d'unité et reviennent à la période en cours. Chaque lien ne change qu'une chose.
+- **Choisir la référence.** Sous la période, un cadre regroupe les réglages de la comparaison. Le groupe
+  « Comparer {période} à » propose des boutons ; le choix en cours est encadré et en gras : la période précédente
   (« Novembre 2026 » pour décembre 2026) et, pour un mois, le même mois l'an passé ; si vous en avez choisi une
   autre, elle s'ajoute. Le titre dit toujours ce qui est comparé à quoi, par exemple « Décembre 2026 comparé à
   novembre 2026 ». Les flèches gardent « le même mois l'an passé » en passant d'un mois à l'autre ; elles ne
@@ -510,8 +520,8 @@ Menu « Analyses ». La page compare deux périodes, catégorie par catégorie, 
   étudié » (ou « Année étudiée ») et « Comparé à », pour atteindre n'importe quelle période, et les cases
   « Comptes ». Il s'ouvre de lui-même quand des comptes sont cochés ou qu'une référence choisie à la main est
   affichée.
-- **Période en cours.** Quand la période étudiée n'est pas finie, un bandeau « Période en cours » propose deux
-  onglets : « Périodes entières » (choix de départ) et « À date égale, jusqu'au jj/mm ». À date égale, seuls
+- **Période en cours.** Quand la période étudiée n'est pas finie, le même cadre ajoute le groupe « Période en cours »,
+  à deux boutons : « Périodes entières » (choix de départ) et « À date égale, jusqu'au jj/mm ». À date égale, seuls
   les jours terminés, jusqu'à hier, sont comptés, face aux mêmes jours de l'autre période ; les dates
   comparées sont toujours écrites (« Du … au … comparé à … »).
 - **Périmètre de comptes.** Les cases « Comptes » limitent l'analyse aux comptes cochés ; aucun coché, tous
@@ -564,7 +574,7 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   « Abonnements »… filtrent la liste ; pour chaque ligne, le dernier montant payé, le total payé sur
   douze mois et l'équivalent estimé sont dans des colonnes distinctes.
 - **Ensuite.** « Paiements » montre les paiements et les variations de montant ; « Corriger » change le
-  nom, la fréquence ou la nature ; « Arrêter le suivi » conserve l'historique. L'état « incertain »
+  nom, la fréquence ou la nature ; « Arrêter le suivi », dans « Autres actions », conserve l'historique. L'état « incertain »
   signale qu'aucun paiement n'est venu depuis plus longtemps qu'attendu : rien ne dit qu'elle est résiliée.
 - **Marque « charge fixe ».** Une opération isolée se marque dans « Opérations » : « Charge fixe », dans le
   détail de la ligne, ou « Marquer charges fixes », dans « Autres actions », pour les lignes cochées. Ce que vous dites d'une ligne l'emporte sur la
@@ -577,7 +587,8 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   dépense inhabituelle, hausse inhabituelle d'une catégorie. La page « Alertes » montre d'abord celles à
   traiter ; l'onglet « Toutes les alertes, traitées comprises » ajoute l'historique en dessous. Chacune donne ses chiffres et le lien « Voir
   les opérations concernées ». Vous répondez, par exemple « Inhabituelle, en effet », « Rien
-  d'inhabituel », « Dépense exceptionnelle », ou simplement « Vu ».
+  d'inhabituel » ; « Dépense exceptionnelle », « Refuser » (une proposition) et « Vu » sont dans « Autres
+  actions ».
 - **Dépense inhabituelle.** C'est une proposition à vérifier, jamais une accusation. Un paiement est
   signalé quand il dépasse chacun des paiements précédents du même libellé (cinq au moins sur un an) et
   vaut au moins le double de leur médiane. Inhabituel ne veut pas dire anormal : une alerte est une
@@ -594,26 +605,40 @@ Menu « Santé ». La page suit ce que vos soins vous coûtent une fois les remb
 
 - **Ce qui apparaît.** Une dépense figure ici dès qu'elle est classée en « Santé » ou dans une de ses
   sous-catégories. Les cotisations de mutuelle sont des primes d'assurance, pas des soins : elles ne sont
-  pas suivies ici.
-- **Rattacher un remboursement.** Rattacher relie deux opérations déjà présentes : rien n'est créé, aucun
-  montant ni aucune date ne change. Depuis le bloc « Remboursements à rattacher », quand une seule dépense
-  convient, la colonne « Proposition » offre « Rattacher … ». Depuis la dépense : « Remboursements », liste
-  « Rattacher un remboursement », « Montant imputé », puis « Rattacher ». « Défaire » retire le lien.
-- **Listes raccourcies.** Les cinq premiers remboursements à rattacher et les dix dépenses les plus récentes
-  sont affichés ; « Afficher les N autres… » donne le reste. Un remboursement dont l'imputation n'est plus
-  sûre et une dépense dont le remboursement dépasse le montant payé (« à vérifier ») sont toujours affichés.
+  pas suivies ici. Les explications de la page (ce qui attend d'être associé, chaque indicateur, le montant
+  proposé, l'attendu) sont derrière les boutons ⓘ ; montants, états et alertes restent affichés.
+- **Associer un remboursement à une dépense.** Associer relie deux opérations déjà présentes : rien n'est
+  créé, aucun montant ni aucune date ne change. Depuis le bloc « Remboursements à associer », quand une seule
+  dépense convient, la colonne « Proposition » offre « Associer … à cette dépense » ; la colonne « Montant
+  restant à associer » dit ce qui reste du remboursement. Depuis la dépense : « Associer un remboursement »
+  (« Associer ou dissocier » quand un remboursement lui est déjà associé), liste « Remboursement à associer »,
+  « Montant associé », puis « Associer à la dépense ». Après une association, la dépense reste ouverte et le
+  message offre « Voir la dépense, et dissocier si besoin » ; si la dépense est hors de la période affichée,
+  ce lien affiche son jour.
+- **Dissocier un remboursement.** Dans la dépense ouverte, le bouton « Dissocier le remboursement », sur la
+  ligne du remboursement, retire le lien après confirmation, à tout moment : le montant associé redevient à
+  associer. Ce n'est pas une annulation : les deux opérations gardent leur montant, leur date et leur
+  catégorie — un remboursement classé en Santé lors de l'association le reste. Le message mène à l'opération
+  (« Changer sa catégorie dans les opérations ») si ce classement ne convient plus. La ligne dissociée reste
+  visible dans la dépense (« dissocié le … »).
+- **Listes raccourcies.** Les cinq premiers remboursements à associer et les dix dépenses les plus récentes
+  sont affichés ; « Afficher les N autres… » donne le reste. Un remboursement dont l'association n'est plus
+  sûre, une dépense dont le remboursement dépasse le montant payé (« à vérifier ») et une dépense dont un
+  remboursement associé ne compte plus (« N remboursement(s) non pris en compte » : supprimé, daté dans le
+  futur, entré dans un virement confirmé ou classé hors Santé) sont toujours affichés. Ouvrez alors ses
+  « Associer ou dissocier » pour dissocier ou vérifier : rien n'est changé à votre place.
 - **Plusieurs remboursements.** Une dépense peut en recevoir plusieurs (assurance maladie, puis mutuelle),
   et un remboursement peut couvrir plusieurs dépenses. « Organisme » précise qui a remboursé.
-- **Reste à charge.** C'est le montant payé moins les remboursements imputés, tels que vous les voyez ; il
+- **Reste à charge.** C'est le montant payé moins les remboursements associés, tels que vous les voyez ; il
   n'est jamais négatif (un excédent est signalé « à vérifier »). Exemple : 100 € payés en
   janvier, 70 € remboursés en février. Les analyses comptent chaque opération à sa date : 100 € de dépense
   de santé en janvier, 70 € de moins en février. Le suivi donne le coût net : reste à charge 30 €.
 - **Suivi.** Pour chaque dépense : « Remboursement encore attendu », puis « Noter » (facultatif : ni une
   recette, ni une opération) ; « Terminer le suivi » quand plus rien n'est attendu, « Rouvrir le suivi »
-  pour y revenir. L'état est « non remboursée », « partiellement remboursée », « remboursée » ou « suivi
+  pour y revenir ; ces deux actions et « Voir l'opération » sont dans « Autres actions ». L'état est « non remboursée », « partiellement remboursée », « remboursée » ou « suivi
   terminé ».
-- **Pièges.** Une somme reçue rattachée est classée en Santé : elle diminue les dépenses de santé du mois
-  où elle est encaissée et n'est pas un revenu. Une dépense d'un compte privé ne se rapproche pas d'un
+- **Pièges.** Une somme reçue associée à une dépense est classée en Santé : elle diminue les dépenses de santé du mois
+  où elle est encaissée et n'est pas un revenu. Une dépense d'un compte privé ne s'associe pas à un
   remboursement reçu sur un compte joint. Aucun taux de remboursement n'est calculé, et aucune donnée
   médicale n'est demandée.
 
@@ -746,7 +771,7 @@ n'est jamais compté pour zéro : un solde manquant affiché 0,00 € fausserait
 le signale. L'écran dit donc ce qui manque, en toutes lettres.
 
 - « inconnu » : la donnée de départ manque. Pour un compte, aucun solde initial n'est renseigné, ou la date
-  regardée le précède : « Comptes », « Modifier ». Pour un actif, ajoutez une valorisation.
+  regardée le précède : « Gestion des comptes », « Modifier ». Pour un actif, ajoutez une valorisation.
 - « partiel » (liquidités disponibles, épargne, capital restant dû) : le total n'additionne que les
   éléments connus. Complétez les soldes inconnus.
 - « incomplet » : pour le patrimoine, l'encadré « Patrimoine incomplet. » liste chaque élément sans valeur

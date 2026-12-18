@@ -2,15 +2,16 @@
 @use('App\Livewire\Recurrences')
 
 <div>
-    <h1>Charges et abonnements</h1>
+    <div class="with-info">
+        <h1>Charges et abonnements</h1>
+        <x-info label="Charges et abonnements">
+            Une dépense récurrente revient à une fréquence identifiable. Vous dites ce qu'elle est : une <strong>charge fixe</strong> — ses paiements
+            comptent alors dans le reste à vivre —, un <strong>abonnement</strong>, les deux, ou une simple récurrence. Rien n'est jamais prévu ni écrit
+            dans le registre : seuls les paiements réellement effectués comptent.
+        </x-info>
+    </div>
 
     <x-result :message="$notice" :error="$errors->first('recurrences')" />
-
-    <p class="hint">
-        Une dépense récurrente revient à une fréquence identifiable. Vous dites ce qu'elle est : une <strong>charge fixe</strong> — ses paiements
-        comptent alors dans le reste à vivre —, un <strong>abonnement</strong>, les deux, ou une simple récurrence. Rien n'est jamais prévu ni écrit
-        dans le registre : seuls les paiements réellement effectués comptent.
-    </p>
 
     @if ($toFollow)
         <section class="card" wire:key="follow-{{ $toFollow->id }}">
@@ -146,11 +147,15 @@
                             <td class="actions">
                                 <button type="button" class="link" wire:click="$set('openId', '{{ $isOpen ? '' : $recurrence->id }}')" aria-expanded="{{ $isOpen ? 'true' : 'false' }}">{{ $isOpen ? 'Fermer' : 'Paiements' }}</button>
                                 <button type="button" class="link" wire:click="startEditing('{{ $recurrence->id }}')">Corriger</button>
-                                @if ($recurrence->state->value === 'confirmed')
-                                    <button type="button" class="link" wire:click="stop('{{ $recurrence->id }}')" wire:confirm="Arrêter le suivi de « {{ $recurrence->name }} » ? Son historique est conservé.">Arrêter le suivi</button>
-                                @else
-                                    <button type="button" class="link" wire:click="resume('{{ $recurrence->id }}')">Reprendre le suivi</button>
-                                @endif
+                                {{-- Stopping or resuming the follow-up is rare: behind « Autres actions » (REC-007). --}}
+                                @php($menu = 'actions-recurrence-'.$recurrence->id)
+                                <x-actions-menu :id="$menu" :name="$recurrence->name">
+                                    @if ($recurrence->state->value === 'confirmed')
+                                        <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="stop('{{ $recurrence->id }}')" wire:confirm="Arrêter le suivi de « {{ $recurrence->name }} » ? Son historique est conservé."><x-icon name="x" />Arrêter le suivi</button>
+                                    @else
+                                        <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="resume('{{ $recurrence->id }}')"><x-icon name="repeat" />Reprendre le suivi</button>
+                                    @endif
+                                </x-actions-menu>
                             </td>
                         </tr>
                         @if ($editingId === $recurrence->id)

@@ -15,7 +15,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * INV-18 for the two readings the navigation brought with it (UX-01, DESIGN.md §2): the names of « Mes comptes »
+ * INV-18 for the two readings the navigation brought with it (UX-01, DESIGN.md §2): the names of « Accès rapide aux comptes »
  * and the number of operations left to categorise, shown on every page. Each is read among what its reader
  * sees and nothing else: a private account is in nobody else's menu, and nothing that happens on it moves
  * anybody else's counter. Every number expected is counted by hand from the lines written here.
@@ -67,21 +67,21 @@ class NavigationPrivacyTest extends TestCase
         $link = fn (Account $account): string => '<li><a href="'.e(route('transactions', ['compte' => $account->id])).'">'.$account->name.'</a></li>';
 
         $this->frame($this->alice)
-            ->assertSeeInOrder(['Mes comptes', $link($this->joint), $link($this->alicePrivate)], false)
+            ->assertSeeInOrder(['Accès rapide aux comptes', $link($this->joint), $link($this->alicePrivate)], false)
             ->assertDontSee('Livret secret de Bob')
             // In service only, and never an amount: neither a balance of hers nor one of his.
             ->assertDontSee('Ancien compte clos')
             ->assertDontSee("1\u{202F}234,56")->assertDontSee('500,00')->assertDontSee("9\u{202F}876,54");
 
         $this->frame($this->bob)
-            ->assertSeeInOrder(['Mes comptes', $link($this->joint), $link($this->bobPrivate)], false)
+            ->assertSeeInOrder(['Accès rapide aux comptes', $link($this->joint), $link($this->bobPrivate)], false)
             ->assertDontSee('Courant Alice')
             ->assertDontSee('Ancien compte clos');
 
         // Someone who sees no account has no such list: an administrator, by that role, sees none.
         $this->frame($this->admin)
             ->assertSee('Administrateur Exemple')
-            ->assertDontSee('Mes comptes')
+            ->assertDontSee('Accès rapide aux comptes')
             ->assertDontSee('Courant Alice')->assertDontSee('Compte commun')->assertDontSee('Livret secret de Bob');
     }
 

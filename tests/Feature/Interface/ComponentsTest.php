@@ -191,6 +191,35 @@ class ComponentsTest extends TestCase
         $this->blade('<x-message type="no-such-kind">Texte</x-message>');
     }
 
+    public function test_an_explanation_opens_from_its_button_by_html_alone_and_is_named_after_what_it_explains(): void
+    {
+        // UX-08 reception, REC-004: a button that opens a popover — no script —, named for the reader who does not see the « ⓘ ».
+        $id = 'info-'.substr(md5('Solde des flux|Entrées <strong>moins</strong> sorties.'), 0, 12);
+        $this->assertSame(
+            '<span class="info"><button type="button" class="info-btn" popovertarget="'.$id.'" aria-label="Explication : Solde des flux">[svg]</button><span id="'.$id.'" popover class="info-pop">Entrées <strong>moins</strong> sorties.</span></span>',
+            $this->rendered('<x-info label="Solde des flux">Entrées <strong>moins</strong> sorties.</x-info>'),
+        );
+        // The same explanation twice on a page takes an id of its own; a name is written as text, never as markup.
+        $this->assertStringContainsString('popovertarget="info-ligne-1" aria-label="Explication : A &lt;b&gt;">[svg]<', $this->rendered('<x-info label="A <b>" id="info-ligne-1">B</x-info>'));
+        $this->assertStringContainsString('<span id="info-ligne-1" popover', $this->rendered('<x-info label="A" id="info-ligne-1">B</x-info>'));
+        // The definitions of the home page keep their « ? » (owner's choice R2-B): a mark the reader sees, a
+        // definition named as one for the reader who does not.
+        $this->assertSame(
+            '<span class="info"><button type="button" class="info-btn question" popovertarget="info-def" aria-label="Définition : Reste à vivre"><span aria-hidden="true">?</span></button><span id="info-def" popover class="info-pop">Ce qui reste.</span></span>',
+            $this->rendered('<x-info mark="question" label="Reste à vivre" id="info-def">Ce qui reste.</x-info>'),
+        );
+    }
+
+    public function test_a_menu_of_other_actions_opens_from_a_named_button_by_html_alone(): void
+    {
+        // UX-08 reception, REC-007: the less frequent actions of a row behind one button that says what it opens
+        // and for what — a pictogram never alone, each action keeping its words.
+        $this->assertSame(
+            '<div class="more-actions"><button type="button" class="secondary more-btn" popovertarget="actions-1" aria-label="Autres actions : Livret &lt;A&gt;">[svg] Autres actions</button><div id="actions-1" popover class="actions-pop"><button type="button">[svg] Archiver</button></div></div>',
+            $this->rendered('<x-actions-menu id="actions-1" name="Livret <A>"><button type="button"><x-icon name="archive" />Archiver</button></x-actions-menu>'),
+        );
+    }
+
     public function test_a_pictogram_is_never_read_and_never_stands_for_a_name_that_does_not_exist(): void
     {
         $icon = (string) $this->blade('<x-icon name="bell" class="big" />');

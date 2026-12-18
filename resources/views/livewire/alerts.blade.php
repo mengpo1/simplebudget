@@ -2,14 +2,16 @@
 @use('App\Finance\Money')
 
 <div>
-    <h1>Alertes</h1>
+    <div class="with-info">
+        <h1>Alertes</h1>
+        <x-info label="Alertes">
+            Ce que la détection a relevé dans vos opérations et vous propose de vérifier. Une alerte n'est jamais le signe d'une fraude
+            ou d'une erreur. Elles ne quittent pas l'application : ni courriel, ni message.
+        </x-info>
+    </div>
+    <p class="hint">Chaque alerte est une question, jamais une certitude.</p>
 
     <x-result :message="$notice" :error="$errors->first('alerts')" />
-
-    <p class="hint">
-        Ce que la détection a relevé dans vos opérations et vous propose de vérifier : chaque alerte est une question, jamais une certitude,
-        et jamais le signe d'une fraude ou d'une erreur. Elles ne quittent pas l'application : ni courriel, ni message.
-    </p>
 
     <div class="tabs" role="group" aria-label="Afficher">
         <button type="button" wire:click="$set('state', '')" aria-pressed="{{ $this->state !== 'all' ? 'true' : 'false' }}">Les alertes à traiter ({{ $open }})</button>

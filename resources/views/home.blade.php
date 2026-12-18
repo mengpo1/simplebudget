@@ -1,7 +1,9 @@
 <x-layout title="Accueil">
     @if ($recentAdminActions->isNotEmpty())
+        {{-- DF-023, kept whole and in its place, in fewer lines: what to do and the journal said with the title (UX-08). --}}
         <section class="notice" role="status">
-            <strong>Actions récentes vous concernant</strong>
+            <p><strong>Actions récentes vous concernant.</strong> Si l'une de ces actions vous surprend, parlez-en à son auteur ou à un autre administrateur.
+                <a href="{{ route('profile.security') }}">Voir tout le journal</a></p>
             <ul>
                 @foreach ($recentAdminActions as $entry)
                     <li>
@@ -10,8 +12,6 @@
                     </li>
                 @endforeach
             </ul>
-            Si l'une de ces actions vous surprend, parlez-en à son auteur ou à un autre administrateur.
-            <a href="{{ route('profile.security') }}">Voir tout le journal</a>
         </section>
     @endif
 
