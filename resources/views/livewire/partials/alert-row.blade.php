@@ -23,8 +23,10 @@
     </td>
     <td class="actions">
         @if ($alert->state->value === 'open')
-            {{-- The answers to the question the alert asks stay at hand; the rest is behind « Autres actions » (REC-007). --}}
+            {{-- The answers to the question the alert asks stay at hand; the rarer actions, when there are two or more,
+                 are behind « Autres actions » (REC-007); a single one stays on the row. --}}
             @php($menu = 'actions-alert-'.$alert->id)
+            @php($grouped = in_array($alert->type, [AlertType::Recurrence, AlertType::Subscription, AlertType::UnusualPayment], true))
             @switch($alert->type)
                 @case(AlertType::Recurrence)
                 @case(AlertType::Subscription)
@@ -38,15 +40,18 @@
                     <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'confirmed')">{{ $alert->type === AlertType::UnusualPayment ? 'Inhabituelle, en effet' : 'En effet' }}</button>
                     <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'rejected')">Rien d'inhabituel</button>
             @endswitch
-            <x-actions-menu :id="$menu" :name="$alert->type->label().' du '.$alert->occurred_on->format('d/m/Y')">
-                @if ($alert->type === AlertType::UnusualPayment)
-                    <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="exceptional('{{ $alert->id }}')"><x-icon name="tag" />Dépense exceptionnelle</button>
-                @endif
-                @if (in_array($alert->type, [AlertType::Recurrence, AlertType::Subscription], true))
-                    <button type="button" class="danger" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="decide('{{ $alert->id }}', 'rejected')"><x-icon name="x" />Refuser</button>
-                @endif
-                <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="decide('{{ $alert->id }}', 'handled')"><x-icon name="check" />Vu</button>
-            </x-actions-menu>
+            @if ($grouped)
+                <x-actions-menu :id="$menu" :name="$alert->type->label().' du '.$alert->occurred_on->format('d/m/Y')">
+                    @if ($alert->type === AlertType::UnusualPayment)
+                        <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="exceptional('{{ $alert->id }}')"><x-icon name="tag" />Dépense exceptionnelle</button>
+                    @else
+                        <button type="button" class="danger" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="decide('{{ $alert->id }}', 'rejected')"><x-icon name="x" />Refuser</button>
+                    @endif
+                    <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="decide('{{ $alert->id }}', 'handled')"><x-icon name="check" />Vu</button>
+                </x-actions-menu>
+            @else
+                <button type="button" class="link" wire:click="decide('{{ $alert->id }}', 'handled')">Vu</button>
+            @endif
         @endif
     </td>
 </tr>

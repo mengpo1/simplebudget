@@ -4,10 +4,11 @@ Fiche unique des essais manuels qui conditionnent la réception définitive de l
 les arbitrages Q1 à Q11 (2026-12-14) n'est pas recevoir la refonte : elle est reçue, ou non, par le porteur
 une fois ces essais faits et leurs constats examinés.
 
-**État au 2026-12-18 (résultats provisoires du porteur)** : sur les 44 essais initiaux (A à I), 35 sont
-effectués — A, B, C, D, G et H, dont la conformité reste à consigner, plus I1 et I3, validés —, 8 sont
-reportés par décision du porteur (E1 à E6 VoiceOver, F1 et F2 NVDA) et 1 est à revoir (I2, REC-002). Un essai
-effectué n'est pas pour autant conforme : son constat reste à écrire. Les sections J (complément du
+**État au 2026-12-19 (résultats provisoires du porteur du 2026-12-18)** : sur les 44 essais initiaux (A à I),
+35 sont effectués, dont **2 seulement déclarés conformes** (I1 et I3, validés par le porteur) et **33
+effectués sans conformité consignée** (A, B, C, D, G et H) ; 8 sont reportés par décision du porteur (E1 à E6
+VoiceOver, F1 et F2 NVDA) et 1 est à revoir (I2, REC-002). Un essai effectué n'est pas pour autant conforme :
+il ne l'est qu'une fois son constat écrit et déclaré conforme. Les sections J (complément du
 2026-12-18) et K (deuxième complément, REC-006 à REC-008) restent à recevoir ; la section L dit la réception
 ciblée qui suffit pour elles. La réception d'UX-08 n'est pas définitive. Les premiers constats du porteur (REC-001 à REC-003, 2026-12-15) sont corrigés et ajoutés en section I, ceux du complément de réception (REC-002, REC-004, REC-005, 2026-12-18) en section J. Chaque case reste « non fait » jusqu'à
 l'exécution effective de l'essai, par la personne qui le fait, avec la date et le matériel. Une case n'est
@@ -51,7 +52,7 @@ Toutes présentes après l'étape 2 ; vérifiées sur une instance neuve constru
 | S2 — périodes partielles des graphiques | `alice`, Accueil (douze mois) et Analyses | le mois en cours est marqué partiel (« mois non terminé ») : colonne pâle à tirets foncés, et la mention dans le tableau |
 | S3 — catégorisation | `alice`, Opérations, onglet « À catégoriser » | environ 230 opérations sans catégorie (229 avec la date du 2026-12-14), groupées par libellé ; un choix + « Classer les N opérations » classe le groupe ; R-18 annoncé avant la validation |
 | S4 — import d'un CSV à lignes invalides | `alice`, Importer, « Compte courant Alice », le fichier ci-dessus | réglages repris du dernier import ; 8 lignes lues, 3 « À créer », 5 « Invalides » avec leur motif (date illisible, montant illisible, débit et crédit, montant absent, débit de signe contraire) ; rien n'est écrit avant « Confirmer l'import », qui exige la case « J'importe ce relevé sans ses 5 ligne(s) invalide(s) » |
-| S5 — remboursement de santé non pris en compte | `alice`, Santé | une dépense dit « 1 remboursement(s) non pris en compte : voir « Remboursements » » sur sa ligne ; le détail dit pourquoi ; les totaux ne le comptent pas |
+| S5 — remboursement de santé non pris en compte | `alice`, Santé | une dépense dit « 1 remboursement(s) non pris en compte : voir « Associer ou dissocier » » sur sa ligne ; le détail dit pourquoi ; les totaux ne le comptent pas |
 | S6 — comptes privés et joints | `alice`, `bob`, `carol`, « Gestion des comptes », « Accès rapide aux comptes » et « Soldes de mes comptes » de l'Accueil | Alice voit ses comptes privés, le compte joint et l'épargne commune ; Bob ne voit aucun compte privé d'Alice, ni dans les listes ni dans les totaux ; Carol ne voit rien du foyer Martin |
 | S7 — patrimoine incomplet | `alice` puis `bob`, Patrimoine | le compte titres jamais valorisé est listé comme manquant et le total est dit incomplet, jamais compté pour zéro ; chez Bob, le solde d'ouverture inconnu est dit |
 
@@ -203,9 +204,9 @@ Matériel : ______ · navigateur ______ · date ______ · personne ______
 | N° | Parcours exact | Attendu | Observations | Statut |
 |---|---|---|---|---|
 | J1 | REC-002 — Santé, ordinateur puis téléphone : lire la page sans rien ouvrir ; puis ouvrir chaque ⓘ (titre « Remboursements à associer », cinq indicateurs, « Dépenses de santé », et dans une dépense ouverte « Montant associé » et « Remboursement encore attendu ») | sans rien ouvrir : tous les montants, le nombre de dépenses, les pastilles d'état, les propositions, « à vérifier », « non pris en compte » et les associations à dissocier sont lisibles ; chaque ⓘ ouvre une bulle lisible, entière, sans débordement de la page, refermée par un clic ailleurs | | non fait |
-| J2 | REC-005 — Santé : « Associer … à cette dépense » sur une proposition ; puis « Voir la dépense, et dissocier si besoin » dans le message ; « Dissocier le remboursement », lire la confirmation, confirmer, lire le message ; enfin rouvrir plus tard la même dépense par « Associer ou dissocier » | la dépense est ouverte après l'association ; le lien mène au détail, visible sous le message ; le bouton de dissociation se voit sans le chercher ; confirmation et message disent que ce n'est pas une annulation et que la catégorie reste ; le lien du message mène à l'opération du remboursement ; la ligne « dissocié le … » reste dans le détail | | non fait |
-| J3 | REC-004 — Accueil (ses « ? », choix R2-B), Alertes, Catégories, Charges et abonnements, Virements, Foyer, Crédits, Patrimoine, Analyses (« Totaux ») : ouvrir chaque ⓘ à la souris, au toucher, puis au clavier (Tab jusqu'au ⓘ, Entrée, Échap) | une bulle par ⓘ, sous son bouton ou au milieu de l'écran, jamais coupée ; Échap la referme et le focus reste sur le bouton ; les avertissements (estimation des crédits, valeurs inconnues du patrimoine, répartition du foyer) restent écrits sans rien ouvrir | | non fait |
-| J4 | REC-004 — VoiceOver (Safari) ou NVDA (Firefox) : atteindre un ⓘ, l'ouvrir, lire la bulle, la refermer | le bouton est annoncé « Explication : … » avec son état (réduit, développé) ; la bulle ouverte est lue après lui ; rien n'est lu deux fois | | non fait |
+| J2 | REC-005 — Santé : « Associer … à cette dépense » sur une proposition ; puis « Voir la dépense, et dissocier si besoin » dans le message ; « Dissocier le remboursement », lire la confirmation, confirmer, lire le message ; associer de nouveau, puis changer les dates de la période personnalisée ou les comptes choisis ; enfin rouvrir plus tard la même dépense par « Associer ou dissocier » | la dépense est ouverte après l'association ; le lien mène au détail, visible sous le message ; le bouton de dissociation se voit sans le chercher ; confirmation et message disent que ce n'est pas une annulation et que la catégorie reste ; le lien du message mène à l'opération du remboursement ; la ligne « dissocié le … » reste dans le détail | | non fait |
+| J3 | REC-004 — Accueil, Alertes, Catégories, Charges et abonnements, Virements, Foyer, Crédits, Patrimoine, Analyses (« Totaux ») : ouvrir chaque ⓘ à la souris, au toucher, puis au clavier (Tab jusqu'au ⓘ, Entrée, Échap) | une bulle par ⓘ, sous son bouton ou au milieu de l'écran, jamais coupée ; Échap la referme et le focus reste sur le bouton ; les avertissements (estimation des crédits, valeurs inconnues du patrimoine, répartition du foyer) restent écrits sans rien ouvrir | | non fait |
+| J4 | REC-004 — VoiceOver (Safari) ou NVDA (Firefox) : atteindre un ⓘ, l'ouvrir, lire la bulle, la refermer | le bouton est annoncé « Explication : … » avec son état (réduit, développé) ; la bulle ouverte est lue après lui ; rien n'est lu deux fois | reporté, comme les autres essais au lecteur d'écran (E, F), par décision du porteur du 2026-12-18 | reporté |
 
 ## K. Deuxième complément de réception (2026-12-18)
 
@@ -217,37 +218,54 @@ Matériel : ______ · navigateur ______ · date ______ · personne ______
 
 | N° | Parcours exact | Attendu | Observations | Statut |
 |---|---|---|---|---|
-| K1 | REC-006 — Safari sur Mac, fenêtre large : Opérations, « Filtres » (listes, dates, recherche) ; Santé, une dépense ouverte (liste « Remboursement à associer », montant) ; Profil, Sécurité (mots de passe) | champs, listes, dates et recherche de la même hauteur que les boutons voisins (40 px), même bordure, même arrondi, alignés sur leur bord inférieur ; chaque liste montre son chevron ; une date vide a la même hauteur qu'une date remplie | | non fait |
-| K2 | REC-006 — Firefox, les mêmes écrans que K1 | comme K1 | | non fait |
+| K1 | REC-006 — Safari sur Mac, fenêtre large : Opérations, « Saisir » (formulaire « Nouvelle opération » : type, date, compte, montant, libellé, catégorie), avec la date remplie puis effacée ; Opérations, « Filtres » (listes, dates vides puis remplies, recherche) ; Santé, une dépense ouverte (liste « Remboursement à associer », montant) ; Profil, Sécurité (mots de passe) | champs, listes, dates et recherche de la même hauteur que les boutons voisins (40 px), même bordure, même arrondi, alignés sur leur bord inférieur ; chaque liste montre son chevron ; une date vide a la même hauteur qu'une date remplie | | non fait |
+| K2 | REC-006 — Firefox, les mêmes écrans que K1, formulaire « Nouvelle opération » compris (date remplie puis effacée) | comme K1 | | non fait |
 | K3 | REC-006 — Vrai téléphone (Safari iOS) : « + » puis le formulaire de saisie ; Opérations, « Filtres » ; toucher chaque champ | 44 px pour tous ; la page ne s'agrandit pas quand un champ prend le focus ; une date vide garde sa hauteur | | non fait |
 | K4 | REC-006 — Safari, zoom du texte seul à 200 % (comme G) : formulaire de saisie, « Filtres » | aucun texte de champ ni de liste coupé verticalement ; noter tout écart (Q4 reste ouverte) | | non fait |
 | K5 | REC-007 — Alertes (S1, `alice`), à la souris, au toucher puis au clavier : sur une alerte, « Autres actions », lire les entrées, « Vu » ; sur une dépense inhabituelle, « Dépense exceptionnelle » ; sur une proposition, « Refuser » | les réponses à l'alerte restent visibles sans ouvrir le menu ; le menu s'ouvre sous son bouton, entier, chaque entrée avec pictogramme et libellé ; Échap le referme, le focus revient au bouton ; l'action faite, le message de résultat est visible | | non fait |
-| K6 | REC-007 — Santé (S5), Gestion des comptes, Charges et abonnements (« Suivies »), Administration (`admin`) : ouvrir « Autres actions » d'une ligne et en faire une action (puis `restore`) | même comportement que K5 ; une confirmation existante (archiver, arrêter le suivi, désactiver…) est toujours demandée ; aucune action ne manque par rapport à avant | | non fait |
+| K6 | REC-007 — Santé (S5), Gestion des comptes (le compte joint), Administration (`admin`) : ouvrir « Autres actions » d'une ligne et en faire une action (puis `restore`) ; puis, sans menu : Gestion des comptes, un compte privé ; Charges et abonnements (« Suivies ») ; Alertes, une hausse de tarif | même comportement que K5 ; une confirmation existante (archiver, désactiver…) est toujours demandée ; aucune action ne manque par rapport à avant ; une action rare seule reste sur sa ligne, sans menu (compte privé : « Archiver » ; charge suivie : « Arrêter le suivi » ; hausse de tarif : « Vu ») | | non fait |
 | K7 | REC-007 — VoiceOver ou NVDA, si le porteur les fait : « Autres actions » d'une alerte | annoncé « Autres actions : <type> du <date> », état réduit ou développé ; les entrées lues avec leur libellé, sans le pictogramme | | reporté (comme E et F) |
 | K8 | REC-008 — Accueil, ordinateur et téléphone | « Soldes de mes comptes » sans la ligne « Saisir ou consulter des opérations · Gérer les comptes » ; les comptes restent accessibles par leur nom et le menu | | non fait |
 | K9 | REC-008 — Téléphone ou tablette : Opérations, filtrer (un compte, une recherche) ; puis le « + » de la barre du bas ; saisir une dépense | pas de bouton « Saisir » dans l'en-tête du registre ; le « + » ouvre le formulaire sur le registre avec les mêmes filtres, et l'adresse les dit ; après l'ajout, les filtres sont toujours là | | non fait |
 | K10 | REC-008 — Ordinateur : Opérations | « Saisir » dans l'en-tête, « Importer » seulement dans le menu latéral | | non fait |
 
-## L. Réception ciblée des derniers compléments
+## L. Réception ciblée des derniers compléments (grille)
 
-Le porteur a demandé de ne pas tout refaire. Pour recevoir J et K, il suffit :
+Le porteur a demandé de ne pas tout refaire. Pour recevoir J et K, il suffit des **12 essais des
+modifications** (J1 à J3, K1 à K6, K8 à K10) et des **8 essais de régression** ci-dessous, soit 20 ; J4 et K7 suivent le report des
+lecteurs d'écran. Rien d'autre : les montants (1 700 montants de 47 écrans comparés, `DESIGN.md` §10.8), les
+règles financières, les permissions et la catégorisation sont inchangés.
 
-1. **Modifications** : J1 à J3 et K1 à K6, K8 à K10 (J4 et K7 suivent le report des lecteurs d'écran).
-2. **Régressions possibles**, essais déjà effectués à refaire seulement sur l'écran touché :
-   - A4 et C4 (saisie : le « + » et le bouton « Saisir » ont changé, REC-008) ;
-   - A7 et D2 (Santé : actions de ligne dans un menu, REC-007) ;
-   - B1, B2 et G2 (formulaires et champs de filtre : hauteurs, REC-006) ;
-   - C3 (barre du bas et « Plus » : rien n'y change, vérifier seulement que le « + » y est toujours).
-3. Rien d'autre : les montants (comparés écran par écran, `DESIGN.md` §10.8), les règles financières, les
-   permissions et la catégorisation sont inchangés.
+| Essai | Pourquoi | Matériel conseillé | Statut |
+|---|---|---|---|
+| J1 | REC-002, Santé : explications derrière ⓘ | Safari, téléphone | non fait |
+| J2 | REC-005, associer puis dissocier ; lien qui disparaît quand les dates ou les comptes changent | Safari | non fait |
+| J3 | REC-004, les ⓘ des autres pages | Safari, téléphone | non fait |
+| K1 | REC-006, hauteurs dans Safari, « Nouvelle opération » et « Filtres » compris | Safari (Mac) | non fait |
+| K2 | REC-006, mêmes écrans dans Firefox | Firefox | non fait |
+| K3 | REC-006, téléphone : 44 px, pas d'agrandissement au focus, date vide | téléphone (iOS) | non fait |
+| K4 | REC-006, texte seul à 200 % | Safari | non fait |
+| K5 | REC-007, menus des Alertes | Safari, téléphone | non fait |
+| K6 | REC-007, menus des autres rubriques, actions seules restées sur leur ligne | Safari, téléphone | non fait |
+| K8 | REC-008, accueil sans liens en double | Safari, téléphone | non fait |
+| K9 | REC-008, « + » qui garde les filtres du registre | téléphone ou tablette | non fait |
+| K10 | REC-008, en-tête du registre sur ordinateur | Safari | non fait |
+| A4 | régression : saisie sur ordinateur (« Saisir », REC-008, et hauteurs, REC-006) | Safari | non fait |
+| C4 | régression : saisie par le « + » (REC-008) | téléphone | non fait |
+| A7 | régression : Santé (actions de ligne dans un menu, REC-007) | Safari | non fait |
+| D2 | régression : Santé sur tablette (REC-007) | tablette | non fait |
+| B1 | régression : accueil dans Firefox (hauteurs, REC-006) | Firefox | non fait |
+| B2 | régression : filtres et saisie dans Firefox (REC-006) | Firefox | non fait |
+| G2 | régression : registre au texte agrandi à 200 % (REC-006, Q4) | Safari | non fait |
+| C3 | régression : barre du bas et « Plus » (le « + » y est toujours) | téléphone | non fait |
 
 ## Résultat de la réception
 
 À remplir par le porteur une fois les essais faits.
 
-- Essais : 58 (44 initiaux, 4 en J, 10 en K). Au 2026-12-18 : 35 effectués (dont I1 et I3 validés, 33 dont la
-  conformité reste à consigner), 9 reportés (E, F, K7), 1 à revoir (I2), 13 non faits (J1 à J4, K1 à K6, K8 à
-  K10). Conformes : ___ ; écarts : ___ ; impossibles : ___ (lesquels).
+- Essais : 58 (44 initiaux, 4 en J, 10 en K). Au 2026-12-19 : 35 effectués, dont 2 déclarés conformes
+  (I1, I3) et 33 sans conformité consignée ; 10 reportés (E1 à E6, F1, F2, J4, K7) ; 1 à revoir (I2) ;
+  12 non faits (J1 à J3, K1 à K6, K8 à K10). Conformes : ___ ; écarts : ___ ; impossibles : ___ (lesquels).
 - Constats bloquants (perte d'information ou de fonctionnalité), en particulier en G : ______
 - Décision du porteur : ☐ refonte reçue ☐ refonte reçue avec réserves (lesquelles) ☐ refonte non reçue —
   date ______

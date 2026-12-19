@@ -81,14 +81,17 @@
                             <button type="button" class="link" wire:click="startReconciling('{{ $account->id }}')">Rapprocher</button>
                             @can('manage', $account)
                                 <button type="button" class="link" wire:click="startEditing('{{ $account->id }}')">Modifier</button>
-                                {{-- Rare actions behind « Autres actions » (REC-007). --}}
-                                @php($menu = 'actions-account-'.$account->id)
-                                <x-actions-menu :id="$menu" :name="$account->name">
-                                    @if ($account->isJoint())
+                                {{-- The rare actions of a joint account, two of them, behind « Autres actions »; alone, archiving
+                                     stays on the row (REC-007). --}}
+                                @if ($account->isJoint())
+                                    @php($menu = 'actions-account-'.$account->id)
+                                    <x-actions-menu :id="$menu" :name="$account->name">
                                         <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="startHandingOver('{{ $account->id }}')"><x-icon name="users" />Transmettre</button>
-                                    @endif
-                                    <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service."><x-icon name="archive" />Archiver</button>
-                                </x-actions-menu>
+                                        <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service."><x-icon name="archive" />Archiver</button>
+                                    </x-actions-menu>
+                                @else
+                                    <button type="button" class="link" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service.">Archiver</button>
+                                @endif
                             @endcan
                         </td>
                     </tr>

@@ -41,7 +41,9 @@ use Livewire\Component;
 #[Title('Santé et remboursements')]
 class Health extends Component
 {
-    use ChoosesAccounts, ParsesAmounts;
+    use ChoosesAccounts, ParsesAmounts {
+        ChoosesAccounts::toggleAccount as private tickAccount;
+    }
 
     public const PERIODS = [
         'this-year' => 'Année en cours',
@@ -107,6 +109,28 @@ class Health extends Component
     {
         $this->allExpenses = false;
         $this->noticeHref = $this->noticeMore = null;
+    }
+
+    /** Other days, or other accounts: the expense the notice led to may no longer be listed (REC-005, counter-check). */
+    public function updatedFrom(): void
+    {
+        $this->updatedPeriod();
+    }
+
+    public function updatedTo(): void
+    {
+        $this->updatedPeriod();
+    }
+
+    public function updatedAccounts(): void
+    {
+        $this->noticeHref = $this->noticeMore = null;
+    }
+
+    public function toggleAccount(string $id): void
+    {
+        $this->tickAccount($id);
+        $this->updatedAccounts();
     }
 
     /**

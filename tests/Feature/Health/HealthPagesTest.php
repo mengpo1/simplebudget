@@ -392,6 +392,24 @@ class HealthPagesTest extends HealthCase
         $this->assertSame([4000, 1000], DB::table('reimbursements')->whereNull('undone_at')->orderBy('amount_cents', 'desc')->pluck('amount_cents')->all());
     }
 
+    public function test_the_link_to_the_expense_just_attached_leaves_with_the_period_or_the_accounts_it_was_written_for(): void
+    {
+        // « #detail » leads to the expense on the page as it stands: once the days or the accounts shown change, the
+        // expense may no longer be listed, and the link would lead nowhere (counter-check of REC-005, 2026-12-19).
+        $march = $this->line($this->courant, '2026-03-03', -1000, self::PHARMACY);
+        $refund = $this->received('2026-03-17', 1000);
+        $attached = fn () => $this->page($this->alice, ['periode' => 'custom', 'du' => '2026-03-01', 'au' => '2026-03-31'])
+            ->call('attach', $march->id, $refund->id, '10,00')->assertHasNoErrors()->assertSet('noticeHref', '#detail');
+
+        foreach ([['from', '2026-03-10'], ['to', '2026-03-02'], ['period', 'this-year']] as [$property, $value]) {
+            $attached()->set($property, $value)->assertSet('noticeHref', null)->assertSet('noticeMore', null)
+                ->assertDontSee('Voir la dépense, et dissocier si besoin')->assertSee('associés à');
+        }
+        $attached()->call('toggleAccount', $this->courant->id)->assertSet('noticeHref', null)->assertDontSee('Voir la dépense, et dissocier si besoin');
+        // Opening another expense or answering anything else removes it too, as before; nothing else does.
+        $attached()->set('allExpenses', true)->assertSet('noticeHref', '#detail');
+    }
+
     public function test_what_a_browser_never_sends_is_answered_like_nothing(): void
     {
         $doctor = $this->line($this->courant, '2026-03-03', -10000, self::DOCTOR);

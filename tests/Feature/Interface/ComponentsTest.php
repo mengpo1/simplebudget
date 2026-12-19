@@ -202,12 +202,6 @@ class ComponentsTest extends TestCase
         // The same explanation twice on a page takes an id of its own; a name is written as text, never as markup.
         $this->assertStringContainsString('popovertarget="info-ligne-1" aria-label="Explication : A &lt;b&gt;">[svg]<', $this->rendered('<x-info label="A <b>" id="info-ligne-1">B</x-info>'));
         $this->assertStringContainsString('<span id="info-ligne-1" popover', $this->rendered('<x-info label="A" id="info-ligne-1">B</x-info>'));
-        // The definitions of the home page keep their « ? » (owner's choice R2-B): a mark the reader sees, a
-        // definition named as one for the reader who does not.
-        $this->assertSame(
-            '<span class="info"><button type="button" class="info-btn question" popovertarget="info-def" aria-label="Définition : Reste à vivre"><span aria-hidden="true">?</span></button><span id="info-def" popover class="info-pop">Ce qui reste.</span></span>',
-            $this->rendered('<x-info mark="question" label="Reste à vivre" id="info-def">Ce qui reste.</x-info>'),
-        );
     }
 
     public function test_a_menu_of_other_actions_opens_from_a_named_button_by_html_alone(): void
@@ -215,8 +209,8 @@ class ComponentsTest extends TestCase
         // UX-08 reception, REC-007: the less frequent actions of a row behind one button that says what it opens
         // and for what — a pictogram never alone, each action keeping its words.
         $this->assertSame(
-            '<div class="more-actions"><button type="button" class="secondary more-btn" popovertarget="actions-1" aria-label="Autres actions : Livret &lt;A&gt;">[svg] Autres actions</button><div id="actions-1" popover class="actions-pop"><button type="button">[svg] Archiver</button></div></div>',
-            $this->rendered('<x-actions-menu id="actions-1" name="Livret <A>"><button type="button"><x-icon name="archive" />Archiver</button></x-actions-menu>'),
+            '<div class="more-actions"><button type="button" class="secondary more-btn" popovertarget="actions-1" aria-label="Autres actions : Livret &lt;A&gt;">[svg] Autres actions</button><div id="actions-1" popover class="actions-pop"><button type="button">[svg] Transmettre</button><button type="button">[svg] Archiver</button></div></div>',
+            $this->rendered('<x-actions-menu id="actions-1" name="Livret <A>"><button type="button"><x-icon name="users" />Transmettre</button><button type="button"><x-icon name="archive" />Archiver</button></x-actions-menu>'),
         );
     }
 

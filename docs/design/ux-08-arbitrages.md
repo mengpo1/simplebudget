@@ -308,10 +308,12 @@ refonte n'est pas déclarée définitivement validée avant ces essais.
 
 ## Complément de réception (2026-12-18) — choix soumis (R1 à R3)
 
-**Décision du porteur (2026-12-18)** : « Q1-A, Q2-B, Q3-A », lu comme **R1-A, R2-B et R3-A** (les seuls
-choix ouverts à cette date). R1 et R3 restent tels que réalisés ; pour R2-B, les cinq définitions de
-l'accueil retrouvent leur « ? », dans le même composant (`x-info mark="question"`, bouton nommé
-« Définition : … »), ⓘ restant le signe de toutes les autres explications (`DESIGN.md` §5.2).
+**Transcription corrigée (2026-12-19, à la demande du porteur)** : les réponses « Q1-A, Q2-B, Q3-A » du
+message du porteur du 2026-12-18 portaient respectivement sur **REC-006, REC-007 et REC-008** (questions de
+la vérification externe), et **non sur R1 à R3**. Elles avaient été transcrites à tort comme R1-A, R2-B et
+R3-A, et R2-B appliqué (le « ? » de l'accueil rétabli, commit `81c437b`) ; cette application est retirée.
+**R1, R2 et R3 restent ouverts** : l'état réalisé est celui de leur recommandation A, en attente de la
+décision du porteur.
 
 Demandé par le porteur (REC-002, REC-004, REC-005) et réalisé en autonomie, comme il l'a autorisé ; aucun de
 ces choix ne touche une règle financière, une décision validée ni la sécurité. Ils sont regroupés ici pour être
@@ -346,25 +348,30 @@ lui), par exemple une dépense de décembre remboursée en janvier, vue depuis l
 
 ## Deuxième complément de réception (2026-12-18) — choix soumis (S1 à S5)
 
+**Décisions du porteur** : S1-B le 2026-12-19 ; S2 à S5 en attente (recommandation A réalisée).
+
 Demandé par le porteur (REC-006, REC-007, REC-008) et réalisé en autonomie ; aucun de ces choix ne touche une
 règle financière, une permission, la catégorisation ni la sécurité. Règles au `DESIGN.md` §5.2, mesures au
 §10.8, « Deuxième complément de réception ». Chaque point se confirme ou se change d'un mot (S1-A…).
 
 ### S1 — Quelles actions passent dans « Autres actions »
 
-Une ligne de trois actions ou plus garde visibles ses réponses et ses actions fréquentes ; le reste passe au
-menu. Alertes : « Vu », « Refuser » (proposition), « Dépense exceptionnelle » ; Santé : « Terminer / Rouvrir le
-suivi », « Voir l'opération » ; Comptes : « Archiver », « Transmettre » ; Charges suivies : « Arrêter /
-Reprendre le suivi » ; Administration : rôle, 2FA, « Désactiver / Réactiver ». Les choix d'une charge détectée
-(c'est la décision elle-même) et les deux actions d'une catégorie restent visibles.
+Une ligne garde visibles ses réponses et ses actions fréquentes ; les actions rares passent au menu. Les
+choix d'une charge détectée (c'est la décision elle-même) et les deux actions d'une catégorie restent visibles.
 
-- **A (réalisé, recommandé)** : tel quel. Une alerte de charge ou d'abonnement ne garde visible que
-  « Décider » (« Refuser » et « Vu » au menu). Un geste de plus pour ces actions rares, ce qui éloigne aussi les
-  plus lourdes (archiver, désactiver) d'un clic par erreur ; un menu peut n'avoir qu'une entrée (compte non
-  joint, charge suivie).
-- B : laisser visible l'action seule d'un menu à une entrée (Comptes, Charges), le menu n'existant qu'à partir
-  de deux actions rares.
-- C : garder « Terminer le suivi » visible en Santé, si le porteur le juge fréquent.
+- A (livré dans `81c437b`) : toute action rare au menu, même seule : un menu d'une entrée pour un compte non
+  joint (« Archiver »), une charge suivie (« Arrêter / Reprendre le suivi ») et une hausse de tarif (« Vu »).
+- **B (réalisé le 2026-12-19 ; choisi par le porteur le 2026-12-19)** : le menu ne regroupe que deux
+  actions rares ou plus, comme le demande REC-007 (« regrouper les actions multiples ») ; une action rare
+  seule reste sur sa ligne. Menus : Alertes de proposition (« Refuser », « Vu ») et de dépense inhabituelle
+  (« Dépense exceptionnelle », « Vu ») ; Santé (« Terminer / Rouvrir le suivi », « Voir l'opération ») ;
+  compte joint (« Transmettre », « Archiver ») ; Administration (rôle, 2FA, « Désactiver / Réactiver »). Une
+  alerte de charge ou d'abonnement ne garde visible que « Décider ».
+- C : comme B, et « Terminer / Rouvrir le suivi » visible en Santé ; « Voir l'opération », seule, sans menu.
+
+*Contre-vérification du 2026-12-19* : la règle écrite au `DESIGN.md` §5.2 (« une ligne de deux actions ou moins
+n'a pas de menu ») ne disait pas ce que `81c437b` faisait (des menus d'une entrée) ; avec B, règle et
+réalisation disent la même chose.
 
 ### S2 — « Importer » retiré de l'en-tête du registre
 

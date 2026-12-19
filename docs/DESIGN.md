@@ -303,8 +303,9 @@ ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
   `popover`, périmètre de compatibilité d'AD-032). Sa cible fait 24 px à partir de 1 024 px et 32 px en
   dessous. **Écart déclaré** avec la règle des cibles ci-dessus (40 px, 44 px sous 1 024 px) : le ⓘ suit un
   titre ou un libellé dont il garde la hauteur ; il reste au-dessus du seuil de 24 px du critère 2.5.8.
-  *Choix du porteur R2-B (2026-12-18)* : sur l'accueil, les définitions des chiffres gardent leur « ? »
-  (même composant, `mark="question"`, bouton nommé « Définition : … ») ; partout ailleurs, ⓘ.
+  Cette règle (R1), le ⓘ des définitions de l'accueil (R2) et le lien vers une dépense hors période (R3)
+  restent soumis au porteur (`ux-08-arbitrages.md`) : réalisés selon la recommandation A, ils ne sont pas
+  validés.
 - **Champs, listes et boutons d'une même hauteur** *(réception de UX-08, REC-006)* : tout champ d'une ligne
   et toute liste déroulante mesurent exactement la cible (`height`, et non plus seulement `min-height`) :
   40 px à partir de 1 024 px, 44 px en dessous ; ils ne grandissent qu'avec leur texte, quand le texte seul
@@ -319,17 +320,18 @@ ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
   inférieur. Sous 1 024 px, le texte des champs passe à 16 px au moins : en dessous, iOS agrandit la page quand un
   champ prend le focus. En contraste forcé, la liste retrouve le dessin du système. Les boutons gardent une hauteur minimale : un libellé long passe à la ligne sans
   être coupé.
-- **Actions d'une ligne** *(réception de UX-08, REC-007)* : restent visibles la réponse principale à la
-  question que pose la ligne et les actions fréquentes (« Décider », « C'est une hausse » et « Ce n'en est
-  pas une », « En effet » et « Rien d'inhabituel », « Associer un remboursement », « Rapprocher »,
-  « Modifier », « Corriger », « Paiements », « Nouveau mot de passe »). « Refuser » une proposition et « Vu »
-  passent au menu (une alerte de charge ou d'abonnement ne garde visible que « Décider », qui mène à la
-  décision) : choix soumis au porteur (`ux-08-arbitrages.md`, S1). Les autres, plus rares
-  ou plus lourdes, passent dans un menu « Autres actions » (`x-actions-menu`) : un bouton toujours libellé,
-  nommé « Autres actions : <ce que la ligne désigne> », qui ouvre sans script (attribut `popover`) une liste
-  d'actions chacune avec son pictogramme et son libellé. Une confirmation existante reste attachée à son
-  action. Jamais de pictogramme seul ; une ligne de deux actions ou moins n'a pas de menu ; les choix qui
-  sont la décision elle-même (charges détectées) restent visibles.
+- **Actions d'une ligne** *(réception de UX-08, REC-007 ; S1-B, choix du porteur du
+  2026-12-19)* : restent visibles la réponse principale à la question que pose la ligne et les actions
+  fréquentes (« Décider », « C'est une hausse » et « Ce n'en est pas une », « En effet » et « Rien
+  d'inhabituel », « Associer un remboursement », « Rapprocher », « Modifier », « Corriger », « Paiements »,
+  « Nouveau mot de passe »). **Deux actions rares ou plus** d'une même ligne se regroupent dans un menu
+  « Autres actions » (`x-actions-menu`) : un bouton toujours libellé, nommé « Autres actions : <ce que la
+  ligne désigne> », qui ouvre sans script (attribut `popover`) une liste d'actions chacune avec son
+  pictogramme et son libellé ; la liste ne dépasse jamais la largeur de la fenêtre, et un libellé long passe
+  à la ligne. **Une action rare seule reste sur sa ligne**, sans menu (« Archiver » d'un compte privé,
+  « Arrêter le suivi » d'une charge suivie, « Vu » d'une hausse de tarif ou de la hausse d'une catégorie). Une confirmation existante reste
+  attachée à son action. Jamais de pictogramme seul ; les choix qui sont la décision elle-même (charges
+  détectées) et les deux actions d'une catégorie restent visibles.
 - **Saisie et navigation** *(réception de UX-08, REC-008)* : un lien du contenu qui ne fait que répéter
   le menu est retiré ; un raccourci qui apporte un contexte (un filtre, un compte, un nombre à traiter)
   reste. Sous 1 024 px, le « + » de la barre du bas est le seul accès à la saisie ; ouvert depuis le
@@ -2521,7 +2523,7 @@ lui reste introuvable (test négatif). Choix soumis : `design/ux-08-arbitrages.m
   ouvre : « Associer un remboursement », ou « Associer ou dissocier » quand un remboursement lui est associé.
   Après une association, la dépense est ouverte et le message offre « Voir la dépense, et dissocier si
   besoin » : un lien vers le détail (`#detail`, arrêté sous le message), ou, si la dépense est hors de la
-  période affichée, vers son jour, la dépense ouverte (R3) ; un changement de période retire le lien. Le lien du message est écrit par le serveur seul
+  période affichée, vers son jour, la dépense ouverte (R3) ; un changement de période retire le lien (depuis la contre-vérification du 2026-12-19, aussi un changement des dates ou des comptes). Le lien du message est écrit par le serveur seul
   (`#[Locked]`, test). La dissociation reste possible à tout moment depuis la dépense. Confirmation et message
   ne la présentent plus comme une annulation : « Le montant associé redevient à associer. Ce n'est pas une
   annulation : les deux opérations gardent leur montant, leur date et leur catégorie », le message nommant la
@@ -2592,7 +2594,10 @@ part : `ROADMAP.md`, « Maintenance »), l'audit de la CI ayant refusé `69a3a20
   puis à Santé, Gestion des comptes, Charges et abonnements (charges suivies) et Administration. Audit des
   autres rubriques : aucune autre ligne n'a trois actions ou plus, sauf les charges détectées, dont les
   choix sont la décision elle-même (laissés visibles) ; les catégories gardent leurs deux actions. Cinq
-  pictogrammes Lucide ajoutés (§5.3).
+  pictogrammes Lucide ajoutés (§5.3). *Modifié le 2026-12-19 (S1-B, choix du porteur)* : un menu ne
+  regroupe plus que deux actions rares ou plus ; les charges suivies et une action rare seule (« Vu »
+  d'une hausse de tarif ou de la hausse d'une catégorie, « Archiver » un compte non joint) reviennent sur la ligne (voir la contre-vérification
+  ci-dessous).
 - *REC-008, doublons* : audit des liens du contenu qui mènent à une page du menu, à 1 440 et 390 px. Vrais
   doublons retirés : « Saisir ou consulter des opérations · Gérer les comptes » sous « Soldes de mes
   comptes » (accueil ; les comptes restent des liens par leur nom), « Importer » dans l'en-tête du registre
@@ -2617,14 +2622,15 @@ part : `ROADMAP.md`, « Maintenance »), l'audit de la CI ayant refusé `69a3a20
   - Éléments interactifs par écran : Alertes 74 → 59, Santé 61 → 51, Administration 28 → 23, Gestion des
     comptes 27 → 25, accueil 89 → 87. Cibles sous 44 px sur téléphone : Alertes 71 → 39, Santé 42 → 22,
     Administration 16 → 6, Gestion des comptes 19 → 13, Charges 97 → 91.
-  - Contrôles de formulaire (`controls.js`, 18 écrans, replis ouverts) : 0 hors cible et 0 ligne inégale,
+  - Contrôles de formulaire (`controls.js`, 17 écrans, replis ouverts) : 0 hors cible et 0 ligne inégale,
     avant comme après, dans Chromium.
   - Parcours : tous faits, avant comme après ; T5 (saisie) sur tablette 7 → 6 gestes (le « + » au lieu de
     « Opérations » puis « Saisir ») ; les autres inchangés (T9, l'alerte, 4 gestes, ses réponses restant
     visibles). Une action passée dans un menu coûte un geste de plus : « Vu », « Refuser » une proposition,
     « Dépense exceptionnelle », « Terminer le suivi », « Voir l'opération », « Archiver », « Transmettre »,
     « Arrêter le suivi », et les actions d'administration autres que le mot de passe (1 → 2 gestes, plus
-    leur confirmation quand elle existait).
+    leur confirmation quand elle existait). *Depuis S1-B (2026-12-19)*, « Arrêter le suivi », « Archiver »
+    un compte non joint et « Vu » d'une hausse de tarif ou de la hausse d'une catégorie n'ont plus ce geste de plus.
   - Montants : 1 700 montants de 47 écrans (Alice, Bob, Carol) identiques entre les deux versions, aucun
     perdu, aucun ajouté.
 - *Revue indépendante* (agent de revue qualité et sécurité, Opus, effort élevé, sans exécuter de test) :
@@ -2638,3 +2644,53 @@ part : `ROADMAP.md`, « Maintenance »), l'audit de la CI ayant refusé `69a3a20
   d'écran ; zoom du texte seul (Q4) toujours ouvert ; un navigateur qui ne transmet pas l'adresse d'origine
   ouvre le « + » sans les filtres. Fiche de réception : section K (dix essais) et réception ciblée
   (section L) ; 58 essais au total.
+
+**Contre-vérification (2026-12-19).** Revue du commit `81c437b` favorable avec réserves ; corrections
+demandées par le porteur, sur la même PR, toujours en brouillon. Aucune règle financière, aucune
+permission, aucune règle de catégorisation, aucune migration ni dépendance ; harnais, hooks et CI inchangés.
+
+- *Traçabilité* : les réponses Q1-A, Q2-B et Q3-A du 2026-12-18 portaient sur REC-006, REC-007 et REC-008,
+  et non sur R1 à R3. Transcription corrigée (AD-039, §5.2, `design/ux-08-arbitrages.md`) ; R1 à R3 restent
+  ouverts. Le « ? » de l'accueil, appliqué à tort comme R2-B, est retiré : le ⓘ (recommandation A) revient
+  en attendant la décision.
+- *S1-B* (choix du porteur, 2026-12-19) : la règle du §5.2 et son application concordent désormais. Menus
+  gardés : Alertes (proposition de charge, abonnement : « Refuser » et « Vu » ; paiement inhabituel :
+  « Dépense exceptionnelle » et « Vu »), Santé, compte joint (« Transmettre », « Archiver »),
+  Administration. Revenus sur la ligne : « Vu » d'une hausse de tarif ou de la hausse d'une catégorie, « Archiver » un compte non joint,
+  « Arrêter le suivi » et « Reprendre le suivi » des charges suivies (comme avant `81c437b`). Tests de la
+  page des alertes (hausse de tarif, hausse d'une catégorie), de la page des comptes et du composant
+  complétés.
+- *REC-007, menus ouverts* (`menus.js`, 4 écrans × 6 cas : 320, 390, 820 et 1 440 px, 390 et 1 280 px avec
+  le texte agrandi à 200 %, simulé par la taille du texte de la page, que suivent les tailles en rem). Deux défauts trouvés et corrigés : à 390 px avec le texte agrandi, la liste
+  (largeur minimale 14 rem) dépassait la fenêtre (448 px) ; un libellé long (« Retirer le rôle
+  administrateur ») était coupé, le texte de la cellule ne passant pas à la ligne. Après correction :
+  24 cas sur 24 sans écart (liste dans la fenêtre, aucun libellé coupé, aucun débordement ajouté par
+  l'ouverture, Entrée ouvre, Tab mène à la première entrée, Échap ferme, le focus revient au bouton). Le
+  bouton est atteint par le script (focus), non par une suite de Tab depuis le haut de la page ; seul le
+  premier menu de chaque écran est ouvert (15 sur Alertes, 10 sur Santé, 2 sur Gestion des comptes, 5 sur
+  Administration) ; un écran sans menu compte comme un écart. Constat
+  hors menu : Santé à 390 px avec le texte agrandi déborde de 72 px, menu fermé, avant comme après les
+  règles de REC-006 (liste déroulante d'un tableau empilé) ; laissé à Q4.
+- *REC-006, compléments* (`controls.js`) : 17 écrans (et non 18, décompte corrigé ci-dessus) et
+  7 états de plus : formulaire « Nouvelle opération » date remplie puis vidée, fenêtre des filtres du
+  registre dates vides puis remplies, période personnalisée de Santé dates vides puis remplies, dépense
+  ouverte dans Santé. Les champs d'une fenêtre ouverte (`popover`) sont désormais mesurés. Résultat :
+  0 hors cible et 0 ligne inégale aux trois tailles ; chaque date mesure 40 px sur ordinateur et 44 px sous
+  1 024 px, vide comme remplie. Chromium seul : K1 et K2 couvrent ces mêmes champs dans Safari et Firefox.
+- *REC-005, lien vers la dépense* : défaut confirmé. Après une association, le lien « Voir la dépense, et dissocier si besoin »
+  restait affiché quand on changeait ensuite les dates de la période personnalisée ou les comptes choisis,
+  alors que la dépense pouvait ne plus figurer dans la liste. Un test l'a reproduit avant la correction
+  (le lien disparaît à tout changement de dates, de période ou de comptes ; il reste quand on affiche toutes
+  les dépenses) ; le message de l'association reste affiché. Effets voulus, de même nature : changer une
+  date, comme changer de période, revient aussi à la première page des dépenses (AD-038 (4)) ; tout lien de
+  message, celui d'une dissociation compris, part avec ce changement, comme il partait déjà avec la période.
+- *Mesures rejouées*, Chromium, même base : écrans concernés (accueil, Gestion des comptes, Charges, Santé,
+  Alertes, Administration, accueil de Carol) : 0 débordement, 0 violation d'axe-core, 0 erreur ; longueur
+  inchangée sauf Gestion des comptes 1,08 / 1,00 / 1,68 → 1,00 / 1,00 / 1,58, Charges 3,21 / 3,17 /
+  7,57 → 3,21 / 3,15 / 7,26 et Alertes sur téléphone 6,70 → 6,64. Parcours T5, T9, T11, T11b et T11c :
+  tous faits, gestes et chargements identiques. Montants : 1 701 montants de 47 écrans identiques entre
+  `69a3a20` et la version corrigée, aucun perdu, aucun ajouté (1 700 le 2026-12-18 : base d'essai et date du
+  jour différentes entre les deux mesures ; chaque comparaison sert les deux versions depuis la même base ;
+  la ligne qui fait la différence n'a pas été recherchée).
+- *Limites* : Chromium seul ; Safari, Firefox, appareils réels et lecteurs d'écran non observés ; Q4 ouverte ;
+  R1 à R3 et S2 à S5 en attente du porteur. Fiche de réception : section L, 20 essais ciblés.

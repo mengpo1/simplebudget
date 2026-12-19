@@ -147,15 +147,11 @@
                             <td class="actions">
                                 <button type="button" class="link" wire:click="$set('openId', '{{ $isOpen ? '' : $recurrence->id }}')" aria-expanded="{{ $isOpen ? 'true' : 'false' }}">{{ $isOpen ? 'Fermer' : 'Paiements' }}</button>
                                 <button type="button" class="link" wire:click="startEditing('{{ $recurrence->id }}')">Corriger</button>
-                                {{-- Stopping or resuming the follow-up is rare: behind « Autres actions » (REC-007). --}}
-                                @php($menu = 'actions-recurrence-'.$recurrence->id)
-                                <x-actions-menu :id="$menu" :name="$recurrence->name">
-                                    @if ($recurrence->state->value === 'confirmed')
-                                        <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="stop('{{ $recurrence->id }}')" wire:confirm="Arrêter le suivi de « {{ $recurrence->name }} » ? Son historique est conservé."><x-icon name="x" />Arrêter le suivi</button>
-                                    @else
-                                        <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="resume('{{ $recurrence->id }}')"><x-icon name="repeat" />Reprendre le suivi</button>
-                                    @endif
-                                </x-actions-menu>
+                                @if ($recurrence->state->value === 'confirmed')
+                                    <button type="button" class="link" wire:click="stop('{{ $recurrence->id }}')" wire:confirm="Arrêter le suivi de « {{ $recurrence->name }} » ? Son historique est conservé.">Arrêter le suivi</button>
+                                @else
+                                    <button type="button" class="link" wire:click="resume('{{ $recurrence->id }}')">Reprendre le suivi</button>
+                                @endif
                             </td>
                         </tr>
                         @if ($editingId === $recurrence->id)

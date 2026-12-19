@@ -131,7 +131,15 @@ class AccountsPageTest extends TestCase
         $this->line($joint, -4000, '2026-01-10');
 
         // Bob uses the joint account but does not manage it; the page offers him no such action.
-        $this->page($this->bob)->assertSee('Compte joint')->assertSee('Rapprocher')->assertDontSee('Archiver')->assertDontSee('Modifier');
+        $this->page($this->bob)->assertSee('Compte joint')->assertSee('Rapprocher')->assertDontSee('Archiver')->assertDontSee('Modifier')
+            ->assertDontSee('Autres actions');
+        // Its owner finds its two rarer actions behind « Autres actions »; on a private account, archiving alone stays
+        // on the row (REC-007, S1).
+        $private = Account::factory()->ownedBy($this->alice)->create(['name' => 'Livret seul']);
+        $this->page($this->alice)
+            ->assertSeeHtml('aria-label="Autres actions : Compte joint"')->assertDontSeeHtml('aria-label="Autres actions : Livret seul"')
+            ->assertSeeHtml('<button type="button" class="link" wire:click="archive(\''.$private->id.'\')"')
+            ->assertSeeHtml('popovertargetaction="hide" wire:click="archive(\''.$joint->id.'\')"');
         foreach ([['startEditing', $joint->id], ['archive', $joint->id], ['unarchive', $joint->id]] as $call) {
             $this->page($this->bob)->call(...$call)->assertForbidden();
         }

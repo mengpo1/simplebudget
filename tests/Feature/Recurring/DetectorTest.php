@@ -9,6 +9,7 @@ use App\Enums\RecurrenceState;
 use App\Enums\TransactionKind;
 use App\Finance\Analysis;
 use App\Finance\Period;
+use App\Livewire\Alerts;
 use App\Models\Account;
 use App\Models\Alert;
 use App\Models\Category;
@@ -24,6 +25,7 @@ use Carbon\CarbonImmutable;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 /**
@@ -705,6 +707,10 @@ class DetectorTest extends TestCase
         $alert = Alert::query()->sole();
         $this->assertSame([$this->category('food')->id, ['median' => 30000, 'month' => '2026-05', 'months' => 3]], [$alert->category_id, $this->details($alert)]);
         $this->assertNull($alert->transaction_id);
+        // Its one rarer action is no group: « Vu » stays on its row, without a menu (REC-007, S1-B).
+        Livewire::actingAs($this->alice)->test(Alerts::class)
+            ->assertSeeHtml('<button type="button" class="link" wire:click="decide(\''.$alert->id.'\', \'handled\')">Vu</button>')
+            ->assertDontSeeHtml('actions-alert-'.$alert->id);
 
         // The 240,00 dinner is said to be exceptional: May is 260,00 of ordinary food, and the alert goes.
         $big->refresh()->forceFill(['exceptional' => true])->save();

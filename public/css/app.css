@@ -674,8 +674,6 @@ div.notice.dash-gaps ul { margin: 2px 0 0; }
 .info-btn { -webkit-tap-highlight-color: transparent; display: inline-grid; place-items: center; width: 24px; height: 24px; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); }
 .info-btn:hover, .info-btn:focus-visible { background: var(--primary-soft); color: var(--primary); }
 .info-btn svg { width: 16px; height: 16px; }
-/* The « ? » of the home page's definitions (R2-B): the same button, drawn as before the reception. */
-.info-btn.question { border: 1px solid var(--line-strong); font-size: var(--fs-xs); font-weight: 600; }
 @media (max-width: 1023px) {
   .info-btn { width: 32px; height: 32px; margin: -4px; }
 }
@@ -691,8 +689,8 @@ div.notice.dash-gaps ul { margin: 2px 0 0; }
    list lies above the page, like an explanation: under its button where the browser anchors it, else in the middle. */
 .more-actions { display: inline-block; }
 button.more-btn { margin: 0; padding: 0 10px; }
-.actions-pop { min-width: 14rem; max-width: calc(100vw - 32px); margin: auto; padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); }
-.actions-pop > :is(button, a) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); width: 100%; min-height: var(--target); margin: 0; padding: 0 var(--s3); border: 0; border-radius: var(--r1); background: none; color: var(--ink); font-weight: 500; text-align: left; text-decoration: none; white-space: nowrap; }
+.actions-pop { min-width: min(14rem, calc(100vw - 32px)); max-width: calc(100vw - 32px); margin: auto; padding: var(--s1); border: 1px solid var(--line); border-radius: var(--r2); background: var(--surface); box-shadow: var(--shadow); color: var(--ink); }
+.actions-pop > :is(button, a) { display: flex; align-items: center; justify-content: flex-start; gap: var(--s2); width: 100%; min-height: var(--target); margin: 0; padding: 0 var(--s3); border: 0; border-radius: var(--r1); background: none; color: var(--ink); font-weight: 500; text-align: left; text-decoration: none; white-space: normal; overflow-wrap: anywhere; }
 .actions-pop > :is(button, a):hover { background: var(--surface-2); color: var(--ink); }
 .actions-pop > .danger, .actions-pop > .danger:hover { color: var(--negative); }
 td.actions .actions-pop > :is(button, a), .compact td.actions .actions-pop > :is(button, a) { display: flex; justify-content: flex-start; margin: 0; min-height: var(--target); }

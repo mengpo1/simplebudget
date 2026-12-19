@@ -51,10 +51,10 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 - Au clavier, le premier arrêt de tabulation de chaque page est « Aller au contenu ».
 - **Le bouton ⓘ** à côté d'un titre, d'un indicateur ou d'un champ ouvre son explication : d'un clic, d'un
   toucher, ou au clavier par Entrée ou Espace ; Échap, un clic ailleurs ou un second appui la referment. Seules
-  les explications y sont : les montants, les états et les avertissements restent écrits sur la page. Sur
-  l'accueil, les définitions des chiffres s'ouvrent de la même façon, par un bouton « ? ».
-- **« Autres actions »**, au bout d'une ligne, ouvre les actions plus rares de cette ligne (archiver, arrêter
-  un suivi, marquer « Vu »…), chacune avec son libellé ; les actions courantes restent visibles à côté. Il
+  les explications y sont : les montants, les états et les avertissements restent écrits sur la page.
+- **« Autres actions »**, au bout d'une ligne, ouvre les actions plus rares de cette ligne quand elle en a
+  au moins deux (transmettre ou archiver un compte joint, marquer « Vu »…), chacune avec son libellé ; les
+  actions courantes, et une action rare seule, restent visibles sur la ligne. Il
   se referme par Échap ou un clic ailleurs.
 
 ## 1. Connexion et sécurité du compte
@@ -117,7 +117,7 @@ Menu « Gestion des comptes ». Un compte représente un compte bancaire réel :
 - **Comptes « disponibles ».** Leurs soldes forment les liquidités disponibles de l'accueil
   (section 8). À la création, un compte courant en fait partie, un compte d'épargne non. Pour changer :
   « Modifier », case « Compter son solde dans les liquidités disponibles ».
-- **Archivage.** « Archiver », dans « Autres actions » : le compte quitte les listes de l'accueil et ne reçoit plus d'opération
+- **Archivage.** « Archiver » (pour un compte joint, dans « Autres actions ») : le compte quitte les listes de l'accueil et ne reçoit plus d'opération
   nouvelle. Il garde ses opérations, corrigeables, son solde et sa place dans tous les totaux. Pour le
   rétablir : « Comptes archivés », puis « Remettre en service ». Un compte ne se supprime pas.
 
@@ -431,7 +431,7 @@ les « Comptes » à prendre en compte ; aucun coché, tous vos comptes le sont.
 reste au-dessus des chiffres (section 16).
 
 Cinq indicateurs se suivent, sur une rangée sur ordinateur, par deux puis trois sur tablette, par deux, deux
-puis un sur téléphone. Le bouton « ? » à côté de chaque nom ouvre sa définition :
+puis un sur téléphone. Le bouton ⓘ à côté de chaque nom ouvre sa définition :
 
 - **Revenus encaissés**, puis **Dépenses effectuées** (remboursements déduits).
 - **Solde des flux** = revenus − dépenses + entrées de fonds − sorties de fonds. Il mesure ce qui est entré
@@ -574,7 +574,7 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   « Abonnements »… filtrent la liste ; pour chaque ligne, le dernier montant payé, le total payé sur
   douze mois et l'équivalent estimé sont dans des colonnes distinctes.
 - **Ensuite.** « Paiements » montre les paiements et les variations de montant ; « Corriger » change le
-  nom, la fréquence ou la nature ; « Arrêter le suivi », dans « Autres actions », conserve l'historique. L'état « incertain »
+  nom, la fréquence ou la nature ; « Arrêter le suivi » conserve l'historique. L'état « incertain »
   signale qu'aucun paiement n'est venu depuis plus longtemps qu'attendu : rien ne dit qu'elle est résiliée.
 - **Marque « charge fixe ».** Une opération isolée se marque dans « Opérations » : « Charge fixe », dans le
   détail de la ligne, ou « Marquer charges fixes », dans « Autres actions », pour les lignes cochées. Ce que vous dites d'une ligne l'emporte sur la
@@ -587,8 +587,8 @@ qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simp
   dépense inhabituelle, hausse inhabituelle d'une catégorie. La page « Alertes » montre d'abord celles à
   traiter ; l'onglet « Toutes les alertes, traitées comprises » ajoute l'historique en dessous. Chacune donne ses chiffres et le lien « Voir
   les opérations concernées ». Vous répondez, par exemple « Inhabituelle, en effet », « Rien
-  d'inhabituel » ; « Dépense exceptionnelle », « Refuser » (une proposition) et « Vu » sont dans « Autres
-  actions ».
+  d'inhabituel » ; « Dépense exceptionnelle » ou « Refuser » (une proposition), avec « Vu », sont dans
+  « Autres actions » ; pour une hausse de tarif ou la hausse d'une catégorie, « Vu » est sur la ligne.
 - **Dépense inhabituelle.** C'est une proposition à vérifier, jamais une accusation. Un paiement est
   signalé quand il dépasse chacun des paiements précédents du même libellé (cinq au moins sur un an) et
   vaut au moins le double de leur médiane. Inhabituel ne veut pas dire anormal : une alerte est une
