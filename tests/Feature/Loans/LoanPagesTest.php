@@ -33,7 +33,7 @@ class LoanPagesTest extends LoanCase
             ->assertSee('Aucun crédit n\'est suivi sur les comptes que vous voyez.', false)
             // What is worked out, and what is not, is said before anything is entered.
             ->assertSee('Seuls les prêts amortissables à taux fixe et à échéances constantes sont calculés ici')
-            ->assertSeeInOrder(['Ne sont pas calculés : taux variable ou révisable, différé, prêt in fine, paliers, lissage, assurance calculée sur le capital restant dû', 'première échéance majorée d\'intérêts intercalaires'], false);
+            ->assertSeeInOrder(['Taux variable ou révisable, différé, prêt in fine, paliers, lissage, assurance sur le capital restant dû', 'intérêts intercalaires'], false);
 
         $page = $this->page($this->alice)->call('startCreating')->assertSee('Nouveau crédit')
             ->set(self::TYPED + ['form.account' => $this->courant->id])->call('save')->assertHasNoErrors();

@@ -13,9 +13,7 @@
         <h1>Foyer</h1>
         @if ($household !== null)
             <x-info label="Foyer">
-                Les dépenses des comptes joints du foyer se répartissent entre ses membres selon une clé datée : la clé en vigueur à la date de chaque opération.
-                Aucune opération n'est créée, aucun solde ne change, et personne ne doit rien à personne du fait de ce calcul.
-                Les parts sont recalculées à chaque lecture ; les analyses bancaires — solde des flux, liquidités disponibles, reste à vivre — n'en tiennent aucun compte.
+                Les dépenses des comptes joints se répartissent selon la clé en vigueur à la date de chaque opération. Ce calcul ne crée ni opération ni dette, et ne change aucun autre indicateur.
             </x-info>
         @endif
     </div>

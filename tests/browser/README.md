@@ -24,6 +24,7 @@ données réelles.
 | `rare.js` | États rares : personne sans compte, refus, adresses inconnues, recherches vides, périodes futures, filtres illisibles. |
 | `controls.js` | Hauteur de chaque champ, liste et bouton de 17 écrans, replis ouverts, et de 7 états ouverts d'un geste (formulaire « Nouvelle opération » avec sa date remplie puis vide, « Filtres » du registre et période de Santé avec leurs dates vides puis remplies, une dépense de Santé ouverte), aux trois tailles : écarts à la cible (40 px, 44 px sous 1 024 px) et lignes de formulaire dont les contrôles n'ont pas la même hauteur ou le même bord inférieur (réception d'UX-08, REC-006). Chromium seul. |
 | `menus.js` | Menus « Autres actions » de quatre écrans à 320, 390, 820 et 1 440 px, puis à 390 et 1 280 px au texte seul agrandi à 200 % : liste entière dans la fenêtre, aucun libellé coupé, page non élargie, et au clavier Entrée, Tab vers la première entrée, Échap qui ferme et rend le focus au bouton (réception d'UX-08, REC-007). Chromium seul. |
+| `infos.js` | Chaque ⓘ de dix écrans à 1 440, 820 et 390 px, puis à 390 px au texte seul agrandi à 200 % : bouton non masqué, ouverture au clic (au toucher sous 1 024 px), bulle entière dans la fenêtre et texte non coupé, fermeture par un clic ailleurs et par un second clic, Entrée puis Échap au clavier avec le focus rendu au bouton (réception d'UX-08, J3). Chromium seul. |
 | `amounts.js` | Tous les montants de seize écrans, comparés entre deux versions de l'application sur deux copies de la même base : aucun montant ne doit disparaître. |
 | `fixtures/releve-essai-lignes-invalides.csv` | Relevé synthétique pour le compte courant d'Alice : trois lignes valides et cinq invalides (date impossible, montant illisible, débit et crédit à la fois, aucun montant, débit de signe contraire). |
 
@@ -75,6 +76,7 @@ node categorise.js         # environ 10 minutes ; QUEUE=10 SIZES=O,T,P
 node rare.js               # environ 5 minutes
 node controls.js [libellé]  # environ 10 minutes ; ONLY=21-nouvelle-operation-date-vide pour un état
 node menus.js [libellé]     # environ 2 minutes
+node infos.js [libellé]     # environ 3 minutes
 SB_REFERENCE_URL=http://127.0.0.1:8091 node amounts.js   # deux versions, sur deux copies de la même base
 ```
 

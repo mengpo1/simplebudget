@@ -677,12 +677,14 @@ div.notice.dash-gaps ul { margin: 2px 0 0; }
 @media (max-width: 1023px) {
   .info-btn { width: 32px; height: 32px; margin: -4px; }
 }
-.info-pop { max-width: min(22rem, calc(100vw - 32px)); margin: auto; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r1); background: var(--surface); box-shadow: var(--shadow); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.5; text-align: left; white-space: normal; }
+/* Never taller than the window: a long text, or a text enlarged, scrolls inside its bubble (UX-08 reception, J3). */
+.info-pop { max-width: min(22rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain; margin: auto; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r1); background: var(--surface); box-shadow: var(--shadow); color: var(--ink-2); font-size: var(--fs-sm); font-weight: 400; line-height: 1.5; text-align: left; white-space: normal; }
 @supports (position-area: block-end) {
-  .info-pop { inset: auto; margin: var(--s1); position-area: block-end span-inline-end; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline; }
+  /* Under its button or above it, wherever there is more room; never taller than that room. */
+  .info-pop { inset: auto; margin: var(--s1); max-height: calc(100% - 2 * var(--s1)); position-area: block-end span-inline-end; position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline; position-try-order: most-height; }
   /* On a phone, the width of the screen, under its button. */
   @media (max-width: 719px) {
-    .info-pop { max-width: none; margin: var(--s1) var(--s4); position-area: block-end span-all; justify-self: stretch; position-try-fallbacks: flip-block; }
+    .info-pop { max-width: none; margin: var(--s1) var(--s4); position-area: block-end span-all; justify-self: stretch; position-try-fallbacks: flip-block; position-try-order: most-height; }
   }
 }
 /* A row's less frequent actions behind one button (components/actions-menu.blade.php; UX-08 reception, REC-007). The

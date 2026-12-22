@@ -51,7 +51,9 @@ refusé, jamais arrondi ni deviné. Tous les exemples de ce manuel sont inventé
 - Au clavier, le premier arrêt de tabulation de chaque page est « Aller au contenu ».
 - **Le bouton ⓘ** à côté d'un titre, d'un indicateur ou d'un champ ouvre son explication : d'un clic, d'un
   toucher, ou au clavier par Entrée ou Espace ; Échap, un clic ailleurs ou un second appui la referment. Seules
-  les explications y sont : les montants, les états et les avertissements restent écrits sur la page.
+  les explications y sont : les montants, les états et les avertissements restent écrits sur la page. Une
+  explication, comme une aide sous un champ, tient en une ou deux phrases ; le détail est dans ce manuel. Une
+  explication longue, ou agrandie, défile dans sa bulle.
 - **« Autres actions »**, au bout d'une ligne, ouvre les actions plus rares de cette ligne quand elle en a
   au moins deux (transmettre ou archiver un compte joint, marquer « Vu »…), chacune avec son libellé ; les
   actions courantes, et une action rare seule, restent visibles sur la ligne. Il
@@ -439,7 +441,8 @@ puis un sur téléphone. Le bouton ⓘ à côté de chaque nom ouvre sa définit
   n'est ni un solde de compte, ni un reste à dépenser. Dessous figurent les « Entrées de fonds », les
   « Sorties de fonds » et les « Ajustements, comptés à part ».
 - **Reste à vivre après charges fixes** = revenus encaissés − charges fixes payées dans la période. Seules
-  comptent les charges confirmées ou marquées (section 10) : s'il en manque, ce reste est surestimé. Il
+  comptent les charges confirmées ou marquées (section 10) : s'il en manque, ce reste est surestimé. Chacune
+  compte le mois où elle est payée : un paiement annuel n'est pas réparti sur douze mois. Il
   ignore les autres dépenses et les soldes, et ne prévoit rien. Dessous : le nombre de charges fixes payées
   et leur total, puis les récurrences détectées qui attendent votre décision. Sans charge fixe, la tuile
   affiche « incomplet ».
@@ -606,13 +609,19 @@ Menu « Santé ». La page suit ce que vos soins vous coûtent une fois les remb
 - **Ce qui apparaît.** Une dépense figure ici dès qu'elle est classée en « Santé » ou dans une de ses
   sous-catégories. Les cotisations de mutuelle sont des primes d'assurance, pas des soins : elles ne sont
   pas suivies ici. Les explications de la page (ce qui attend d'être associé, chaque indicateur, le montant
-  proposé, l'attendu) sont derrière les boutons ⓘ ; montants, états et alertes restent affichés.
+  proposé, l'attendu) sont derrière les boutons ⓘ, en une ou deux phrases ; montants, états et alertes
+  restent affichés.
+- **Remboursements à associer.** Ce bloc liste, quelle que soit la période, les sommes reçues classées en
+  « Santé », celles auxquelles un organisme est donné, et celles que personne n'a classées dont le libellé
+  désigne l'assurance maladie ou une mutuelle, tant qu'une part n'en est associée à aucune dépense. Une
+  proposition n'est jamais appliquée seule : c'est vous qui associez.
 - **Associer un remboursement à une dépense.** Associer relie deux opérations déjà présentes : rien n'est
   créé, aucun montant ni aucune date ne change. Depuis le bloc « Remboursements à associer », quand une seule
   dépense convient, la colonne « Proposition » offre « Associer … à cette dépense » ; la colonne « Montant
   restant à associer » dit ce qui reste du remboursement. Depuis la dépense : « Associer un remboursement »
   (« Associer ou dissocier » quand un remboursement lui est déjà associé), liste « Remboursement à associer »,
-  « Montant associé », puis « Associer à la dépense ». Après une association, la dépense reste ouverte et le
+  « Montant associé » (proposé : le plus petit de ce qui reste du remboursement et de la dépense ; pour un
+  remboursement déjà associé, le montant saisi remplace l'ancien), puis « Associer à la dépense ». Après une association, la dépense reste ouverte et le
   message offre « Voir la dépense, et dissocier si besoin » ; si la dépense est hors de la période affichée,
   ce lien affiche son jour.
 - **Dissocier un remboursement.** Dans la dépense ouverte, le bouton « Dissocier le remboursement », sur la
@@ -653,7 +662,9 @@ d'assurance et de frais de chaque échéance.
   « Première échéance », puis « Créer le crédit et calculer son échéancier ». Pour un crédit ancien, « Suivi
   à partir du » répute payées les échéances antérieures, sans exiger leur historique bancaire.
 - **Échéancier.** « Détail » ouvre le « Tableau d'amortissement ». Le calcul ne couvre que les prêts à taux
-  fixe et à échéances constantes, et c'est une estimation, jamais l'échéancier de votre banque. Pour les
+  fixe et à échéances constantes, et c'est une estimation, jamais l'échéancier de votre banque. Ne sont pas
+  calculés : taux variable ou révisable, différé, prêt in fine, paliers, lissage, assurance calculée sur le
+  capital restant dû, première échéance majorée d'intérêts intercalaires. Pour les
   chiffres exacts, ou pour un autre type de prêt, importez celui du prêteur (bloc « Échéancier du
   prêteur », fichier CSV) ou corrigez une échéance (« Corriger »). La colonne « Origine » dit d'où vient
   chaque échéance : « calculée (estimation) », « fournie par le prêteur » ou « corrigée à la main ».
@@ -665,12 +676,16 @@ d'assurance et de frais de chaque échéance.
   proposée : « Rapprocher ce paiement ». Sinon, « Choisir un paiement ». « Détacher » défait le lien.
 - **Capital restant dû.** Quatre valeurs sont toujours nommées. « Théorique » : ce que l'échéancier laisse
   après la dernière échéance échue, payée ou non. « D'après les paiements » : le capital emprunté moins
-  celui des échéances payées, ou réputées payées avant le suivi. « Dernier constat » : le montant donné par
+  celui des échéances payées, ou réputées payées avant le suivi ; une échéance partiellement payée ne le
+  diminue pas. « Dernier constat » : le montant donné par
   le prêteur à une date. « Retenu » : le dernier constat, diminué du capital des échéances payées depuis ;
   sans constat, la valeur d'après les paiements. L'accueil et le patrimoine reprennent le retenu.
 - **Constat du prêteur.** Bloc « Constats du capital restant dû » : « Date du constat », « Capital restant
   dû à la fin de ce jour », puis « Ajouter le constat ». Recopiez un relevé, un tableau d'amortissement à
-  jour ou une attestation : c'est le moyen le plus sûr d'obtenir un chiffre exact.
+  jour ou une attestation : c'est le moyen le plus sûr d'obtenir un chiffre exact. Ce qui a été payé ce
+  jour-là ou avant est déjà dans le montant constaté : seules les échéances dont le paiement est daté par la
+  banque après lui en sont déduites, jamais une échéance réputée payée. Un constat ne crée aucune opération ;
+  il se corrige et se retire.
 - **Pièges.** « Recalculer l'échéancier » remplace toutes les échéances, même importées ou corrigées ; il
   est refusé tant qu'un paiement est rapproché d'une échéance à remplacer : détachez-le d'abord. Un
   crédit ne se supprime pas et ne change pas de compte : « Terminer le crédit » le sort du capital restant

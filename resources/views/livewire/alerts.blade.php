@@ -5,8 +5,7 @@
     <div class="with-info">
         <h1>Alertes</h1>
         <x-info label="Alertes">
-            Ce que la détection a relevé dans vos opérations et vous propose de vérifier. Une alerte n'est jamais le signe d'une fraude
-            ou d'une erreur. Elles ne quittent pas l'application : ni courriel, ni message.
+            Ce que la détection vous propose de vérifier dans vos opérations. Aucune alerte ne quitte l'application : ni courriel, ni message.
         </x-info>
     </div>
     <p class="hint">Chaque alerte est une question, jamais une certitude.</p>

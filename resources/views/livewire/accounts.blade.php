@@ -33,7 +33,7 @@
                 </div>
                 @error('new.opening_balance') <p class="error" role="alert">{{ $message }}</p> @enderror
                 @error('new.opening_on') <p class="error" role="alert">{{ $message }}</p> @enderror
-                <p class="hint">Le solde relevé sur votre banque à la fin d'un jour donné. Sans lui, le solde du compte reste inconnu ; seules les opérations postérieures à cette date s'y ajoutent.</p>
+                <p class="hint">Le solde relevé sur votre banque à la fin d'un jour ; sans lui, le solde du compte reste inconnu.</p>
                 <p class="hint">Un compte courant compte dans les liquidités disponibles, un compte d'épargne non : ce choix se modifie ensuite, compte par compte.</p>
 
                 @if ($hasHousehold)

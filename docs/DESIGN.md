@@ -306,6 +306,13 @@ ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
   Cette règle (R1), le ⓘ des définitions de l'accueil (R2) et le lien vers une dépense hors période (R3)
   restent soumis au porteur (`ux-08-arbitrages.md`) : réalisés selon la recommandation A, ils ne sont pas
   validés.
+- **Aides courtes** *(réception ciblée de UX-08, 2026-12-22 : choix du porteur « Aides et ⓘ seulement »)* :
+  une explication derrière ⓘ dit ce qu'est la chose en une ou deux phrases (40 mots au plus, 25 environ) ;
+  une aide écrite sous un champ ou un bloc tient en une phrase ou deux. Le détail — calculs, cas
+  particuliers, exceptions — va dans `MANUEL-UTILISATEUR.md`. Les pages gardent leurs blocs ; restent
+  écrits en entier, comme ci-dessus, les montants, les états, les avertissements, ce qu'une action va
+  changer et les informations de sécurité et de confidentialité. La bulle d'un ⓘ ne dépasse jamais la
+  fenêtre : un texte plus haut, ou agrandi, y défile (J3).
 - **Champs, listes et boutons d'une même hauteur** *(réception de UX-08, REC-006)* : tout champ d'une ligne
   et toute liste déroulante mesurent exactement la cible (`height`, et non plus seulement `min-height`) :
   40 px à partir de 1 024 px, 44 px en dessous ; ils ne grandissent qu'avec leur texte, quand le texte seul
@@ -2694,3 +2701,45 @@ permission, aucune règle de catégorisation, aucune migration ni dépendance ; 
   la ligne qui fait la différence n'a pas été recherchée).
 - *Limites* : Chromium seul ; Safari, Firefox, appareils réels et lecteurs d'écran non observés ; Q4 ouverte ;
   R1 à R3 et S2 à S5 en attente du porteur. Fiche de réception : section L, 20 essais ciblés.
+
+**Réception ciblée de `cb05623` (2026-12-22), J3 et aides courtes.** Résultats du porteur : 18 essais de la
+section L conformes, J3 (les ⓘ hors de Santé : ouverture, lisibilité, fermeture) à corriger, D2 reporté ;
+observation : trop d'informations dans l'ensemble, des textes simples et concis, le détail dans un manuel.
+Choix du porteur, le même jour : « Aides et ⓘ seulement » (les pages gardent leurs blocs). Aucune règle
+financière, aucune permission ni catégorisation, aucune dépendance, aucun script applicatif ; harnais, hooks
+et CI inchangés.
+
+- *J3, défaut trouvé* (`tests/browser/infos.js`, nouveau : chaque ⓘ de dix écrans à 1 440, 820 et 390 px,
+  puis à 390 px au texte seul agrandi à 200 %, ouvert au clic ou au toucher, fermé par un clic ailleurs, un
+  second clic et Échap) : 88 cas, **6 écarts** avant, tous à 390 px au texte agrandi — la bulle de Foyer,
+  Crédits (deux ⓘ), Patrimoine (« Actifs hors comptes bancaires »), Analyses (« Totaux ») et Santé
+  (« Remboursements à associer ») était plus haute que l'écran, et la fin de son texte illisible (une bulle
+  ne défile pas avec la page). Correction (feuille de style seule) : la bulle ne dépasse jamais la fenêtre,
+  ni la place sous ou au-dessus de son bouton là où le navigateur l'ancre, et son texte y défile ; elle
+  s'ouvre du côté où il y a le plus de place. Après : **0 écart sur 88 cas**. Ouverture et fermeture étaient
+  déjà conformes dans Chromium ; ce qui, dans Safari ou sur un téléphone, a fait juger J3 « à corriger »
+  n'est pas observé ici : M1 le dira.
+- *Aides courtes* (règle au §5.2) : 24 des 27 ⓘ raccourcis — 1 249 → 695 mots pour l'ensemble, 40 au plus
+  chacun — et 12 aides écrites parmi les plus longues (Gestion des comptes, Opérations, À catégoriser,
+  Imports, Charges et abonnements, Patrimoine, Sécurité, Administration). Liste avant/après remise au porteur
+  avec le rapport. Le détail retiré est dans `MANUEL-UTILISATEUR.md` (ajouts : critères des remboursements à
+  associer, montant proposé, paiement annuel du reste à vivre, prêts non calculés, constat, échéance
+  partiellement payée). Inchangés : montants, états, avertissements, annonces de ce qu'une action va changer
+  (R-18, R-19), informations de sécurité et de confidentialité ; la carte « Hausses de prix récentes » garde
+  chaque élément de UX07-C01, en plus court.
+- *Revue indépendante* (agent de revue qualité et sécurité, Opus, effort élevé, sans exécuter de test) : un
+  constat bloquant, corrigé — l'ⓘ « Remboursements à associer » disait qu'associer ne modifie aucune
+  opération, alors qu'il en fixe la catégorie (R-29) ; six points corrigés : définition de « Suivis
+  terminés », portée des catégories communes et privées, « de même sens » et « choix fait à la main » de la
+  catégorisation (R-18), éléments de UX07-C01, consigne des imports, liste des actions de l'administration,
+  `infos.js` qui ne compte rien sans l'avoir mesuré, détails manquants au manuel.
+- *Mesures*, même base, `cb05623` et après, Chromium, 15 écrans aux trois tailles : 0 débordement, 0
+  violation d'axe-core, 0 erreur, avant comme après. Longueur totale (ordinateur / tablette / téléphone) :
+  35,09 / 33,08 / 73,79 → 35,03 / 33,00 / 73,45 écrans (Imports sur téléphone 7,73 → 7,64, Sécurité 1,62 →
+  1,53, Patrimoine 7,08 → 6,99, Charges 7,26 → 7,19) ; mots visibles sans rien ouvrir : 3 978 → 3 899.
+  **Limite** : l'essentiel du texte retiré était derrière les ⓘ ; ce que la page montre d'emblée change peu,
+  le choix du porteur laissant le contenu des pages tel quel. Tests : 11 attendus de texte alignés sur la
+  nouvelle formulation, sans retirer la vérification d'un état ou d'un avertissement affiché.
+- *Limites* : Chromium seul ; la cause du « à corriger » de J3 dans Safari ou sur l'appareil du porteur n'est
+  pas établie, seule une cause possible est corrigée ; une bulle qui défile n'est peut-être pas atteignable
+  au clavier dans Safari (non vérifié). Fiche de réception : section M (M1, J3 refait ; M2, aides courtes).

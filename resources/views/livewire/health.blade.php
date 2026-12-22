@@ -23,10 +23,7 @@
                 <div class="card-head">
                     <h2>Remboursements à associer</h2>
                     <x-info label="Remboursements à associer">
-                        Les sommes reçues classées en Santé, celles auxquelles un organisme est donné, et celles que personne n'a classées dont le libellé
-                        désigne l'assurance maladie ou une mutuelle — tant qu'une part n'est associée à aucune dépense, quelle que soit la période.
-                        Une proposition n'est jamais appliquée seule : c'est vous qui dites qu'une somme reçue est un remboursement, en l'associant à une dépense.
-                        Associer relie deux opérations déjà présentes : aucune n'est créée, et ni leurs dates ni leurs montants ne changent.
+                        Les sommes reçues qui semblent rembourser des soins, tant qu'une part n'est associée à aucune dépense. Rien n'est associé sans vous ; associer ne crée aucune opération et ne change ni date ni montant.
                     </x-info>
                     @if ($pending > 0)
                         <span class="badge warning">{{ $pending }} en attente</span>
@@ -132,14 +129,14 @@
                     <p class="hint">{{ count($rows) }} dépense(s)</p>
                 </div>
                 <div class="tile">
-                    <p class="label">Remboursements reçus <x-info label="Remboursements reçus">Associés à ces dépenses, quel que soit le mois où ils ont été encaissés. Dans les analyses, un remboursement compte le mois où il est encaissé.</x-info></p>
+                    <p class="label">Remboursements reçus <x-info label="Remboursements reçus">Associés à ces dépenses, quel que soit leur mois d'encaissement. Les analyses, elles, les comptent le mois où ils sont encaissés.</x-info></p>
                     <p class="value">{{ Money::format($totals['refunded']) }}</p>
                     @if ($totals['excess'] > 0)
                         <p class="hint error">Dont {{ Money::format($totals['excess']) }} au-delà des dépenses : à vérifier.</p>
                     @endif
                 </div>
                 <div class="tile">
-                    <p class="label">Reste à charge actuel <x-info label="Reste à charge actuel">Ce que ces dépenses ont coûté une fois les remboursements reçus déduits. Il se lit aussi dépense par dépense, plus bas.</x-info></p>
+                    <p class="label">Reste à charge actuel <x-info label="Reste à charge actuel">Ces dépenses moins les remboursements reçus ; il se lit aussi dépense par dépense.</x-info></p>
                     <p class="value">{{ Money::format($totals['remaining']) }}</p>
                 </div>
                 <div class="tile">
@@ -157,7 +154,7 @@
             <section class="card follow">
                 <div class="card-head">
                     <h2>Dépenses de santé</h2>
-                    <x-info label="Dépenses de santé">Les cotisations de mutuelle sont des primes d'assurance, pas des soins : elles ne sont pas suivies ici, et restent des dépenses de santé dans les analyses.</x-info>
+                    <x-info label="Dépenses de santé">Les cotisations de mutuelle ne sont pas des soins : elles ne sont pas suivies ici, mais restent des dépenses de santé dans les analyses.</x-info>
                 </div>
                 @if ($rows === [])
                     <p class="hint">
@@ -252,7 +249,7 @@
                                                                             pris en compte
                                                                         @else
                                                                             <span class="error">non pris en compte — dissocier pour libérer</span>
-                                                                            <x-info label="Remboursement non pris en compte" :id="'info-uncounted-'.$relation->id">Il est supprimé, daté dans le futur, classé hors Santé, ou n'est plus une somme reçue ordinaire : il ne compte plus pour cette dépense, et la part associée reste prise jusqu'à la dissociation.</x-info>
+                                                                            <x-info label="Remboursement non pris en compte" :id="'info-uncounted-'.$relation->id">Supprimé, daté dans le futur, classé hors Santé ou n'étant plus une somme reçue ordinaire, il ne compte plus ; sa part reste prise jusqu'à la dissociation.</x-info>
                                                                         @endif
                                                                     </td>
                                                                     <td class="actions">
@@ -283,7 +280,7 @@
                                                         <div>
                                                             <div class="with-info">
                                                                 <label for="health-amount">Montant associé</label>
-                                                                <x-info label="Montant associé">Le montant proposé est le plus petit de ce qui reste du remboursement et de la dépense. Pour un remboursement déjà associé à cette dépense, le montant saisi remplace l'ancien.</x-info>
+                                                                <x-info label="Montant associé">Proposé : le plus petit entre ce qui reste du remboursement et ce qui reste de la dépense. Pour un remboursement déjà associé, il remplace l'ancien.</x-info>
                                                             </div>
                                                             <input id="health-amount" type="text" inputmode="decimal" wire:model="form.amount" placeholder="12,50">
                                                         </div>
@@ -302,7 +299,7 @@
                                                         <div>
                                                             <div class="with-info">
                                                                 <label for="health-expected">Remboursement encore attendu</label>
-                                                                <x-info label="Remboursement encore attendu">Facultatif, et saisi par vous : un attendu n'est ni une recette, ni une créance, ni une opération. Laissez vide pour le retirer. Aucun taux de remboursement n'est calculé.</x-info>
+                                                                <x-info label="Remboursement encore attendu">Facultatif, noté par vous : ni une recette, ni une créance. Laissez vide pour le retirer.</x-info>
                                                             </div>
                                                             <input id="health-expected" type="text" inputmode="decimal" wire:model="form.expected" placeholder="{{ $row['expected'] === null ? 'aucun' : str_replace("\u{00A0}€", '', Money::format($row['expected'])) }}">
                                                         </div>

@@ -32,8 +32,7 @@
     <div class="with-info">
         <h1>Patrimoine</h1>
         <x-info label="Patrimoine">
-            Le patrimoine est un état à une date, jamais un flux : ce qui est possédé (patrimoine brut), ce qui est dû (dettes), et la différence (patrimoine net).
-            Il est recalculé à chaque lecture à partir des soldes de vos comptes, des valorisations que vous saisissez et de vos crédits : rien n'est enregistré, et aucune opération n'est créée.
+            Un état à une date : ce qui est possédé moins ce qui est dû. Recalculé à chaque lecture ; rien n'est enregistré.
         </x-info>
     </div>
 
@@ -196,8 +195,7 @@
                 </x-table>
             @endif
             <p class="hint">
-                Un crédit est compté pour son capital restant dû retenu, tel que le détaille <a href="{{ route('loans') }}">Crédits</a> : il ne se saisit pas ici.
-                Un découvert est le solde négatif d'un compte : il est compté en dette, et n'est pas retranché une seconde fois de ce qui est possédé.
+                Un crédit compte pour son capital restant dû retenu, tel que le détaille <a href="{{ route('loans') }}">Crédits</a> : il ne se saisit pas ici. Un découvert compte en dette, une seule fois.
             </p>
         </section>
     </div>
@@ -206,9 +204,7 @@
         <div class="with-info">
             <h2>Actifs hors comptes bancaires</h2>
             <x-info label="Actifs hors comptes bancaires">
-                Placements financiers, assurance-vie, portefeuilles de titres, immobilier, autres biens : leur valeur est celle que vous saisissez, à la date que vous indiquez.
-                Rien n'est coté ni revalorisé automatiquement, et chaque valeur est montrée avec la date de sa valorisation.
-                Une valorisation ne crée aucune opération : un changement de valeur n'est ni un revenu, ni une dépense.
+                Leur valeur est celle que vous saisissez, à sa date : rien n'est coté automatiquement. Une valorisation n'est ni un revenu, ni une dépense.
             </x-info>
         </div>
 
@@ -385,8 +381,7 @@
         </div>
         <p class="hint">
             Du {{ $date($before['day']) }} au {{ $date($after['day']) }} (sans autre choix : la fin du mois précédent).
-            Une variation est la différence entre deux états : elle mêle ce qui a été versé, retiré ou remboursé et les changements de valeur saisis.
-            Un changement de valeur n'est ni un revenu, ni une dépense, et aucune performance n'est calculée.
+            Une variation mêle versements, retraits et changements de valeur : ce n'est ni un revenu, ni une performance.
         </p>
         </details>
         @if (! $evolution['comparable'])
@@ -485,7 +480,7 @@
                 </tbody>
             </x-table>
         </details>
-        <p class="hint">Chaque point est recalculé à sa date, à partir du registre, des valorisations et des crédits tels qu'ils sont connus aujourd'hui : aucun instantané n'est conservé.</p>
+        <p class="hint">Chaque point est recalculé à sa date avec ce qui est connu aujourd'hui.</p>
     </section>
 
     <section class="card">

@@ -423,8 +423,7 @@
             <div class="tools">
                 <button type="button" class="secondary" popovertarget="exporter"><x-icon name="download" />Exporter</button>
                 <button type="button" class="secondary" wire:click="recategorise" title="Applique de nouveau le dictionnaire et vos choix aux opérations que personne n'a classées à la main">Classer automatiquement</button>
-                <p class="hint">Classer une opération classe aussi les autres opérations de même libellé que personne n'a classées à la main.
-                    Un choix fait à la main n'est jamais remplacé.</p>
+                <p class="hint">Classer une opération classe aussi celles de même libellé et de même sens non classées à la main. Un choix fait à la main n'est jamais remplacé.</p>
             </div>
 
             {{-- Plain forms, sent by the browser itself: the file is a direct download, never a Livewire answer. The filters
@@ -448,8 +447,7 @@
                         <button type="submit" class="secondary" name="format" value="json">JSON</button>
                     </form>
                 @endif
-                <p class="hint">CSV pour un tableur, JSON pour un autre programme. Le fichier contient ce que cette page vous montre de ces opérations, dans le même ordre.
-                    Pour n'exporter que certaines opérations, cochez-les : la barre de sélection propose leur export.
+                <p class="hint">CSV pour un tableur, JSON pour un autre programme : ce que montre cette page. Pour quelques opérations, cochez-les.
                     <a href="{{ route('exports') }}">Exporter toutes mes données</a></p>
             </div>
         @endif

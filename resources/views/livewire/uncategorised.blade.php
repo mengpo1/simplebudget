@@ -28,7 +28,7 @@
                 <a href="{{ route('transactions', ['categorie' => 'none']) }}">Voir ces opérations une à une</a>
             </header>
             <p class="hint">Classer un groupe fait de chacune de ses opérations un choix fait à la main. Les autres opérations de même libellé et de même sens
-                que personne n'a classées à la main suivent, là où ce choix s'applique : un choix fait sur un compte privé ne change rien sur un compte joint.
+                non classées à la main suivent ; un choix sur un compte privé ne change rien sur un compte joint.
                 Ce que fera un choix est annoncé sous le groupe, avant sa validation.</p>
             <ul class="groups">
                 @foreach ($listed as $group)

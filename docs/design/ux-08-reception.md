@@ -4,13 +4,15 @@ Fiche unique des essais manuels qui conditionnent la réception définitive de l
 les arbitrages Q1 à Q11 (2026-12-14) n'est pas recevoir la refonte : elle est reçue, ou non, par le porteur
 une fois ces essais faits et leurs constats examinés.
 
-**État au 2026-12-19 (résultats provisoires du porteur du 2026-12-18)** : sur les 44 essais initiaux (A à I),
-35 sont effectués, dont **2 seulement déclarés conformes** (I1 et I3, validés par le porteur) et **33
-effectués sans conformité consignée** (A, B, C, D, G et H) ; 8 sont reportés par décision du porteur (E1 à E6
-VoiceOver, F1 et F2 NVDA) et 1 est à revoir (I2, REC-002). Un essai effectué n'est pas pour autant conforme :
-il ne l'est qu'une fois son constat écrit et déclaré conforme. Les sections J (complément du
-2026-12-18) et K (deuxième complément, REC-006 à REC-008) restent à recevoir ; la section L dit la réception
-ciblée qui suffit pour elles. La réception d'UX-08 n'est pas définitive. Les premiers constats du porteur (REC-001 à REC-003, 2026-12-15) sont corrigés et ajoutés en section I, ceux du complément de réception (REC-002, REC-004, REC-005, 2026-12-18) en section J. Chaque case reste « non fait » jusqu'à
+**État au 2026-12-22 (réception ciblée de `cb05623` par le porteur)** : sur les 60 essais (M1 et M2 non faits), 47 sont effectués, dont
+**20 déclarés conformes** (I1, I3 ; J1, J2, K1 à K6, K8 à K10 ; A4, A7, B1, B2, C3, C4 et G2, rejoués en
+non-régression), **1 écart à corriger** (J3) et **26 effectués sans conformité consignée** (le reste de A, B,
+C, D, G et H, dont D2, dont la non-régression est reportée) ; 10 sont reportés par décision du porteur (E1 à
+E6, F1, F2, J4 et K7 : lecteurs d'écran) et 1 est à revoir (I2, REC-002). Un essai effectué n'est conforme
+qu'une fois son constat écrit et déclaré conforme. Observation du porteur jointe à J3 : trop d'informations
+dans l'ensemble ; des textes simples et concis, le détail dans un manuel d'utilisation. J3 est corrigé et les
+aides raccourcies (choix du porteur du 2026-12-22, « Aides et ⓘ seulement ») : deux essais à recevoir,
+section M. La réception d'UX-08 n'est pas définitive. Les premiers constats du porteur (REC-001 à REC-003, 2026-12-15) sont corrigés et ajoutés en section I, ceux du complément de réception (REC-002, REC-004, REC-005, 2026-12-18) en section J. Chaque case reste « non fait » jusqu'à
 l'exécution effective de l'essai, par la personne qui le fait, avec la date et le matériel. Une case n'est
 jamais cochée d'avance, ni d'après un essai automatique : les scripts de `tests/browser` mesurent Chromium, pas
 Safari, Firefox, un appareil réel ni un lecteur d'écran.
@@ -83,10 +85,10 @@ Matériel : ______ · Safari ______ · date ______ · personne ______
 | A1 | Ouvrir http://localhost:8090, saisir `alice` et le mot de passe, « Se connecter » ; laisser le gestionnaire de mots de passe proposer l'enregistrement | formulaire lisible ; « Identifiant » et « Mot de passe » reconnus par le gestionnaire ; arrivée sur l'Accueil | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | A2 | Accueil (S1, S2) : lire l'avis DF-023 ; parcourir le graphique des douze mois à la touche Tab | avis en tête, complet ; chaque colonne prend un anneau de focus visible ; la colonne du mois en cours est dite partielle | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | A3 | Réduire la fenêtre à environ 820 px puis 390 px de large ; ouvrir et fermer « Plus » | aucune barre de défilement horizontale ; le panneau « Plus » s'ouvre et se referme, au clavier comme à la souris | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
-| A4 | Opérations, « Saisir » : saisir une dépense de 12,50 € sur « Compte courant Alice » avec une catégorie, valider | ce qui suivra est annoncé avant la validation (R-18) ; message de résultat visible sans défiler ; l'opération apparaît dans le registre avec 12,50 € | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
+| A4 | Opérations, « Saisir » : saisir une dépense de 12,50 € sur « Compte courant Alice » avec une catégorie, valider | ce qui suivra est annoncé avant la validation (R-18) ; message de résultat visible sans défiler ; l'opération apparaît dans le registre avec 12,50 € | effectué selon le porteur (2026-12-18) ; rejoué en non-régression sur `cb05623` : conforme (porteur, 2026-12-22) | fait — conforme |
 | A5 | Onglet « À catégoriser » (S3) : choisir une catégorie pour le premier groupe, « Classer les N opérations » | le groupe disparaît de la file ; le message dit combien d'opérations sont classées | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | A6 | Importer (S4) : « Compte courant Alice », le fichier, « Continuer » ; lire la vérification ; « Voir ces lignes » ; cocher la case, « Confirmer l'import » | 3 à créer, 5 invalides avec leur motif ; rien d'écrit avant la confirmation ; rapport final avec 3 opérations créées | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
-| A7 | Santé (S5), Patrimoine (S7), Analyses (S2) | mentions « non pris en compte », « incomplet » et « mois non terminé » visibles et compréhensibles | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
+| A7 | Santé (S5), Patrimoine (S7), Analyses (S2) | mentions « non pris en compte », « incomplet » et « mois non terminé » visibles et compréhensibles | effectué selon le porteur (2026-12-18) ; rejoué en non-régression sur `cb05623` : conforme (porteur, 2026-12-22) | fait — conforme |
 
 ## B. Firefox (macOS ou Windows)
 
@@ -94,8 +96,8 @@ Matériel : ______ · Firefox ______ · date ______ · personne ______
 
 | N° | Parcours exact | Attendu | Observations | Statut |
 |---|---|---|---|---|
-| B1 | Connexion `alice`, Accueil (S1, S2) ; Tab sur les colonnes du graphique | anneau de focus de 3 px sur chaque colonne ; colonne partielle à fond pâle et tirets foncés | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
-| B2 | Opérations : filtres, puis « Saisir » une dépense (comme A4) | annonce R-18, message visible, montant exact | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
+| B1 | Connexion `alice`, Accueil (S1, S2) ; Tab sur les colonnes du graphique | anneau de focus de 3 px sur chaque colonne ; colonne partielle à fond pâle et tirets foncés | effectué selon le porteur (2026-12-18) ; rejoué en non-régression sur `cb05623` : conforme (porteur, 2026-12-22) | fait — conforme |
+| B2 | Opérations : filtres, puis « Saisir » une dépense (comme A4) | annonce R-18, message visible, montant exact | effectué selon le porteur (2026-12-18) ; rejoué en non-régression sur `cb05623` : conforme (porteur, 2026-12-22) | fait — conforme |
 | B3 | « À catégoriser » (S3) : rechercher une catégorie par ses trois premières lettres dans le choix de catégorie d'une ligne | la catégorie cherchée est parmi les premiers résultats ; le bouton dit ce que fera le choix | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | B4 | Import (S4), comme A6 | comme A6 | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | B5 | Fenêtre à 390 px : Accueil, Opérations, Santé, Patrimoine | aucun débordement horizontal ; tableaux en pile lisibles | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
@@ -108,8 +110,8 @@ Matériel : ______ · système ______ · navigateur ______ · date ______ · per
 |---|---|---|---|---|
 | C1 | Connexion `alice` par l'adresse du Mac sur le réseau local | clavier adapté à chaque champ ; bouton « Se connecter » non caché par le clavier | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | C2 | Accueil (S1, S2) en portrait, puis en paysage | avis lisible ; graphique et tableau lisibles ; colonnes du graphique touchables (Q10 : sous 40 px, noter toute touche manquée) | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
-| C3 | Barre du bas : chaque entrée, puis « Plus » et ses entrées | aucune cible masquée ni touche manquée ; rien du contenu caché sous la barre | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
-| C4 | « + » de la barre du bas : saisir une dépense | le clavier ne cache ni le champ saisi ni le bouton de validation ; message de résultat visible | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
+| C3 | Barre du bas : chaque entrée, puis « Plus » et ses entrées | aucune cible masquée ni touche manquée ; rien du contenu caché sous la barre | effectué selon le porteur (2026-12-18) ; rejoué en non-régression sur `cb05623` : conforme (porteur, 2026-12-22) | fait — conforme |
+| C4 | « + » de la barre du bas : saisir une dépense | le clavier ne cache ni le champ saisi ni le bouton de validation ; message de résultat visible | effectué selon le porteur (2026-12-18) ; rejoué en non-régression sur `cb05623` : conforme (porteur, 2026-12-22) | fait — conforme |
 | C5 | « À catégoriser » (S3) : classer un groupe du bout du doigt | choix de catégorie utilisable au doigt ; groupe classé | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | C6 | Importer (S4) depuis le téléphone, le fichier transféré par AirDrop ou dossier partagé | étapes lisibles ; résumé chiffré avant confirmation ; rien d'enregistré avant la confirmation | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | C7 | Connexion `bob` puis `carol` (S6) : Accueil et « Gestion des comptes » | aucune donnée privée d'Alice chez Bob ; rien du foyer Martin chez Carol | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
@@ -121,7 +123,7 @@ Matériel : ______ · système ______ · navigateur ______ · date ______ · per
 | N° | Parcours exact | Attendu | Observations | Statut |
 |---|---|---|---|---|
 | D1 | Connexion `alice` ; Accueil en portrait puis en paysage | mise en page adaptée aux deux orientations, aucun débordement | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
-| D2 | « Plus », « Santé » (S5) : repérer la dépense « non pris en compte » ; « Remboursements », « Remboursement à associer », « Associer à la dépense » sur une autre dépense | ligne « non pris en compte » lisible ; association faite, résultat affiché, totaux mis à jour | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
+| D2 | « Plus », « Santé » (S5) : repérer la dépense « non pris en compte » ; « Remboursements », « Remboursement à associer », « Associer à la dépense » sur une autre dépense | ligne « non pris en compte » lisible ; association faite, résultat affiché, totaux mis à jour | effectué selon le porteur (2026-12-18), conformité à consigner ; non-régression sur `cb05623` reportée par le porteur (2026-12-22) | fait — conformité à consigner |
 | D3 | Patrimoine (S7), puis Analyses (S2) | total dit incomplet ; mois partiel dit | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | D4 | Import (S4) | comme C6 | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 
@@ -162,7 +164,7 @@ Affichage, Zoom, « Zoom texte seulement », puis Cmd + (ou Ctrl +) jusqu'à 200
 | N° | Parcours exact | Attendu | Observations (dire : perte d'information ? perte de fonctionnalité ?) | Statut |
 |---|---|---|---|---|
 | G1 | Safari, `alice`, Accueil à 1 280 px de large | défaut connu : tuiles de l'en-tête qui débordent ; noter si un montant ou un libellé devient illisible ou masqué | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
-| G2 | Safari, Opérations (registre) | défaut connu : libellés tronqués ; noter si un libellé, un montant ou une action devient inaccessible | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
+| G2 | Safari, Opérations (registre) | défaut connu : libellés tronqués ; noter si un libellé, un montant ou une action devient inaccessible | effectué selon le porteur (2026-12-18) ; rejoué en non-régression sur `cb05623` : conforme (porteur, 2026-12-22) | fait — conforme |
 | G3 | Safari, saisie d'une dépense, import (S4), Santé (S5) | chaque action reste possible et chaque message lisible | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 | G4 | Firefox, mêmes écrans que G1 à G3 | comme ci-dessus | effectué selon le porteur (message du 2026-12-18) ; conformité, matériel et date à consigner | fait — conformité à consigner |
 
@@ -203,9 +205,9 @@ Matériel : ______ · navigateur ______ · date ______ · personne ______
 
 | N° | Parcours exact | Attendu | Observations | Statut |
 |---|---|---|---|---|
-| J1 | REC-002 — Santé, ordinateur puis téléphone : lire la page sans rien ouvrir ; puis ouvrir chaque ⓘ (titre « Remboursements à associer », cinq indicateurs, « Dépenses de santé », et dans une dépense ouverte « Montant associé » et « Remboursement encore attendu ») | sans rien ouvrir : tous les montants, le nombre de dépenses, les pastilles d'état, les propositions, « à vérifier », « non pris en compte » et les associations à dissocier sont lisibles ; chaque ⓘ ouvre une bulle lisible, entière, sans débordement de la page, refermée par un clic ailleurs | | non fait |
-| J2 | REC-005 — Santé : « Associer … à cette dépense » sur une proposition ; puis « Voir la dépense, et dissocier si besoin » dans le message ; « Dissocier le remboursement », lire la confirmation, confirmer, lire le message ; associer de nouveau, puis changer les dates de la période personnalisée ou les comptes choisis ; enfin rouvrir plus tard la même dépense par « Associer ou dissocier » | la dépense est ouverte après l'association ; le lien mène au détail, visible sous le message ; le bouton de dissociation se voit sans le chercher ; confirmation et message disent que ce n'est pas une annulation et que la catégorie reste ; le lien du message mène à l'opération du remboursement ; la ligne « dissocié le … » reste dans le détail | | non fait |
-| J3 | REC-004 — Accueil, Alertes, Catégories, Charges et abonnements, Virements, Foyer, Crédits, Patrimoine, Analyses (« Totaux ») : ouvrir chaque ⓘ à la souris, au toucher, puis au clavier (Tab jusqu'au ⓘ, Entrée, Échap) | une bulle par ⓘ, sous son bouton ou au milieu de l'écran, jamais coupée ; Échap la referme et le focus reste sur le bouton ; les avertissements (estimation des crédits, valeurs inconnues du patrimoine, répartition du foyer) restent écrits sans rien ouvrir | | non fait |
+| J1 | REC-002 — Santé, ordinateur puis téléphone : lire la page sans rien ouvrir ; puis ouvrir chaque ⓘ (titre « Remboursements à associer », cinq indicateurs, « Dépenses de santé », et dans une dépense ouverte « Montant associé » et « Remboursement encore attendu ») | sans rien ouvrir : tous les montants, le nombre de dépenses, les pastilles d'état, les propositions, « à vérifier », « non pris en compte » et les associations à dissocier sont lisibles ; chaque ⓘ ouvre une bulle lisible, entière, sans débordement de la page, refermée par un clic ailleurs | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
+| J2 | REC-005 — Santé : « Associer … à cette dépense » sur une proposition ; puis « Voir la dépense, et dissocier si besoin » dans le message ; « Dissocier le remboursement », lire la confirmation, confirmer, lire le message ; associer de nouveau, puis changer les dates de la période personnalisée ou les comptes choisis ; enfin rouvrir plus tard la même dépense par « Associer ou dissocier » | la dépense est ouverte après l'association ; le lien mène au détail, visible sous le message ; le bouton de dissociation se voit sans le chercher ; confirmation et message disent que ce n'est pas une annulation et que la catégorie reste ; le lien du message mène à l'opération du remboursement ; la ligne « dissocié le … » reste dans le détail | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
+| J3 | REC-004 — Accueil, Alertes, Catégories, Charges et abonnements, Virements, Foyer, Crédits, Patrimoine, Analyses (« Totaux ») : ouvrir chaque ⓘ à la souris, au toucher, puis au clavier (Tab jusqu'au ⓘ, Entrée, Échap) | une bulle par ⓘ, sous son bouton ou au milieu de l'écran, jamais coupée ; Échap la referme et le focus reste sur le bouton ; les avertissements (estimation des crédits, valeurs inconnues du patrimoine, répartition du foyer) restent écrits sans rien ouvrir | à corriger selon le porteur (réception ciblée de `cb05623`, 2026-12-22) ; observation jointe : trop d'informations dans l'ensemble, le porteur souhaite des textes simples et concis, le détail dans un manuel d'utilisation | fait — écart (à corriger) |
 | J4 | REC-004 — VoiceOver (Safari) ou NVDA (Firefox) : atteindre un ⓘ, l'ouvrir, lire la bulle, la refermer | le bouton est annoncé « Explication : … » avec son état (réduit, développé) ; la bulle ouverte est lue après lui ; rien n'est lu deux fois | reporté, comme les autres essais au lecteur d'écran (E, F), par décision du porteur du 2026-12-18 | reporté |
 
 ## K. Deuxième complément de réception (2026-12-18)
@@ -218,16 +220,16 @@ Matériel : ______ · navigateur ______ · date ______ · personne ______
 
 | N° | Parcours exact | Attendu | Observations | Statut |
 |---|---|---|---|---|
-| K1 | REC-006 — Safari sur Mac, fenêtre large : Opérations, « Saisir » (formulaire « Nouvelle opération » : type, date, compte, montant, libellé, catégorie), avec la date remplie puis effacée ; Opérations, « Filtres » (listes, dates vides puis remplies, recherche) ; Santé, une dépense ouverte (liste « Remboursement à associer », montant) ; Profil, Sécurité (mots de passe) | champs, listes, dates et recherche de la même hauteur que les boutons voisins (40 px), même bordure, même arrondi, alignés sur leur bord inférieur ; chaque liste montre son chevron ; une date vide a la même hauteur qu'une date remplie | | non fait |
-| K2 | REC-006 — Firefox, les mêmes écrans que K1, formulaire « Nouvelle opération » compris (date remplie puis effacée) | comme K1 | | non fait |
-| K3 | REC-006 — Vrai téléphone (Safari iOS) : « + » puis le formulaire de saisie ; Opérations, « Filtres » ; toucher chaque champ | 44 px pour tous ; la page ne s'agrandit pas quand un champ prend le focus ; une date vide garde sa hauteur | | non fait |
-| K4 | REC-006 — Safari, zoom du texte seul à 200 % (comme G) : formulaire de saisie, « Filtres » | aucun texte de champ ni de liste coupé verticalement ; noter tout écart (Q4 reste ouverte) | | non fait |
-| K5 | REC-007 — Alertes (S1, `alice`), à la souris, au toucher puis au clavier : sur une alerte, « Autres actions », lire les entrées, « Vu » ; sur une dépense inhabituelle, « Dépense exceptionnelle » ; sur une proposition, « Refuser » | les réponses à l'alerte restent visibles sans ouvrir le menu ; le menu s'ouvre sous son bouton, entier, chaque entrée avec pictogramme et libellé ; Échap le referme, le focus revient au bouton ; l'action faite, le message de résultat est visible | | non fait |
-| K6 | REC-007 — Santé (S5), Gestion des comptes (le compte joint), Administration (`admin`) : ouvrir « Autres actions » d'une ligne et en faire une action (puis `restore`) ; puis, sans menu : Gestion des comptes, un compte privé ; Charges et abonnements (« Suivies ») ; Alertes, une hausse de tarif | même comportement que K5 ; une confirmation existante (archiver, désactiver…) est toujours demandée ; aucune action ne manque par rapport à avant ; une action rare seule reste sur sa ligne, sans menu (compte privé : « Archiver » ; charge suivie : « Arrêter le suivi » ; hausse de tarif : « Vu ») | | non fait |
+| K1 | REC-006 — Safari sur Mac, fenêtre large : Opérations, « Saisir » (formulaire « Nouvelle opération » : type, date, compte, montant, libellé, catégorie), avec la date remplie puis effacée ; Opérations, « Filtres » (listes, dates vides puis remplies, recherche) ; Santé, une dépense ouverte (liste « Remboursement à associer », montant) ; Profil, Sécurité (mots de passe) | champs, listes, dates et recherche de la même hauteur que les boutons voisins (40 px), même bordure, même arrondi, alignés sur leur bord inférieur ; chaque liste montre son chevron ; une date vide a la même hauteur qu'une date remplie | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
+| K2 | REC-006 — Firefox, les mêmes écrans que K1, formulaire « Nouvelle opération » compris (date remplie puis effacée) | comme K1 | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
+| K3 | REC-006 — Vrai téléphone (Safari iOS) : « + » puis le formulaire de saisie ; Opérations, « Filtres » ; toucher chaque champ | 44 px pour tous ; la page ne s'agrandit pas quand un champ prend le focus ; une date vide garde sa hauteur | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
+| K4 | REC-006 — Safari, zoom du texte seul à 200 % (comme G) : formulaire de saisie, « Filtres » | aucun texte de champ ni de liste coupé verticalement ; noter tout écart (Q4 reste ouverte) | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
+| K5 | REC-007 — Alertes (S1, `alice`), à la souris, au toucher puis au clavier : sur une alerte, « Autres actions », lire les entrées, « Vu » ; sur une dépense inhabituelle, « Dépense exceptionnelle » ; sur une proposition, « Refuser » | les réponses à l'alerte restent visibles sans ouvrir le menu ; le menu s'ouvre sous son bouton, entier, chaque entrée avec pictogramme et libellé ; Échap le referme, le focus revient au bouton ; l'action faite, le message de résultat est visible | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
+| K6 | REC-007 — Santé (S5), Gestion des comptes (le compte joint), Administration (`admin`) : ouvrir « Autres actions » d'une ligne et en faire une action (puis `restore`) ; puis, sans menu : Gestion des comptes, un compte privé ; Charges et abonnements (« Suivies ») ; Alertes, une hausse de tarif | même comportement que K5 ; une confirmation existante (archiver, désactiver…) est toujours demandée ; aucune action ne manque par rapport à avant ; une action rare seule reste sur sa ligne, sans menu (compte privé : « Archiver » ; charge suivie : « Arrêter le suivi » ; hausse de tarif : « Vu ») | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
 | K7 | REC-007 — VoiceOver ou NVDA, si le porteur les fait : « Autres actions » d'une alerte | annoncé « Autres actions : <type> du <date> », état réduit ou développé ; les entrées lues avec leur libellé, sans le pictogramme | | reporté (comme E et F) |
-| K8 | REC-008 — Accueil, ordinateur et téléphone | « Soldes de mes comptes » sans la ligne « Saisir ou consulter des opérations · Gérer les comptes » ; les comptes restent accessibles par leur nom et le menu | | non fait |
-| K9 | REC-008 — Téléphone ou tablette : Opérations, filtrer (un compte, une recherche) ; puis le « + » de la barre du bas ; saisir une dépense | pas de bouton « Saisir » dans l'en-tête du registre ; le « + » ouvre le formulaire sur le registre avec les mêmes filtres, et l'adresse les dit ; après l'ajout, les filtres sont toujours là | | non fait |
-| K10 | REC-008 — Ordinateur : Opérations | « Saisir » dans l'en-tête, « Importer » seulement dans le menu latéral | | non fait |
+| K8 | REC-008 — Accueil, ordinateur et téléphone | « Soldes de mes comptes » sans la ligne « Saisir ou consulter des opérations · Gérer les comptes » ; les comptes restent accessibles par leur nom et le menu | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
+| K9 | REC-008 — Téléphone ou tablette : Opérations, filtrer (un compte, une recherche) ; puis le « + » de la barre du bas ; saisir une dépense | pas de bouton « Saisir » dans l'en-tête du registre ; le « + » ouvre le formulaire sur le registre avec les mêmes filtres, et l'adresse les dit ; après l'ajout, les filtres sont toujours là | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
+| K10 | REC-008 — Ordinateur : Opérations | « Saisir » dans l'en-tête, « Importer » seulement dans le menu latéral | conforme (réception ciblée du porteur sur `cb05623`, 2026-12-22) | fait — conforme |
 
 ## L. Réception ciblée des derniers compléments (grille)
 
@@ -238,34 +240,51 @@ règles financières, les permissions et la catégorisation sont inchangés.
 
 | Essai | Pourquoi | Matériel conseillé | Statut |
 |---|---|---|---|
-| J1 | REC-002, Santé : explications derrière ⓘ | Safari, téléphone | non fait |
-| J2 | REC-005, associer puis dissocier ; lien qui disparaît quand les dates ou les comptes changent | Safari | non fait |
-| J3 | REC-004, les ⓘ des autres pages | Safari, téléphone | non fait |
-| K1 | REC-006, hauteurs dans Safari, « Nouvelle opération » et « Filtres » compris | Safari (Mac) | non fait |
-| K2 | REC-006, mêmes écrans dans Firefox | Firefox | non fait |
-| K3 | REC-006, téléphone : 44 px, pas d'agrandissement au focus, date vide | téléphone (iOS) | non fait |
-| K4 | REC-006, texte seul à 200 % | Safari | non fait |
-| K5 | REC-007, menus des Alertes | Safari, téléphone | non fait |
-| K6 | REC-007, menus des autres rubriques, actions seules restées sur leur ligne | Safari, téléphone | non fait |
-| K8 | REC-008, accueil sans liens en double | Safari, téléphone | non fait |
-| K9 | REC-008, « + » qui garde les filtres du registre | téléphone ou tablette | non fait |
-| K10 | REC-008, en-tête du registre sur ordinateur | Safari | non fait |
-| A4 | régression : saisie sur ordinateur (« Saisir », REC-008, et hauteurs, REC-006) | Safari | non fait |
-| C4 | régression : saisie par le « + » (REC-008) | téléphone | non fait |
-| A7 | régression : Santé (actions de ligne dans un menu, REC-007) | Safari | non fait |
-| D2 | régression : Santé sur tablette (REC-007) | tablette | non fait |
-| B1 | régression : accueil dans Firefox (hauteurs, REC-006) | Firefox | non fait |
-| B2 | régression : filtres et saisie dans Firefox (REC-006) | Firefox | non fait |
-| G2 | régression : registre au texte agrandi à 200 % (REC-006, Q4) | Safari | non fait |
-| C3 | régression : barre du bas et « Plus » (le « + » y est toujours) | téléphone | non fait |
+| J1 | REC-002, Santé : explications derrière ⓘ | Safari, téléphone | conforme (2026-12-22) |
+| J2 | REC-005, associer puis dissocier ; lien qui disparaît quand les dates ou les comptes changent | Safari | conforme (2026-12-22) |
+| J3 | REC-004, les ⓘ des autres pages | Safari, téléphone | à corriger (2026-12-22) |
+| K1 | REC-006, hauteurs dans Safari, « Nouvelle opération » et « Filtres » compris | Safari (Mac) | conforme (2026-12-22) |
+| K2 | REC-006, mêmes écrans dans Firefox | Firefox | conforme (2026-12-22) |
+| K3 | REC-006, téléphone : 44 px, pas d'agrandissement au focus, date vide | téléphone (iOS) | conforme (2026-12-22) |
+| K4 | REC-006, texte seul à 200 % | Safari | conforme (2026-12-22) |
+| K5 | REC-007, menus des Alertes | Safari, téléphone | conforme (2026-12-22) |
+| K6 | REC-007, menus des autres rubriques, actions seules restées sur leur ligne | Safari, téléphone | conforme (2026-12-22) |
+| K8 | REC-008, accueil sans liens en double | Safari, téléphone | conforme (2026-12-22) |
+| K9 | REC-008, « + » qui garde les filtres du registre | téléphone ou tablette | conforme (2026-12-22) |
+| K10 | REC-008, en-tête du registre sur ordinateur | Safari | conforme (2026-12-22) |
+| A4 | régression : saisie sur ordinateur (« Saisir », REC-008, et hauteurs, REC-006) | Safari | conforme (2026-12-22) |
+| C4 | régression : saisie par le « + » (REC-008) | téléphone | conforme (2026-12-22) |
+| A7 | régression : Santé (actions de ligne dans un menu, REC-007) | Safari | conforme (2026-12-22) |
+| D2 | régression : Santé sur tablette (REC-007) | tablette | reporté (2026-12-22) |
+| B1 | régression : accueil dans Firefox (hauteurs, REC-006) | Firefox | conforme (2026-12-22) |
+| B2 | régression : filtres et saisie dans Firefox (REC-006) | Firefox | conforme (2026-12-22) |
+| G2 | régression : registre au texte agrandi à 200 % (REC-006, Q4) | Safari | conforme (2026-12-22) |
+| C3 | régression : barre du bas et « Plus » (le « + » y est toujours) | téléphone | conforme (2026-12-22) |
+
+## M. Correction de J3 et aides courtes (2026-12-22)
+
+À la suite de la réception ciblée de `cb05623` : J3 « à corriger », et l'observation du porteur (trop
+d'informations ; des textes simples et concis, le détail dans un manuel), avec son choix « Aides et ⓘ
+seulement ». Défaut trouvé (mesuré dans Chromium) : avec le texte agrandi sur téléphone, une bulle d'ⓘ
+pouvait dépasser l'écran, et la fin de son texte devenait illisible. Correction : la bulle ne dépasse plus la
+fenêtre et son texte y défile. 24 des 27 ⓘ et 12 aides parmi les plus longues sont raccourcis ; le détail est dans
+`MANUEL-UTILISATEUR.md` (`DESIGN.md` §5.2 « Aides courtes » et §10.8). Les pages gardent leurs blocs, et
+les montants, états et avertissements ne changent pas.
+
+| Essai | Parcours | Attendu | Constat | Statut |
+|---|---|---|---|---|
+| M1 | J3 refait — téléphone (Safari iOS), puis Safari sur Mac avec le texte seul agrandi à 200 % : ouvrir chaque ⓘ de l'accueil, d'Alertes, Catégories, Charges et abonnements, Virements, Foyer, Crédits, Patrimoine, Analyses (« Totaux ») et Santé (« Remboursements à associer ») ; le refermer en touchant ailleurs, par un second appui, puis au clavier par Échap | chaque bulle s'ouvre entière dans l'écran, sous son bouton ou au-dessus selon la place ; un texte plus long défile dans la bulle ; elle se referme des trois façons ; rien ne reste ouvert par erreur | | non fait |
+| M2 | Aides courtes — ordinateur puis téléphone : lire les ⓘ et les aides des écrans (Accueil, Gestion des comptes, Opérations, Imports, Catégories, Analyses, Charges et abonnements, Santé, Crédits, Patrimoine, Foyer, Alertes, Sécurité, Administration) | chaque aide tient en une ou deux phrases et se comprend seule ; aucun montant, état ou avertissement ne manque ; le détail utile se retrouve dans le manuel | | non fait |
 
 ## Résultat de la réception
 
 À remplir par le porteur une fois les essais faits.
 
-- Essais : 58 (44 initiaux, 4 en J, 10 en K). Au 2026-12-19 : 35 effectués, dont 2 déclarés conformes
-  (I1, I3) et 33 sans conformité consignée ; 10 reportés (E1 à E6, F1, F2, J4, K7) ; 1 à revoir (I2) ;
-  12 non faits (J1 à J3, K1 à K6, K8 à K10). Conformes : ___ ; écarts : ___ ; impossibles : ___ (lesquels).
+- Essais : 60 (44 initiaux, 4 en J, 10 en K, 2 en M). Au 2026-12-22 : 47 effectués, dont 20 déclarés
+  conformes (I1, I3, J1, J2, K1 à K6, K8 à K10, A4, A7, B1, B2, C3, C4, G2), 1 écart (J3, corrigé depuis :
+  à recevoir par M1) et 26 sans conformité consignée ; 10 reportés (E1 à E6, F1, F2, J4, K7) ; 1 à revoir
+  (I2) ; 2 non faits (M1, M2). Section L : 18 conformes sur 20, J3 à corriger, D2 reporté. Impossibles :
+  ___ (lesquels).
 - Constats bloquants (perte d'information ou de fonctionnalité), en particulier en G : ______
 - Décision du porteur : ☐ refonte reçue ☐ refonte reçue avec réserves (lesquelles) ☐ refonte non reçue —
   date ______

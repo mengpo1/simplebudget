@@ -215,7 +215,7 @@ class HealthLayoutTest extends HealthCase
             ->assertDontSee('CARTE DOCTEUR 01')->assertSeeInOrder(['CARTE DOCTEUR 02', 'CARTE DOCTEUR ANCIEN', 'non remboursée', '1 remboursement(s) non pris en compte : voir « Associer ou dissocier »']);
         $this->assertSame(11, substr_count($page->html(), 'wire:key="expense-'));
         $this->assertSame(1, substr_count($page->html(), 'remboursement(s) non pris en compte'));
-        $page->call('open', $oldest->id)->assertSeeInOrder(['Remboursements de « CARTE DOCTEUR ANCIEN »', 'VIR CPAM ANCIEN', 'non pris en compte — dissocier pour libérer', 'Il est supprimé']);
+        $page->call('open', $oldest->id)->assertSeeInOrder(['Remboursements de « CARTE DOCTEUR ANCIEN »', 'VIR CPAM ANCIEN', 'non pris en compte — dissocier pour libérer', 'Supprimé, daté dans le futur']);
         $this->assertSame([1, 0, 'none'], [$this->row($oldest)['uncounted'], $this->row($oldest)['refunded'], $this->row($oldest)['state']]);
         $this->assertSame([13500, 2500, 11000], [$before['paid'], $before['refunded'], $before['remaining']]);
         $this->assertSame([13500, 0, 13500], [$totals['paid'], $totals['refunded'], $totals['remaining']]);
@@ -245,7 +245,7 @@ class HealthLayoutTest extends HealthCase
         $this->assertSame([0, 3000], [$this->row($later)['uncounted'], $this->row($later)['refunded']]);
         DB::table('transactions')->where('id', $toCome->id)->update(['booked_on' => '2026-06-30']);
         $this->assertSame([1, 0], [$this->row($later)['uncounted'], $this->row($later)['refunded']]);
-        $this->page($this->alice)->call('open', $later->id)->assertSeeInOrder(['non pris en compte — dissocier pour libérer', 'Il est supprimé, daté dans le futur']);
+        $this->page($this->alice)->call('open', $later->id)->assertSeeInOrder(['non pris en compte — dissocier pour libérer', 'Supprimé, daté dans le futur']);
         $transferred = $this->line($this->courant, '2026-03-05', -2000, 'CARTE DOCTEUR VIREMENT');
         $received = $this->line($this->courant, '2026-03-12', 2000, 'VIR CPAM VIREMENT', 'health.care');
         $receivedRelation = Reimbursement::attach($transferred, $received, 2000);

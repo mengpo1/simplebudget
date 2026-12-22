@@ -1,9 +1,9 @@
 <div>
     <h1>Utilisateurs et foyers</h1>
     <p class="hint">
-        L'administration gère les accès : par elle-même, elle n'ouvre ni les comptes ni les opérations des utilisateurs.
-        Mot de passe réinitialisé, double authentification retirée, foyer ou rôle modifié, compte désactivé ou réactivé :
-        chacune de ces actions est consignée sous votre nom et signalée à la personne concernée, qui seule la consulte.
+        L'administration gère les accès, sans ouvrir les comptes ni les opérations des utilisateurs. Mot de passe réinitialisé, double
+        authentification retirée, foyer ou rôle modifié, compte désactivé ou réactivé : chaque action est consignée sous votre nom et
+        signalée à la personne concernée, seule à la lire.
     </p>
 
     {{-- No button closes the temporary password: shown once, it leaves with the next action, never by a slip. --}}

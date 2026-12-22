@@ -57,7 +57,7 @@ class HealthPagesTest extends HealthCase
             ->assertSeeInOrder(['Remboursements à associer', '17/03/2026', self::CPAM, 'sans doute : Assurance maladie', $this->euros('70,00'), $this->euros('70,00'), '« '.self::DOCTOR.' » du 03/03/2026', 'reste à charge '.$this->euros('100,00'), 'seule dépense compatible', 'Associer '.$this->euros('70,00')])
             // What the expected refunds are not stays written under their amount; how attaching works is behind the « ⓘ ».
             ->assertSeeInOrder(['Remboursements attendus', $this->euros('0,00'), 'Noté par vous : ni une recette, ni une certitude.'])
-            ->assertSeeHtmlInOrder(['Remboursements à associer', 'class="info-pop"', 'ni leurs dates ni leurs montants ne changent'])
+            ->assertSeeHtmlInOrder(['Remboursements à associer', 'class="info-pop"', 'associer ne crée aucune opération et ne change ni date ni montant'])
             ->assertSeeHtml('/transactions?compte='.$this->courant->id.'&amp;libelle=DOCTEUR%20MARTIN&amp;du=2026-03-03&amp;au=2026-03-03');
         // A proposal is worked out when the page is shown: nothing was stored, nothing applied.
         $this->assertSame([0, 0], [DB::table('reimbursements')->count(), DB::table('health_followups')->count()]);
@@ -562,7 +562,7 @@ class HealthPagesTest extends HealthCase
         $dashboard(['periode' => 'custom', 'du' => '2026-04-01', 'au' => '2026-04-30'])->assertSeeInOrder(['Reste à charge santé', $this->euros('0,00')]);
         // The page reads the same figure under that link, and says where the premiums are.
         $this->page($this->alice, $march + ['comptes' => $this->courant->id])->assertSeeInOrder(['Dépenses de santé payées', $this->euros('100,00'), 'Reste à charge actuel', $this->euros('30,00')])
-            ->assertSee('Les cotisations de mutuelle sont des primes d\'assurance, pas des soins : elles ne sont pas suivies ici, et restent des dépenses de santé dans les analyses.', false)
+            ->assertSee('Les cotisations de mutuelle ne sont pas des soins : elles ne sont pas suivies ici, mais restent des dépenses de santé dans les analyses.', false)
             ->assertDontSee('PRLV SEPA MUTUELLE')->assertDontSee($this->euros('38,00'));
         // January paid a premium and no care: nothing to follow, nothing left to pay — while the bank side counts its 38,00 of health.
         $dashboard(['periode' => 'custom', 'du' => '2026-01-01', 'au' => '2026-01-31'])->assertSeeInOrder(['Dépenses effectuées', $this->euros('38,00'), 'Reste à charge santé', $this->euros('0,00')]);

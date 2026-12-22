@@ -117,7 +117,7 @@
         <section class="card">
             <div class="with-info">
                 <h2>Totaux</h2>
-                <x-info label="Totaux">Les dépenses et les sorties de fonds sont données en montants dépensés, remboursements déduits. Écart : période étudiée moins période de référence. La variation n'est pas calculée quand la référence vaut zéro, ni quand l'écart est trop grand pour être calculé exactement. Les virements entre vos comptes ne sont ni revenus ni dépenses ; les ajustements restent à part.</x-info>
+                <x-info label="Totaux">Dépenses et sorties de fonds en montants dépensés, remboursements déduits. Écart : période étudiée moins référence ; variation non calculée (—) si la référence vaut zéro ou l'écart trop grand. Virements entre vos comptes exclus, ajustements à part.</x-info>
             </div>
             <x-table class="plain" label="Totaux des deux périodes">
                 <thead>

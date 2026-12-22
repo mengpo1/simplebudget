@@ -1,10 +1,7 @@
 <div>
     <div class="with-info">
         <h1>Catégories</h1>
-        <x-info label="Catégories">Chaque opération porte une catégorie au plus. Les catégories <strong>communes</strong> sont vues et modifiables
-            par tous les membres de votre foyer, et seules utilisables sur les comptes joints. Vos catégories <strong>privées</strong>
-            ne sont vues que de vous et ne servent que sur vos comptes privés. Une catégorie s'archive, sans rien changer aux
-            opérations qui la portent ; elle ne se supprime pas.</x-info>
+        <x-info label="Catégories">Une opération porte une catégorie au plus. Une catégorie <strong>commune</strong> sert à tout le foyer, et seule sur les comptes joints ; une <strong>privée</strong>, à vous seul, sur vos comptes privés. Une catégorie s'archive ; elle ne se supprime pas.</x-info>
     </div>
 
     <x-result :message="$notice" />

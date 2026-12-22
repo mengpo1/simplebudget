@@ -118,7 +118,7 @@ class WealthPagesTest extends WealthCase
             // The loans, by what is kept as left to repay of each, with where it comes from and a link to their page.
             ->assertSeeInOrder(['<h2>Ce qui est dû</h2>', 'Crédits', $this->euros('11 096,60'), '<a href="'.route('loans', ['detail' => $this->auto->id]).'">Prêt auto</a>', 'actualisé depuis le constat du 30/04/2026', '— estimation', $this->euros('3 550,00'),
                 '<a href="'.route('loans', ['detail' => $this->immo->id]).'">Prêt immobilier commun</a>', "d'après les paiements", '— estimation', '2 échéance(s) échue(s) sans paiement qui compte : dette peut-être surestimée', $this->euros('7 546,60'),
-                'Dettes', $this->euros('11 096,60'), 'Un crédit est compté pour son capital restant dû retenu', '<a href="'.route('loans').'">Crédits</a>', 'il ne se saisit pas ici'], false)
+                'Dettes', $this->euros('11 096,60'), 'Un crédit compte pour son capital restant dû retenu', '<a href="'.route('loans').'">Crédits</a>', 'il ne se saisit pas ici'], false)
             ->assertSeeInOrder(['<h2>Actifs hors comptes bancaires</h2>', 'Maison exemple', 'Immobilier', 'Commun au foyer', 'depuis le 01/01/2026', $this->euros('255 000,00'), 'valorisation du 31/05/2026',
                 'PEA exemple', 'Portefeuille de titres', 'Privé', 'depuis le 01/01/2026', $this->euros('10 600,00'), 'valorisation du 30/04/2026'], false)
             ->assertDontSee('Découverts')->assertDontSee('Patrimoine incomplet.')->assertDontSee('Assurance-vie de Bob')->assertDontSee('Courant Bob');
@@ -286,7 +286,7 @@ class WealthPagesTest extends WealthCase
             ->assertSeeInOrder(['Patrimoine au 15/06/2026', 'Patrimoine brut', $this->euros('0,00'), 'Dettes', $this->euros('2 000,01'), 'Patrimoine net', '-'.$this->euros('2 000,01'),
                 '<h2>Ce qui est possédé</h2>', 'Aucun élément possédé dans ce périmètre à cette date.',
                 '<h2>Ce qui est dû</h2>', 'Découverts', $this->euros('2 000,01'), 'Courant Carol', 'solde calculé', $this->euros('2 000,01'), 'Dettes', $this->euros('2 000,01'),
-                "Un découvert est le solde négatif d'un compte : il est compté en dette, et n'est pas retranché une seconde fois de ce qui est possédé."], false)
+                'Un découvert compte en dette, une seule fois.'], false)
             // Since the end of May: 9 999,99 less on the side of what is owned, 2 000,01 more owed — 12 000,00 less in all.
             ->assertSeeInOrder(['Du 31/05/2026 au 15/06/2026', 'Soldes bancaires (comptes courants et épargne, soldes positifs)', $this->euros('9 999,99'), $this->euros('0,00'), '-'.$this->euros('9 999,99'),
                 'dont découverts', $this->euros('0,00'), $this->euros('2 000,01'), '+'.$this->euros('2 000,01'), 'Patrimoine net', $this->euros('9 999,99'), '-'.$this->euros('2 000,01'), '-'.$this->euros('12 000,00')])
@@ -484,7 +484,7 @@ class WealthPagesTest extends WealthCase
         // 500,00 left the current account and repaid as much: the net wealth did not move.
         $page = $this->page($this->alice)
             ->assertSeeInOrder(['<h2>Évolution</h2>', 'Comparer avec le', 'Du 31/05/2026 au 15/06/2026 (sans autre choix : la fin du mois précédent).',
-                "Un changement de valeur n'est ni un revenu, ni une dépense", 'Au 31/05/2026', 'Au 15/06/2026', 'Variation',
+                "ce n'est ni un revenu, ni une performance", 'Au 31/05/2026', 'Au 15/06/2026', 'Variation',
                 'Soldes bancaires (comptes courants et épargne, soldes positifs)', $this->euros('7 806,79'), $this->euros('7 306,79'), '-'.$this->euros('500,00'),
                 'Valeur des autres actifs', $this->euros('265 600,00'), $this->euros('265 600,00'), $this->euros('0,00'),
                 'Patrimoine brut', $this->euros('273 406,79'), $this->euros('272 906,79'), '-'.$this->euros('500,00'),
@@ -511,7 +511,7 @@ class WealthPagesTest extends WealthCase
             '15/06/2026', $this->euros('272 906,79'), $this->euros('11 096,60'), $this->euros('261 810,19'),
             'Patrimoine à la fin de chaque année', '31/12/2025', $this->euros('10 000,00'), $this->euros('0,00'), $this->euros('10 000,00'),
             '15/06/2026', $this->euros('272 906,79'), $this->euros('11 096,60'), $this->euros('261 810,19'),
-            "tels qu'ils sont connus aujourd'hui : aucun instantané n'est conservé."], false);
+            "Chaque point est recalculé à sa date avec ce qui est connu aujourd'hui."], false);
         // No point is known in part: nothing is said incomplete.
         $page->assertDontSee('Patrimoine incomplet à cette date');
         // Thirteen points a month chart, each doubled by a line of figures that leads to its day.
