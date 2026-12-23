@@ -108,7 +108,7 @@
         </div>
         <p class="hint">
             Équivalent mensuel de ce qui est suivi : abonnements {{ Money::format($monthly['subscriptions']) }}, charges fixes {{ Money::format($monthly['fixed']) }}.
-            Une estimation tirée du dernier montant payé : ni un paiement, ni une prévision.
+            Une estimation tirée du dernier montant payé et de la fréquence : ni un paiement, ni une prévision.
         </p>
 
         @if ($listed->isEmpty())

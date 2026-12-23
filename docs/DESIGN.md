@@ -2743,3 +2743,15 @@ et CI inchangés.
 - *Limites* : Chromium seul ; la cause du « à corriger » de J3 dans Safari ou sur l'appareil du porteur n'est
   pas établie, seule une cause possible est corrigée ; une bulle qui défile n'est peut-être pas atteignable
   au clavier dans Safari (non vérifié). Fiche de réception : section M (M1, J3 refait ; M2, aides courtes).
+  **Couverture de `infos.js`** : les 88 cas sont 22 des 27 ⓘ, visibles sans rien ouvrir, aux quatre tailles.
+  Ne sont pas mesurés les ⓘ qu'on n'atteint qu'après l'ouverture d'un détail — « Montant associé »,
+  « Remboursement encore attendu » et « Remboursement non pris en compte » (détail d'une dépense de Santé),
+  « Constats du capital restant dû » (détail d'un crédit) — ni « Vos crédits », absent pour la personne de
+  l'essai, qui ne voit aucun crédit.
+- *Contre-vérification de la simplification des aides* (2026-12-23, approche favorable ; aucune nouvelle
+  refonte des textes) : cinq aides précisées à sa demande — Solde initial (seules les opérations des jours
+  suivants s'y ajoutent), Reste à vivre (seules les charges fixes confirmées ou marquées comptent),
+  Équivalent mensuel (la fréquence, rétablie), Montant associé (« déjà associé à cette dépense », au manuel
+  aussi), Totaux des analyses (« Virements internes au périmètre exclus », comme R-10). Décompte réconcilié :
+  12 aides écrites raccourcies, « Totaux » étant un ⓘ, déjà compté parmi les 24. L'ensemble des ⓘ passe de
+  695 à 707 mots, 40 au plus chacun.

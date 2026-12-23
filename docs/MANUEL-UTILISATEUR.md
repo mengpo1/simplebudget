@@ -621,7 +621,7 @@ Menu « Santé ». La page suit ce que vos soins vous coûtent une fois les remb
   restant à associer » dit ce qui reste du remboursement. Depuis la dépense : « Associer un remboursement »
   (« Associer ou dissocier » quand un remboursement lui est déjà associé), liste « Remboursement à associer »,
   « Montant associé » (proposé : le plus petit de ce qui reste du remboursement et de la dépense ; pour un
-  remboursement déjà associé, le montant saisi remplace l'ancien), puis « Associer à la dépense ». Après une association, la dépense reste ouverte et le
+  remboursement déjà associé à cette dépense, le montant saisi remplace l'ancien), puis « Associer à la dépense ». Après une association, la dépense reste ouverte et le
   message offre « Voir la dépense, et dissocier si besoin » ; si la dépense est hors de la période affichée,
   ce lien affiche son jour.
 - **Dissocier un remboursement.** Dans la dépense ouverte, le bouton « Dissocier le remboursement », sur la

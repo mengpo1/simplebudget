@@ -269,11 +269,14 @@ seulement ». Défaut trouvé (mesuré dans Chromium) : avec le texte agrandi su
 pouvait dépasser l'écran, et la fin de son texte devenait illisible. Correction : la bulle ne dépasse plus la
 fenêtre et son texte y défile. 24 des 27 ⓘ et 12 aides parmi les plus longues sont raccourcis ; le détail est dans
 `MANUEL-UTILISATEUR.md` (`DESIGN.md` §5.2 « Aides courtes » et §10.8). Les pages gardent leurs blocs, et
-les montants, états et avertissements ne changent pas.
+les montants, états et avertissements ne changent pas. Le 2026-12-23, à la suite de la contre-vérification,
+cinq aides sont précisées (Solde initial, Reste à vivre, Équivalent mensuel, Montant associé, « Totaux »).
+Le contrôle automatique de J3 (`infos.js`, Chromium) ne mesure que les 22 ⓘ visibles sans rien ouvrir :
+ceux du détail d'une dépense de Santé ou d'un crédit, et « Vos crédits », sont à regarder dans M1.
 
 | Essai | Parcours | Attendu | Constat | Statut |
 |---|---|---|---|---|
-| M1 | J3 refait — téléphone (Safari iOS), puis Safari sur Mac avec le texte seul agrandi à 200 % : ouvrir chaque ⓘ de l'accueil, d'Alertes, Catégories, Charges et abonnements, Virements, Foyer, Crédits, Patrimoine, Analyses (« Totaux ») et Santé (« Remboursements à associer ») ; le refermer en touchant ailleurs, par un second appui, puis au clavier par Échap | chaque bulle s'ouvre entière dans l'écran, sous son bouton ou au-dessus selon la place ; un texte plus long défile dans la bulle ; elle se referme des trois façons ; rien ne reste ouvert par erreur | | non fait |
+| M1 | J3 refait — téléphone (Safari iOS), puis Safari sur Mac avec le texte seul agrandi à 200 % : ouvrir chaque ⓘ de l'accueil, d'Alertes, Catégories, Charges et abonnements, Virements, Foyer, Crédits (et le détail d'un crédit), Patrimoine, Analyses (« Totaux ») et Santé (« Remboursements à associer », puis le détail d'une dépense) ; le refermer en touchant ailleurs, par un second appui, puis au clavier par Échap | chaque bulle s'ouvre entière dans l'écran, sous son bouton ou au-dessus selon la place ; un texte plus long défile dans la bulle ; elle se referme des trois façons ; rien ne reste ouvert par erreur | | non fait |
 | M2 | Aides courtes — ordinateur puis téléphone : lire les ⓘ et les aides des écrans (Accueil, Gestion des comptes, Opérations, Imports, Catégories, Analyses, Charges et abonnements, Santé, Crédits, Patrimoine, Foyer, Alertes, Sécurité, Administration) | chaque aide tient en une ou deux phrases et se comprend seule ; aucun montant, état ou avertissement ne manque ; le détail utile se retrouve dans le manuel | | non fait |
 
 ## Résultat de la réception

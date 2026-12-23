@@ -280,7 +280,7 @@
                                                         <div>
                                                             <div class="with-info">
                                                                 <label for="health-amount">Montant associé</label>
-                                                                <x-info label="Montant associé">Proposé : le plus petit entre ce qui reste du remboursement et ce qui reste de la dépense. Pour un remboursement déjà associé, il remplace l'ancien.</x-info>
+                                                                <x-info label="Montant associé">Proposé : le plus petit entre ce qui reste du remboursement et ce qui reste de la dépense. Pour un remboursement déjà associé à cette dépense, il remplace l'ancien.</x-info>
                                                             </div>
                                                             <input id="health-amount" type="text" inputmode="decimal" wire:model="form.amount" placeholder="12,50">
                                                         </div>

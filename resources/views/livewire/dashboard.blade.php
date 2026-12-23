@@ -96,7 +96,7 @@
                     <p class="hint"><a href="{{ route('transactions', $filters + ['type' => 'adjustment']) }}">Ajustements</a>, comptés à part : {{ Money::format($totals['adjustments']) }}</p>
                 </div>
                 <div class="tile">
-                    <div class="label">Reste à vivre après charges fixes <x-info label="Reste à vivre après charges fixes">Revenus encaissés moins les charges fixes payées sur la période. Un paiement annuel compte en entier le mois où il est payé.</x-info></div>
+                    <div class="label">Reste à vivre après charges fixes <x-info label="Reste à vivre après charges fixes">Revenus encaissés moins les charges fixes payées sur la période ; seules les charges fixes confirmées ou marquées comptent. Un paiement annuel compte en entier le mois où il est payé.</x-info></div>
                     @if ($totals['left_after_fixed_charges'] === null)
                         <p class="value unknown">incomplet</p>
                         <p class="hint">
