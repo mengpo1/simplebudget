@@ -4,7 +4,10 @@ Fiche unique des essais manuels qui conditionnent la réception définitive de l
 les arbitrages Q1 à Q11 (2026-12-14) n'est pas recevoir la refonte : elle est reçue, ou non, par le porteur
 une fois ces essais faits et leurs constats examinés.
 
-**État au 2026-12-24 (réception utilisateur du porteur)** : réception utilisateur **favorable, sous réserve
+**Réception d'UX-08 validée par le porteur le 2026-12-24, avec les réserves consignées** (Q4, VoiceOver, NVDA,
+et les essais listés au « Résultat de la réception » comme non déclarés conformes). N1 : conforme.
+
+**État au 2026-12-24, avant cette validation (réception utilisateur du porteur)** : réception utilisateur **favorable, sous réserve
 de la dernière correction** d'« À catégoriser » (faite, à recevoir : N1) ; arbitrages R1-A, R2-A, R3-A,
 S1-B, S2-A, S3-A, S4-A et S5-A validés. Aucun résultat essai par essai n'a été transmis pour M1 et M2 : ils
 ne sont pas déclarés conformes. Les réserves restent ouvertes : Q4 (texte seul à 200 %), VoiceOver (E1 à
@@ -294,7 +297,7 @@ préparation de la clôture »).
 
 | Essai | Parcours | Attendu | Constat | Statut |
 |---|---|---|---|---|
-| N1 | « Opérations », « À catégoriser », sur ordinateur puis téléphone : lire le titre, ouvrir et refermer son ⓘ ; choisir une catégorie pour un groupe sans valider | titre « Par libellé (du plus fréquent au plus rare) » ; l'ⓘ dit ce que fait un choix et se referme ; sous le groupe, ce que fera le choix est écrit avant la validation ; aucun paragraphe sous le titre | | non fait |
+| N1 | « Opérations », « À catégoriser », sur ordinateur puis téléphone : lire le titre, ouvrir et refermer son ⓘ ; choisir une catégorie pour un groupe sans valider | titre « Par libellé (du plus fréquent au plus rare) » ; l'ⓘ dit ce que fait un choix et se referme ; sous le groupe, ce que fera le choix est écrit avant la validation ; aucun paragraphe sous le titre | conforme, selon le porteur (2026-12-24) | fait — conforme |
 
 ## Résultat de la réception
 
@@ -303,8 +306,12 @@ préparation de la clôture »).
 - **2026-12-24, décision du porteur** : réception utilisateur favorable, sous réserve de la dernière correction
   (N1). Réserves maintenues : Q4, VoiceOver (E1 à E6), NVDA (F1, F2). Non déclarés conformes : les essais
   reportés (E1 à E6, F1, F2, J4, K7), I2 (à revoir), J3 (écart corrigé, à recevoir par M1), M1, M2 et N1 (sans constat consigné), et les 26 essais
-  effectués sans conformité consignée. La réception définitive de la refonte est prononcée par le porteur
-  après la vérification finale ; elle n'est pas déclarée ici.
+  effectués sans conformité consignée.
+- **2026-12-24, N1 et validation** : N1 conforme, selon le porteur. Le porteur **valide la réception d'UX-08
+  avec les réserves déjà consignées** : Q4 (texte seul à 200 %, aucune conformité complète à WCAG 2.2 AA),
+  VoiceOver (E1 à E6) et NVDA (F1, F2) reportés, J4 et K7 reportés, I2 à revoir, J3, M1 et M2 sans constat
+  consigné après correction, 26 essais effectués sans conformité consignée. Aucun de ces essais n'est déclaré
+  conforme par cette validation.
 
 - Essais : 61 (44 initiaux, 4 en J, 10 en K, 2 en M, 1 en N). Au 2026-12-22 : 47 effectués, dont 20 déclarés
   conformes (I1, I3, J1, J2, K1 à K6, K8 à K10, A4, A7, B1, B2, C3, C4, G2), 1 écart (J3, corrigé depuis :
@@ -312,7 +319,7 @@ préparation de la clôture »).
   (I2) ; 2 non faits (M1, M2). Section L : 18 conformes sur 20, J3 à corriger, D2 reporté. Impossibles :
   ___ (lesquels).
 - Constats bloquants (perte d'information ou de fonctionnalité), en particulier en G : ______
-- Décision du porteur : ☐ refonte reçue ☐ refonte reçue avec réserves (lesquelles) ☐ refonte non reçue —
-  date ______
+- Décision du porteur : ☐ refonte reçue ☒ **refonte reçue avec réserves** (ci-dessus) ☐ refonte non reçue —
+  date **2026-12-24**
 
-Tant que cette partie n'est pas remplie, la refonte n'est pas reçue.
+Cette partie est remplie : la refonte est reçue avec réserves, d'après le message du porteur du 2026-12-24.
