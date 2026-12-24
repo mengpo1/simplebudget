@@ -204,9 +204,9 @@ class LoanObservationTest extends LoanCase
         // The page says what an observation is, and that none is entered yet.
         $page = $this->page($this->alice, ['detail' => $this->loan->id])->assertSeeInOrder([
             'Capital restant dû retenu au 15/06/2026', $this->euros('7 546,60'), 'd\'après les paiements', 'Dernier constat', 'aucun', 'Aucun capital restant dû n\'a été saisi d\'après un document du prêteur.',
-            'Constats du capital restant dû', 'Un constat est le capital restant dû à la fin du jour indiqué, tel que le donne un document du prêteur',
-            'la valeur retenue part du dernier constat et n\'en déduit que le capital des échéances dont le paiement est daté par la banque après lui',
-            'Un constat ne crée aucune opération et ne change aucun total',
+            'Constats du capital restant dû', 'Le capital restant dû à la fin d\'un jour, d\'après un document du prêteur',
+            'La valeur retenue en part, moins le capital des échéances payées ensuite.',
+            'Un constat ne crée aucune opération.',
             'Aucun constat n\'est saisi pour ce crédit.', 'Date du constat', 'Capital restant dû à la fin de ce jour', 'Ajouter le constat', 'Payé, remboursé, coût',
         ], false)->assertDontSee('Enregistrer la correction')->assertDontSee('Corriger le constat');
 

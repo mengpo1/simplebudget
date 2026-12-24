@@ -1,7 +1,7 @@
 @use('App\Finance\Money')
 
 <div>
-    <h1>Comptes</h1>
+    <h1>Gestion des comptes</h1>
 
     <x-result :message="$notice" />
 
@@ -33,7 +33,7 @@
                 </div>
                 @error('new.opening_balance') <p class="error" role="alert">{{ $message }}</p> @enderror
                 @error('new.opening_on') <p class="error" role="alert">{{ $message }}</p> @enderror
-                <p class="hint">Le solde relevé sur votre banque à la fin d'un jour donné. Sans lui, le solde du compte reste inconnu ; seules les opérations postérieures à cette date s'y ajoutent.</p>
+                <p class="hint">Le solde relevé sur votre banque à la fin d'un jour ; sans lui, le solde du compte reste inconnu. Seules les opérations des jours suivants s'y ajoutent.</p>
                 <p class="hint">Un compte courant compte dans les liquidités disponibles, un compte d'épargne non : ce choix se modifie ensuite, compte par compte.</p>
 
                 @if ($hasHousehold)
@@ -81,9 +81,16 @@
                             <button type="button" class="link" wire:click="startReconciling('{{ $account->id }}')">Rapprocher</button>
                             @can('manage', $account)
                                 <button type="button" class="link" wire:click="startEditing('{{ $account->id }}')">Modifier</button>
-                                <button type="button" class="link" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service.">Archiver</button>
+                                {{-- The rare actions of a joint account, two of them, behind « Autres actions »; alone, archiving
+                                     stays on the row (REC-007). --}}
                                 @if ($account->isJoint())
-                                    <button type="button" class="link" wire:click="startHandingOver('{{ $account->id }}')">Transmettre</button>
+                                    @php($menu = 'actions-account-'.$account->id)
+                                    <x-actions-menu :id="$menu" :name="$account->name">
+                                        <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="startHandingOver('{{ $account->id }}')"><x-icon name="users" />Transmettre</button>
+                                        <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service."><x-icon name="archive" />Archiver</button>
+                                    </x-actions-menu>
+                                @else
+                                    <button type="button" class="link" wire:click="archive('{{ $account->id }}')" wire:confirm="Archiver « {{ $account->name }} » ? Son historique est conservé et il pourra être remis en service.">Archiver</button>
                                 @endif
                             @endcan
                         </td>

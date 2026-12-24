@@ -2,26 +2,22 @@
 @use('App\Livewire\Loans')
 
 <div>
-    <h1>Crédits</h1>
+    <div class="with-info">
+        <h1>Crédits</h1>
+        <x-info label="Crédits">
+            Chaque mensualité reste une seule opération, comptée une fois dans vos dépenses. L'échéancier la ventile pour information ; une échéance n'est « payée » qu'avec un paiement réel rapproché.
+        </x-info>
+    </div>
 
     <x-result :message="$notice" :error="$errors->first('loans')" />
 
-    <p class="hint">
-        Chaque mensualité reste une seule opération bancaire, comptée une fois dans vos dépenses : un crédit n'ajoute aucune opération et ne change aucun total.
-        Son échéancier dit, pour information, quelle part de chaque échéance rembourse le capital et quelle part paie les intérêts, l'assurance et les frais.
-        Une échéance à venir n'est pas une opération, et n'est jamais « payée » sans un paiement réel rapproché.
-    </p>
-    {{-- The calculation is an estimation: said outside the fold, never folded away (UX07-C02). --}}
+    {{-- The calculation is an estimation: said outside the fold, never folded away (UX07-C02); what it leaves out, behind its « ⓘ ». --}}
     <p class="hint">
         Seuls les prêts amortissables à taux fixe et à échéances constantes sont calculés ici, et ce calcul est une <strong>estimation</strong>, jamais l'échéancier de votre banque.
+        <x-info label="Ce qui n'est pas calculé">
+            Taux variable ou révisable, différé, prêt in fine, paliers, lissage, assurance sur le capital restant dû, intérêts intercalaires. Dans ces cas, importez l'échéancier du prêteur ou corrigez les échéances.
+        </x-info>
     </p>
-    <details class="more-text">
-        <summary>Ce qui n'est pas calculé</summary>
-        <p class="hint">
-        Ne sont pas calculés : taux variable ou révisable, différé, prêt in fine, paliers, lissage, assurance calculée sur le capital restant dû,
-        première échéance majorée d'intérêts intercalaires. Dans ces cas, importez l'échéancier du prêteur (CSV) ou corrigez les échéances : il est suivi tel quel.
-        </p>
-    </details>
 
     @if ($accounts->isEmpty() && $loans->isEmpty())
         <p class="card">Aucun compte à suivre. <a href="{{ route('accounts') }}">Créer un compte</a></p>
@@ -139,7 +135,14 @@
         @endif
 
         <section class="card follow">
-            <h2>Vos crédits</h2>
+            <div class="with-info">
+                <h2>Vos crédits</h2>
+                @if ($loans->isNotEmpty())
+                    <x-info label="Vos crédits">
+                    <strong>Retenu</strong> : d'après le dernier constat, sinon les paiements. <strong>Théorique</strong> : selon l'échéancier, après la dernière échéance échue. <strong>D'après les paiements</strong> : capital emprunté moins celui des échéances payées ou réputées payées (estimation). <strong>Constat</strong> : d'après un document du prêteur.
+                    </x-info>
+                @endif
+            </div>
             @if ($loans->isEmpty())
                 <p class="hint">Aucun crédit n'est suivi sur les comptes que vous voyez.</p>
             @else
@@ -195,14 +198,6 @@
                         @endforeach
                     </tbody>
                 </x-table>
-                <p class="hint">
-                    <strong>Retenu</strong> : s'il existe un constat, le dernier constat moins le capital des seules échéances dont le paiement est daté par la banque
-                    après lui ; sinon la valeur d'après les paiements. Son origine est toujours dite, avec ce qui la fragilise : estimation, historique incomplet, incohérence.
-                    <strong>Théorique</strong> : ce que l'échéancier laisse après la dernière échéance échue, que son paiement soit rapproché ou non.
-                    <strong>D'après les paiements</strong> : capital emprunté moins le capital des échéances payées — un paiement réel couvre leur total attendu — et moins celui des
-                    échéances réputées payées avant le suivi, qui est toujours une estimation. Une échéance partiellement payée ne le diminue pas.
-                    <strong>Constat</strong> : capital restant dû à la fin d'un jour, saisi d'après un document du prêteur.
-                </p>
             @endif
         </section>
 
@@ -298,13 +293,12 @@
                     </div>
                 </div>
 
-                <h3>Constats du capital restant dû</h3>
-                <p class="hint">
-                    Un constat est le capital restant dû à la fin du jour indiqué, tel que le donne un document du prêteur — relevé, tableau d'amortissement à jour, attestation.
-                    À partir de ce jour, la valeur retenue part du dernier constat et n'en déduit que le capital des échéances dont le paiement est daté par la banque après lui :
-                    ce qui a été payé ce jour-là ou avant est déjà dans le montant constaté, et une échéance réputée payée n'en est jamais déduite.
-                    Un constat ne crée aucune opération et ne change aucun total ; il se corrige et se retire, et chaque décision reste lisible ci-dessous.
-                </p>
+                <div class="with-info">
+                    <h3>Constats du capital restant dû</h3>
+                    <x-info label="Constats du capital restant dû">
+                        Le capital restant dû à la fin d'un jour, d'après un document du prêteur. La valeur retenue en part, moins le capital des échéances payées ensuite. Un constat ne crée aucune opération.
+                    </x-info>
+                </div>
                 @if ($observations->isEmpty())
                     <p class="hint">Aucun constat n'est saisi pour ce crédit.</p>
                 @else

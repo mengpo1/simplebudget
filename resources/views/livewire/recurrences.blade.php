@@ -2,15 +2,14 @@
 @use('App\Livewire\Recurrences')
 
 <div>
-    <h1>Charges et abonnements</h1>
+    <div class="with-info">
+        <h1>Charges et abonnements</h1>
+        <x-info label="Charges et abonnements">
+            Vous dites ce qu'est une dépense récurrente : <strong>charge fixe</strong> (comptée dans le reste à vivre), <strong>abonnement</strong>, les deux, ou simple récurrence. Rien n'est prévu : seuls les paiements réels comptent.
+        </x-info>
+    </div>
 
     <x-result :message="$notice" :error="$errors->first('recurrences')" />
-
-    <p class="hint">
-        Une dépense récurrente revient à une fréquence identifiable. Vous dites ce qu'elle est : une <strong>charge fixe</strong> — ses paiements
-        comptent alors dans le reste à vivre —, un <strong>abonnement</strong>, les deux, ou une simple récurrence. Rien n'est jamais prévu ni écrit
-        dans le registre : seuls les paiements réellement effectués comptent.
-    </p>
 
     @if ($toFollow)
         <section class="card" wire:key="follow-{{ $toFollow->id }}">
@@ -67,7 +66,7 @@
             <div class="card-head">
                 <h2>Hausses de prix récentes ({{ $rises->count() }})</h2>
             </div>
-            <p class="hint">Variations constatées aujourd'hui sur les paiements de ce que vous suivez : la dernière hausse qui n'est pas ponctuelle — durable ou encore à suivre —, datant de 90 jours au plus, tant que le dernier paiement reste au-dessus de l'ancien prix. Rien n'est décidé ici : les alertes de hausse se traitent dans les <a href="{{ route('alerts') }}">alertes</a>. Celles-ci datent de la dernière détection (« Relancer les détections ») et, au-delà de 90 jours, restent ouvertes jusqu'à votre réponse : elles peuvent différer un temps de cette carte.</p>
+            <p class="hint">Variations constatées sur ce que vous suivez : la dernière hausse non ponctuelle, datant de 90 jours au plus, tant que le dernier paiement reste au-dessus de l'ancien prix. Rien n'est décidé ici : les hausses se traitent dans les <a href="{{ route('alerts') }}">alertes</a> ; datées de la dernière détection et ouvertes jusqu'à votre réponse, elles peuvent différer un temps de cette carte.</p>
             <x-table class="plain compact" label="Hausses de prix récentes">
                 <thead><tr><th>Nom</th><th>Date</th><th class="amount">Ancien montant</th><th class="amount">Nouveau montant</th><th class="amount">Écart</th><th>Nature</th></tr></thead>
                 <tbody>
@@ -109,7 +108,7 @@
         </div>
         <p class="hint">
             Équivalent mensuel de ce qui est suivi : abonnements {{ Money::format($monthly['subscriptions']) }}, charges fixes {{ Money::format($monthly['fixed']) }}.
-            Un équivalent est une estimation tirée du dernier montant payé et de la fréquence : ni un paiement, ni une prévision.
+            Une estimation tirée du dernier montant payé et de la fréquence : ni un paiement, ni une prévision.
         </p>
 
         @if ($listed->isEmpty())

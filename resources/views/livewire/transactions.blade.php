@@ -9,14 +9,13 @@
 <div>
     <div class="page-head">
         <h1>Opérations</h1>
-        {{-- Below 1 024 px « Importer » is behind « Plus » in the bottom bar. « Saisir » stays here at every width: the
-             « + » of that bar leads to the register without its filters, this button opens the form where one is. --}}
-        <div class="actions">
-            <x-button :href="route('imports')" class="secondary wide-only"><x-icon name="upload" />Importer</x-button>
-            @if ($inService->isNotEmpty() && $entering !== '1')
+        {{-- « Importer » is in the menu at every width (REC-008). Below 1 024 px the « + » of the bottom bar is the way
+             to enter an operation, and it keeps the register's filters (Transactions::referringRegister). --}}
+        @if ($inService->isNotEmpty() && $entering !== '1')
+            <div class="actions wide-only">
                 <button type="button" wire:click="$set('entering', '1')"><x-icon name="plus" />Saisir</button>
-            @endif
-        </div>
+            </div>
+        @endif
     </div>
 
     <x-register-tabs :current="match (true) { $this->category === 'none' => 'uncategorised', $this->fixed === '1' => 'fixed', $this->future === '1' => 'future', default => 'all' }" />
@@ -424,8 +423,7 @@
             <div class="tools">
                 <button type="button" class="secondary" popovertarget="exporter"><x-icon name="download" />Exporter</button>
                 <button type="button" class="secondary" wire:click="recategorise" title="Applique de nouveau le dictionnaire et vos choix aux opérations que personne n'a classées à la main">Classer automatiquement</button>
-                <p class="hint">Classer une opération classe aussi les autres opérations de même libellé que personne n'a classées à la main.
-                    Un choix fait à la main n'est jamais remplacé.</p>
+                <p class="hint">Classer une opération classe aussi celles de même libellé et de même sens non classées à la main. Un choix fait à la main n'est jamais remplacé.</p>
             </div>
 
             {{-- Plain forms, sent by the browser itself: the file is a direct download, never a Livewire answer. The filters
@@ -449,8 +447,7 @@
                         <button type="submit" class="secondary" name="format" value="json">JSON</button>
                     </form>
                 @endif
-                <p class="hint">CSV pour un tableur, JSON pour un autre programme. Le fichier contient ce que cette page vous montre de ces opérations, dans le même ordre.
-                    Pour n'exporter que certaines opérations, cochez-les : la barre de sélection propose leur export.
+                <p class="hint">CSV pour un tableur, JSON pour un autre programme : ce que montre cette page. Pour quelques opérations, cochez-les.
                     <a href="{{ route('exports') }}">Exporter toutes mes données</a></p>
             </div>
         @endif

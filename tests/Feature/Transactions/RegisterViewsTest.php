@@ -634,6 +634,47 @@ class RegisterViewsTest extends TestCase
         $this->register($this->bob, ['saisir' => '1'])->assertSet('entry.account', $this->bobCourant->id);
     }
 
+    public function test_the_plus_of_the_bottom_bar_opens_the_form_over_the_register_as_it_was_filtered(): void
+    {
+        // Its link is the same on every page: the filters the register wrote in its address since come from the
+        // address the browser was on (REC-008), and the address then says them.
+        $register = route('transactions');
+        $this->actingAs($this->alice)->get('/transactions?saisir=1', ['Referer' => $register.'?type=expense&q=pain&tri=amount'])
+            ->assertRedirect($register.'?type=expense&q=pain&tri=amount&saisir=1');
+        $this->actingAs($this->alice)->get('/transactions?type=expense&q=pain&tri=amount&saisir=1')->assertOk()
+            ->assertSee('Nouvelle opération');
+        $this->register($this->alice, ['type' => 'expense', 'q' => 'pain', 'tri' => 'amount', 'saisir' => '1'])
+            ->assertSet('type', 'expense')->assertSet('search', 'pain')->assertSet('sort', 'amount')->assertSet('entering', '1');
+
+        // Only what the register knows of its address is kept: the rest of the address it came from is not.
+        $this->actingAs($this->alice)->get('/transactions?saisir=1', ['Referer' => $register.'?compte='.$this->livret->id.'&page=3&autre=x'])
+            ->assertRedirect($register.'?compte='.$this->livret->id.'&saisir=1');
+        // A forged Referer goes through the reading of any address: an account the reader does not see is named nowhere.
+        $this->actingAs($this->alice)->get('/transactions?saisir=1', ['Referer' => $register.'?compte='.$this->bobCourant->id])
+            ->assertRedirect($register.'?compte='.$this->bobCourant->id.'&saisir=1');
+        $this->actingAs($this->alice)->get('/transactions?saisir=1&compte='.$this->bobCourant->id)->assertOk()->assertDontSee('Courant Bob');
+
+        // Behind a proxy that ends TLS, the browser's https address is still this register's.
+        $this->actingAs($this->alice)->get('/transactions?saisir=1', ['Referer' => 'https'.substr($register, strlen('http')).'?type=income'])
+            ->assertRedirect($register.'?type=income&saisir=1');
+        // A filter written as a list is no filter: the address says it as it came, the page reads nothing of it.
+        $this->actingAs($this->alice)->get('/transactions?saisir=1', ['Referer' => $register.'?compte[]=x'])
+            ->assertRedirect($register.'?compte%5B0%5D=x&saisir=1');
+        $this->actingAs($this->alice)->get('/transactions?compte%5B0%5D=x&saisir=1')->assertOk()->assertSee('Nouvelle opération');
+
+        // Nothing is taken from elsewhere: another page, another site (or the same name with another port, or as
+        // the start of another), a register without filters, no Referer at all, an address that is not one.
+        $host = parse_url($register, PHP_URL_HOST);
+        foreach ([route('accounts').'?type=expense', 'https://ailleurs.example/transactions?type=expense', 'http://'.$host.':9/transactions?type=expense',
+            'http://'.$host.'.ailleurs.example/transactions?type=expense', $register.'s?type=expense', $register, $register.'?saisir=1', $register.'?page=2', 'http:///?:', null] as $referer) {
+            $this->actingAs($this->alice)->get('/transactions?saisir=1', $referer === null ? [] : ['Referer' => $referer])
+                ->assertOk()->assertSee('Nouvelle opération');
+        }
+        // Nor when the address already names a filter, nor when it does not open the form.
+        $this->actingAs($this->alice)->get('/transactions?saisir=1&type=income', ['Referer' => $register.'?type=expense'])->assertOk();
+        $this->actingAs($this->alice)->get('/transactions', ['Referer' => $register.'?type=expense'])->assertOk()->assertDontSee('Nouvelle opération');
+    }
+
     public function test_a_category_chosen_at_entry_is_a_choice_made_by_hand_announced_before_it_is_made(): void
     {
         $groceries = $this->common('food.groceries');

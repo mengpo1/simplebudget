@@ -131,10 +131,10 @@ class DepartureHealthTest extends HouseholdCase
         $this->assertSame(['VIR CPAM PARIS' => 7000], $this->waiting($this->bob));
         Livewire::actingAs($this->bob)->withQueryParams(['detail' => $clinic->id])->test(Health::class)
             ->assertSee('Remboursements de «')
-            ->assertSee('défait le 15/06/2026 lors d\'un changement de foyer')
-            ->assertDontSee('défait le 15/06/2026 par');
+            ->assertSee('dissocié le 15/06/2026 lors d\'un changement de foyer')
+            ->assertDontSee('dissocié le 15/06/2026 par');
         Livewire::actingAs($this->alice)->withQueryParams(['detail' => $clinic->id])->test(Health::class)
-            ->assertSee('Aucun remboursement n\'est imputé à cette dépense.', false)
+            ->assertSee('Aucun remboursement n\'est associé à cette dépense.', false)
             ->assertDontSee('changement de foyer')->assertDontSee('CPAM');
         // He sets it again, as before.
         $this->signIn($this->bob);

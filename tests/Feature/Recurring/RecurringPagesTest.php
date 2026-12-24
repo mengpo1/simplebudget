@@ -404,6 +404,9 @@ class RecurringPagesTest extends TestCase
         $unusual = Alert::query()->where('type', 'unusual_payment')->sole();
         // Each alert leads to the lines it is about.
         $page->assertSeeHtml('/transactions?compte='.$this->checking->id.'&amp;libelle=HYPER%20DU%20CENTRE&amp;du=2026-06-13&amp;au=2026-06-13');
+        // Its answers stay at hand; the rarer actions are behind « Autres actions », named after the alert (REC-007).
+        $page->assertSeeInOrder(['Inhabituelle, en effet</button>', 'Rien d\'inhabituel</button>', 'aria-label="Autres actions : Dépense inhabituelle du 13/06/2026"',
+            'popover class="actions-pop"', 'Dépense exceptionnelle</button>', 'Vu</button>'], false);
 
         // The unusual payment is said to be an exceptional expense: the line is marked, the alert confirmed.
         $page->call('exceptional', $unusual->id)->assertHasNoErrors()->assertSee('Dépense marquée exceptionnelle')->assertSee('Les alertes à traiter (3)');
@@ -425,6 +428,9 @@ class RecurringPagesTest extends TestCase
             ->assertSee('Les alertes à traiter (1)')
             ->assertSeeInOrder(['05/06/2026', 'Hausse de tarif potentielle', '« Streamflix » : '.$this->euros('14,99').' le 05/06/2026 au lieu de '.$this->euros('13,49').', soit '.$this->euros('1,50')." de plus (+11,1\u{00A0}%) ; en équivalent, ".$this->euros('1,50').' de plus par mois et '.$this->euros('18,00').' par an.', 'à vérifier']);
         $price = Alert::query()->where('type', 'price_increase')->sole();
+        // Its one rarer action is no group: « Vu » stays on the row, without a menu (REC-007, S1).
+        $page->assertSeeHtml('<button type="button" class="link" wire:click="decide(\''.$price->id.'\', \'handled\')">Vu</button>')
+            ->assertDontSeeHtml('actions-alert-'.$price->id);
         $page->call('decide', $price->id, 'confirmed')->assertSee('Aucune alerte à traiter.');
         // Worked out again and again: nothing comes back, nothing doubles.
         Detector::refreshVisible(all: true);

@@ -29,20 +29,16 @@
 @endphp
 
 <div>
-    <h1>Patrimoine</h1>
+    <div class="with-info">
+        <h1>Patrimoine</h1>
+        <x-info label="Patrimoine">
+            Un état à une date : ce qui est possédé moins ce qui est dû. Recalculé à chaque lecture ; rien n'est enregistré.
+        </x-info>
+    </div>
 
     <x-result :message="$notice" :error="$errors->first('wealth')" />
 
-    <p class="hint">
-        Le patrimoine est un état à une date, jamais un flux : ce qui est possédé (patrimoine brut), ce qui est dû (dettes), et la différence (patrimoine net).
-        Ce qui n'est pas connu n'est jamais compté pour zéro : il est listé comme manquant, et le total est dit incomplet.
-    </p>
-    <details class="more-text">
-        <summary>Comment il est calculé</summary>
-        <p class="hint">
-        Il est recalculé à chaque lecture à partir des soldes de vos comptes, des valorisations que vous saisissez et de vos crédits : rien n'est enregistré, et aucune opération n'est créée.
-        </p>
-    </details>
+    <p class="hint">Ce qui n'est pas connu n'est jamais compté pour zéro : il est listé comme manquant, et le total est dit incomplet.</p>
 
     <div class="dash-head">
         <h2>Patrimoine au {{ $date($day) }}</h2>
@@ -199,22 +195,18 @@
                 </x-table>
             @endif
             <p class="hint">
-                Un crédit est compté pour son capital restant dû retenu, tel que le détaille <a href="{{ route('loans') }}">Crédits</a> : il ne se saisit pas ici.
-                Un découvert est le solde négatif d'un compte : il est compté en dette, et n'est pas retranché une seconde fois de ce qui est possédé.
+                Un crédit compte pour son capital restant dû retenu, tel que le détaille <a href="{{ route('loans') }}">Crédits</a> : il ne se saisit pas ici. Un découvert compte en dette, une seule fois.
             </p>
         </section>
     </div>
 
     <section class="card">
-        <h2>Actifs hors comptes bancaires</h2>
-        <details class="more-text">
-            <summary>Comment leur valeur est suivie</summary>
-        <p class="hint">
-            Placements financiers, assurance-vie, portefeuilles de titres, immobilier, autres biens : leur valeur est celle que vous saisissez, à la date que vous indiquez.
-            Rien n'est coté ni revalorisé automatiquement, et chaque valeur est montrée avec la date de sa valorisation.
-            Une valorisation ne crée aucune opération : un changement de valeur n'est ni un revenu, ni une dépense.
-        </p>
-        </details>
+        <div class="with-info">
+            <h2>Actifs hors comptes bancaires</h2>
+            <x-info label="Actifs hors comptes bancaires">
+                Leur valeur est celle que vous saisissez, à sa date : rien n'est coté automatiquement. Une valorisation n'est ni un revenu, ni une dépense.
+            </x-info>
+        </div>
 
         @if ($editing === '')
             <p><button type="button" wire:click="startCreating">Ajouter un actif</button></p>
@@ -254,7 +246,7 @@
                     @error('form.'.$field) <p class="error" role="alert">{{ $message }}</p> @enderror
                 @endforeach
                 <p class="hint">
-                    Un compte bancaire ou d'épargne suivi dans <a href="{{ route('accounts') }}">Comptes</a> fait déjà partie du patrimoine, par son solde : ne le saisissez pas ici, il serait compté deux fois.
+                    Un compte bancaire ou d'épargne suivi dans <a href="{{ route('accounts') }}">Gestion des comptes</a> fait déjà partie du patrimoine, par son solde : ne le saisissez pas ici, il serait compté deux fois.
                     De même, un crédit suivi dans <a href="{{ route('loans') }}">Crédits</a> y figure déjà en dette.
                     L'appartenance — privé ou commun au foyer — se choisit à la création et ne change plus. Avant le début de son suivi, un actif n'est pas compté.
                 </p>
@@ -389,8 +381,7 @@
         </div>
         <p class="hint">
             Du {{ $date($before['day']) }} au {{ $date($after['day']) }} (sans autre choix : la fin du mois précédent).
-            Une variation est la différence entre deux états : elle mêle ce qui a été versé, retiré ou remboursé et les changements de valeur saisis.
-            Un changement de valeur n'est ni un revenu, ni une dépense, et aucune performance n'est calculée.
+            Une variation mêle versements, retraits et changements de valeur : ce n'est ni un revenu, ni une performance.
         </p>
         </details>
         @if (! $evolution['comparable'])
@@ -489,13 +480,13 @@
                 </tbody>
             </x-table>
         </details>
-        <p class="hint">Chaque point est recalculé à sa date, à partir du registre, des valorisations et des crédits tels qu'ils sont connus aujourd'hui : aucun instantané n'est conservé.</p>
+        <p class="hint">Chaque point est recalculé à sa date avec ce qui est connu aujourd'hui.</p>
     </section>
 
     <section class="card">
         <h2>Épargne</h2>
         @if ($savings['accounts'] === [])
-            <p class="hint">Aucun compte d'épargne dans ce périmètre. Un compte d'épargne se crée dans <a href="{{ route('accounts') }}">Comptes</a>.</p>
+            <p class="hint">Aucun compte d'épargne dans ce périmètre. Un compte d'épargne se crée dans <a href="{{ route('accounts') }}">Gestion des comptes</a>.</p>
         @else
             <p class="hint">
                 Les comptes d'épargne de ce périmètre, déjà comptés plus haut dans la classe « Épargne » : rien n'est ajouté ici.

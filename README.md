@@ -50,7 +50,7 @@ comprises, dans le [manuel administrateur](docs/MANUEL-ADMINISTRATEUR.md) (Docke
 proxy, sauvegarde, restauration, mise à jour, diagnostic). L'usage quotidien est dans le
 [manuel utilisateur](docs/MANUEL-UTILISATEUR.md).
 
-Une fois connecté : « Comptes » pour créer vos comptes (privés ou joints, avec leur solde initial), les
+Une fois connecté : « Gestion des comptes » pour créer vos comptes (privés ou joints, avec leur solde initial), les
 archiver ou les rapprocher d'un solde constaté à la banque ; « Opérations » pour saisir dépenses, revenus et
 virements, les rechercher, les filtrer et les corriger. Une opération supprimée peut être restaurée, et chaque
 ligne garde son historique.
@@ -99,7 +99,7 @@ php artisan migrate
 ```
 
 Après la mise à jour vers le LOT-04, chaque foyer reçoit la nomenclature de catégories, et les comptes
-d'épargne sortent des liquidités disponibles (réglable dans « Comptes »). Les opérations déjà présentes
+d'épargne sortent des liquidités disponibles (réglable dans « Gestion des comptes »). Les opérations déjà présentes
 ne sont pas classées d'office : dans « Opérations », le bouton « Classer automatiquement » le fait pour
 toutes celles que personne n'a classées à la main.
 
@@ -112,11 +112,11 @@ jours, et se lisent dans l'application seulement.
 Après la mise à jour vers le LOT-06, aucune opération ne peut plus être datée après aujourd'hui, à la saisie
 comme à l'import. Celles qui le sont déjà sont conservées : le registre les signale et les liste par un
 filtre, et elles ne comptent dans aucun solde ni total avant leur jour. Les remboursements de santé et les
-crédits ne changent aucun total existant : un remboursement rapproché est seulement classé en Santé, et
+crédits ne changent aucun total existant : un remboursement associé à une dépense est seulement classé en Santé, et
 une mensualité reste la dépense qu'elle était.
 
 Après la mise à jour vers le LOT-07, la migration dénoue ce que d'anciens changements de foyer avaient laissé
-hors de portée (virements scindés, rapprochements de santé défaits), sans supprimer ni modifier aucune
+hors de portée (virements scindés, remboursements de santé dissociés), sans supprimer ni modifier aucune
 opération. Le patrimoine se lit dans « Patrimoine » : un actif saisi sans valorisation a une valeur inconnue,
 jamais nulle, et le total est alors dit incomplet — ou « inconnu », sans montant, quand rien de ce qu'il additionne
 n'est connu. Les dépenses des comptes joints restent « non réparties »

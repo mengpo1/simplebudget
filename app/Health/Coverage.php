@@ -103,19 +103,40 @@ final class Coverage
     }
 
     /**
+     * How many relations of each of these expenses hold while their refund counts nowhere — removed,
+     * dated after today, taken into a confirmed transfer, no longer a sum received or classified out of
+     * health (counting()) —: those the detail of the expense says « non compté ». Read through the
+     * visibility filter, like refunded(): a relation the reader does not see is not counted. No amount
+     * is read, and nothing that is computed changes.
+     *
+     * @param  Builder<Transaction>  $expenses
+     * @return Collection<array-key, int> relations, by identifier of expense; no entry for an expense that has none
+     */
+    public static function uncounted(Builder $expenses): Collection
+    {
+        return Reimbursement::query()->active()
+            ->whereIn('reimbursements.expense_id', (clone $expenses)->select('transactions.id'))
+            ->whereNotIn('reimbursements.refund_id', self::counting()->select('transactions.id'))
+            ->toBase()->groupBy('reimbursements.expense_id')
+            ->selectRaw('reimbursements.expense_id as expense_id, count(*) as relations')
+            ->pluck('relations', 'expense_id')->map(fn (mixed $relations): int => (int) $relations);
+    }
+
+    /**
      * The medical expenses paid over a period on a perimeter of accounts, most recent first, and
      * their totals. The period bears on the day of the expense: its refunds count whenever they
      * were received.
      *
      * Each row: line, paid, refunded, remaining (never below zero), excess (what the refunds the
      * reader sees exceed the expense by: to be checked), expected (what a person said to expect,
-     * or null), closed, and state — none, partial, full or closed.
+     * or null), closed, state — none, partial, full or closed —, and uncounted: the relations that
+     * hold while their refund counts nowhere (uncounted()), to be undone or checked.
      * Totals, kept apart: paid; refunded; remaining; excess; expected — of the expenses whose
      * follow-up is not over, never more than what is left of each —; closed_count and
      * closed_remaining, the expenses whose follow-up is over and what they finally cost.
      *
      * @param  iterable<Account>|null  $accounts  the perimeter; null means every account the current user may see
-     * @return array{rows: list<array{line: Transaction, paid: int, refunded: int, remaining: int, excess: int, expected: ?int, closed: bool, state: string}>, totals: array{paid: int, refunded: int, remaining: int, excess: int, expected: int, closed_count: int, closed_remaining: int}}
+     * @return array{rows: list<array{line: Transaction, paid: int, refunded: int, remaining: int, excess: int, expected: ?int, closed: bool, state: string, uncounted: int}>, totals: array{paid: int, refunded: int, remaining: int, excess: int, expected: int, closed_count: int, closed_remaining: int}}
      */
     public static function of(Period $period, ?iterable $accounts = null): array
     {
@@ -288,17 +309,18 @@ final class Coverage
 
     /**
      * @param  Builder<Transaction>  $expenses
-     * @return list<array{line: Transaction, paid: int, refunded: int, remaining: int, excess: int, expected: ?int, closed: bool, state: string}>
+     * @return list<array{line: Transaction, paid: int, refunded: int, remaining: int, excess: int, expected: ?int, closed: bool, state: string, uncounted: int}>
      */
     private static function rows(Builder $expenses): array
     {
         $refunded = self::refunded($expenses);
+        $uncounted = self::uncounted($expenses);
         $followups = HealthFollowup::query()->whereIn('health_followups.transaction_id', (clone $expenses)->select('transactions.id'))->get()->keyBy('transaction_id');
 
         return (clone $expenses)->with(['account', 'category.parent'])
             ->orderByDesc('transactions.booked_on')->orderBy('transactions.amount_cents')->orderByDesc('transactions.created_at')->orderBy('transactions.id')
             ->get()
-            ->map(function (Transaction $line) use ($refunded, $followups) {
+            ->map(function (Transaction $line) use ($refunded, $uncounted, $followups) {
                 $paid = -$line->amount_cents;
                 $back = $refunded->get($line->id, 0);
                 $followup = $followups->get($line->id);
@@ -318,6 +340,7 @@ final class Coverage
                         $back < $paid => 'partial',
                         default => 'full',
                     },
+                    'uncounted' => $uncounted->get($line->id, 0),
                 ];
             })->values()->all();
     }

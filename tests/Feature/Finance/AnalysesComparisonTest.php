@@ -117,7 +117,7 @@ class AnalysesComparisonTest extends TestCase
                 'Pensions et retraites', $this->euros('0,00'), $this->euros('50,00'), '+'.$this->euros('50,00'), '—',
             ])
             ->assertSee('Écart non calculable')
-            ->assertSee('La variation n\'est pas calculée quand la référence vaut zéro, ni quand l\'écart est trop grand pour être calculé exactement.', false)
+            ->assertSee('variation non calculée (—) si la référence vaut zéro ou l\'écart trop grand', false)
             ->assertSee('Graphique indisponible');
         // Bob sees none of it.
         $this->analyses($this->bob, ['periode' => '2026-02'])->assertDontSee('999'."\u{202F}".'999')->assertDontSee('non calculable');

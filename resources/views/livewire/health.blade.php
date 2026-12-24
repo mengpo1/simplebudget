@@ -7,13 +7,7 @@
 <div>
     <h1>Santé et remboursements</h1>
 
-    <x-result :message="$notice" :error="$errors->first('health')" />
-
-    <p class="hint">
-        Rapprocher un remboursement d'une dépense de santé relie deux opérations déjà présentes : aucune opération n'est créée,
-        et les dates ne sont pas modifiées, pas plus que les montants.
-        Le remboursement reste compté le mois où il est encaissé ; le reste à charge se lit ici, dépense par dépense.
-    </p>
+    <x-result :message="$notice" :error="$errors->first('health')" :href="$noticeHref" :more="$noticeMore" />
 
     @if ($visible->isEmpty())
         <p class="card">Aucun compte à suivre. <a href="{{ route('accounts') }}">Créer un compte</a></p>
@@ -27,25 +21,20 @@
             @php($shownRefunds = $allRefunds ? $waiting : $waiting->take(max(Health::FIRST_REFUNDS, $staleCount)))
             <section class="card follow">
                 <div class="card-head">
-                    <h2>Remboursements à rattacher</h2>
+                    <h2>Remboursements à associer</h2>
+                    <x-info label="Remboursements à associer">
+                        Les sommes reçues qui semblent rembourser des soins, tant qu'une part n'est associée à aucune dépense. Rien n'est associé sans vous ; associer ne crée aucune opération et ne change ni date ni montant.
+                    </x-info>
                     @if ($pending > 0)
                         <span class="badge warning">{{ $pending }} en attente</span>
                     @endif
                 </div>
-                <details class="more-text">
-                    <summary>Lesquels apparaissent ici</summary>
-                    <p class="hint">
-                        Les sommes reçues classées en Santé, celles auxquelles un organisme est donné, et celles que personne n'a classées dont le libellé
-                        désigne l'assurance maladie ou une mutuelle — tant qu'une part n'est imputée à aucune dépense, quelle que soit la période.
-                        Une proposition n'est jamais appliquée seule : c'est vous qui dites qu'une somme reçue est un remboursement, en la rattachant.
-                    </p>
-                </details>
                 @if ($waiting->isEmpty())
                     <p class="hint">Aucun remboursement n'attend. Une somme reçue d'un autre organisme apparaît ici une fois classée en Santé dans les <a href="{{ route('transactions') }}">opérations</a>.</p>
                 @else
-                    <x-table class="plain compact" label="Remboursements à rattacher">
+                    <x-table class="plain compact" label="Remboursements à associer">
                         <thead>
-                            <tr><th>Date</th><th>Libellé et compte</th><th>Organisme</th><th class="amount">Reçu</th><th class="amount">Non imputé</th><th>Proposition</th></tr>
+                            <tr><th>Date</th><th>Libellé et compte</th><th>Organisme</th><th class="amount">Reçu</th><th class="amount">Montant restant à associer</th><th>Proposition</th></tr>
                         </thead>
                         <tbody>
                             @foreach ($shownRefunds as $refund)
@@ -55,7 +44,7 @@
                                     <td class="lead">
                                         {{ $line->label }}
                                         @if ($refund['classified'] !== 'health')
-                                            <br><span class="hint">{{ $refund['classified'] === 'none' ? 'non classée' : 'classée hors Santé' }} — sera classée en Santé au rattachement</span>
+                                            <br><span class="hint">{{ $refund['classified'] === 'none' ? 'non classée' : 'classée hors Santé' }} — sera classée en Santé une fois associée</span>
                                         @endif
                                         <br><span class="hint">{{ $line->account->name }} ·</span> <a href="{{ route('transactions', ['compte' => $line->account_id, 'libelle' => $line->label_key, 'du' => $line->booked_on->toDateString(), 'au' => $line->booked_on->toDateString()]) }}">Voir l'opération</a>
                                     </td>
@@ -75,7 +64,7 @@
                                             « {{ $proposed['line']->label }} » du {{ $proposed['line']->booked_on->format('d/m/Y') }} ({{ $proposed['line']->account->name }}),
                                             reste à charge {{ Money::format($proposed['remaining']) }}
                                             <span class="hint">· {{ $proposed['exact'] ? 'montant identique' : 'seule dépense compatible' }}</span>
-                                            <br><button type="button" class="decide" wire:click="attach('{{ $proposed['line']->id }}', '{{ $line->id }}', '{{ str_replace("\u{00A0}€", '', Money::format($proposed['amount'])) }}')">Rattacher {{ Money::format($proposed['amount']) }}</button>
+                                            <br><button type="button" class="decide" wire:click="attach('{{ $proposed['line']->id }}', '{{ $line->id }}', '{{ str_replace("\u{00A0}€", '', Money::format($proposed['amount'])) }}')">Associer {{ Money::format($proposed['amount']) }} à cette dépense</button>
                                         @elseif (! $refund['pending'])
                                             <span class="unknown">—</span>
                                         @elseif ($refund['candidates'] === 0)
@@ -85,9 +74,9 @@
                                         @endif
                                         @foreach ($refund['stale'] as $entry)
                                             @php($stale = $entry['relation'])
-                                            <br><span class="error">{{ Money::format($stale->amount_cents) }} imputés à « {{ $stale->expense->label }} » du {{ $stale->expense->booked_on->format('d/m/Y') }} :
-                                                {{ $entry['lost'] === 'expense' ? 'dépense supprimée ou reclassée' : 'cette somme n\'est plus classée en Santé, elle ne compte plus comme remboursement' }} — défaire pour libérer.</span>
-                                            <button type="button" class="link danger" wire:click="undo('{{ $stale->id }}')">Défaire</button>
+                                            <br><span class="error">{{ Money::format($stale->amount_cents) }} associés à « {{ $stale->expense->label }} » du {{ $stale->expense->booked_on->format('d/m/Y') }} :
+                                                {{ $entry['lost'] === 'expense' ? 'dépense supprimée ou reclassée' : 'cette somme n\'est plus classée en Santé, elle ne compte plus comme remboursement' }} — dissocier pour libérer.</span>
+                                            <br><button type="button" class="secondary unlink" wire:click="undo('{{ $stale->id }}')">Dissocier le remboursement</button>
                                         @endforeach
                                     </td>
                                 </tr>
@@ -95,7 +84,7 @@
                         </tbody>
                     </x-table>
                     @if ($waiting->count() > $shownRefunds->count())
-                        <button type="button" class="secondary show-all" wire:click="$set('allRefunds', true)">Afficher les {{ $waiting->count() - $shownRefunds->count() }} autres remboursements à rattacher</button>
+                        <button type="button" class="secondary show-all" wire:click="$set('allRefunds', true)">Afficher les {{ $waiting->count() - $shownRefunds->count() }} autres remboursements à associer</button>
                     @endif
                 @endif
             </section>
@@ -135,38 +124,38 @@
         @else
             <div class="tiles five">
                 <div class="tile">
-                    <p class="label">Dépenses de santé payées</p>
+                    <p class="label">Dépenses de santé payées <x-info label="Dépenses de santé payées">Les dépenses classées en Santé, payées sur la période et les comptes choisis, listées plus bas.</x-info></p>
                     <p class="value">{{ Money::format($totals['paid']) }}</p>
-                    <p class="hint">{{ count($rows) }} dépense(s) classée(s) en Santé, payée(s) sur la période.</p>
+                    <p class="hint">{{ count($rows) }} dépense(s)</p>
                 </div>
                 <div class="tile">
-                    <p class="label">Remboursements reçus</p>
+                    <p class="label">Remboursements reçus <x-info label="Remboursements reçus">Associés à ces dépenses, quel que soit leur mois d'encaissement. Les analyses, elles, les comptent le mois où ils sont encaissés.</x-info></p>
                     <p class="value">{{ Money::format($totals['refunded']) }}</p>
-                    <p class="hint">
-                        Imputés à ces dépenses, quel que soit le mois où ils ont été encaissés.
-                        @if ($totals['excess'] > 0) Dont {{ Money::format($totals['excess']) }} au-delà des dépenses : à vérifier. @endif
-                    </p>
+                    @if ($totals['excess'] > 0)
+                        <p class="hint error">Dont {{ Money::format($totals['excess']) }} au-delà des dépenses : à vérifier.</p>
+                    @endif
                 </div>
                 <div class="tile">
-                    <p class="label">Reste à charge actuel</p>
+                    <p class="label">Reste à charge actuel <x-info label="Reste à charge actuel">Ces dépenses moins les remboursements reçus ; il se lit aussi dépense par dépense.</x-info></p>
                     <p class="value">{{ Money::format($totals['remaining']) }}</p>
-                    <p class="hint">Ce que ces dépenses ont coûté une fois les remboursements reçus déduits.</p>
                 </div>
                 <div class="tile">
-                    <p class="label">Remboursements attendus</p>
+                    <p class="label">Remboursements attendus <x-info label="Remboursements attendus">Ce que vous avez noté attendre encore, dépense par dépense, pour les dépenses de la période.</x-info></p>
                     <p class="value">{{ Money::format($totals['expected']) }}</p>
-                    <p class="hint">Ce que vous avez noté attendre encore : ni une recette, ni une certitude.</p>
+                    <p class="hint">Noté par vous : ni une recette, ni une certitude.</p>
                 </div>
                 <div class="tile">
-                    <p class="label">Suivis terminés</p>
+                    <p class="label">Suivis terminés <x-info label="Suivis terminés">Les dépenses dont vous avez terminé le suivi : plus aucun remboursement n'en est attendu. Un suivi se rouvre à tout moment.</x-info></p>
                     <p class="value">{{ $totals['closed_count'] }}</p>
-                    <p class="hint">Reste à charge définitif de ces dépenses : {{ Money::format($totals['closed_remaining']) }}.</p>
+                    <p class="hint">Reste à charge définitif : {{ Money::format($totals['closed_remaining']) }}</p>
                 </div>
             </div>
 
             <section class="card follow">
-                <h2>Dépenses de santé</h2>
-                <p class="hint">Les cotisations de mutuelle sont des primes d'assurance, pas des soins : elles ne sont pas suivies ici, et restent des dépenses de santé dans les analyses.</p>
+                <div class="card-head">
+                    <h2>Dépenses de santé</h2>
+                    <x-info label="Dépenses de santé">Les cotisations de mutuelle ne sont pas des soins : elles ne sont pas suivies ici, mais restent des dépenses de santé dans les analyses.</x-info>
+                </div>
                 @if ($rows === [])
                     <p class="hint">
                         Aucune dépense classée en Santé sur cette période. Une dépense apparaît ici dès qu'elle est classée en Santé dans les
@@ -174,9 +163,9 @@
                     </p>
                 @else
                     {{-- The first rows, or all of them once asked for — or once the expense that is open is further down; an expense
-                         refunded beyond what it cost is always shown, with what is to check. --}}
+                         refunded beyond what it cost, or with a refund that counts nowhere, is always shown, with what is to check. --}}
                     @php($openAt = $open === null ? null : collect($rows)->search(fn (array $row) => $row['line']->id === $open['line']->id))
-                    @php($shownRows = $allExpenses || ($openAt !== null && $openAt >= Health::FIRST_EXPENSES) ? $rows : array_values(array_filter($rows, fn (array $row, int $at) => $at < Health::FIRST_EXPENSES || $row['excess'] > 0, ARRAY_FILTER_USE_BOTH)))
+                    @php($shownRows = $allExpenses || ($openAt !== null && $openAt >= Health::FIRST_EXPENSES) ? $rows : array_values(array_filter($rows, fn (array $row, int $at) => $at < Health::FIRST_EXPENSES || $row['excess'] > 0 || $row['uncounted'] > 0, ARRAY_FILTER_USE_BOTH)))
                     <x-table class="plain compact" label="Dépenses de santé">
                         <thead>
                             <tr>
@@ -200,27 +189,36 @@
                                         @if ($row['excess'] > 0)
                                             <br><span class="error">remboursements supérieurs à la dépense de {{ Money::format($row['excess']) }} : à vérifier</span>
                                         @endif
+                                        {{-- What the detail says « non compté », said on the row: the expense is found without opening it. --}}
+                                        @if ($row['uncounted'] > 0)
+                                            <br><span class="error">{{ $row['uncounted'] }} remboursement(s) non pris en compte : voir « Associer ou dissocier »</span>
+                                        @endif
                                     </td>
                                     <td class="actions">
-                                        <button type="button" class="link" wire:click="open('{{ $line->id }}')" aria-expanded="{{ $open && $open['line']->id === $line->id ? 'true' : 'false' }}">{{ $open && $open['line']->id === $line->id ? 'Fermer' : 'Remboursements' }}</button>
-                                        @if ($row['closed'])
-                                            <button type="button" class="link" wire:click="reopen('{{ $line->id }}')">Rouvrir le suivi</button>
-                                        @else
-                                            <button type="button" class="link" wire:click="close('{{ $line->id }}')">Terminer le suivi</button>
-                                        @endif
-                                        <a href="{{ route('transactions', ['compte' => $line->account_id, 'libelle' => $line->label_key, 'du' => $line->booked_on->toDateString(), 'au' => $line->booked_on->toDateString()]) }}">Voir l'opération</a>
+                                        {{-- Named after what it opens: with a refund set against the expense, its « Dissocier » is there (REC-005). --}}
+                                        <button type="button" class="link" wire:click="open('{{ $line->id }}')" aria-expanded="{{ $open && $open['line']->id === $line->id ? 'true' : 'false' }}">{{ $open && $open['line']->id === $line->id ? 'Fermer' : ($row['refunded'] > 0 || $row['uncounted'] > 0 ? 'Associer ou dissocier' : 'Associer un remboursement') }}</button>
+                                        {{-- The rest is behind « Autres actions » (REC-007). --}}
+                                        @php($menu = 'actions-expense-'.$line->id)
+                                        <x-actions-menu :id="$menu" :name="$line->label.' du '.$line->booked_on->format('d/m/Y')">
+                                            @if ($row['closed'])
+                                                <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="reopen('{{ $line->id }}')"><x-icon name="repeat" />Rouvrir le suivi</button>
+                                            @else
+                                                <button type="button" popovertarget="{{ $menu }}" popovertargetaction="hide" wire:click="close('{{ $line->id }}')"><x-icon name="check" />Terminer le suivi</button>
+                                            @endif
+                                            <a href="{{ route('transactions', ['compte' => $line->account_id, 'libelle' => $line->label_key, 'du' => $line->booked_on->toDateString(), 'au' => $line->booked_on->toDateString()]) }}"><x-icon name="eye" />Voir l'opération</a>
+                                        </x-actions-menu>
                                     </td>
                                 </tr>
                                 @if ($open && $open['line']->id === $line->id)
-                                    <tr wire:key="open-{{ $line->id }}" class="open">
+                                    <tr wire:key="open-{{ $line->id }}" id="detail" class="open">
                                         <td colspan="8">
                                             <div class="card">
                                                 <h3>Remboursements de « {{ $line->label }} »</h3>
                                                 @if ($relations === [])
-                                                    <p class="hint">Aucun remboursement n'est imputé à cette dépense.</p>
+                                                    <p class="hint">Aucun remboursement n'est associé à cette dépense.</p>
                                                 @else
                                                     <x-table class="plain" :label="'Remboursements de « '.$line->label.' »'">
-                                                        <thead><tr><th>Remboursement</th><th>Organisme</th><th class="amount">Imputé</th><th>Par</th><th>État</th><th>Actions</th></tr></thead>
+                                                        <thead><tr><th>Remboursement</th><th>Organisme</th><th class="amount">Montant associé</th><th>Par</th><th>État</th><th>Actions</th></tr></thead>
                                                         <tbody>
                                                             @foreach ($relations as $entry)
                                                                 @php($relation = $entry['relation'])
@@ -246,16 +244,17 @@
                                                                     <td>
                                                                         @if ($relation->undone_at !== null)
                                                                             {{-- Undone by nobody: a change of household untied what nobody could reach any more (AD-024). --}}
-                                                                            défait le {{ $relation->undone_at->setTimezone(config('app.timezone'))->format('d/m/Y') }} {{ $relation->undone_by === null ? 'lors d\'un changement de foyer' : 'par '.$relation->undoer?->name }}
+                                                                            dissocié le {{ $relation->undone_at->setTimezone(config('app.timezone'))->format('d/m/Y') }} {{ $relation->undone_by === null ? 'lors d\'un changement de foyer' : 'par '.$relation->undoer?->name }}
                                                                         @elseif ($entry['counts'])
-                                                                            compté
+                                                                            pris en compte
                                                                         @else
-                                                                            <span class="error">non compté : le remboursement est supprimé, classé hors Santé ou n'est plus une somme reçue ordinaire — défaire pour libérer</span>
+                                                                            <span class="error">non pris en compte — dissocier pour libérer</span>
+                                                                            <x-info label="Remboursement non pris en compte" :id="'info-uncounted-'.$relation->id">Supprimé, daté dans le futur, classé hors Santé ou n'étant plus une somme reçue ordinaire, il ne compte plus ; sa part reste prise jusqu'à la dissociation.</x-info>
                                                                         @endif
                                                                     </td>
                                                                     <td class="actions">
                                                                         @if ($relation->undone_at === null)
-                                                                            <button type="button" class="link danger" wire:click="undo('{{ $relation->id }}')" wire:confirm="Défaire ce rapprochement ? Les deux opérations restent telles quelles.">Défaire</button>
+                                                                            <button type="button" class="secondary unlink" wire:click="undo('{{ $relation->id }}')" wire:confirm="Dissocier ce remboursement de la dépense ? Le montant associé redevient à associer. Ce n'est pas une annulation : les deux opérations gardent leur montant, leur date et leur catégorie.">Dissocier le remboursement</button>
                                                                         @endif
                                                                     </td>
                                                                 </tr>
@@ -267,46 +266,45 @@
                                                 <form wire:submit="attachChosen">
                                                     <div class="row">
                                                         <div class="wide">
-                                                            <label for="health-refund">Rattacher un remboursement</label>
+                                                            <label for="health-refund">Remboursement à associer</label>
                                                             <select id="health-refund" wire:model.live="form.refund">
                                                                 <option value="">Choisir…</option>
                                                                 @foreach ($choices as $choice)
                                                                     <option value="{{ $choice['line']->id }}">
                                                                         {{ $choice['line']->booked_on->format('d/m/Y') }} — {{ $choice['line']->label }} ({{ $choice['line']->account->name }}) —
-                                                                        {{ $choice['already'] > 0 ? 'déjà imputé '.Money::format($choice['already']).', au plus '.Money::format($choice['most']) : 'au plus '.Money::format($choice['most']) }}{{ $choice['classified'] === 'health' ? '' : ' — sera classée en Santé au rattachement' }}
+                                                                        {{ $choice['already'] > 0 ? 'déjà associé '.Money::format($choice['already']).', au plus '.Money::format($choice['most']) : 'au plus '.Money::format($choice['most']) }}{{ $choice['classified'] === 'health' ? '' : ' — sera classée en Santé une fois associée' }}
                                                                     </option>
                                                                 @endforeach
                                                             </select>
                                                         </div>
                                                         <div>
-                                                            <label for="health-amount">Montant imputé</label>
+                                                            <div class="with-info">
+                                                                <label for="health-amount">Montant associé</label>
+                                                                <x-info label="Montant associé">Proposé : le plus petit entre ce qui reste du remboursement et ce qui reste de la dépense. Pour un remboursement déjà associé à cette dépense, il remplace l'ancien.</x-info>
+                                                            </div>
                                                             <input id="health-amount" type="text" inputmode="decimal" wire:model="form.amount" placeholder="12,50">
                                                         </div>
-                                                        <button type="submit">Rattacher</button>
+                                                        <button type="submit">Associer à la dépense</button>
                                                     </div>
-                                                    <p class="hint">
-                                                        @if ($choices === [])
+                                                    @if ($choices === [])
+                                                        <p class="hint">
                                                             Aucun remboursement disponible pour cette dépense. Une somme reçue se propose ici quand son libellé désigne l'assurance maladie
                                                             ou une mutuelle, ou une fois classée en Santé dans les <a href="{{ route('transactions') }}">opérations</a>.
-                                                        @else
-                                                            Le montant proposé est le plus petit de ce qui reste du remboursement et de la dépense. Pour un remboursement déjà
-                                                            imputé à cette dépense, le montant saisi remplace l'ancien.
-                                                        @endif
-                                                    </p>
+                                                        </p>
+                                                    @endif
                                                 </form>
 
                                                 <form wire:submit="expect('{{ $line->id }}')">
                                                     <div class="row">
                                                         <div>
-                                                            <label for="health-expected">Remboursement encore attendu</label>
+                                                            <div class="with-info">
+                                                                <label for="health-expected">Remboursement encore attendu</label>
+                                                                <x-info label="Remboursement encore attendu">Facultatif, noté par vous : ni une recette, ni une créance. Laissez vide pour le retirer.</x-info>
+                                                            </div>
                                                             <input id="health-expected" type="text" inputmode="decimal" wire:model="form.expected" placeholder="{{ $row['expected'] === null ? 'aucun' : str_replace("\u{00A0}€", '', Money::format($row['expected'])) }}">
                                                         </div>
                                                         <button type="submit" class="secondary">Noter</button>
                                                     </div>
-                                                    <p class="hint">
-                                                        Facultatif, et saisi par vous : un attendu n'est ni une recette, ni une créance, ni une opération. Laissez vide pour le retirer.
-                                                        Aucun taux de remboursement n'est calculé.
-                                                    </p>
                                                 </form>
                                             </div>
                                         </td>

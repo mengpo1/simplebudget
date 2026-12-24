@@ -1,10 +1,12 @@
 @use('App\Finance\Money')
 
 <div>
-    <h1>Virements</h1>
+    <div class="with-info">
+        <h1>Virements</h1>
+        <x-info label="Virements">Ni un revenu ni une dépense : un virement relie la sortie d'un compte à l'entrée sur un autre.</x-info>
+    </div>
     <x-register-tabs current="transfers" />
-    <p class="hint">Un virement entre deux comptes n'est ni un revenu ni une dépense. Il relie deux lignes du registre : une sortie d'un compte, une entrée sur l'autre.
-        Pour en saisir un nouveau, utilisez le type « Virement » des <a href="{{ route('transactions') }}">opérations</a>.</p>
+    <p class="hint">Pour en saisir un nouveau, utilisez le type « Virement » des <a href="{{ route('transactions') }}">opérations</a>.</p>
 
     <x-result :message="$notice" :error="$errors->first('transfers')" />
 

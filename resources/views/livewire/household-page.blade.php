@@ -9,18 +9,21 @@
 @endphp
 
 <div>
-    <h1>Foyer</h1>
+    <div class="with-info">
+        <h1>Foyer</h1>
+        @if ($household !== null)
+            <x-info label="Foyer">
+                Les dépenses des comptes joints se répartissent selon la clé en vigueur à la date de chaque opération. Ce calcul ne crée ni opération ni dette, et ne change aucun autre indicateur.
+            </x-info>
+        @endif
+    </div>
 
     <x-result :message="$notice" />
 
     @if ($household === null)
         <p class="card">Vous n'appartenez à aucun foyer : il n'y a ni membres, ni dépenses communes à répartir.</p>
     @else
-        <p class="hint">
-            Les dépenses des comptes joints du foyer se répartissent entre ses membres selon une clé datée : la clé en vigueur à la date de chaque opération.
-            Une répartition n'est ni un virement ni une dette : aucune opération n'est créée, aucun solde ne change, et personne ne doit rien à personne du fait de ce calcul.
-            Les parts sont recalculées à chaque lecture ; les analyses bancaires — solde des flux, liquidités disponibles, reste à vivre — n'en tiennent aucun compte.
-        </p>
+        <p class="hint">Une répartition n'est ni un virement ni une dette.</p>
 
         <section class="card">
             <h2>{{ $household->name }}</h2>

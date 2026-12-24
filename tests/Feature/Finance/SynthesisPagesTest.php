@@ -143,8 +143,11 @@ class SynthesisPagesTest extends TestCase
             ->assertSeeInOrder(['Logement', $this->euros('700,00'), '96,5', 'Non catégorisé', $this->euros('25,75'), '3,5'])
             ->assertSee('1 opération(s) sans catégorie')
             // The accounts of the reader, as before — in the page itself, after the menu, which names them too.
-            ->assertSeeInOrder(['<main', 'Mes comptes'], false)->assertSeeInOrder(['<main', 'Livret Alice'], false)
-            ->assertDontSee('Courant Bob')->assertDontSee('555,55');
+            ->assertSeeInOrder(['<main', 'Soldes de mes comptes'], false)->assertSeeInOrder(['<main', 'Livret Alice'], false)
+            ->assertDontSee('Courant Bob')->assertDontSee('555,55')
+            // Without the links the menu gives already (REC-008).
+            ->assertDontSee('Saisir ou consulter des opérations') // harness:absent-on-purpose link removed from the home page as a duplicate of the menu (REC-008)
+            ->assertDontSee('Gérer les comptes'); // harness:absent-on-purpose link removed from the home page as a duplicate of the menu (REC-008)
     }
 
     public function test_a_finished_month_gives_its_totals_and_three_distinct_indicators(): void

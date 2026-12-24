@@ -1,12 +1,10 @@
 <div>
-    <h1>Catégories</h1>
+    <div class="with-info">
+        <h1>Catégories</h1>
+        <x-info label="Catégories">Une opération porte une catégorie au plus. Une catégorie <strong>commune</strong> sert à tout le foyer, et seule sur les comptes joints ; une <strong>privée</strong>, à vous seul, sur vos comptes privés. Une catégorie s'archive ; elle ne se supprime pas.</x-info>
+    </div>
 
     <x-result :message="$notice" />
-
-    <p class="hint">Chaque opération porte une catégorie au plus. Les catégories <strong>communes</strong> sont vues et modifiables
-        par tous les membres de votre foyer, et seules utilisables sur les comptes joints. Vos catégories <strong>privées</strong>
-        ne sont vues que de vous et ne servent que sur vos comptes privés. Une catégorie s'archive, sans rien changer aux
-        opérations qui la portent ; elle ne se supprime pas.</p>
 
     {{-- Folded away until asked for, by the browser alone (details, no script). Livewire leaves the element itself as
          the reader set it — open or closed — and only renews what is in it: a refusal never folds the form away. --}}
@@ -50,6 +48,10 @@
                         <option value="private">Privée</option>
                     </select>
                     @error('entry.sharing') <p class="error" id="category-sharing-error" role="alert">{{ $message }}</p> @enderror
+                    {{-- Who will see it is said where it is chosen, not only behind the « ⓘ » of the page (UX-08 reception review). --}}
+                    @if ($hasHousehold)
+                        <p class="hint">Commune : vue et modifiable par les membres du foyer. Privée : vous seul.</p>
+                    @endif
                 </div>
             </div>
             <button type="submit">Créer</button>

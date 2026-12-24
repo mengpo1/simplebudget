@@ -29,7 +29,7 @@ class HomePageTest extends TestCase
         Account::factory()->ownedBy($alice)->opening(null, null)->create(['name' => 'Ancien compte']);
         Transaction::factory()->on($alicePrivate)->create(['amount_cents' => -3456, 'booked_on' => '2026-01-02']);
 
-        // What is hers is looked for in the page itself, after the menu: « Mes comptes » says the names of her
+        // What is hers is looked for in the page itself, after the menu: « Accès rapide aux comptes » says the names of her
         // accounts too, and must not be what answers. What is not hers is looked for everywhere.
         $this->actingAs($alice)->get('/')
             ->assertOk()
