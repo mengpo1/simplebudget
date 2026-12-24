@@ -4,6 +4,12 @@ Fiche unique des essais manuels qui conditionnent la réception définitive de l
 les arbitrages Q1 à Q11 (2026-12-14) n'est pas recevoir la refonte : elle est reçue, ou non, par le porteur
 une fois ces essais faits et leurs constats examinés.
 
+**État au 2026-12-24 (réception utilisateur du porteur)** : réception utilisateur **favorable, sous réserve
+de la dernière correction** d'« À catégoriser » (faite, à recevoir : N1) ; arbitrages R1-A, R2-A, R3-A,
+S1-B, S2-A, S3-A, S4-A et S5-A validés. Aucun résultat essai par essai n'a été transmis pour M1 et M2 : ils
+ne sont pas déclarés conformes. Les réserves restent ouvertes : Q4 (texte seul à 200 %), VoiceOver (E1 à
+E6), NVDA (F1, F2). Décompte et réserves inchangés par ailleurs :
+
 **État au 2026-12-22 (réception ciblée de `cb05623` par le porteur)** : sur les 60 essais (M1 et M2 non faits), 47 sont effectués, dont
 **20 déclarés conformes** (I1, I3 ; J1, J2, K1 à K6, K8 à K10 ; A4, A7, B1, B2, C3, C4 et G2, rejoués en
 non-régression), **1 écart à corriger** (J3) et **26 effectués sans conformité consignée** (le reste de A, B,
@@ -279,11 +285,28 @@ ceux du détail d'une dépense de Santé ou d'un crédit, et « Vos crédits »,
 | M1 | J3 refait — téléphone (Safari iOS), puis Safari sur Mac avec le texte seul agrandi à 200 % : ouvrir chaque ⓘ de l'accueil, d'Alertes, Catégories, Charges et abonnements, Virements, Foyer, Crédits (et le détail d'un crédit), Patrimoine, Analyses (« Totaux ») et Santé (« Remboursements à associer », puis le détail d'une dépense) ; le refermer en touchant ailleurs, par un second appui, puis au clavier par Échap | chaque bulle s'ouvre entière dans l'écran, sous son bouton ou au-dessus selon la place ; un texte plus long défile dans la bulle ; elle se referme des trois façons ; rien ne reste ouvert par erreur | | non fait |
 | M2 | Aides courtes — ordinateur puis téléphone : lire les ⓘ et les aides des écrans (Accueil, Gestion des comptes, Opérations, Imports, Catégories, Analyses, Charges et abonnements, Santé, Crédits, Patrimoine, Foyer, Alertes, Sécurité, Administration) | chaque aide tient en une ou deux phrases et se comprend seule ; aucun montant, état ou avertissement ne manque ; le détail utile se retrouve dans le manuel | | non fait |
 
+## N. Dernière correction (2026-12-24)
+
+Demandée par le porteur avec sa réception favorable : dans « À catégoriser », titre « Par libellé (du plus
+fréquent au plus rare) », paragraphe explicatif déplacé dans un ⓘ à côté du titre, annonces de ce que fera
+chaque choix conservées et visibles avant validation (`DESIGN.md` §10.8, « Réception utilisateur et
+préparation de la clôture »).
+
+| Essai | Parcours | Attendu | Constat | Statut |
+|---|---|---|---|---|
+| N1 | « Opérations », « À catégoriser », sur ordinateur puis téléphone : lire le titre, ouvrir et refermer son ⓘ ; choisir une catégorie pour un groupe sans valider | titre « Par libellé (du plus fréquent au plus rare) » ; l'ⓘ dit ce que fait un choix et se referme ; sous le groupe, ce que fera le choix est écrit avant la validation ; aucun paragraphe sous le titre | | non fait |
+
 ## Résultat de la réception
 
 À remplir par le porteur une fois les essais faits.
 
-- Essais : 60 (44 initiaux, 4 en J, 10 en K, 2 en M). Au 2026-12-22 : 47 effectués, dont 20 déclarés
+- **2026-12-24, décision du porteur** : réception utilisateur favorable, sous réserve de la dernière correction
+  (N1). Réserves maintenues : Q4, VoiceOver (E1 à E6), NVDA (F1, F2). Non déclarés conformes : les essais
+  reportés (E1 à E6, F1, F2, J4, K7), I2 (à revoir), J3 (écart corrigé, à recevoir par M1), M1, M2 et N1 (sans constat consigné), et les 26 essais
+  effectués sans conformité consignée. La réception définitive de la refonte est prononcée par le porteur
+  après la vérification finale ; elle n'est pas déclarée ici.
+
+- Essais : 61 (44 initiaux, 4 en J, 10 en K, 2 en M, 1 en N). Au 2026-12-22 : 47 effectués, dont 20 déclarés
   conformes (I1, I3, J1, J2, K1 à K6, K8 à K10, A4, A7, B1, B2, C3, C4, G2), 1 écart (J3, corrigé depuis :
   à recevoir par M1) et 26 sans conformité consignée ; 10 reportés (E1 à E6, F1, F2, J4, K7) ; 1 à revoir
   (I2) ; 2 non faits (M1, M2). Section L : 18 conformes sur 20, J3 à corriger, D2 reporté. Impossibles :

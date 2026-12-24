@@ -312,8 +312,7 @@ refonte n'est pas déclarée définitivement validée avant ces essais.
 message du porteur du 2026-12-18 portaient respectivement sur **REC-006, REC-007 et REC-008** (questions de
 la vérification externe), et **non sur R1 à R3**. Elles avaient été transcrites à tort comme R1-A, R2-B et
 R3-A, et R2-B appliqué (le « ? » de l'accueil rétabli, commit `81c437b`) ; cette application est retirée.
-**R1, R2 et R3 restent ouverts** : l'état réalisé est celui de leur recommandation A, en attente de la
-décision du porteur.
+**Décision du porteur (2026-12-24)** : **R1-A, R2-A et R3-A**, l'état réalisé, sans changement.
 
 Demandé par le porteur (REC-002, REC-004, REC-005) et réalisé en autonomie, comme il l'a autorisé ; aucun de
 ces choix ne touche une règle financière, une décision validée ni la sécurité. Ils sont regroupés ici pour être
@@ -321,10 +320,11 @@ confirmés ou changés d'un mot. Mesures et détails : `DESIGN.md` §10.8, « Co
 
 ### R1 — Ce qui passe derrière un ⓘ, et ce qui reste écrit
 
-- **A (réalisé, recommandé)** : derrière un ⓘ, les seules explications (introductions de page, définitions
+- **A (réalisé ; choisi par le porteur le 2026-12-24)** : derrière un ⓘ, les seules explications (introductions de page, définitions
   d'indicateurs et de colonnes, aide d'un champ) ; restent écrits les montants, états, avertissements et
   alertes, l'incomplet et l'estimé, ce qu'une action va changer (R-18, R-19), les consignes pour agir, la
-  sécurité et les états vides (règle au `DESIGN.md` §5.2). Douze ⓘ hors accueil et Santé.
+  sécurité et les états vides (règle au `DESIGN.md` §5.2). Douze ⓘ hors accueil et Santé. Le 2026-12-24, à la demande du
+  porteur, un treizième : « Par libellé », dans « À catégoriser ».
 - B : en plus, passer derrière un ⓘ des textes laissés visibles faute de certitude — avis R-18 des opérations
   et de la file, carte « Hausses de prix récentes » (formulations de UX07-C01), aide de l'import et de
   l'échéancier de crédit. Pages plus courtes, mais des avertissements validés deviendraient invisibles sans clic.
@@ -332,7 +332,7 @@ confirmés ou changés d'un mot. Mesures et détails : `DESIGN.md` §10.8, « Co
 
 ### R2 — Les définitions « ? » de l'accueil deviennent des ⓘ
 
-- **A (réalisé, recommandé)** : un seul composant et un seul pictogramme pour toute l'application ; le texte
+- **A (réalisé ; choisi par le porteur le 2026-12-24)** : un seul composant et un seul pictogramme pour toute l'application ; le texte
   des cinq définitions est inchangé, il s'ouvre dans une bulle au lieu d'un repli.
 - B : garder le « ? » de l'accueil (deux signes pour la même fonction).
 
@@ -341,14 +341,15 @@ confirmés ou changés d'un mot. Mesures et détails : `DESIGN.md` §10.8, « Co
 Une proposition peut associer un remboursement à une dépense d'une autre période (jusqu'à 180 jours avant
 lui), par exemple une dépense de décembre remboursée en janvier, vue depuis l'année en cours.
 
-- **A (réalisé, recommandé)** : la période affichée ne change pas ; le lien du message affiche le jour de la
+- **A (réalisé ; choisi par le porteur le 2026-12-24)** : la période affichée ne change pas ; le lien du message affiche le jour de la
   dépense (période personnalisée d'un jour), la dépense ouverte avec sa dissociation.
 - B : passer la page entière sur la période de la dépense après l'association (les indicateurs changent
   sous les yeux de la personne).
 
 ## Deuxième complément de réception (2026-12-18) — choix soumis (S1 à S5)
 
-**Décisions du porteur** : S1-B le 2026-12-19 ; S2 à S5 en attente (recommandation A réalisée).
+**Décisions du porteur** : S1-B le 2026-12-19 ; **S2-A, S3-A, S4-A et S5-A** le 2026-12-24 (l'état réalisé,
+sans changement ; S1-B confirmé le même jour).
 
 Demandé par le porteur (REC-006, REC-007, REC-008) et réalisé en autonomie ; aucun de ces choix ne touche une
 règle financière, une permission, la catégorisation ni la sécurité. Règles au `DESIGN.md` §5.2, mesures au
@@ -375,13 +376,13 @@ réalisation disent la même chose.
 
 ### S2 — « Importer » retiré de l'en-tête du registre
 
-- **A (réalisé, recommandé)** : à toutes les largeurs, « Importer » est dans le menu (latéral, ou « Plus »
+- **A (réalisé ; choisi par le porteur le 2026-12-24)** : à toutes les largeurs, « Importer » est dans le menu (latéral, ou « Plus »
   sous 1 024 px) ; l'en-tête ne le répétait qu'à partir de 1 024 px, à côté du même lien du menu.
 - B : le garder comme raccourci de l'en-tête.
 
 ### S3 — Le « + » garde les filtres du registre
 
-- **A (réalisé, recommandé)** : ouvert depuis le registre filtré, le « + » rouvre le registre avec les mêmes
+- **A (réalisé ; choisi par le porteur le 2026-12-24)** : ouvert depuis le registre filtré, le « + » rouvre le registre avec les mêmes
   filtres et le formulaire ouvert, l'adresse disant ces filtres. Le registre lit l'adresse de la page d'où
   l'on vient (en-tête `Referer`), seulement si c'est son propre registre (même hôte, même chemin) ; seuls les
   filtres connus du registre en sont repris, et ils passent par la même lecture que ceux de l'adresse : un
@@ -393,14 +394,14 @@ réalisation disent la même chose.
 
 ### S4 — Texte des champs à 16 px sous 1 024 px
 
-- **A (réalisé, recommandé)** : sous 1 024 px, champs et listes écrivent en 16 px au lieu de 15 px : en
+- **A (réalisé ; choisi par le porteur le 2026-12-24)** : sous 1 024 px, champs et listes écrivent en 16 px au lieu de 15 px : en
   dessous, Safari sur iPhone agrandit la page quand un champ prend le focus, et la page ne tient plus dans
   l'écran.
 - B : garder 15 px partout (l'agrandissement d'iOS reste).
 
 ### S5 — Bordures des boutons secondaires
 
-- **A (réalisé, recommandé)** : champs et listes ont une bordure `--control` (contraste de 3:1, critère
+- **A (réalisé ; choisi par le porteur le 2026-12-24)** : champs et listes ont une bordure `--control` (contraste de 3:1, critère
   1.4.11 : c'est leur seule limite) ; les boutons secondaires gardent `--line-strong`, plus claire, leur texte
   les désignant. Les lignes de tableau, qui portent maintenant un bouton « Autres actions », restent légères.
 - B : bordure `--control` aussi pour les boutons secondaires (un seul trait pour tous les contrôles, des

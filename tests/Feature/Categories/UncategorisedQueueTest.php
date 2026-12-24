@@ -519,7 +519,10 @@ class UncategorisedQueueTest extends TestCase
         $this->get('/transactions/a-categoriser')->assertRedirect('/login');
         $this->household();
         $this->actingAs($this->alice)->get('/transactions/a-categoriser')->assertOk()
-            ->assertSee('Par libellé, du plus fréquent au plus rare')
+            ->assertSee('Par libellé (du plus fréquent au plus rare)')
+            // The explanation sits behind the heading's « ⓘ » (owner's reception, 2026-12-24); what a choice does stays under each group.
+            ->assertSee('aria-label="Explication : Par libellé"', false)
+            ->assertSee('Ce que fera un choix est annoncé sous le groupe, avant sa validation.')
             ->assertSee('href="'.route('uncategorised').'" aria-current="page"', false)
             ->assertSee('Voir ces opérations une à une');
         // The register still lists these lines one by one, under the same tab.

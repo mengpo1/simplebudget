@@ -304,10 +304,11 @@ ceux de `docs/design/maquettes/mock.css`, section « Jetons ».
   dessous. **Écart déclaré** avec la règle des cibles ci-dessus (40 px, 44 px sous 1 024 px) : le ⓘ suit un
   titre ou un libellé dont il garde la hauteur ; il reste au-dessus du seuil de 24 px du critère 2.5.8.
   Cette règle (R1), le ⓘ des définitions de l'accueil (R2) et le lien vers une dépense hors période (R3)
-  restent soumis au porteur (`ux-08-arbitrages.md`) : réalisés selon la recommandation A, ils ne sont pas
-  validés.
+  sont validés par le porteur le 2026-12-24 (R1-A, R2-A, R3-A, `ux-08-arbitrages.md`).
 - **Aides courtes** *(réception ciblée de UX-08, 2026-12-22 : choix du porteur « Aides et ⓘ seulement »)* :
-  une explication derrière ⓘ dit ce qu'est la chose en une ou deux phrases (40 mots au plus, 25 environ) ;
+  une explication derrière ⓘ dit ce qu'est la chose en une ou deux phrases (40 mots au plus, 25 environ ;
+  seule exception, « Par libellé » d'« À catégoriser », 58 mots, paragraphe déplacé tel quel à la demande du
+  porteur le 2026-12-24 : il dit l'effet d'un choix, R-18) ;
   une aide écrite sous un champ ou un bloc tient en une phrase ou deux. Le détail — calculs, cas
   particuliers, exceptions — va dans `MANUEL-UTILISATEUR.md`. Les pages gardent leurs blocs ; restent
   écrits en entier, comme ci-dessus, les montants, les états, les avertissements, ce qu'une action va
@@ -2755,3 +2756,23 @@ et CI inchangés.
   aussi), Totaux des analyses (« Virements internes au périmètre exclus », comme R-10). Décompte réconcilié :
   12 aides écrites raccourcies, « Totaux » étant un ⓘ, déjà compté parmi les 24. L'ensemble des ⓘ passe de
   695 à 707 mots, 40 au plus chacun.
+
+**Réception utilisateur et préparation de la clôture (2026-12-24).** Le porteur donne une réception
+utilisateur favorable, sous réserve d'une dernière correction d'« À catégoriser », et valide **R1-A, R2-A,
+R3-A, S1-B, S2-A, S3-A, S4-A et S5-A** : l'état déjà réalisé, rien d'autre ne change (`ux-08-arbitrages.md`).
+
+- *Correction* : le titre de la file devient « Par libellé (du plus fréquent au plus rare) » ; le paragraphe
+  qui le suivait passe, tel quel, dans un ⓘ à côté du titre (58 mots : exception notée au §5.2, il dit
+  l'effet d'un choix, R-18). Sous chaque groupe, l'annonce de ce que fera le choix reste écrite et visible
+  avant la validation (inchangée, testée). Feuille de style : l'en-tête de la file centre le titre, son ⓘ et
+  le lien « Voir ces opérations une à une », et porte l'espace qu'avait le paragraphe.
+- *Mesures* (Chromium, base d'essai, avant / après) : 0 débordement et 0 violation d'axe-core aux trois
+  tailles ; premier groupe remonté de 281 à 239 px (ordinateur), 293 à 231 px (tablette), 432 à 291 px
+  (téléphone) ; page de 1,78 → 1,73, 1,72 → 1,66 et 4,32 → 4,15 écrans. `controls.js` : 30 contrôles à
+  40 / 44 px, 0 écart. `categorise.js` (3 libellés) : 11 gestes, 3 au plus par libellé, aucun défilement.
+  `infos.js` étendu à « À catégoriser » : 23 des 28 ⓘ, 92 cas, 0 écart (texte agrandi à 200 % compris).
+- *Clôture préparée, non prononcée* : fiche de réception mise à jour (décision du porteur, section N),
+  réserves maintenues — Q4 (texte seul à 200 %), VoiceOver (E1 à E6) et NVDA (F1, F2), essais reportés ou
+  non faits jamais déclarés conformes ; procédure de mise à jour de la production :
+  `design/ux-08-mise-en-production.md` (sauvegarde PostgreSQL préalable, contrôles, retour arrière, données
+  conservées). Aucune règle financière ni migration ; la PR reste en brouillon jusqu'à la vérification finale.

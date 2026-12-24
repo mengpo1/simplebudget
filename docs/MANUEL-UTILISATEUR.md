@@ -344,6 +344,8 @@ Menu « Catégories » pour gérer la liste ; le classement des opérations se f
   d'avance que dans un cas — vous l'avez déjà choisie pour ce libellé sur l'un de vos comptes privés — ;
   elle n'est proposée qu'à vous, et rien n'est classé tant que vous ne validez pas. « Voir ces opérations
   une à une » rouvre la liste du registre.
+  L'ⓘ du titre « Par libellé (du plus fréquent au plus rare) » rappelle ce que fait un choix ; ce que fera
+  le vôtre est écrit sous le groupe, avant la validation.
 - **Annonce et résultat.** Avant d'enregistrer, l'écran dit ce que votre choix fera aux autres opérations
   de même libellé, en trois cas jamais additionnés : celles qui « prendront cette catégorie », celles qui
   « seront classées autrement ou redeviendront non catégorisées » (deux choix différents faits à la main

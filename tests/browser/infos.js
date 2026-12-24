@@ -7,7 +7,7 @@
 const { chromium } = require('playwright');
 const { BASE: base, signIn, write } = require('./lib');
 const label = process.argv[2] || 'mesure';
-const pages = [['02-accueil', '/', 'alice'], ['16-alertes', '/alertes', 'alice'], ['08-categories', '/categories', 'alice'],
+const pages = [['02-accueil', '/', 'alice'], ['04b-a-categoriser', '/transactions/a-categoriser', 'alice'], ['16-alertes', '/alertes', 'alice'], ['08-categories', '/categories', 'alice'],
   ['10-charges', '/charges', 'alice'], ['07-virements', '/virements', 'alice'], ['foyer', '/foyer', 'alice'],
   ['credits', '/credits', 'carol'], ['patrimoine', '/patrimoine', 'carol'], ['09-analyses', '/analyses', 'alice'], ['11-sante', '/sante', 'alice']];
 const cases = [['1440', 1440, 900, false], ['820', 820, 1180, false], ['390', 390, 844, false], ['390 texte 200 %', 390, 844, true]];
