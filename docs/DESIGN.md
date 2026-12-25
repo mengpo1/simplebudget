@@ -2778,4 +2778,4 @@ R3-A, S1-B, S2-A, S3-A, S4-A et S5-A** : l'état déjà réalisé, rien d'autre 
   réserves maintenues — Q4 (texte seul à 200 %), VoiceOver (E1 à E6) et NVDA (F1, F2), essais reportés ou
   non faits jamais déclarés conformes ; procédure de mise à jour de la production :
   `design/ux-08-mise-en-production.md` (sauvegarde PostgreSQL préalable, contrôles, retour arrière, données
-  conservées). Aucune règle financière ni migration ; la PR reste en brouillon jusqu'à la vérification finale.
+  conservées). Aucune règle financière ni migration ; la PR est restée en brouillon jusqu'à la vérification finale de ChatGPT, confirmée par le porteur sur `e4c63eb`, puis la PR nº 23 a été fusionnée le 2026-12-24.

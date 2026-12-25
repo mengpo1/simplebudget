@@ -179,7 +179,7 @@ Affichage, Zoom, « Zoom texte seulement », puis Cmd + (ou Ctrl +) jusqu'à 200
 
 ## H. Essais par des utilisateurs
 
-Prévus depuis UX-00, jamais faits. Une ou deux personnes du foyer, qui n'ont pas suivi la refonte, sur
+Prévus depuis UX-00. H1 à H6 signalés comme effectués par le porteur dans son message du 2026-12-18 ; conformité non consignée, date exacte des essais non documentée. Une ou deux personnes du foyer, qui n'ont pas suivi la refonte, sur
 l'instance d'essai, sans aide pendant la tâche. Noter, pour chaque tâche : réussie ou non, hésitations, mots
 mal compris, durée approximative ; puis la remarque libre de la personne.
 
