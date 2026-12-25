@@ -2771,8 +2771,11 @@ R3-A, S1-B, S2-A, S3-A, S4-A et S5-A** : l'état déjà réalisé, rien d'autre 
   (téléphone) ; page de 1,78 → 1,73, 1,72 → 1,66 et 4,32 → 4,15 écrans. `controls.js` : 30 contrôles à
   40 / 44 px, 0 écart. `categorise.js` (3 libellés) : 11 gestes, 3 au plus par libellé, aucun défilement.
   `infos.js` étendu à « À catégoriser » : 23 des 28 ⓘ, 92 cas, 0 écart (texte agrandi à 200 % compris).
-- *Clôture préparée, non prononcée* : fiche de réception mise à jour (décision du porteur, section N),
+- *Réception validée* (2026-12-24, plus tard le même jour) : N1 conforme ; **le porteur valide la réception
+  d'UX-08 avec les réserves consignées** (Q4, VoiceOver, NVDA, essais listés dans la fiche comme non déclarés
+  conformes). Aucune conformité complète à WCAG 2.2 AA n'est déclarée.
+- *Clôture préparée* : fiche de réception mise à jour (décision du porteur, section N),
   réserves maintenues — Q4 (texte seul à 200 %), VoiceOver (E1 à E6) et NVDA (F1, F2), essais reportés ou
   non faits jamais déclarés conformes ; procédure de mise à jour de la production :
   `design/ux-08-mise-en-production.md` (sauvegarde PostgreSQL préalable, contrôles, retour arrière, données
-  conservées). Aucune règle financière ni migration ; la PR reste en brouillon jusqu'à la vérification finale.
+  conservées). Aucune règle financière ni migration ; la PR est restée en brouillon jusqu'à la vérification finale de ChatGPT, confirmée par le porteur sur `e4c63eb`, puis la PR nº 23 a été fusionnée le 2026-12-24.
