@@ -4,7 +4,7 @@
     Included by livewire/categories with $category, for a category and for each of its sub-categories.
 --}}
 <div class="entry">
-    <span class="name">{{ $category->name }}</span>
+    <span class="name"><a href="{{ route('transactions', ['categorie' => $category->id]) }}" title="Voir les opérations de cette catégorie">{{ $category->name }}</a></span>
     <span class="marks">
         <x-badge>{{ $category->isCommon() ? 'Commune' : 'Privée' }}</x-badge>
         @if ($category->isArchived()) <x-badge>Archivée</x-badge> @endif

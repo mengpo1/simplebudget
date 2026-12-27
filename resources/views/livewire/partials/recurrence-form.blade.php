@@ -15,5 +15,11 @@
 </div>
 @error('form.name') <p class="error" role="alert">{{ $message }}</p> @enderror
 @error('form.frequency') <p class="error" role="alert">{{ $message }}</p> @enderror
-<label class="inline"><input type="checkbox" wire:model="form.fixed"> Charge fixe : ses paiements comptent dans le reste à vivre après charges fixes</label>
-<label class="inline"><input type="checkbox" wire:model="form.subscription"> Abonnement : un service auquel vous avez souscrit</label>
+<label for="recurrence-kind">Nature du suivi</label>
+<select id="recurrence-kind" wire:model="form.kind">
+    <option value="fixed">Charge fixe</option>
+    <option value="subscription">Abonnement (charge fixe)</option>
+    <option value="plain">Simple récurrence</option>
+</select>
+@error('form.kind') <p class="error" role="alert">{{ $message }}</p> @enderror
+<p class="hint">Les charges fixes et les abonnements comptent dans le reste à vivre après charges fixes.</p>

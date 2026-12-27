@@ -218,7 +218,7 @@ class FutureDatedLinesTest extends TestCase
      */
     private function register(User $user, array $query = []): Testable
     {
-        return Livewire::actingAs($user)->withQueryParams($query)->test(Transactions::class);
+        return Livewire::actingAs($user)->withQueryParams($query)->test(Transactions::class)->set('learnSimilar', true)->set('learnSelected', true);
     }
 
     /**
@@ -380,7 +380,7 @@ class FutureDatedLinesTest extends TestCase
             ->set('edit.label', 'Opfb corrigée')->set('edit.amount', '130,00')->call('save')->assertHasNoErrors()->assertSee('Modification enregistrée.');
         $page->call('markFixed', $line->id, true)->assertHasNoErrors();
         $page->call('markExceptional', $line->id, true)->assertHasNoErrors();
-        $page->call('categorise', $line->id, '')->assertHasNoErrors();
+        $page->set('learnSimilar', true)->call('categorise', $line->id, '')->assertHasNoErrors();
         $this->assertSame(['2026-06-20', 'Opfb corrigée', -13000, true, true, null], [$day(), $line->refresh()->label, $line->amount_cents, $line->fixed_charge, $line->exceptional, $line->category_id]);
         // It moves to another account seen by the same people, still on its day.
         $this->register($this->alice)->call('startEditing', $line->id)->set('edit.account', $this->livret->id)->call('save')->assertHasNoErrors();

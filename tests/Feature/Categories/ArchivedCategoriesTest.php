@@ -73,7 +73,7 @@ class ArchivedCategoriesTest extends TestCase
 
     private function register(User $reader): Testable
     {
-        return Livewire::actingAs($reader)->test(Transactions::class);
+        return Livewire::actingAs($reader)->test(Transactions::class)->set('learnSimilar', true)->set('learnSelected', true);
     }
 
     /** Archives a category as a member does it, on the screen of the categories. */
@@ -199,13 +199,13 @@ class ArchivedCategoriesTest extends TestCase
         $page = $this->register($this->alice);
 
         // One line at a time: the rules already decide these lines, and name no category in service for them.
-        $page->call('categorise', $learned->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
-        $page->call('categorise', $dictionary->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
+        $page->set('learnSimilar', true)->call('categorise', $learned->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
+        $page->set('learnSimilar', true)->call('categorise', $dictionary->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
         $this->assertSame([['leisure.outings', 'manual', -2500], ['leisure.outings', 'learned', -1500], ['food.groceries', 'dictionary', -4100]], $this->stored($manual, $learned, $dictionary));
         $this->assertSame($history, $this->history($manual, $learned, $dictionary));
 
         // The lines ticked: told first, then done — nothing changes either.
-        $page->set('selected', [$learned->id, $dictionary->id])->set('bulkCategory', 'rules')
+        $page->set('selected', [$learned->id, $dictionary->id])->set('learnSelected', true)->set('bulkCategory', 'rules')
             ->assertSee('2 opération(s) seront rendue(s) aux règles automatiques. Aucune autre opération ne changera.')
             ->call('categoriseSelected')->assertHasNoErrors()->assertSet('notice', '2 opération(s) rendue(s) aux règles automatiques.');
         $this->assertSame([['leisure.outings', 'manual', -2500], ['leisure.outings', 'learned', -1500], ['food.groceries', 'dictionary', -4100]], $this->stored($manual, $learned, $dictionary));
@@ -224,7 +224,7 @@ class ArchivedCategoriesTest extends TestCase
         $this->assertSame([['food.restaurants', 'manual', -600], ['food.groceries', 'dictionary', -4100]], $this->stored($ofBob, $dictionary));
         [$history] = $this->history($dictionary);
 
-        $this->register($this->alice)->call('categorise', $dictionary->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
+        $this->register($this->alice)->set('learnSimilar', true)->call('categorise', $dictionary->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
 
         $this->assertSame([['food.restaurants', 'learned', -4100]], $this->stored($dictionary));
         // One change, one version.
@@ -239,16 +239,16 @@ class ArchivedCategoriesTest extends TestCase
 
         // The chooser of the line offers it. Taken back, the choice cannot be made again while the category is
         // archived: that is told first, and nothing is written.
-        $page = $this->register($this->alice)->call('startCategorising', $manual->id)->assertSee('Rendre le choix aux règles automatiques')
+        $page = $this->register($this->alice)->call('startCategorising', $manual->id)->set('learnSimilar', true)->assertSee('Rendre le choix aux règles automatiques')
             ->assertDontSee('sous une catégorie archivée')
-            ->call('categorise', $manual->id, 'rules')->assertHasErrors('register')
+            ->set('learnSimilar', true)->call('categorise', $manual->id, 'rules')->assertHasErrors('register')
             ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. Aucune autre opération ne changera. '.self::lost(1).' Validez de nouveau pour l’enregistrer.');
         $this->assertSame([['leisure.outings', 'manual', -2500], ['leisure.outings', 'learned', -1500]], $this->stored($manual, $learned));
         $this->assertSame([$historyOfManual, $historyOfLearned], $this->history($manual, $learned));
 
         // Validated again: the choice is taken back, the rules name nothing in service for the label, and the line is
         // left without a category. The line that had learnt the archived category keeps it.
-        $page->call('categorise', $manual->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques. '.self::lost(1));
+        $page->set('learnSimilar', true)->call('categorise', $manual->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques. '.self::lost(1));
 
         $this->assertSame([[null, null, -2500], ['leisure.outings', 'learned', -1500]], $this->stored($manual, $learned));
         $this->assertSame([$historyOfManual + 1, $historyOfLearned], $this->history($manual, $learned));
@@ -268,11 +268,11 @@ class ArchivedCategoriesTest extends TestCase
 
         // The first choice taken back, « Cadeaux » is the only one left: the line that followed will follow it. That
         // is told before anything is written, and validated again.
-        $page = $this->register($this->alice)->call('startCategorising', $manual->id)->call('categorise', $manual->id, 'rules')->assertHasErrors('register')
+        $page = $this->register($this->alice)->call('startCategorising', $manual->id)->set('learnSimilar', true)->set('learnSimilar', true)->call('categorise', $manual->id, 'rules')->assertHasErrors('register')
             ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées. '.self::lost(1).' Validez de nouveau pour l’enregistrer.');
         $this->assertSame([['leisure.outings', 'manual', -2500], ['leisure.outings', 'learned', -1500], ['shopping.gifts', 'manual', -700]], $this->stored($manual, $learned, $second));
 
-        $page->call('categorise', $manual->id, 'rules')->assertHasNoErrors()
+        $page->set('learnSimilar', true)->call('categorise', $manual->id, 'rules')->assertHasNoErrors()
             ->assertSet('notice', 'Catégorie rendue aux règles automatiques. 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées. '.self::lost(1));
         $this->assertSame([['shopping.gifts', 'learned', -2500], ['shopping.gifts', 'learned', -1500], ['shopping.gifts', 'manual', -700]], $this->stored($manual, $learned, $second));
         // 2500 + 1500 + 700 under « Shopping ».
@@ -287,7 +287,7 @@ class ArchivedCategoriesTest extends TestCase
 
         // A choice made by hand and a category learnt, both of the archived category, and a line of the dictionary:
         // only the choice made by hand is lost, and it is the only line counted.
-        $page = $this->register($this->alice)->set('selected', [$manual->id, $learned->id, $dictionary->id])->set('bulkCategory', 'rules')
+        $page = $this->register($this->alice)->set('selected', [$manual->id, $learned->id, $dictionary->id])->set('learnSelected', true)->set('bulkCategory', 'rules')
             ->assertSee('3 opération(s) seront rendue(s) aux règles automatiques. Aucune autre opération ne changera.')
             ->assertSee(self::lost(1))->assertDontSee('2 opération(s) classée(s) à la main');
         $this->assertSame($history, $this->history($manual, $learned, $dictionary));
@@ -301,7 +301,7 @@ class ArchivedCategoriesTest extends TestCase
         // A choice made by hand of a category in service is taken back at once, as before: there is nothing to tell.
         $other = $this->line($this->courant, 'KIOSQUE VERT', -300);
         $other->categorise($this->common('shopping.gifts'));
-        $this->register($this->alice)->call('categorise', $other->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
+        $this->register($this->alice)->set('learnSimilar', true)->call('categorise', $other->id, 'rules')->assertHasNoErrors()->assertSet('notice', 'Catégorie rendue aux règles automatiques.');
         $this->assertSame([[null, null, -300]], $this->stored($other));
     }
 
@@ -328,8 +328,8 @@ class ArchivedCategoriesTest extends TestCase
         // A request that names it all the same finds nothing, from the chooser of a line, the lines ticked or the
         // entry form; the queue reads it as no category chosen.
         $lines = DB::table('transactions')->count();
-        $this->register($this->alice)->call('categorise', $newLearnt->id, $outings->id)->assertNotFound();
-        $this->register($this->alice)->set('selected', [$newLearnt->id])->set('bulkCategory', $outings->id)->call('categoriseSelected')->assertNotFound();
+        $this->register($this->alice)->set('learnSimilar', true)->call('categorise', $newLearnt->id, $outings->id)->assertNotFound();
+        $this->register($this->alice)->set('selected', [$newLearnt->id])->set('learnSelected', true)->set('bulkCategory', $outings->id)->call('categoriseSelected')->assertNotFound();
         $this->register($this->alice)->set('entering', '1')
             ->set('entry', ['type' => 'expense', 'on' => '2026-02-03', 'account' => $this->courant->id, 'to' => '', 'amount' => '12,00', 'label' => 'ATELIER QUARTZ', 'category' => $outings->id])
             ->call('add')->assertNotFound();

@@ -3,16 +3,19 @@
 namespace App\Livewire;
 
 use App\Enums\RowOutcome;
+use App\Imports\OfxReader;
 use App\Imports\UnreadableStatement;
 use App\Models\Account;
 use App\Models\Import;
 use DomainException;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\FileUploadConfiguration;
@@ -40,6 +43,16 @@ class Imports extends Component
 
     public ?string $notice = null;
 
+    /** @var list<array{label: string, count: int}> */
+    #[Locked]
+    public array $sections = [];
+
+    #[Locked]
+    public ?string $mappingHash = null;
+
+    /** @var array<int, mixed> Explicit destination or ignore, one for each section. */
+    public array $destinations = [];
+
     public function mount(): void
     {
         Import::purgeStaleDrafts();
@@ -53,12 +66,38 @@ class Imports extends Component
     {
         $this->resetErrorBag();
         $this->notice = null;
+        if ($this->mappingHash !== null) {
+            return;
+        }
         $started = $refused = [];
         try {
+            $this->validateFiles();
+            if (count($this->files) === 1 && $this->files[0] instanceof TemporaryUploadedFile) {
+                $content = (string) $this->files[0]->get();
+                if (OfxReader::looksLikeOfx($content)) {
+                    try {
+                        $sections = OfxReader::sections($content);
+                    } catch (UnreadableStatement $refusal) {
+                        $name = Str::limit(mb_scrub($this->files[0]->getClientOriginalName(), 'UTF-8'), 80);
+                        $this->addError('files', "« {$name} » : {$refusal->getMessage()}");
+
+                        return;
+                    }
+                    if ($sections !== []) {
+                        $this->sections = array_map(fn (array $section) => ['label' => $section['label'], 'count' => $section['count']], $sections);
+                        $this->mappingHash = hash('sha256', $content);
+                        $this->destinations = array_fill(0, count($sections), '');
+
+                        return;
+                    }
+                }
+            }
             $this->readUploads($started, $refused);
         } finally {
-            // Accepted, refused, or stopped by a validation: no uploaded copy outlives this request.
-            $this->forgetUploads();
+            // A multi-account file is held only until the explicit mapping or cancellation.
+            if ($this->mappingHash === null) {
+                $this->forgetUploads();
+            }
         }
 
         if ($refused !== []) {
@@ -74,21 +113,24 @@ class Imports extends Component
         }
     }
 
-    /**
-     * @param  list<Import>  $started
-     * @param  list<string>  $refused
-     */
-    private function readUploads(array &$started, array &$refused): void
+    private function validateFiles(): void
     {
         $this->validate([
-            'account' => ['required', 'string'],
-            'files' => ['required', 'array', 'min:1', 'max:'.self::MAX_FILES],
+            'files' => ['required', 'array', 'list', 'min:1', 'max:'.self::MAX_FILES],
             'files.*' => ['file', 'max:'.intdiv(Import::MAX_BYTES, 1024)],
         ], [
             'files.required' => 'Choisissez au moins un fichier.',
             'files.max' => 'Dix fichiers au plus à la fois.',
             'files.*.max' => 'Un fichier dépasse la taille autorisée (5 Mo).',
         ]);
+    }
+
+    /**
+     * @param  list<Import>  $started
+     * @param  list<string>  $refused
+     */
+    private function readUploads(array &$started, array &$refused): void
+    {
         $account = Str::isUuid($this->account) ? Account::query()->active()->find($this->account) : null;
         if ($account === null) {
             throw ValidationException::withMessages(['account' => 'Choisissez un compte en service.']);
@@ -109,6 +151,70 @@ class Imports extends Component
                 $refused[] = "« {$name} » : {$refusal->getMessage()}";
             }
         }
+    }
+
+    public function mapAccounts(): void
+    {
+        $this->resetErrorBag();
+        $this->notice = null;
+        if ($this->mappingHash === null || count($this->sections) < 2) {
+            throw ValidationException::withMessages(['files' => 'Choisissez d’abord un relevé multicomptes.']);
+        }
+        $this->validateFiles();
+        if (count($this->files) !== 1 || ! $this->files[0] instanceof TemporaryUploadedFile) {
+            throw ValidationException::withMessages(['files' => 'Choisissez de nouveau le fichier.']);
+        }
+        $file = $this->files[0];
+        if (! $file->exists()) {
+            $this->cancelMapping();
+            throw ValidationException::withMessages(['files' => 'Le fichier temporaire n’est plus disponible : choisissez-le de nouveau.']);
+        }
+        $content = (string) $file->get();
+        if (! hash_equals($this->mappingHash, hash('sha256', $content))) {
+            $this->cancelMapping();
+            throw ValidationException::withMessages(['files' => 'Le fichier a changé : choisissez-le de nouveau.']);
+        }
+
+        try {
+            $sections = OfxReader::sections($content);
+            $destinations = [];
+            $used = [];
+            foreach ($sections as $index => $section) {
+                $target = $this->destinations[$index] ?? null;
+                if ($target === 'ignore') {
+                    continue;
+                }
+                $account = is_string($target) && Str::isUuid($target) ? Account::query()->active()->find($target) : null;
+                if ($account === null || in_array($account->id, $used, true)) {
+                    throw ValidationException::withMessages(['destinations' => 'Choisissez un compte en service distinct pour chaque relevé, ou ignorez-le.']);
+                }
+                Gate::authorize('update', $account);
+                $used[] = $account->id;
+                $destinations[$index] = $account;
+            }
+            if ($destinations === []) {
+                throw ValidationException::withMessages(['destinations' => 'Choisissez au moins un compte à importer, ou annulez.']);
+            }
+            $name = $file->getClientOriginalName();
+            DB::transaction(function () use ($sections, $destinations, $name) {
+                foreach ($destinations as $index => $account) {
+                    Import::start($account, 'Compte '.($index + 1).' — '.$name, $sections[$index]['content']);
+                }
+            });
+        } catch (UnreadableStatement|DomainException $refusal) {
+            $this->addError('destinations', $refusal->getMessage());
+
+            return;
+        }
+
+        $this->cancelMapping();
+        $this->notice = count($destinations).' relevé(s) reçu(s) : traitez-les un par un ci-dessus. Rien n’est encore écrit dans le registre.';
+    }
+
+    public function cancelMapping(): void
+    {
+        $this->forgetUploads();
+        $this->reset('sections', 'mappingHash', 'destinations');
     }
 
     /**

@@ -2779,3 +2779,7 @@ R3-A, S1-B, S2-A, S3-A, S4-A et S5-A** : l'état déjà réalisé, rien d'autre 
   non faits jamais déclarés conformes ; procédure de mise à jour de la production :
   `design/ux-08-mise-en-production.md` (sauvegarde PostgreSQL préalable, contrôles, retour arrière, données
   conservées). Aucune règle financière ni migration ; la PR est restée en brouillon jusqu'à la vérification finale de ChatGPT, confirmée par le porteur sur `e4c63eb`, puis la PR nº 23 a été fusionnée le 2026-12-24.
+
+### Retours de production du 2026-12-27
+
+Les choix dans le registre ne touchent que les opérations sélectionnées, sauf activation explicite de l’apprentissage, dont les effets sont annoncés. Le classement par groupes continue d’enseigner. Le suivi d’un abonnement est inclus dans les charges fixes ; « Les deux » n’est plus un choix proposé. L’import OFX multicomptes demande une association explicite avant les prévisualisations individuelles. Les noms de catégories dans Catégories et Analyses ouvrent le registre ; l’Accueil offre déjà le lien sur le nom et le rend explicite. Ces corrections sont soumises à réception.

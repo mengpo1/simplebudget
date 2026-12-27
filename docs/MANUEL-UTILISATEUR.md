@@ -374,9 +374,7 @@ Menu « Catégories » pour gérer la liste ; le classement des opérations se f
   l'écran vous prévient d'abord : ce choix retiré, cette catégorie ne pourra plus être donnée à l'opération
   tant qu'elle n'est pas remise en service (écran « Catégories ») ; l'opération prend alors ce que les
   règles désignent, ou reste « Non catégorisée ».
-- **Règles automatiques.** Vous n'écrivez pas de règles. Classer une opération classe aussi les autres
-  opérations de même libellé et de même sens (sortie ou entrée d'argent) que personne n'a classées à la
-  main. À défaut de tel choix, un dictionnaire de mots-clés intégré propose une catégorie. Tout est calculé
+- **Règles automatiques.** Vous n'écrivez pas de règles. Classer une opération ou une sélection ne classe que ces opérations. Pour transmettre volontairement un choix aux autres opérations de même libellé et de même sens, cochez l’option d’apprentissage avant de valider, ou classez par groupes. Les autres choix manuels restent intacts. À défaut de choix enseignant les règles, un dictionnaire de mots-clés intégré propose une catégorie. Tout est calculé
   sur place, sans service externe. Si rien n'est sûr, l'opération reste « Non catégorisée ». Une catégorie
   automatique porte la mention « auto » ; choisir « Automatique » rend le choix aux règles.
 - **« Classer automatiquement ».** Ce bouton du registre applique de nouveau le dictionnaire et vos choix
@@ -561,13 +559,12 @@ Menu « Analyses ». La page compare deux périodes, catégorie par catégorie, 
 ## 10. Charges fixes, abonnements et alertes
 
 Menu « Charges et abonnements ». Une dépense récurrente revient à une fréquence identifiable. C'est vous
-qui dites ce qu'elle est : une charge fixe, un abonnement, les deux, ou une simple récurrence.
+qui dites ce qu'elle est : une charge fixe, un abonnement (qui est aussi une charge fixe), ou une simple récurrence.
 
 - **Détection.** L'application repère, compte par compte, les paiements d'un même libellé qui reviennent
   plusieurs fois de suite chaque semaine, mois, trimestre, semestre ou année. Elle les propose dans le bloc
   « À confirmer ». Tant que vous n'avez rien décidé, ils ne comptent nulle part.
-- **Confirmation ou refus.** « Charge fixe » (ses paiements comptent dans le reste à vivre), « Abonnement »,
-  « Les deux » ou « Simple récurrence ». « Refuser » écarte la proposition, qui ne reviendra plus.
+- **Confirmation ou refus.** « Charge fixe » (ses paiements comptent dans le reste à vivre), « Abonnement » (également compté dans les charges fixes), ou « Simple récurrence ». « Refuser » écarte la proposition, qui ne reviendra plus.
 - **Suivi à la main.** Pour une dépense non détectée : « Opérations », détail de la ligne (bouton « … »), « Suivre ».
 - **En tête de page.** Ce qui attend une décision vient d'abord : le bloc « À confirmer », puis « Hausses de
   prix récentes » — pour chaque dépense suivie, la dernière hausse qui n'est pas ponctuelle (durable, ou

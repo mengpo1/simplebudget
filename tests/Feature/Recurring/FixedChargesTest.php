@@ -121,21 +121,34 @@ class FixedChargesTest extends TestCase
         $this->recurrence('ELECTRA ENERGIE')->confirm(fixedCharge: true, subscription: false);
         $this->assertSame([-86510, 3, 163490], $this->fixed(5));
         $this->assertSame([-86420, 2, 163580], $this->fixed(4));   // 780,00 + 84,20
-        // The subscription is followed as a subscription only: it is no fixed charge.
+        // A subscription also counts as a fixed charge, once per payment.
         $this->recurrence('STREAMFLIX')->confirm(fixedCharge: false, subscription: true);
-        $this->assertSame([-86510, 3, 163490], $this->fixed(5));
+        $this->assertSame([-87859, 4, 162141], $this->fixed(5));
         $may = Analysis::totals(Period::month(2026, 5));
         $this->assertSame([-1349, 1], [$may['subscriptions'], $may['subscription_count']]);
         // The indicators stay three different figures: flows 2 500,00 - 13,49 - 55,10 - 780,00 - 30,00 - 40,00 = 1 581,41.
         $this->assertSame(158141, $may['flow_balance']);
         $this->assertNotSame($may['flow_balance'], $may['left_after_fixed_charges']);
 
-        // Over the three months that are over: 3 × 780,00 + 61,37 + 84,20 + 55,10 + 30,00 = 2 570,67; 7 500,00 received.
+        // Over the three months that are over: 3 × 780,00 + 61,37 + 84,20 + 55,10 + 30,00 + 3 × 13,49 = 2 611,14; 7 500,00 received.
         $spring = Analysis::totals(Period::between('2026-03-01', '2026-05-31'));
-        $this->assertSame([-257067, 7, 492933], [$spring['fixed_charges'], $spring['fixed_count'], $spring['left_after_fixed_charges']]);
-        // On her private account alone, the rent is not there: 61,37 + 84,20 + 55,10 + 30,00.
+        $this->assertSame([-261114, 10, 488886], [$spring['fixed_charges'], $spring['fixed_count'], $spring['left_after_fixed_charges']]);
+        // On her private account alone, the rent is not there: 61,37 + 84,20 + 55,10 + 30,00 + 3 × 13,49.
         $private = Analysis::totals(Period::between('2026-03-01', '2026-05-31'), [$this->checking]);
-        $this->assertSame([-23067, 4, 726933], [$private['fixed_charges'], $private['fixed_count'], $private['left_after_fixed_charges']]);
+        $this->assertSame([-27114, 7, 722886], [$private['fixed_charges'], $private['fixed_count'], $private['left_after_fixed_charges']]);
+    }
+
+    public function test_legacy_subscription_is_a_fixed_charge_without_rewriting_payments(): void
+    {
+        $subscription = $this->recurrence('STREAMFLIX');
+        $subscription->confirm(fixedCharge: false, subscription: true);
+        DB::table('recurrences')->where('id', $subscription->id)->update(['fixed_charge' => false]);
+        $this->assertSame([-4349, 2, 245651], $this->fixed(5));
+        $this->assertSame([-1349, 1, 248651], $this->fixed(4));
+        $this->assertSame(17, DB::table('transactions')->count());
+        $this->assertSame(1, DB::table('transactions')->whereNotNull('fixed_charge')->count());
+        $this->paid['streamflix'][2]->markFixed(false);
+        $this->assertSame([-3000, 1, 247000], $this->fixed(5));
     }
 
     public function test_what_a_person_says_of_one_payment_comes_before_what_it_belongs_to(): void

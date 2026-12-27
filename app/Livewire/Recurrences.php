@@ -55,7 +55,7 @@ class Recurrences extends Component
     public string $openId = '';
 
     /** @var array<string, mixed> name, frequency, fixed and subscription of the recurring expense being corrected or created, as the browser sends them */
-    public array $form = ['name' => '', 'frequency' => 'monthly', 'fixed' => false, 'subscription' => false, 'only_amount' => false];
+    public array $form = ['name' => '', 'frequency' => 'monthly', 'kind' => 'plain', 'only_amount' => false];
 
     public ?string $editingId = null;
 
@@ -71,7 +71,7 @@ class Recurrences extends Component
         // The register may have changed since recurring expenses were last worked out (R-27).
         Detector::refreshVisible();
         if (($line = $this->lineToFollow()) !== null) {
-            $this->form = ['name' => Str::title(Str::lower($line->label_key)), 'frequency' => 'monthly', 'fixed' => false, 'subscription' => true, 'only_amount' => false];
+            $this->form = ['name' => Str::title(Str::lower($line->label_key)), 'frequency' => 'monthly', 'kind' => 'subscription', 'only_amount' => false];
         }
     }
 
@@ -90,8 +90,8 @@ class Recurrences extends Component
         }));
         $this->notice = "« {$recurrence->name} » est suivie".match ($as) {
             'fixed' => ' comme charge fixe : ses paiements comptent dans le reste à vivre.',
-            'subscription' => ' comme abonnement.',
-            'both' => ' comme charge fixe et abonnement : ses paiements comptent dans le reste à vivre.',
+            'subscription' => ' comme abonnement : ses paiements comptent dans le reste à vivre.',
+            'both' => ' comme abonnement : ses paiements comptent dans le reste à vivre.',
             default => ' comme simple récurrence.',
         };
     }
@@ -140,7 +140,7 @@ class Recurrences extends Component
         $recurrence = $this->decidable($id);
         $this->resetErrorBag();
         $this->editingId = $recurrence->id;
-        $this->form = ['name' => $recurrence->name, 'frequency' => $recurrence->frequency->value, 'fixed' => $recurrence->fixed_charge, 'subscription' => $recurrence->subscription, 'only_amount' => false];
+        $this->form = ['name' => $recurrence->name, 'frequency' => $recurrence->frequency->value, 'kind' => $recurrence->subscription ? 'subscription' : ($recurrence->fixed_charge ? 'fixed' : 'plain'), 'only_amount' => false];
     }
 
     /**
@@ -150,7 +150,7 @@ class Recurrences extends Component
     {
         $recurrence = $this->decidable((string) $this->editingId);
         [$name, $frequency] = $this->checkedForm();
-        $recurrence->amend($name, $frequency, (bool) Arr::get($this->form, 'fixed'), (bool) Arr::get($this->form, 'subscription'));
+        $recurrence->amend($name, $frequency, $this->form['kind'] === 'fixed', $this->form['kind'] === 'subscription');
         $this->reset('editingId');
         $this->notice = "« {$recurrence->name} » est corrigée.";
     }
@@ -178,7 +178,7 @@ class Recurrences extends Component
                     $recurrence->forceFill(['account_id' => $line->account_id, 'label_key' => $line->label_key, 'amount_cents' => $amount, 'state' => RecurrenceState::Proposed, 'origin' => 'manual']);
                 }
                 $recurrence->fill(['name' => $name, 'frequency' => $frequency]);
-                $recurrence->confirm((bool) Arr::get($this->form, 'fixed'), (bool) Arr::get($this->form, 'subscription'));
+                $recurrence->confirm($this->form['kind'] === 'fixed', $this->form['kind'] === 'subscription');
                 $this->settle($recurrence, AlertState::Confirmed);
             });
         } catch (DomainException $refusal) {
@@ -204,7 +204,7 @@ class Recurrences extends Component
         $is = fn (RecurrenceState $state) => fn (array $row): bool => $row['recurrence']->state === $state;
         $followed = $rows->filter($is(RecurrenceState::Confirmed));
         $listed = match ($this->view) {
-            'fixed' => $followed->filter(fn (array $row) => $row['recurrence']->fixed_charge),
+            'fixed' => $followed->filter(fn (array $row) => $row['recurrence']->fixed_charge || $row['recurrence']->subscription),
             'subscriptions' => $followed->filter(fn (array $row) => $row['recurrence']->subscription),
             'stopped' => $rows->filter($is(RecurrenceState::Stopped)),
             'rejected' => $rows->filter($is(RecurrenceState::Rejected)),
@@ -231,7 +231,7 @@ class Recurrences extends Component
             'listed' => $listed->values(),
             'counts' => [
                 '' => $followed->count(),
-                'fixed' => $followed->filter(fn (array $row) => $row['recurrence']->fixed_charge)->count(),
+                'fixed' => $followed->filter(fn (array $row) => $row['recurrence']->fixed_charge || $row['recurrence']->subscription)->count(),
                 'subscriptions' => $followed->filter(fn (array $row) => $row['recurrence']->subscription)->count(),
                 'stopped' => $rows->filter($is(RecurrenceState::Stopped))->count(),
                 'rejected' => $rows->filter($is(RecurrenceState::Rejected))->count(),
@@ -246,7 +246,7 @@ class Recurrences extends Component
             // Equivalents of what is followed, whether its last payment is recent or late: estimates, never payments.
             'monthly' => [
                 'subscriptions' => (int) $followed->filter(fn (array $row) => $row['recurrence']->subscription)->sum('monthly'),
-                'fixed' => (int) $followed->filter(fn (array $row) => $row['recurrence']->fixed_charge)->sum('monthly'),
+                'fixed' => (int) $followed->filter(fn (array $row) => $row['recurrence']->fixed_charge || $row['recurrence']->subscription)->sum('monthly'),
             ],
         ]);
     }
@@ -290,7 +290,7 @@ class Recurrences extends Component
         $frequency = is_string($chosen = Arr::get($this->form, 'frequency')) ? Frequency::tryFrom($chosen) : null;
         $this->form['name'] = $name;
         $this->form['frequency'] = $frequency === null ? '' : $frequency->value;
-        $this->validate(['form.name' => ['required', 'string', 'max:80'], 'form.frequency' => ['required', Rule::enum(Frequency::class)]], ['form.name.required' => 'Donnez un nom.']);
+        $this->validate(['form.name' => ['required', 'string', 'max:80'], 'form.frequency' => ['required', Rule::enum(Frequency::class)], 'form.kind' => ['required', 'string', Rule::in(['fixed', 'subscription', 'plain'])]], ['form.name.required' => 'Donnez un nom.']);
 
         return [$name, $frequency ?? Frequency::Monthly];
     }

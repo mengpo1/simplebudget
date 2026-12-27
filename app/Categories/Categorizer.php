@@ -94,16 +94,17 @@ final class Categorizer
      * something was chosen elsewhere. The lines of a confirmed transfer are left alone: a category
      * there counts nowhere (R-17).
      *
+     * @param  list<string>|null  $only  restrict the recomputation to explicitly chosen lines
      * @param  iterable<Account>|null  $chosenOn  the accounts of the lines a person just chose a category for; null on request, for every account
      * @return int how many lines changed
      */
-    public static function recompute(?string $key = null, ?iterable $chosenOn = null): int
+    public static function recompute(?string $key = null, ?iterable $chosenOn = null, ?array $only = null): int
     {
         $jointToo = $chosenOn === null || collect($chosenOn)->contains(fn (Account $account) => $account->isJoint());
 
         // All or nothing. After a choice, what is written is already held (Transaction::choose()); on request,
         // for everything, it is held here first, like any choice.
-        return DB::transaction(function () use ($key, $jointToo) {
+        return DB::transaction(function () use ($key, $jointToo, $only) {
             if ($key === null) {
                 self::hold(null);
             }
@@ -111,6 +112,7 @@ final class Categorizer
             foreach (Account::query()->when(! $jointToo, fn ($accounts) => $accounts->whereNull('household_id'))->orderBy('id')->get() as $account) {
                 self::unchosen()
                     ->where('account_id', $account->id)
+                    ->when($only !== null, fn ($line) => $line->whereKey($only))
                     ->when($key !== null, fn ($line) => $line->where('label_key', $key))
                     ->chunkById(2000, function (Collection $lines) use ($account, &$changed) {
                         $wanted = self::forLines($account, $lines->map(fn (Transaction $line) => [$line->label_key, $line->amount_cents])->all());
@@ -190,7 +192,7 @@ final class Categorizer
      */
     private static function unchosen(): Builder
     {
-        return Transaction::query()->ordinary()->where(fn ($line) => $line->whereNull('category_source')->orWhere('category_source', '!=', CategorySource::Manual));
+        return Transaction::query()->ordinary()->where(fn ($line) => $line->whereNull('category_source')->orWhereNotIn('category_source', [CategorySource::Manual->value, CategorySource::ManualIsolated->value]));
     }
 
     /**

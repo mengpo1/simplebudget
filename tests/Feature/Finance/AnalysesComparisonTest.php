@@ -223,7 +223,8 @@ class AnalysesComparisonTest extends TestCase
             // A gap is no list of lines: written, never a link.
             ->assertSeeHtml('<td class="amount">+'.$this->euros('120,00').'</td>')
             ->assertSeeHtml('<td class="amount">-'.$this->euros('50,00').'</td>')
-            ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=expense&amp;categorie=none');
+            ->assertSeeHtml('/transactions?du=2026-02-01&amp;au=2026-02-28&amp;type=expense&amp;categorie=none')
+            ->assertSeeHtml('<a href="'.e(route('transactions', ['du' => '2026-02-01', 'au' => '2026-02-28', 'type' => 'expense', 'categorie' => $this->common('food')->id])).'">Alimentation</a>');
         // Each to lines that add up to its amount: 6 totals, 7 categories and 6 sub-categories of expenses, 2 categories
         // and 1 sub-category of income, twice each; 12 months, their expenses and their income: 68.
         $this->assertSame(2 * (6 + 7 + 6 + 2 + 1) + 12 * 2, $this->linksAddUp($page, $this->alice));

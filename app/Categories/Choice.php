@@ -73,13 +73,13 @@ final class Choice
      * @param  bool  $unclassified  the lines are chosen for having no category
      * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, crossing: array{0: int, 1: int, 2: int}, alike: array{0: int, 1: int, 2: int}, archived: int, changed: list<string>} how many lines were chosen; what became of the other lines; how many of the lines chosen are refunds, make an income smaller, or are of a nil amount; how many of the other lines that take the category are refunds, or make an income smaller; how many choices made by hand of an archived category are taken back; every line whose category or provenance changed
      */
-    public static function make(iterable $lines, ?Category $category, bool $unclassified = false): array
+    public static function make(iterable $lines, ?Category $category, bool $unclassified = false, bool $learn = true): array
     {
         $lines = collect($lines);
         $ids = $lines->map(fn (Transaction $line) => $line->id)->unique()->values()->all();
         $keys = $lines->map(fn (Transaction $line) => (string) $line->label_key)->filter(fn (string $key) => $key !== '')->unique()->values()->all();
 
-        return DB::transaction(function () use ($lines, $ids, $keys, $category, $unclassified) {
+        return DB::transaction(function () use ($lines, $ids, $keys, $category, $unclassified, $learn) {
             Categorizer::hold($keys, $ids);
             // What the choice may write, and nothing else: the lines it holds.
             $states = fn () => Categorizer::reach($keys, $ids)->toBase()->get(['id', 'category_id', 'category_source', 'amount_cents'])->keyBy('id');
@@ -97,10 +97,10 @@ final class Choice
             }
             // Given back to the rules, a choice made by hand of a category since archived is lost for good while that
             // category is archived: nobody can choose it again for the line (R-17).
-            $byHand = $category !== null ? collect() : $before->only($ids)->where('category_source', CategorySource::Manual->value)->pluck('category_id')->filter();
+            $byHand = $category !== null ? collect() : $before->only($ids)->whereIn('category_source', [CategorySource::Manual->value, CategorySource::ManualIsolated->value])->pluck('category_id')->filter();
             $archived = $byHand->isEmpty() ? 0 : $byHand->intersect(Category::withoutGlobalScope(VisibleToCurrentUser::class)
                 ->whereNotNull('archived_at')->whereKey($byHand->unique()->values()->all())->pluck('id'))->count();
-            $followed = Transaction::choose($lines, $category);
+            $followed = Transaction::choose($lines, $category, $learn);
 
             $others = $alike = self::NONE;
             $changed = [];
@@ -111,7 +111,7 @@ final class Choice
             foreach ($states() as $id => $now) {
                 $was = $before->get($id);
                 $chosen = in_array($id, $ids, true);
-                if ($chosen && $category === null && $state($now) !== ($was?->category_source === CategorySource::Manual->value ? [null, null] : $state($was))) {
+                if ($chosen && $category === null && $state($now) !== (in_array($was?->category_source, [CategorySource::Manual->value, CategorySource::ManualIsolated->value], true) ? [null, null] : $state($was))) {
                     $classifiedAgain++;
                 }
                 if ($was === null || [$was->category_id, $was->category_source] === [$now->category_id, $now->category_source]) {

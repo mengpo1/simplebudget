@@ -5,7 +5,7 @@
     <div class="with-info">
         <h1>Charges et abonnements</h1>
         <x-info label="Charges et abonnements">
-            Vous dites ce qu'est une dépense récurrente : <strong>charge fixe</strong> (comptée dans le reste à vivre), <strong>abonnement</strong>, les deux, ou simple récurrence. Rien n'est prévu : seuls les paiements réels comptent.
+            Vous dites ce qu'est une dépense récurrente : <strong>charge fixe</strong> (comptée dans le reste à vivre), <strong>abonnement</strong> (aussi une charge fixe), ou simple récurrence. Rien n'est prévu : seuls les paiements réels comptent.
         </x-info>
     </div>
 
@@ -50,7 +50,6 @@
                             <td class="actions">
                                 <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'fixed')">Charge fixe</button>
                                 <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'subscription')">Abonnement</button>
-                                <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'both')">Les deux</button>
                                 <button type="button" class="link" wire:click="confirm('{{ $recurrence->id }}', 'plain')">Simple récurrence</button>
                                 <button type="button" class="link danger" wire:click="reject('{{ $recurrence->id }}')">Refuser</button>
                             </td>
@@ -98,7 +97,7 @@
         </div>
         <div class="tiles pair">
             <div class="tile">
-                <p class="label">Abonnements, équivalent mensuel</p>
+                <p class="label">Dont abonnements, équivalent mensuel</p>
                 <p class="value">{{ Money::format($monthly['subscriptions']) }}</p>
             </div>
             <div class="tile">
@@ -107,7 +106,7 @@
             </div>
         </div>
         <p class="hint">
-            Équivalent mensuel de ce qui est suivi : abonnements {{ Money::format($monthly['subscriptions']) }}, charges fixes {{ Money::format($monthly['fixed']) }}.
+            Équivalent mensuel de ce qui est suivi : charges fixes {{ Money::format($monthly['fixed']) }}, dont abonnements {{ Money::format($monthly['subscriptions']) }}.
             Une estimation tirée du dernier montant payé et de la fréquence : ni un paiement, ni une prévision.
         </p>
 
@@ -128,7 +127,7 @@
                         <tr wire:key="recurrence-{{ $recurrence->id }}" @class(['open' => $isOpen])>
                             <td class="lead">
                                 {{ $recurrence->name }}
-                                <br><span class="hint">{{ collect([$recurrence->fixed_charge ? 'charge fixe' : null, $recurrence->subscription ? 'abonnement' : null])->filter()->implode(' · ') ?: 'simple récurrence' }}{{ $row['steady'] ? '' : ' · montant variable' }} · {{ $recurrence->frequency->label() }}</span>
+                                <br><span class="hint">{{ $recurrence->subscription ? 'abonnement' : ($recurrence->fixed_charge ? 'charge fixe' : 'simple récurrence') }}{{ $row['steady'] ? '' : ' · montant variable' }} · {{ $recurrence->frequency->label() }}</span>
                             </td>
                             <td class="wider">{{ $row['category']?->path() ?? 'sans catégorie' }}<br><span class="hint">{{ $recurrence->account->name }}</span></td>
                             <td class="amount">{{ $row['last'] === null ? '—' : Money::format($row['last']) }}<br><span class="hint">{{ $row['last_on'] === null ? 'aucun paiement' : \Carbon\CarbonImmutable::parse($row['last_on'])->format('d/m/Y') }}</span></td>

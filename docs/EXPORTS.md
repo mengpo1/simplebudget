@@ -160,3 +160,5 @@ Tout ce que le lecteur peut consulter, par collections, dans cet ordre :
 - Tout ce que le lecteur ne voit pas : comptes privés d'autrui, autre ligne d'un virement, données d'un autre foyer.
 
 Un export n'est pas une sauvegarde : la sauvegarde complète et sa restauration relèvent de l'administrateur du serveur.
+
+**Retours de production (2026-12-27).** La provenance de catégorie `manual_isolated` distingue un choix manuel qui n'enseigne pas aux règles. Les abonnements confirmés ou arrêtés sont exportés avec `fixed_charge=true` même si leur ancien indicateur stocké était faux. La marque manuelle d'une transaction reste distincte et prioritaire.

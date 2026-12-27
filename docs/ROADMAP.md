@@ -334,3 +334,7 @@ synchronisation bancaire exige une décision du porteur.
 | Zoom du texte seul à 200 % (WCAG 1.4.4) | limite consignée ; correction reportée à un lot ultérieur (décision du porteur du 2026-12-14, Q4-A), **réserve maintenue** à la réception du 2026-12-24 | Zoom de la page conforme ; avec le texte seul agrandi, les tuiles de l'en-tête de l'accueil débordent à 1 280 px et les libellés du registre sont tronqués. Pistes : requêtes de conteneur, ou racine à 100 % (`DESIGN.md` §9 et §10.8). |
 | Essais manuels de réception de la refonte (Safari, Firefox, téléphone et tablette réels, VoiceOver, NVDA) | au porteur, selon la procédure de `DESIGN.md` §10.8 ; réception utilisateur favorable le 2026-12-24 ; VoiceOver et NVDA reportés, **réserves maintenues** (`design/ux-08-reception.md`) | Chromium seul était disponible pour UX-08 dans l'environnement de développement ; l'état des essais du porteur est dans la fiche, dont 26 sans conformité consignée et M1, M2 sans constat ; réception validée avec ces réserves le 2026-12-24. |
 | Nix Flakes | non prévu | Aucun bénéfice concret identifié à ce stade. |
+
+### Retours de production — 2026-12-27
+
+Mandat du porteur : classement isolé par défaut avec apprentissage explicite, import OFX multicomptes, abonnement inclus dans les charges fixes et accès direct aux opérations d’une catégorie. Branche dédiée ; réception et CI requises avant toute fusion ; aucun déploiement ni lot BANK. Voir le rapport `design/retours-production-20261227.md`.

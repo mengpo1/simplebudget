@@ -264,7 +264,7 @@ class DetectorTest extends TestCase
         $electra->amend('Électricité', Frequency::Quarterly, fixedCharge: true, subscription: true);
         $this->detect();
         $this->assertSame(['Électricité', 'quarterly', 'confirmed', null, true], $this->recurrences()[0]);
-        $this->assertSame('modifiée : « Électricité », trimestrielle, charge fixe et abonnement', $electra->history[1]['action']);
+        $this->assertSame('modifiée : « Électricité », trimestrielle, abonnement', $electra->history[1]['action']);
         $this->expectExceptionMessage('garde son compte');
         $electra->forceFill(['label_key' => 'AUTRE'])->save();
     }

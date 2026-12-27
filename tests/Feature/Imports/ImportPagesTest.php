@@ -79,6 +79,46 @@ class ImportPagesTest extends TestCase
         return "OFXHEADER:100\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKTRANLIST>\n".$list."</BANKTRANLIST>\n".$balance."</STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>\n";
     }
 
+    public function test_multi_account_ofx_requires_explicit_distinct_visible_destinations_before_drafts(): void
+    {
+        $other = Account::factory()->ownedBy($this->bob)->create();
+        $first = '<STMTRS><CURDEF>EUR<BANKACCTFROM><ACCTID>SYNTHETIC1234<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST><STMTTRN><DTPOSTED>20260201<TRNAMT>-12.50<FITID>same<NAME>FIRST</STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>987.50<DTASOF>20260201</LEDGERBAL></STMTRS>';
+        $second = '<STMTRS><CURDEF>EUR<BANKACCTFROM><ACCTID>SYNTHETIC5678<ACCTTYPE>SAVINGS</BANKACCTFROM><BANKTRANLIST><STMTTRN><DTPOSTED>20260201<TRNAMT>23.45<FITID>same<NAME>SECOND</STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>23.45<DTASOF>20260201</LEDGERBAL></STMTRS>';
+        $content = '<OFX><BANKMSGSRSV1><STMTTRNRS>'.$first.$second.'</STMTTRNRS></BANKMSGSRSV1></OFX>';
+        $page = $this->send($this->alice, '', 'synthetic-multi.ofx', $content)
+            ->assertHasNoErrors()->assertNoRedirect()->assertSee('Compte courant · •••• 1234')->assertSee('Épargne · •••• 5678')
+            ->assertDontSee('SYNTHETIC1234')->assertDontSee('SYNTHETIC5678');
+        $this->assertSame(0, DB::table('imports')->count());
+        $page->call('mapAccounts')->assertHasErrors('destinations');
+        $page->set('destinations', [$this->courant->id, $other->id])->call('mapAccounts')->assertHasErrors('destinations');
+        $page->set('destinations', [$this->courant->id, $this->courant->id])->call('mapAccounts')->assertHasErrors('destinations');
+        $this->assertSame(0, DB::table('imports')->count());
+        $page->set('destinations', [$this->courant->id, $this->joint->id])->call('mapAccounts')->assertHasNoErrors()
+            ->assertSee('2 relevé(s) reçu(s)');
+        $this->assertSame([], FileUploadConfiguration::storage()->allFiles());
+        $drafts = DB::table('imports')->get()->keyBy('account_id');
+        $this->assertCount(2, $drafts);
+        $this->assertSame(0, DB::table('transactions')->count());
+        $this->assertSame([-1250], DB::table('import_rows')->where('import_id', $drafts[$this->courant->id]->id)->pluck('amount_cents')->all());
+        $this->assertSame([2345], DB::table('import_rows')->where('import_id', $drafts[$this->joint->id]->id)->pluck('amount_cents')->all());
+        $this->page($this->alice, $drafts[$this->courant->id]->id)->assertSee('FIRST')->assertDontSee('SECOND')->call('confirm')->assertHasNoErrors();
+        $this->page($this->alice, $drafts[$this->joint->id]->id)->assertSee('SECOND')->assertDontSee('FIRST')->call('confirm')->assertHasNoErrors();
+        $this->assertSame(-1250, DB::table('transactions')->where('account_id', $this->courant->id)->sum('amount_cents'));
+        $this->assertSame(2345, DB::table('transactions')->where('account_id', $this->joint->id)->sum('amount_cents'));
+
+        // Same content again: duplicates are determined independently for each destination.
+        $this->send($this->alice, '', 'again.ofx', $content)->set('destinations', [$this->courant->id, 'ignore'])
+            ->call('mapAccounts')->assertHasNoErrors();
+        $again = DB::table('imports')->where('status', 'draft')->sole();
+        $this->assertSame($this->courant->id, $again->account_id);
+        $this->page($this->alice, $again->id)->call('confirm')->assertHasNoErrors();
+        $this->assertSame(2, DB::table('transactions')->count());
+
+        $this->send($this->alice, '', 'cancel.ofx', $content)->call('cancelMapping')->assertHasNoErrors();
+        $this->assertSame([], FileUploadConfiguration::storage()->allFiles());
+        $this->assertSame(0, DB::table('imports')->where('status', 'draft')->count());
+    }
+
     public function test_a_csv_statement_goes_through_the_four_steps(): void
     {
         // Step 1: account and file. A single file leads straight to its next step.

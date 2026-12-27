@@ -103,7 +103,7 @@ class CrossingWarningsTest extends TestCase
 
     private function register(User $reader): Testable
     {
-        return Livewire::actingAs($reader)->test(Transactions::class);
+        return Livewire::actingAs($reader)->test(Transactions::class)->set('learnSimilar', true)->set('learnSelected', true);
     }
 
     private function queue(User $reader): Testable
@@ -209,8 +209,8 @@ class CrossingWarningsTest extends TestCase
 
         // Clicked in the whole list: the page had told nothing of that category. Nothing is written; the chooser stays
         // open on it, with how the line will count.
-        $page = $this->register($this->alice)->call('startCategorising', $refund->id)->assertDontSee('entrée(s) d’argent')
-            ->call('categorise', $refund->id, $clothing->id)->assertHasErrors('register')
+        $page = $this->register($this->alice)->call('startCategorising', $refund->id)->set('learnSimilar', true)->assertDontSee('entrée(s) d’argent')
+            ->set('learnSimilar', true)->call('categorise', $refund->id, $clothing->id)->assertHasErrors('register')
             ->assertSee('1 opération(s) seront classée(s) en « Shopping › Habillement ». Aucune autre opération ne changera. '.self::refunds(1).' '.self::AGAIN)
             ->assertSet('categoryPicked', $clothing->id)->assertSet('notice', null);
         $this->assertSame([[null, null, 1200]], $this->stored($refund));
@@ -218,7 +218,7 @@ class CrossingWarningsTest extends TestCase
         $this->assertSame(['expense' => [], 'income' => ['—' => 1200], 'totals' => ['income' => 1200, 'expense' => 0]], $this->figures());
 
         // Validated again, it is made as told.
-        $page->call('categorise', $refund->id, $clothing->id)->assertHasNoErrors()
+        $page->set('learnSimilar', true)->call('categorise', $refund->id, $clothing->id)->assertHasNoErrors()
             ->assertSet('notice', 'Opération classée en « Shopping › Habillement ». '.self::refunds(1));
         $this->assertSame([['shopping.clothing', 'manual', 1200]], $this->stored($refund));
         // A refund without any expense: the expenses of the category are 1200 above nothing, and there is no income.
@@ -226,7 +226,7 @@ class CrossingWarningsTest extends TestCase
 
         // A category of the kind of the line, clicked the same way, has nothing to tell and is made at once.
         $plain = $this->line($this->courant, 'KIOSQUE VERT', -700);
-        $this->register($this->alice)->call('startCategorising', $plain->id)->call('categorise', $plain->id, $clothing->id)->assertHasNoErrors()
+        $this->register($this->alice)->call('startCategorising', $plain->id)->set('learnSimilar', true)->set('learnSimilar', true)->call('categorise', $plain->id, $clothing->id)->assertHasNoErrors()
             ->assertSet('notice', 'Opération classée en « Shopping › Habillement ».');
     }
 
@@ -274,7 +274,7 @@ class CrossingWarningsTest extends TestCase
         // Four lines ticked for a category of expenses: two are money received, one is of a nil amount; the expense is
         // not said to be anything else than what it is. The line that follows is money received too, and is told apart.
         $counted = self::refunds(2).' '.self::alsoRefunds(1).' '.self::nil(1);
-        $page = $this->register($this->alice)->set('selected', [$out->id, $in->id, $otherIn->id, $nil->id])->set('bulkCategory', $this->common('food.groceries')->id)
+        $page = $this->register($this->alice)->set('selected', [$out->id, $in->id, $otherIn->id, $nil->id])->set('learnSelected', true)->set('bulkCategory', $this->common('food.groceries')->id)
             ->assertSee('4 opération(s) seront classée(s) en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé prendront cette catégorie.')
             ->assertSee($counted)
             ->assertDontSee('sortie(s) d’argent')->assertDontSee('3 entrée(s) d’argent')->assertDontSee('4 entrée(s) d’argent')->assertDontSee('2 autre(s) opération(s)');
@@ -295,7 +295,7 @@ class CrossingWarningsTest extends TestCase
         // income like any other — the line that follows too, of which no warning is given —, the nil amount still
         // counts nowhere.
         $counted = self::less(1).' '.self::nil(1);
-        $page = $this->register($this->alice)->set('selected', [$out->id, $in->id, $otherIn->id, $nil->id])->set('bulkCategory', $this->common('other-income.sales')->id)
+        $page = $this->register($this->alice)->set('selected', [$out->id, $in->id, $otherIn->id, $nil->id])->set('learnSelected', true)->set('bulkCategory', $this->common('other-income.sales')->id)
             ->assertSee('1 autre(s) opération(s) de même libellé prendront cette catégorie.')
             ->assertSee($counted)->assertDontSee('entrée(s) d’argent')->assertDontSee('qui prennent cette catégorie');
         $page->call('categoriseSelected')->assertHasNoErrors()->assertSet('notice', fn (string $notice) => str_ends_with($notice, '1 autre(s) opération(s) de même libellé ont pris cette catégorie. '.$counted));
@@ -352,15 +352,15 @@ class CrossingWarningsTest extends TestCase
         $this->assertSame($nothing, $this->figures());
 
         // From its line, under a category of expenses: told first, then made.
-        $page = $this->register($this->alice)->call('startCategorising', $first->id)->call('categorise', $first->id, $this->common('food.groceries')->id)->assertHasErrors('register')
+        $page = $this->register($this->alice)->call('startCategorising', $first->id)->set('learnSimilar', true)->set('learnSimilar', true)->call('categorise', $first->id, $this->common('food.groceries')->id)->assertHasErrors('register')
             ->assertSee('1 opération(s) seront classée(s) en « Alimentation › Courses ». Aucune autre opération ne changera. '.self::nil(1).' '.self::AGAIN)
             ->assertDontSee('compte comme un remboursement')->assertDontSee('diminue les revenus');
         $this->assertSame([[null, null, 0]], $this->stored($first));
-        $page->call('categorise', $first->id, $this->common('food.groceries')->id)->assertHasNoErrors()
+        $page->set('learnSimilar', true)->call('categorise', $first->id, $this->common('food.groceries')->id)->assertHasNoErrors()
             ->assertSet('notice', 'Opération classée en « Alimentation › Courses ». '.self::nil(1));
 
         // Ticked, under a category of income.
-        $this->register($this->alice)->set('selected', [$second->id])->set('bulkCategory', $this->common('work.salary')->id)
+        $this->register($this->alice)->set('selected', [$second->id])->set('learnSelected', true)->set('bulkCategory', $this->common('work.salary')->id)
             ->assertSee(self::nil(1))->assertDontSee('compte comme un remboursement')->assertDontSee('diminue les revenus')
             ->call('categoriseSelected')->assertHasNoErrors()
             ->assertSet('notice', '1 opération(s) classée(s) en « Revenus d\'activité › Salaire ». '.self::nil(1));
@@ -393,13 +393,13 @@ class CrossingWarningsTest extends TestCase
             ->assertSet('notice', null);
         $this->assertSame([[null, null, -1200]], $this->stored($line));
         $this->assertSame($written, $this->written());
-        $page->call('categorise', $line->id, $clothing->id)->assertHasNoErrors()->assertSet('notice', 'Opération classée en « Shopping › Habillement ».');
+        $page->set('learnSimilar', true)->call('categorise', $line->id, $clothing->id)->assertHasNoErrors()->assertSet('notice', 'Opération classée en « Shopping › Habillement ».');
         $this->assertSame([['shopping.clothing', 'manual', -1200]], $this->stored($line));
 
         // The lines ticked. Told without any warning; meanwhile the amount becomes money received: a warning that was
         // not shown is shown first.
         $ticked = $this->line($this->courant, 'ATELIER QUARTZ', -800);
-        $page = $this->register($this->alice)->set('selected', [$ticked->id])->set('bulkCategory', $clothing->id)
+        $page = $this->register($this->alice)->set('selected', [$ticked->id])->set('learnSelected', true)->set('bulkCategory', $clothing->id)
             ->assertSee('1 opération(s) seront classée(s) en « Shopping › Habillement ». Aucune autre opération ne changera.')->assertDontSee('entrée(s) d’argent');
         $this->actingAs($this->alice);
         $ticked->refresh()->update(['amount_cents' => 800]);
@@ -448,16 +448,16 @@ class CrossingWarningsTest extends TestCase
 
         // A warning shown for one category of expenses is not one shown for another.
         $page = $this->register($this->alice)->set("categorySearch.{$refund->id}", 'habillement')->assertSee(self::refunds(1));
-        $page->call('categorise', $refund->id, $sport->id)->assertHasErrors('register')
+        $page->set('learnSimilar', true)->call('categorise', $refund->id, $sport->id)->assertHasErrors('register')
             ->assertSee('1 opération(s) seront classée(s) en « Loisirs et vacances › Sport ». Aucune autre opération ne changera. '.self::refunds(1).' '.self::AGAIN);
         $this->assertSame($untouched, $this->stored($refund, $ticked, $grouped));
 
         // The lines ticked: a category set and validated in one request was told by no answer of the page — once, or twice in one go.
         $validate = ['method' => 'categoriseSelected', 'params' => [], 'path' => ''];
-        $page = $this->register($this->alice)->set('selected', [$ticked->id]);
+        $page = $this->register($this->alice)->set('selected', [$ticked->id])->set('learnSelected', true);
         $page->update(calls: [$validate], updates: ['bulkCategory' => $clothing->id]);
         $page->assertHasErrors('register')->assertSee(self::refunds(1).' '.self::AGAIN);
-        $page = $this->register($this->alice)->set('selected', [$ticked->id]);
+        $page = $this->register($this->alice)->set('selected', [$ticked->id])->set('learnSelected', true);
         $page->update(calls: [$validate, $validate], updates: ['bulkCategory' => $clothing->id]);
         $page->assertHasErrors('register');
         $this->assertSame($untouched, $this->stored($refund, $ticked, $grouped));
@@ -474,7 +474,7 @@ class CrossingWarningsTest extends TestCase
 
         // What a page told — that no line counts otherwise than its amount says — is not something a browser writes.
         $for = hash('sha256', $ticked->id.'|'.$clothing->id);
-        foreach ([[$this->register($this->alice)->set('selected', [$ticked->id])->set('bulkCategory', $clothing->id), 'bulk'], [$this->queue($this->alice)->set("picked.{$group}", $clothing->id), "group:{$group}"]] as [$page, $place]) {
+        foreach ([[$this->register($this->alice)->set('selected', [$ticked->id])->set('learnSelected', true)->set('bulkCategory', $clothing->id), 'bulk'], [$this->queue($this->alice)->set("picked.{$group}", $clothing->id), "group:{$group}"]] as [$page, $place]) {
             try {
                 $page->set('told', [$place => ['for' => $for, 'does' => [1, [0, 0, 0], [0, 0, 0]]]]);
                 $this->fail('The page let a browser write what it had told.');
@@ -530,7 +530,7 @@ class CrossingWarningsTest extends TestCase
         $sharedToo = $this->line($this->joint, 'KIOSQUE VERT', 60, $this->bob);
         $hidden = [$this->line($this->bobs, 'KIOSQUE VERT', 70, $this->bob), $this->line($this->bobs, 'KIOSQUE VERT', 0, $this->bob)];
         $written = $this->written();
-        $page = $this->register($this->alice)->set('selected', [$private->id, $hidden[0]->id, $hidden[1]->id])->set('bulkCategory', $groceries->id)
+        $page = $this->register($this->alice)->set('selected', [$private->id, $hidden[0]->id, $hidden[1]->id])->set('learnSelected', true)->set('bulkCategory', $groceries->id)
             ->assertSee('1 opération(s) seront classée(s) en « Alimentation › Courses ». Aucune autre opération ne changera.')
             ->assertSee(self::refunds(1))->assertDontSee('qui prennent cette catégorie')->assertDontSee('de montant nul')->assertDontSee('Courant Bob');
         $this->assertSame($written, $this->written());
@@ -542,7 +542,7 @@ class CrossingWarningsTest extends TestCase
 
         // A line of Bob's private account is no line for Alice: classified from the register, it is not found, and
         // nothing is told of how it would count.
-        $this->register($this->alice)->call('categorise', $hidden[0]->id, $groceries->id)->assertNotFound();
+        $this->register($this->alice)->set('learnSimilar', true)->call('categorise', $hidden[0]->id, $groceries->id)->assertNotFound();
         $this->register($this->alice)->set("categorySearch.{$hidden[0]->id}", 'courses')->assertDontSee('entrée(s) d’argent')->assertDontSee('Classer en');
         $this->assertSame([[null, null, 70], [null, null, 0]], $this->stored(...$hidden));
 
@@ -556,3 +556,4 @@ class CrossingWarningsTest extends TestCase
         $this->assertSame(['expense' => ['Alimentation' => 460], 'income' => ['—' => 403], 'totals' => ['income' => 403, 'expense' => 460]], $this->figures($this->bob));
     }
 }
+->set('learnSimilar', true)
