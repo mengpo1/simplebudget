@@ -1356,4 +1356,3 @@ class RegisterViewsTest extends TestCase
         $this->assertNotNull($plain->id);
     }
 }
-->set('learnSimilar', true)

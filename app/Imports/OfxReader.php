@@ -115,7 +115,7 @@ final class OfxReader
             $block = substr($text, $start, $end - $start);
             $blocks[] = [$block, $pair[0][2][0], $block];
         }
-        if ($closed !== $opened || count($blocks) !== $opened || $opened > 20) {
+        if ($closed !== $opened || count($blocks) !== $opened) {
             throw new UnreadableStatement('Les relevés de comptes ne sont pas séparables avec certitude (20 comptes au plus).');
         }
         $total = preg_match_all('/<STMTTRN>/i', $text);

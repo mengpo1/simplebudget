@@ -408,4 +408,3 @@ class RegisterCategorisingTest extends TestCase
         $this->assertSame([[null, null], [null, null], [null, null]], [$this->stored($line), $this->stored($other), $this->stored($ofBob)]);
     }
 }
-->set('learnSimilar', true)->set('learnSimilar', true)

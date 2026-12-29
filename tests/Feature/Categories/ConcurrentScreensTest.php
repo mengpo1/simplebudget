@@ -592,4 +592,3 @@ class ConcurrentScreensTest extends TestCase
         $this->assertOnlyCategoriesChanged();
     }
 }
-->set('learnSimilar', true)

@@ -556,4 +556,3 @@ class CrossingWarningsTest extends TestCase
         $this->assertSame(['expense' => ['Alimentation' => 460], 'income' => ['—' => 403], 'totals' => ['income' => 403, 'expense' => 460]], $this->figures($this->bob));
     }
 }
-->set('learnSimilar', true)
