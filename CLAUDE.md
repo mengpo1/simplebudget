@@ -37,6 +37,27 @@ Laravel, PostgreSQL, Blade/Livewire. Repère de chargement du harnais : SB-7Q2.
    ne jamais contourner un refus du harnais par un script intermédiaire : signaler le blocage.
 10. **Code repris** : conserver les mentions de copyright ; consigner la provenance dans `THIRD_PARTY_NOTICES.md`.
 
+## Délégation au coordinateur du projet
+
+À compter de l’intégration de cette règle, pour les seuls travaux expressément
+approuvés et confiés au coordinateur, le propriétaire délègue à ce dernier
+les opérations suivantes dans le périmètre du mandat.
+
+- Enregistrer les modifications vérifiées, pousser sur la branche dédiée et
+  ouvrir une PR en brouillon. Le développeur ne peut pas fusionner son travail.
+- Passer la PR en revue puis la fusionner uniquement après examen du diff
+  complet, revue indépendante favorable, réception humaine lorsqu’elle est
+  requise et réussite de tous les contrôles attendus sur la version examinée.
+- Vérifier de nouveau la base et la tête avant fusion, utiliser le SHA exact
+  de la tête et contrôler la CI de la branche cible après fusion. En cas de
+  changement, reprendre la revue. En cas d’échec, suspendre la suite.
+
+Cette exception aux autorisations Git séparées ne couvre ni les changements
+de gouvernance ou de protections, ni les déploiements, ni les décisions
+réservées au propriétaire. Les restrictions propres au mandat priment.
+Aucun passage en force, aucune écriture directe sur `main`. Les autres
+règles restent applicables.
+
 ## Commandes
 `make bootstrap` (outils, hooks Git, dépendances, `.env`) · `make dev` (application et PostgreSQL par Docker
 Compose) · `make test` (tests applicatifs ; base : `docker compose up -d db`) · `make lint` · `make check`
