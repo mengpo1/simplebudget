@@ -159,20 +159,20 @@ class RegisterCategorisingTest extends TestCase
         $this->assertSame(['food.groceries', 'manual'], $this->stored($line));
         $this->assertSame(['food.groceries', 'learned'], $this->stored($other));
 
-        // A choice that changes no other line says so, and is made at once.
+        // The teaching option was reset: the next choice is isolated, says so, and is made at once.
         $page->set("categorySearch.{$elsewhere->id}", 'restau')
-            ->assertSee('Classer en « Alimentation › Restaurants et cafés »')->assertSee('Aucune autre opération ne changera.')
+            ->assertSet('learnSimilar', false)->assertSee('Classer en « Alimentation › Restaurants et cafés »')->assertSee('Aucune autre opération ne changera.')
             ->call('pick', $elsewhere->id)->assertHasNoErrors()
             ->assertSet('notice', 'Opération classée en « Alimentation › Restaurants et cafés ».');
-        $this->assertSame(['food.restaurants', 'manual'], $this->stored($elsewhere));
+        $this->assertSame(['food.restaurants', 'manual_isolated'], $this->stored($elsewhere));
 
         // Nothing found: said, and the key validates nothing. Nothing typed: the key opens the whole list.
         $page->set("categorySearch.{$elsewhere->id}", 'zzzz')->assertSee('Aucune catégorie utilisable ici ne correspond à « zzzz ».')
             ->call('pick', $elsewhere->id);
-        $this->assertSame(['food.restaurants', 'manual'], $this->stored($elsewhere));
+        $this->assertSame(['food.restaurants', 'manual_isolated'], $this->stored($elsewhere));
         $page->set("categorySearch.{$elsewhere->id}", '')->call('pick', $elsewhere->id)->assertSet('categorisingId', $elsewhere->id)
             ->assertSee('Catégories de dépenses')->assertSee('Rendre le choix aux règles automatiques');
-        $this->assertSame(['food.restaurants', 'manual'], $this->stored($elsewhere));
+        $this->assertSame(['food.restaurants', 'manual_isolated'], $this->stored($elsewhere));
 
         // The page holds the search of each of its lines from the start, and of no other: a browser then names the
         // line typed for, and no answer of the page takes back a letter typed meanwhile. A search typed for another
@@ -188,7 +188,7 @@ class RegisterCategorisingTest extends TestCase
         $page->set('categorySearch', [$other->id => 'restau', $elsewhere->id => 'cou', 'x' => 'cou', 12 => 'cou'])->assertOk()
             ->assertSet('categorisingId', null)->assertSet('categorySearch', [$line->id => '', $other->id => 'restau', $elsewhere->id => 'cou'])
             ->assertDontSee('Classer en');
-        $this->assertSame([['food.groceries', 'manual'], ['food.groceries', 'learned'], ['food.restaurants', 'manual']], [$this->stored($line), $this->stored($other), $this->stored($elsewhere)]);
+        $this->assertSame([['food.groceries', 'manual'], ['food.groceries', 'learned'], ['food.restaurants', 'manual_isolated']], [$this->stored($line), $this->stored($other), $this->stored($elsewhere)]);
     }
 
     public function test_each_of_the_three_things_the_choice_of_one_line_does_is_told_then_done(): void
@@ -206,14 +206,14 @@ class RegisterCategorisingTest extends TestCase
         $this->assertSame([['food.groceries', 'manual'], ['food.groceries', 'learned'], ['food.groceries', 'learned']], [$this->stored($first), $this->stored($second), $this->stored($third)]);
 
         // Another category for that line: the two others take it.
-        $page->set("categorySearch.{$first->id}", 'restaurants')
+        $page->set("categorySearch.{$first->id}", 'restaurants')->assertSet('learnSimilar', false)->set('learnSimilar', true)
             ->assertSee('2 autre(s) opération(s) de même libellé prendront cette catégorie.')
             ->call('pick', $first->id)->assertHasNoErrors()
             ->assertSet('notice', 'Opération classée en « Alimentation › Restaurants et cafés ». 2 autre(s) opération(s) de même libellé ont pris cette catégorie.');
         $this->assertSame([['food.restaurants', 'manual'], ['food.restaurants', 'learned'], ['food.restaurants', 'learned']], [$this->stored($first), $this->stored($second), $this->stored($third)]);
 
         // A different category chosen by hand for the second: two choices for one label, the third has nothing to follow.
-        $page->set("categorySearch.{$second->id}", 'courses')
+        $page->set("categorySearch.{$second->id}", 'courses')->assertSet('learnSimilar', false)->set('learnSimilar', true)
             ->assertSee('1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées.')
             ->call('pick', $second->id)->assertHasNoErrors()
             ->assertSet('notice', 'Opération classée en « Alimentation › Courses ». 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
@@ -221,7 +221,7 @@ class RegisterCategorisingTest extends TestCase
 
         // The second given back to the rules, from the whole list: a click that was told nothing writes nothing, tells
         // what it does — the third line is classified again —, and is validated again.
-        $page->call('startCategorising', $second->id)->set('learnSimilar', true)->set('learnSimilar', true)->call('categorise', $second->id, 'rules')->assertHasErrors('register')
+        $page->call('startCategorising', $second->id)->assertSet('learnSimilar', false)->set('learnSimilar', true)->call('categorise', $second->id, 'rules')->assertHasErrors('register')
             ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées. Validez de nouveau pour l’enregistrer.')
             ->assertSee('Rendre le choix aux règles');
         $this->assertSame([['food.groceries', 'manual'], [null, null]], [$this->stored($second), $this->stored($third)]);

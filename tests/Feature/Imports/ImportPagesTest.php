@@ -101,8 +101,8 @@ class ImportPagesTest extends TestCase
         $this->assertSame(0, DB::table('transactions')->count());
         $this->assertSame([-1250], DB::table('import_rows')->where('import_id', $drafts[$this->courant->id]->id)->pluck('amount_cents')->all());
         $this->assertSame([2345], DB::table('import_rows')->where('import_id', $drafts[$this->joint->id]->id)->pluck('amount_cents')->all());
-        $this->page($this->alice, $drafts[$this->courant->id]->id)->assertSee('FIRST')->assertDontSee('SECOND')->call('confirm')->assertHasNoErrors();
-        $this->page($this->alice, $drafts[$this->joint->id]->id)->assertSee('SECOND')->assertDontSee('FIRST')->call('confirm')->assertHasNoErrors();
+        $this->page($this->alice, $drafts[$this->courant->id]->id)->assertSee('Étape 3 sur 4')->call('showAllLines')->assertSee('FIRST')->assertDontSee('SECOND')->call('confirm')->assertHasNoErrors();
+        $this->page($this->alice, $drafts[$this->joint->id]->id)->assertSee('Étape 3 sur 4')->call('showAllLines')->assertSee('SECOND')->assertDontSee('FIRST')->call('confirm')->assertHasNoErrors();
         $this->assertSame(-1250, DB::table('transactions')->where('account_id', $this->courant->id)->sum('amount_cents'));
         $this->assertSame(2345, DB::table('transactions')->where('account_id', $this->joint->id)->sum('amount_cents'));
 

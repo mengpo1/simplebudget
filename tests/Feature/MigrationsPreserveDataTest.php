@@ -456,7 +456,11 @@ class MigrationsPreserveDataTest extends TestCase
         $february = Analysis::totals(Period::month(2026, 2));
         $this->assertSame([-4590, 1], [$february['fixed_charges'], $february['fixed_count']]);
 
-        // The generation of the accesses of an account came last (closing of LOT-08): it is undone first. Its column
+        // First undo the later isolated category choice migration; this installation has no such choices yet.
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertTrue(Schema::hasColumn('users', 'auth_generation'));
+
+        // The generation of the accesses of an account came last at the closing of LOT-08: it is undone next. Its column
         // goes, and nothing else moves — the users are there, each with everything else it had.
         $users = fn (): array => DB::table('users')->orderBy('id')->get()->map(fn (object $row) => array_diff_key((array) $row, ['auth_generation' => true]))->all();
         $people = $users();
@@ -678,7 +682,8 @@ class MigrationsPreserveDataTest extends TestCase
     {
         $this->artisan('db:wipe')->assertSuccessful();
         $this->artisan('migrate')->assertSuccessful();
-        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        // Undo the subsequent isolated category choice migration as well as the generation of accesses.
+        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
         $this->assertFalse(Schema::hasColumn('users', 'auth_generation'), 'The starting point is the installation before the generation of accesses.');
 
         $at = '2026-12-03 09:00:00';
@@ -716,10 +721,65 @@ class MigrationsPreserveDataTest extends TestCase
         $this->assertSame($before['users'], $withoutGeneration($after));
         $this->assertSame(['session-of-alice', 'session-of-nobody'], array_column($rows('sessions'), 'id'));
 
-        // Undone, the column goes and nothing else moves.
-        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        // Undo both later migrations: the column goes and nothing else moves.
+        $this->artisan('migrate:rollback', ['--step' => 2])->assertSuccessful();
         $this->assertFalse(Schema::hasColumn('users', 'auth_generation'));
         $this->assertSame($before['users'], $rows('users'));
+    }
+
+    public function test_isolated_category_choices_preserve_existing_rows_and_refuse_a_lossy_rollback(): void
+    {
+        $this->artisan('db:wipe')->assertSuccessful();
+        foreach (self::LOT_02 as $file) {
+            $this->artisan('migrate', ['--path' => "database/migrations/{$file}"])->assertSuccessful();
+        }
+        $this->fillAsLot02();
+        $this->artisan('migrate')->assertSuccessful();
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+
+        $category = DB::table('categories')->where('household_id', 1)->where('code', 'food.groceries')->value('id');
+        $this->assertNotNull($category);
+        $id = '00000000-0000-4000-8000-000000000001';
+        $line = DB::table('transactions')->where('id', $id);
+        $history = DB::table('transaction_versions')->where('transaction_id', $id);
+        $manual = ['category_id' => $category, 'category_source' => 'manual'];
+        $this->assertSame(1, (clone $line)->update($manual));
+        $this->assertSame(1, (clone $history)->update($manual));
+        $before = $this->snapshot();
+        $this->assertSame('23514', $this->sqlState(fn () => (clone $line)->update(['category_source' => 'manual_isolated'])));
+
+        $this->artisan('migrate')->assertSuccessful();
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame(1, (clone $line)->update(['category_source' => 'manual_isolated']));
+        $migration = require database_path('migrations/2026_12_27_000000_allow_isolated_category_choices.php');
+        $refusesRollback = function () use ($migration): void {
+            $refusal = null;
+            try {
+                $migration->down();
+            } catch (\RuntimeException $error) {
+                $refusal = $error;
+            }
+            $this->assertInstanceOf(\RuntimeException::class, $refusal);
+            $this->assertSame('Restore a backup before rolling back isolated category choices.', $refusal->getMessage());
+        };
+        $isolated = $this->snapshot();
+        $refusesRollback();
+        $this->assertSame($isolated, $this->snapshot());
+
+        // Even when only a historical version carries an isolated choice, rollback would lose information.
+        (clone $line)->update($manual);
+        $this->assertSame(1, (clone $history)->update(['category_source' => 'manual_isolated']));
+        $isolated = $this->snapshot();
+        $refusesRollback();
+        $this->assertSame($isolated, $this->snapshot());
+        $this->assertSame(1, (clone $line)->update(['category_source' => 'manual_isolated']));
+
+        // With the original data alone, the migration can be reversed without changing a row.
+        (clone $line)->update($manual);
+        (clone $history)->update($manual);
+        $this->artisan('migrate:rollback', ['--step' => 1])->assertSuccessful();
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame('23514', $this->sqlState(fn () => (clone $line)->update(['category_source' => 'manual_isolated'])));
     }
 
     private function sqlState(callable $query): ?string
