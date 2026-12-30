@@ -139,8 +139,8 @@ class RecurringPagesTest extends TestCase
         $page->assertSeeInOrder(['À confirmer (2)', 'Hausses de prix récentes (1)', 'Streamflix', '05/06/2026', $this->euros('13,49'), $this->euros('14,99'), '+'.$this->euros('1,50'), 'Ce qui est suivi',
             'Streamflix', $this->euros('14,99'), $this->euros('68,95'), $this->euros('14,99').' par mois', 'soit '.$this->euros('179,88').' par an'])
             ->assertSeeHtml('Abonnements <span class="count">1</span>')->assertDontSee('Salle Zen')->assertDontSee($this->euros('34,90'));
-        // A view names only what it lists: no rise of a subscription among the fixed charges.
-        $page->set('view', 'fixed')->assertDontSee('Hausses de prix récentes');
+        // The fixed-charge view also lists confirmed subscriptions and their rises.
+        $page->set('view', 'fixed')->assertSee('Hausses de prix récentes (1)')->assertSee('Streamflix');
 
         // Bob: his rise, nothing of Alice's private account.
         $this->charges($this->bob)->assertSeeInOrder(['Hausses de prix récentes (1)', 'Salle Zen', '03/07/2026', $this->euros('29,90'), $this->euros('34,90'), '+'.$this->euros('5,00')])
@@ -241,24 +241,24 @@ class RecurringPagesTest extends TestCase
         // Each proposal takes the nature a person gives it.
         $streamflix = $this->recurrence('STREAMFLIX');
         $page->call('confirm', $streamflix->id, 'subscription')->assertHasNoErrors()
-            ->assertSee('« Streamflix » est suivie comme abonnement.')
+            ->assertSee('« Streamflix » est suivie comme abonnement : ses paiements comptent dans le reste à vivre.')
             ->assertSee('À confirmer (2)')
             // One payment of 14,99 a month comes to 179,88 a year: equivalents, said to be estimates.
             ->assertSeeInOrder(['Streamflix', 'abonnement', 'mensuelle', $this->euros('14,99'), '05/06/2026', $this->euros('14,99'), $this->euros('179,88'), 'actif'])
-            ->assertSee('abonnements '.$this->euros('14,99').', charges fixes '.$this->euros('0,00'))
+            ->assertSee('charges fixes '.$this->euros('14,99').', dont abonnements '.$this->euros('14,99'))
             ->assertSee('ni un paiement, ni une prévision');
         $page->call('confirm', $this->recurrence('BAILLEUR EXEMPLE')->id, 'fixed')->assertSee('comme charge fixe : ses paiements comptent dans le reste à vivre.');
         $page->call('confirm', $this->recurrence('ELECTRA ENERGIE')->id, 'both')->assertDontSee('À confirmer')
-            ->assertSeeInOrder(['Electra Energie', 'charge fixe · abonnement · montant variable', $this->euros('70,90'), $this->euros('70,90'), $this->euros('850,80')])
-            ->assertSee('abonnements '.$this->euros('85,89').', charges fixes '.$this->euros('850,90'));
-        $this->assertSame([[false, true], [true, false], [true, true]], array_map(fn (string $key) => [$this->recurrence($key)->fixed_charge, $this->recurrence($key)->subscription], ['STREAMFLIX', 'BAILLEUR EXEMPLE', 'ELECTRA ENERGIE']));
+            ->assertSeeInOrder(['Electra Energie', 'abonnement · montant variable', $this->euros('70,90'), $this->euros('70,90'), $this->euros('850,80')])
+            ->assertSee('charges fixes '.$this->euros('865,89').', dont abonnements '.$this->euros('85,89'));
+        $this->assertSame([[true, true], [true, false], [true, true]], array_map(fn (string $key) => [$this->recurrence($key)->fixed_charge, $this->recurrence($key)->subscription], ['STREAMFLIX', 'BAILLEUR EXEMPLE', 'ELECTRA ENERGIE']));
         // The alerts that proposed them are answered with them, by the same person.
         $this->assertSame(3, Alert::query()->whereIn('type', ['recurrence', 'subscription'])->where('state', 'confirmed')->where('decided_by', $this->alice->id)->count());
         // Nothing was written in the register.
         $this->assertSame(25, DB::table('transactions')->count());
 
         // Views: what is a fixed charge, what is a subscription.
-        $page->set('view', 'fixed')->assertSee('Bailleur Exemple')->assertSee('Electra Energie')->assertDontSee('Streamflix');
+        $page->set('view', 'fixed')->assertSee('Bailleur Exemple')->assertSee('Electra Energie')->assertSee('Streamflix');
         $page->set('view', 'subscriptions')->assertSee('Streamflix')->assertSee('Electra Energie')->assertDontSee('Bailleur Exemple');
 
         // The follow-up stops without losing anything, and resumes.
@@ -285,15 +285,15 @@ class RecurringPagesTest extends TestCase
         $page->call('confirm', $streamflix->id, 'subscription');
 
         // Its name, its frequency and what it is are corrected; an empty name or an unknown frequency is refused.
-        $page->call('startEditing', $streamflix->id)->assertSet('form.name', 'Streamflix')->assertSet('form.frequency', 'monthly')->assertSet('form.subscription', true)
+        $page->call('startEditing', $streamflix->id)->assertSet('form.name', 'Streamflix')->assertSet('form.frequency', 'monthly')->assertSet('form.kind', 'subscription')
             ->set('form.name', '   ')->call('amend')->assertHasErrors('form.name')
             ->set('form.name', 'Films et séries')->set('form.frequency', 'daily')->call('amend')->assertHasErrors('form.frequency')
             ->set('form', ['name' => ['x'], 'frequency' => 7])->call('amend')->assertHasErrors(['form.name', 'form.frequency']);
         $this->assertSame('Streamflix', $streamflix->refresh()->name);
         // Quarterly instead of monthly: 14,99 a quarter is 59,96 a year and 5,00 a month (4,9967).
-        $page->set('form', ['name' => 'Films et séries', 'frequency' => 'quarterly', 'fixed' => true, 'subscription' => true])->call('amend')->assertHasNoErrors()
+        $page->set('form', ['name' => 'Films et séries', 'frequency' => 'quarterly', 'kind' => 'subscription'])->call('amend')->assertHasNoErrors()
             ->assertSee('« Films et séries » est corrigée.')
-            ->assertSeeInOrder(['Films et séries', 'charge fixe · abonnement', 'trimestrielle', $this->euros('14,99'), $this->euros('5,00'), $this->euros('59,96')]);
+            ->assertSeeInOrder(['Films et séries', 'abonnement', 'trimestrielle', $this->euros('14,99'), $this->euros('5,00'), $this->euros('59,96')]);
         $this->assertSame(['Films et séries', 'quarterly', true, 'STREAMFLIX'], [$streamflix->refresh()->name, $streamflix->frequency->value, $streamflix->fixed_charge, $streamflix->label_key]);
 
         // Its payments, what it really took over twelve months — 4 × 13,49 + 14,99 — and the change of its price: 1,50 more, 11,1 %.
@@ -302,7 +302,7 @@ class RecurringPagesTest extends TestCase
             ->assertSeeInOrder(['5 paiement(s) sur « Courant Alice »', $this->euros('68,95')])
             ->assertSeeInOrder(['Variations de montant', '05/06/2026', $this->euros('13,49'), $this->euros('14,99'), $this->euros('1,50'), "+11,1\u{00A0}%", 'à suivre : un seul paiement à ce montant'])
             ->assertSeeInOrder(['Derniers paiements', '05/06/2026', $this->euros('14,99'), '05/05/2026', $this->euros('13,49'), '05/02/2026'])
-            ->assertSeeInOrder(['Décisions', 'confirmée, abonnement, par Alice Martin', 'modifiée : « Films et séries », trimestrielle, charge fixe et abonnement, par Alice Martin'])
+            ->assertSeeInOrder(['Décisions', 'confirmée, abonnement, par Alice Martin', 'modifiée : « Films et séries », trimestrielle, abonnement, par Alice Martin'])
             ->assertSeeHtml('/transactions?compte='.$this->checking->id.'&amp;libelle=STREAMFLIX');
         // The register lists these payments under that link, and no other line.
         $listed = Livewire::actingAs($this->alice)->withQueryParams(['compte' => $this->checking->id, 'libelle' => 'STREAMFLIX'])->test(Transactions::class)->viewData('lines');
@@ -320,7 +320,7 @@ class RecurringPagesTest extends TestCase
         // From a line of the register: every payment of its label, past and to come.
         $page = $this->charges($this->alice, ['depuis' => $shop->id])
             ->assertSee('Suivre « CARTE HYPER DU CENTRE »')->assertSet('form.name', 'Hyper Du Centre')
-            ->set('form.name', 'Courses du mois')->set('form.frequency', 'monthly')->set('form.fixed', true)->set('form.subscription', false)
+            ->set('form.name', 'Courses du mois')->set('form.frequency', 'monthly')->set('form.kind', 'fixed')
             ->call('follow')->assertHasNoErrors()
             ->assertSee('« Courses du mois » est suivie : 8 paiement(s) de ce libellé lui sont rattachés.')
             ->assertSet('from', '');
@@ -418,7 +418,7 @@ class RecurringPagesTest extends TestCase
         // Refusing the alert of a proposal refuses the proposal; confirming one follows it for what it seems to be.
         $page->call('decide', Alert::query()->where('recurrence_id', $this->recurrence('ELECTRA ENERGIE')->id)->sole()->id, 'rejected')->assertSee('Alerte rejetée.');
         $page->call('decide', Alert::query()->where('recurrence_id', $this->recurrence('STREAMFLIX')->id)->sole()->id, 'confirmed')->assertSee('Alerte confirmée.');
-        $this->assertSame(['rejected', 'confirmed', true, false], [$this->recurrence('ELECTRA ENERGIE')->state->value, $this->recurrence('STREAMFLIX')->state->value, $this->recurrence('STREAMFLIX')->subscription, $this->recurrence('STREAMFLIX')->fixed_charge]);
+        $this->assertSame(['rejected', 'confirmed', true, true], [$this->recurrence('ELECTRA ENERGIE')->state->value, $this->recurrence('STREAMFLIX')->state->value, $this->recurrence('STREAMFLIX')->subscription, $this->recurrence('STREAMFLIX')->fixed_charge]);
         // "Seen" answers the alert and leaves the proposal as it is.
         $page->call('decide', Alert::query()->where('recurrence_id', $this->recurrence('BAILLEUR EXEMPLE')->id)->sole()->id, 'handled')->assertSee('Aucune alerte à traiter.');
         $this->assertSame('proposed', $this->recurrence('BAILLEUR EXEMPLE')->state->value);
@@ -611,7 +611,7 @@ class RecurringPagesTest extends TestCase
         Livewire::actingAs($this->alice)->test(Transactions::class)->call('markExceptional', $this->paid['shop'][6]->id, true)->assertHasNoErrors();
         // May: 2 500,00 received; the rent of 780,00 is the fixed charge paid; 13,49 of subscription; 70,00 exceptional.
         $dashboard($this->alice)
-            ->assertSeeInOrder(['Reste à vivre après charges fixes', $this->euros('1 720,00'), '1 charge(s) fixe(s) payée(s)', $this->euros('780,00'), 's\'il en manque, ce reste est surestimé', '1 dépense(s) récurrente(s) détectée(s)'], false)
+            ->assertSeeInOrder(['Reste à vivre après charges fixes', $this->euros('1 706,51'), '2 charge(s) fixe(s) payée(s)', $this->euros('793,49'), 's\'il en manque, ce reste est surestimé', '1 dépense(s) récurrente(s) détectée(s)'], false)
             ->assertSeeHtml('<span class="count hot">1</span>Dépenses récurrentes proposées</a>')
             ->assertSeeInOrder(['Abonnements payés sur la période', $this->euros('13,49'), '1 paiement(s)', $this->euros('14,99').' par mois en équivalent', 'une estimation, pas un paiement'])
             ->assertSeeInOrder(['Dépenses exceptionnelles', $this->euros('70,00'), '1 opération(s)', 'comptées dans les dépenses effectuées'])
@@ -619,12 +619,12 @@ class RecurringPagesTest extends TestCase
             ->assertSeeInOrder(['<h2>À traiter</h2>', '<span class="count hot">3</span>Alertes ouvertes', 'Dépenses sur douze mois'], false)
             ->assertSeeHtml('<a href="'.route('alerts').'"><span class="count hot">3</span>Alertes ouvertes</a>')
             // The three indicators stay three figures: 2 500,00 - 13,49 - 55,10 - 70,00 - 780,00 of flows.
-            ->assertSeeInOrder(['Solde des flux', $this->euros('1 581,41'), 'Reste à vivre après charges fixes', $this->euros('1 720,00'), 'Liquidités disponibles'])
+            ->assertSeeInOrder(['Solde des flux', $this->euros('1 581,41'), 'Reste à vivre après charges fixes', $this->euros('1 706,51'), 'Liquidités disponibles'])
             ->assertSeeHtml('/transactions?du=2026-05-01&amp;au=2026-05-31&amp;exceptionnelle=1')
             ->assertSeeHtml('/charges?vue=subscriptions');
-        // On her private account alone: no rent, hence no fixed charge paid there in May. On the joint account alone: the rent, and nothing else.
+        // On her private account alone: no rent, but the subscription is a fixed charge. On the joint account alone: the rent, and nothing else.
         $dashboard($this->alice)->call('toggleAccount', $this->checking->id)
-            ->assertSeeInOrder(['Reste à vivre après charges fixes', 'incomplet'])
+            ->assertSeeInOrder(['Reste à vivre après charges fixes', $this->euros('2 486,51'), '1 charge(s) fixe(s) payée(s)'])
             ->assertSeeInOrder(['<h2>À traiter</h2>', '<span class="count hot">3</span>Alertes ouvertes', 'quels que soient les comptes cochés', 'Abonnements payés sur la période', $this->euros('13,49')], false);
         $dashboard($this->alice)->call('toggleAccount', $this->joint->id)
             ->assertSeeInOrder(['Reste à vivre après charges fixes', '-'.$this->euros('780,00'), '1 charge(s) fixe(s) payée(s)'])

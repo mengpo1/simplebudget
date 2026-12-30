@@ -113,3 +113,7 @@ document cité. Toute nouvelle décision structurante entre ici avec le statut `
 Droits vérifiés pour AD-005 : avant ce changement, le dépôt ne contenait que le fichier `LICENSE` (MIT) du commit
 initial du porteur ; tout le reste a été écrit pour lui pendant le LOT-00 et aucun code tiers n'a été repris.
 Le porteur, seul titulaire des droits, peut donc changer la licence.
+
+### Compléments validés par le porteur — retours de production (2026-12-27)
+
+Le porteur demande les quatre corrections à la suite de l'utilisation réelle. Les dispositions antérieures d’AD-019, AD-020 et AD-034 sont complétées par R-14, R-18 et R-23 : classement isolé par défaut, apprentissage explicite, OFX multicomptes à destination choisie par relevé, abonnement inclus dans les charges fixes, liens vers le registre. Aucun déploiement ni fusion autorisés à cette étape.

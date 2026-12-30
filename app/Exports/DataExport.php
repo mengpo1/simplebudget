@@ -85,7 +85,7 @@ final class DataExport
             'amount_cents' => $recurrence->amount_cents,
             'frequency' => $recurrence->frequency->value,
             'state' => $recurrence->state->value,
-            'fixed_charge' => $recurrence->fixed_charge,
+            'fixed_charge' => $recurrence->fixed_charge || ($recurrence->subscription && in_array($recurrence->state->value, ['confirmed', 'stopped'], true)),
             'subscription' => $recurrence->subscription,
             'history' => Json::decisions($recurrence->history),
         ]));

@@ -78,7 +78,7 @@ class RegisterViewsTest extends TestCase
      */
     private function register(User $user, array $query = []): Testable
     {
-        return Livewire::actingAs($user)->withQueryParams($query)->test(Transactions::class);
+        return Livewire::actingAs($user)->withQueryParams($query)->test(Transactions::class)->set('learnSimilar', true)->set('learnSelected', true);
     }
 
     private function line(User $author, Account $account, int $cents, string $label, string $on = '2026-03-10'): Transaction
@@ -95,11 +95,11 @@ class RegisterViewsTest extends TestCase
     private function classify(User $user, Transaction $line, Category $category, string $told): Testable
     {
         $before = $this->written();
-        $page = $this->register($user)->call('categorise', $line->id, $category->id)->assertHasErrors('register')
+        $page = $this->register($user)->set('learnSimilar', true)->call('categorise', $line->id, $category->id)->assertHasErrors('register')
             ->assertSee("1 opération(s) seront classée(s) en « {$category->path()} ». {$told} Validez de nouveau pour l’enregistrer.");
         $this->assertSame($before, $this->written());
 
-        return $page->call('categorise', $line->id, $category->id)->assertHasNoErrors();
+        return $page->set('learnSimilar', true)->call('categorise', $line->id, $category->id)->assertHasNoErrors();
     }
 
     private function common(string $code): Category
@@ -506,7 +506,7 @@ class RegisterViewsTest extends TestCase
         // The category of a line and where it comes from: here the dictionary, then a choice made in the detail.
         $this->inOrder($page->call('toggleDetail', $shop->id), ['Libellé en entier', 'Catégorie', 'auto, dictionnaire', 'Origine', 'Saisie dans l\'application, sans fichier importé.'])
             ->assertSeeHtml('<span class="hint">auto, dictionnaire</span>')->assertDontSee('fichier «');
-        $page->call('categorise', $shop->id, $this->common('food.restaurants')->id)->assertHasNoErrors()->assertSet('detailId', $shop->id)->assertSee('choisie');
+        $page->set('learnSimilar', true)->call('categorise', $shop->id, $this->common('food.restaurants')->id)->assertHasNoErrors()->assertSet('detailId', $shop->id)->assertSee('choisie');
         $this->assertSame(['Restaurants et cafés', 'manual'], $this->stored($shop));
         // Asked again, the detail closes.
         $page->call('toggleDetail', $shop->id)->assertSet('detailId', null)->assertDontSee('Libellé en entier');
@@ -551,7 +551,7 @@ class RegisterViewsTest extends TestCase
         // The detail offers a private category for a line of a private account, never for one of the joint account,
         // where every member reads the line (R-17): neither in the whole list, nor for what is typed to find one.
         $this->secret($this->alice, 'Projet secret');
-        $offered = fn (Transaction $line, string $typed = '') => Str::between($this->register($this->alice)->call('toggleDetail', $line->id)->call('startCategorising', $line->id)
+        $offered = fn (Transaction $line, string $typed = '') => Str::between($this->register($this->alice)->call('toggleDetail', $line->id)->call('startCategorising', $line->id)->set('learnSimilar', true)
             ->set("categorySearch.{$line->id}", $typed)->html(), '<div class="chooser"', '<div class="actions">');
         $this->assertStringContainsString('Projet secret (privée)', $offered($private));
         $this->assertStringContainsString('Alimentation › Courses', $offered($shared));
@@ -776,7 +776,7 @@ class RegisterViewsTest extends TestCase
                 $writes[] = $query->sql;
             }
         });
-        $page->call('$refresh')->set('selected', [$late->id])->set('search', 'Zorglub')->set('entry.amount', '2')
+        $page->call('$refresh')->set('selected', [$late->id])->set('learnSelected', true)->set('search', 'Zorglub')->set('entry.amount', '2')
             ->assertSeeHtml('<strong>2 autre(s) opération(s) de même libellé prendront cette catégorie.</strong>');
         $this->assertSame([], $writes);
         // Another entry is counted anew — its label, here: the lines of « Zorglub Exemple » all carry « Courses » already.
@@ -1307,7 +1307,7 @@ class RegisterViewsTest extends TestCase
         $page->set('selecting', true)->assertSeeHtml('class="labelled register selecting"')->assertSeeHtml('>Tout cocher</button>')->assertSeeHtml('>Annuler la sélection</button>');
 
         // One line, then two: the bar counts them and offers what is done with them.
-        $page->set('selected', [$first->id])->assertSeeHtml('aria-label="Actions sur la sélection"')->assertSee('1 sélectionnée(s)')
+        $page->set('selected', [$first->id])->set('learnSelected', true)->assertSeeHtml('aria-label="Actions sur la sélection"')->assertSee('1 sélectionnée(s)')
             ->assertSeeHtml('id="bulk-category"')->assertSee('Catégoriser')->assertSee('Autres actions')->assertSee('Marquer charges fixes')->assertSee('Exporter les opérations cochées');
         $page->call('tickPage')->assertSee('2 sélectionnée(s)')->assertSeeHtml('name="ids" value="'.implode(',', $page->get('selected')).'"');
         $this->assertEqualsCanonicalizing([$first->id, $second->id], $page->get('selected'));
@@ -1316,7 +1316,7 @@ class RegisterViewsTest extends TestCase
         // Cancelled, nothing is ticked, the bar leaves and the tick boxes fold away again.
         $page->call('cancelSelection')->assertSet('selected', [])->assertSet('selecting', false)->assertDontSee('sélectionnée(s)')->assertDontSee('Exporter les opérations cochées');
         // Acting on the selection empties it: the bar leaves with it.
-        $page->set('selected', [$first->id, $second->id])->set('bulkCategory', $this->common('food.groceries')->id)->call('categoriseSelected')->assertHasNoErrors()
+        $page->set('selected', [$first->id, $second->id])->set('learnSelected', true)->set('bulkCategory', $this->common('food.groceries')->id)->call('categoriseSelected')->assertHasNoErrors()
             ->assertSet('selected', [])->assertDontSee('sélectionnée(s)');
         $this->assertSame([['Courses', 'manual'], ['Courses', 'manual']], [$this->stored($first), $this->stored($second)]);
     }

@@ -170,7 +170,7 @@ class ConcurrentScreensTest extends TestCase
 
     private function register(): Testable
     {
-        return Livewire::actingAs($this->alice)->test(Transactions::class);
+        return Livewire::actingAs($this->alice)->test(Transactions::class)->set('learnSimilar', true)->set('learnSelected', true);
     }
 
     /** Bob classifies the second line of the label by hand, as the register does it. */
@@ -314,7 +314,7 @@ class ConcurrentScreensTest extends TestCase
     {
         $line = $this->register()->set("categorySearch.{$this->lines['zorglub 1']->id}", 'courses')
             ->assertSee('2 autre(s) opération(s) de même libellé prendront cette catégorie.');
-        $ticked = $this->register()->set('selected', [$this->lines['zorglub 3']->id, $this->lines['krapotin 1']->id])->set('bulkCategory', $this->groceries->id)
+        $ticked = $this->register()->set('selected', [$this->lines['zorglub 3']->id, $this->lines['krapotin 1']->id])->set('learnSelected', true)->set('bulkCategory', $this->groceries->id)
             ->assertSee('2 opération(s) seront classée(s) en « '.self::COURSES.' ». 3 autre(s) opération(s) de même libellé prendront cette catégorie.');
         // Bob holds the lines of the label for two seconds once somebody waits behind him: both screens of Alice
         // give way meanwhile, one after the other.
@@ -450,7 +450,7 @@ class ConcurrentScreensTest extends TestCase
 
     public function test_what_another_member_chose_between_what_the_lines_ticked_were_told_and_their_validation_is_told_first(): void
     {
-        $page = $this->register()->set('selected', [$this->lines['zorglub 1']->id, $this->lines['krapotin 1']->id])->set('bulkCategory', $this->groceries->id)
+        $page = $this->register()->set('selected', [$this->lines['zorglub 1']->id, $this->lines['krapotin 1']->id])->set('learnSelected', true)->set('bulkCategory', $this->groceries->id)
             ->assertSee('2 opération(s) seront classée(s) en « '.self::COURSES.' ». 3 autre(s) opération(s) de même libellé prendront cette catégorie.');
         $outcome = null;
         $this->bobDoesWhileTheScreenValidates(fn () => $this->bobChoosesRestaurants(), $outcome);

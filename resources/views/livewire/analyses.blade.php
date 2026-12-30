@@ -146,7 +146,7 @@
                 @if ($rows === [])
                     <p class="hint">Rien sur ces deux périodes.</p>
                 @else
-                    <p class="hint">Triées par écart, de la plus forte hausse à la plus forte baisse ; chaque montant ouvre ses opérations.</p>
+                    <p class="hint">Triées par écart, de la plus forte hausse à la plus forte baisse ; le nom ouvre les opérations de la période étudiée, chaque montant celles de sa période.</p>
                     <p class="legend"><span><span class="swatch soft"></span>{{ $heads[0] }}</span><span><span class="swatch"></span>{{ $heads[1] }}</span></p>
                     @php($largest = max([1, ...array_column($rows, 'first'), ...array_column($rows, 'second')]))
                     <x-table class="plain" :label="$title">
@@ -157,7 +157,7 @@
                             @foreach ($rows as $row)
                                 @php($widths = [Analysis::length($row['first'], $largest), Analysis::length($row['second'], $largest)])
                                 <tr>
-                                    <td>{{ $row['name'] }}</td>
+                                    <td><a href="{{ route('transactions', $filtersSecond + ['type' => $type, 'categorie' => $row['id']]) }}">{{ $row['name'] }}</a></td>
                                     <td class="bars" aria-hidden="true">
                                         <div @class(['bar', 'soft', 'empty' => $widths[0] === 0]) style="width: {{ intdiv($widths[0], 10) }}.{{ $widths[0] % 10 }}%"></div>
                                         <div @class(['bar', 'empty' => $widths[1] === 0]) style="width: {{ intdiv($widths[1], 10) }}.{{ $widths[1] % 10 }}%"></div>
@@ -169,7 +169,7 @@
                                 </tr>
                                 @foreach ($row['subs'] as $sub)
                                     <tr class="sub">
-                                        <td>{{ $sub['name'] }}</td>
+                                        <td>@if ($sub['id'])<a href="{{ route('transactions', $filtersSecond + ['type' => $type, 'categorie' => $sub['id']]) }}">{{ $sub['name'] }}</a>@else{{ $sub['name'] }}@endif</td>
                                         <td aria-hidden="true"></td>
                                         <td class="amount">@if ($sub['id'])<a href="{{ route('transactions', $filtersFirst + ['type' => $type, 'categorie' => $sub['id']]) }}">{{ Money::format($sub['first']) }}</a>@else{{ Money::format($sub['first']) }}@endif</td>
                                         <td class="amount">@if ($sub['id'])<a href="{{ route('transactions', $filtersSecond + ['type' => $type, 'categorie' => $sub['id']]) }}">{{ Money::format($sub['second']) }}</a>@else{{ Money::format($sub['second']) }}@endif</td>

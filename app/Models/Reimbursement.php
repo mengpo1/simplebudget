@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\CategorySource;
 use App\Enums\HealthPayer;
 use App\Enums\TransactionNature;
 use App\Finance\Money;
@@ -231,7 +230,7 @@ class Reimbursement extends Model
             }
             $followed = null;
             foreach ($choices as [$line, $category, $archived]) {
-                if ($category !== null && $line->category_id === $category->id && $line->category_source === CategorySource::Manual) {
+                if ($category !== null && $line->category_id === $category->id && $line->category_source?->isManual() === true) {
                     continue;
                 }
                 // A category out of service is chosen for no line (R-17): the refusal undoes the relation written above.

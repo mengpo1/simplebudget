@@ -194,6 +194,11 @@ class Transactions extends Component
     /** The category the chooser puts forward whatever is typed — the one a choice told first named —, or « rules »; '' for the first one found. */
     public string $categoryPicked = '';
 
+    /** Explicit opt-in; a choice otherwise concerns only the selected lines. */
+    public bool $learnSimilar = false;
+
+    public bool $learnSelected = false;
+
     /** '1' to list the lines the last choice of a category changed, and no other */
     #[Url(as: 'modifiees')]
     public string $changed = '';
@@ -326,13 +331,19 @@ class Transactions extends Component
     {
         $this->begin();
         $this->detailId = $this->detailId === $id ? null : $this->line($id)->id;
-        $this->reset('editingId', 'edit', 'editMode', 'splittingId', 'shares', 'categorisingId', 'categorySearch', 'categoryPicked');
+        $this->reset('editingId', 'edit', 'editMode', 'splittingId', 'shares', 'categorisingId', 'categorySearch', 'categoryPicked', 'learnSimilar');
+    }
+
+    public function updatedSelected(): void
+    {
+        $this->learnSelected = false;
     }
 
     /** Unticks every line, and folds the tick boxes away where they are folded. */
     public function cancelSelection(): void
     {
         $this->selected = [];
+        $this->learnSelected = false;
         $this->selecting = false;
     }
 
@@ -505,6 +516,9 @@ class Transactions extends Component
         $this->begin();
         $line = $this->line($id);
         if ($this->categorisingId !== $line->id) {
+            if ($this->categorisingId !== null) {
+                $this->learnSimilar = false;
+            }
             $this->categoryPicked = '';
         }
         $this->categorisingId = $line->id;
@@ -518,13 +532,16 @@ class Transactions extends Component
      */
     public function updatedCategorySearch(mixed $typed, ?string $id = null): void
     {
+        if ($this->categorisingId !== null && $this->categorisingId !== $id) {
+            $this->learnSimilar = false;
+        }
         $this->categorisingId = $id !== null && Str::isUuid($id) ? $id : null;
         $this->categoryPicked = '';
     }
 
     public function stopCategorising(): void
     {
-        $this->reset('categorisingId', 'categorySearch', 'categoryPicked');
+        $this->reset('categorisingId', 'categorySearch', 'categoryPicked', 'learnSimilar');
     }
 
     /**
@@ -541,7 +558,7 @@ class Transactions extends Component
         Gate::authorize('update', $line->account);
         $category = $this->chosen($categoryId === 'rules' ? '' : $categoryId);
         try {
-            $done = $this->choose('line', 'register', new Collection([$line]), $category, toldFirst: false);
+            $done = $this->choose('line', 'register', new Collection([$line]), $category, toldFirst: false, learn: $this->learnSimilar);
         } catch (ValidationException $refused) {
             if (isset($this->toTell['line'])) {
                 // Told first: the chooser of the line stays open on this category, with what choosing it does.
@@ -563,6 +580,9 @@ class Transactions extends Component
     {
         $line = $this->line($id);
         if ($this->categorisingId !== $line->id) {
+            if ($this->categorisingId !== null) {
+                $this->learnSimilar = false;
+            }
             $this->categoryPicked = '';
         }
         $put = $this->putForward($line);
@@ -584,9 +604,10 @@ class Transactions extends Component
         if ($taking->isEmpty()) {
             throw ValidationException::withMessages(['register' => 'Cochez au moins une opération qui peut prendre cette catégorie.']);
         }
-        $done = $this->choose('bulk', 'register', $taking, $category, toldFirst: true);
+        $done = $this->choose('bulk', 'register', $taking, $category, toldFirst: true, learn: $this->learnSelected);
 
         $this->selected = [];
+        $this->learnSelected = false;
         $this->bulkCategory = '';
         $this->notice = self::classifying($done['chosen'], $category, done: true).rtrim(' '.Choice::said($done['others'], done: true))
             .rtrim(' '.Choice::counted($done['crossing'], $done['alike'], $done['archived']))
@@ -608,6 +629,7 @@ class Transactions extends Component
         $this->begin();
         $this->setFixed($this->ticked(), $fixed);
         $this->selected = [];
+        $this->learnSelected = false;
     }
 
     public function markExceptional(string $id, bool $exceptional): void
@@ -621,12 +643,14 @@ class Transactions extends Component
         $this->begin();
         $this->setExceptional($this->ticked(), $exceptional);
         $this->selected = [];
+        $this->learnSelected = false;
     }
 
     /** Ticks every line of the page shown, or none if they all are. */
     public function tickPage(): void
     {
         $ids = $this->filtered()->paginate(self::PER_PAGE)->pluck('id')->all();
+        $this->learnSelected = false;
         $this->selected = array_diff($ids, array_filter($this->selected, fn (mixed $id) => is_string($id))) === [] ? [] : $ids;
     }
 
@@ -738,12 +762,12 @@ class Transactions extends Component
             $put = $this->putForward($categorising);
             $chooser = ['line' => $categorising, 'typed' => $typed, 'found' => $typed === '' ? $found : $found->take(self::FOUND), 'more' => $typed === '' ? 0 : max(0, $found->count() - self::FOUND), 'put' => $put];
             if ($put !== null) {
-                $shown['line'] = [new Collection([$categorising]), $put === 'rules' ? null : $put];
+                $shown['line'] = [new Collection([$categorising]), $put === 'rules' ? null : $put, $this->learnSimilar];
             }
         }
         [$bulk, $taking, $left] = $this->selected === [] ? [null, null, 0] : $this->tickedFor(orNone: true);
         if ($taking !== null && $taking->isNotEmpty()) {
-            $shown['bulk'] = [$taking, $bulk];
+            $shown['bulk'] = [$taking, $bulk, $this->learnSelected];
         }
         $this->tellChoices($shown);
 

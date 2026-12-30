@@ -338,12 +338,12 @@ class Transaction extends Model
      * @param  iterable<Transaction>  $lines
      * @return int how many other lines followed
      */
-    public static function choose(iterable $lines, ?Category $category): int
+    public static function choose(iterable $lines, ?Category $category, bool $learn = true): int
     {
         $chosen = collect($lines);
         $ids = $chosen->map(fn (Transaction $line) => $line->id)->unique()->values()->all();
 
-        return DB::transaction(function () use ($chosen, $ids, $category) {
+        return DB::transaction(function () use ($chosen, $ids, $category, $learn) {
             // Everything this choice may write is held first, in the order everybody follows (AD-034). The lines
             // are then read again: what was read before they were held may be older than what is held.
             Categorizer::hold($chosen->map(fn (Transaction $line) => (string) $line->label_key)->unique()->values()->all(), $ids);
@@ -358,14 +358,18 @@ class Transaction extends Model
             // nothing to take back: they work it out again with the others of its label, and take an archived
             // category from no line (R-17, R-18).
             self::categoriseMany(
-                $category === null ? $lines->filter(fn (Transaction $line) => $line->category_source === CategorySource::Manual) : $lines,
-                $category?->id, $category === null ? null : CategorySource::Manual,
+                $category === null ? $lines->filter(fn (Transaction $line) => $line->category_source?->isManual() === true) : $lines,
+                $category?->id, $category === null ? null : ($learn ? CategorySource::Manual : CategorySource::ManualIsolated),
             );
+            if (! $learn && $category !== null) {
+                return 0;
+            }
             $accounts = Account::withoutGlobalScope(VisibleToCurrentUser::class)->whereKey($lines->pluck('account_id')->unique()->all())->get()->keyBy('id');
 
             // Label by label, where the accounts these lines are on teach.
             return $lines->groupBy('label_key')->sum(fn (Collection $sameLabel, string|int $key) => Categorizer::recompute(
                 (string) $key, $sameLabel->map(fn (Transaction $line) => $accounts->get($line->account_id))->filter()->unique('id'),
+                $learn ? null : $ids,
             ));
         });
     }
@@ -607,7 +611,8 @@ class Transaction extends Model
      */
     public static function heldSql(string $as): string
     {
-        $following = Recurrence::holding()->selectRaw('1')->whereRaw("recurrences.{$as} and recurrences.state in ('confirmed', 'stopped')");
+        $nature = $as === 'fixed_charge' ? '(recurrences.fixed_charge or recurrences.subscription)' : 'recurrences.subscription';
+        $following = Recurrence::holding()->selectRaw('1')->whereRaw("{$nature} and recurrences.state in ('confirmed', 'stopped')");
 
         return 'exists('.$following->toSql().')';
     }

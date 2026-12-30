@@ -218,6 +218,7 @@
                 @if ($expenses === [])
                     <p class="hint">Aucune dépense sur cette période.</p>
                 @else
+                    <p class="hint">Choisissez une catégorie pour voir ses opérations sur la période.</p>
                     @include('livewire.partials.ranked-bars', [
                         'heading' => 'Dépenses par catégorie',
                         'label' => 'Où va l’argent : dépenses par catégorie',

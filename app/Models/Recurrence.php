@@ -133,7 +133,7 @@ class Recurrence extends Model
     public function confirm(bool $fixedCharge, bool $subscription): void
     {
         $this->refuseToShare();
-        $this->fill(['fixed_charge' => $fixedCharge, 'subscription' => $subscription]);
+        $this->fill(['fixed_charge' => $fixedCharge || $subscription, 'subscription' => $subscription]);
         $this->move(RecurrenceState::Confirmed, null, 'confirmée'.$this->nature());
     }
 
@@ -185,7 +185,7 @@ class Recurrence extends Model
      */
     public function amend(string $name, Frequency $frequency, bool $fixedCharge, bool $subscription): void
     {
-        $this->fill(['name' => trim($name), 'frequency' => $frequency, 'fixed_charge' => $fixedCharge, 'subscription' => $subscription]);
+        $this->fill(['name' => trim($name), 'frequency' => $frequency, 'fixed_charge' => $fixedCharge || $subscription, 'subscription' => $subscription]);
         if ($this->isDirty()) {
             $this->remember('modifiée : « '.$this->name.' », '.$this->frequency->label().$this->nature());
             $this->save();
@@ -216,9 +216,8 @@ class Recurrence extends Model
     private function nature(): string
     {
         return match (true) {
-            $this->fixed_charge && $this->subscription => ', charge fixe et abonnement',
-            $this->fixed_charge => ', charge fixe',
             $this->subscription => ', abonnement',
+            $this->fixed_charge => ', charge fixe',
             default => ', simple récurrence',
         };
     }

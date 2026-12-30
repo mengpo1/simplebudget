@@ -131,6 +131,21 @@ class OfxReaderTest extends TestCase
 
     // --- Recognising the format -----------------------------------------------------------------
 
+    public function test_multi_account_sections_keep_each_balance_and_reject_unassigned_operations(): void
+    {
+        $first = '<STMTRS><CURDEF>EUR<BANKACCTFROM><ACCTID>TEST1234<ACCTTYPE>CHECKING</BANKACCTFROM><BANKTRANLIST><STMTTRN><DTPOSTED>20260201<TRNAMT>-12.50<FITID>one<NAME>FIRST</STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>987.50<DTASOF>20260201</LEDGERBAL></STMTRS>';
+        $second = '<CCSTMTRS><CURDEF>EUR<CCACCTFROM><ACCTID>TEST5678</CCACCTFROM><BANKTRANLIST><STMTTRN><DTPOSTED>20260202<TRNAMT>-1.23<FITID>two<NAME>SECOND</STMTTRN></BANKTRANLIST><LEDGERBAL><BALAMT>-1.23<DTASOF>20260202</LEDGERBAL></CCSTMTRS>';
+        $sections = OfxReader::sections('<OFX>'.$first.$second.'</OFX>');
+        $this->assertCount(2, $sections);
+        $this->assertSame(['Compte courant · •••• 1234', 'Carte · •••• 5678'], array_column($sections, 'label'));
+        $this->assertSame([1, 1], array_column($sections, 'count'));
+        $a = OfxReader::read($sections[0]['content']);
+        $b = OfxReader::read($sections[1]['content']);
+        $this->assertSame([-1250, 98750, -123, -123], [$a->lines[0]->amountCents, $a->balanceCents, $b->lines[0]->amountCents, $b->balanceCents]);
+        $this->expectException(UnreadableStatement::class);
+        OfxReader::sections('<OFX>'.$first.$second.'<STMTTRN><TRNAMT>-5.00</STMTTRN></OFX>');
+    }
+
     public function test_it_recognises_an_ofx_file_by_its_root_tag(): void
     {
         $this->assertTrue(OfxReader::looksLikeOfx((string) file_get_contents(self::FIXTURES.'statement-sgml.ofx')));

@@ -52,17 +52,19 @@ trait TellsChoices
      * now — somebody else is writing its lines, or the rules refuse it — is left out: what it does is told when
      * it is validated.
      *
-     * @param  array<string, array{0: Collection<int, Transaction>, 1: ?Category}>  $shown  by place: the lines chosen, and their category — none to give the choice back to the rules
+     * @param  array<string, array{0: Collection<int, Transaction>, 1: ?Category, 2?: bool}>  $shown  by place: the lines chosen, and their category — none to give the choice back to the rules
      */
     protected function tellChoices(array $shown): void
     {
         $told = [];
-        foreach ($shown as $place => [$lines, $category]) {
-            $for = self::choiceOf($lines, $category);
+        foreach ($shown as $place => $choice) {
+            [$lines, $category] = $choice;
+            $learn = $choice[2] ?? true;
+            $for = self::choiceOf($lines, $category, $learn);
             $does = match (true) {
                 ($this->toTell[$place]['for'] ?? null) === $for => $this->toTell[$place]['does'],
                 ($this->told[$place]['for'] ?? null) === $for => $this->told[$place]['does'],
-                default => Choice::trying(fn () => self::does(Choice::make($lines, $category))),
+                default => Choice::trying(fn () => self::does(Choice::make($lines, $category, learn: $learn))),
             };
             if ($does !== null) {
                 $told[$place] = ['for' => $for, 'does' => $does];
@@ -80,14 +82,14 @@ trait TellsChoices
      * @param  bool  $unclassified  whether the lines are chosen for having no category — a group of the lines to classify: should one have a category once held, nothing is written
      * @return array{chosen: int, others: array{0: int, 1: int, 2: int}, crossing: array{0: int, 1: int, 2: int}, alike: array{0: int, 1: int, 2: int}, archived: int, changed: list<string>} what Choice::make() did; the lines changed are those the register will list — none beyond LISTED
      */
-    protected function choose(string $place, string $field, Collection $lines, ?Category $category, bool $toldFirst, bool $unclassified = false): array
+    protected function choose(string $place, string $field, Collection $lines, ?Category $category, bool $toldFirst, bool $unclassified = false, bool $learn = true): array
     {
-        $for = self::choiceOf($lines, $category);
+        $for = self::choiceOf($lines, $category, $learn);
         $told = ($this->told[$place]['for'] ?? null) === $for ? $this->told[$place]['does'] : null;
         $found = null;
         try {
-            $done = Choice::writing(function () use ($lines, $category, $told, $toldFirst, $unclassified, &$found) {
-                $done = Choice::make($lines, $category, $unclassified);
+            $done = Choice::writing(function () use ($lines, $category, $told, $toldFirst, $unclassified, $learn, &$found) {
+                $done = Choice::make($lines, $category, $unclassified, $learn);
                 if (self::does($done) !== ($told ?? ($toldFirst ? null : [1, Choice::NONE, Choice::NONE, Choice::NONE, 0]))) {
                     $found = self::does($done);
                     throw new DomainException('Told first.');
@@ -153,9 +155,9 @@ trait TellsChoices
      *
      * @param  Collection<int, Transaction>  $lines
      */
-    private static function choiceOf(Collection $lines, ?Category $category): string
+    private static function choiceOf(Collection $lines, ?Category $category, bool $learn): string
     {
-        return hash('sha256', $lines->map(fn (Transaction $line) => $line->id)->sort()->implode(',').'|'.($category->id ?? 'rules'));
+        return hash('sha256', $lines->map(fn (Transaction $line) => $line->id)->sort()->implode(',').'|'.($category->id ?? 'rules').'|'.($learn ? 'teach' : 'isolated'));
     }
 
     /**

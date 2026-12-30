@@ -44,15 +44,39 @@
 
     @if ($accounts->isEmpty())
         <p class="card">Pour importer un relevé, <a href="{{ route('accounts') }}">créez d'abord un compte</a>.</p>
+    @elseif ($sections !== [])
+        <form wire:submit="mapAccounts" class="card">
+            <h2>Associer les relevés aux comptes</h2>
+            <p class="hint">Choisissez le compte correspondant à chaque relevé, ou ignorez-le. Vous vérifierez ensuite chaque prévisualisation séparément.</p>
+            @foreach ($sections as $index => $section)
+                <div class="row" wire:key="statement-{{ $index }}">
+                    <div class="wide">
+                        <label for="destination-{{ $index }}">Relevé {{ $index + 1 }} : {{ $section['label'] }} · {{ $section['count'] }} opération(s)</label>
+                        <select id="destination-{{ $index }}" wire:model="destinations.{{ $index }}" required>
+                            <option value="">Choisir…</option>
+                            <option value="ignore">Ignorer ce relevé</option>
+                            @foreach ($accounts as $option)
+                                <option value="{{ $option->id }}">{{ $option->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                </div>
+            @endforeach
+            @foreach (['destinations', 'files', 'files.*'] as $field)
+                @error($field) <p class="error" role="alert">{{ $message }}</p> @enderror
+            @endforeach
+            <button type="submit" wire:loading.attr="disabled">Prévisualiser les relevés</button>
+            <button type="button" class="secondary" wire:click="cancelMapping">Annuler</button>
+        </form>
     @else
         <form wire:submit="receive" class="card">
             <h2>Importer des relevés</h2>
-            <p class="hint">Étape 1 sur 4. Fichiers CSV ou OFX de votre banque, 5 Mo au plus, chacun avec les seules opérations du compte choisi.
+            <p class="hint">Étape 1 sur 4. Fichiers CSV ou OFX de votre banque, 5 Mo au plus, Choisissez le compte pour des fichiers ordinaires. Un fichier OFX multicomptes se transmet seul, sans compte présélectionné.
                 Rien n'est écrit dans le registre avant votre confirmation.</p>
             <div class="row">
                 <div>
                     <label for="import-account">Compte</label>
-                    <select id="import-account" wire:model="account" required>
+                    <select id="import-account" wire:model="account">
                         <option value="">Choisir…</option>
                         @foreach ($accounts as $option)
                             <option value="{{ $option->id }}">{{ $option->name }}</option>

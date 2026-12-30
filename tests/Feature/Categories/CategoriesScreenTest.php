@@ -143,15 +143,18 @@ class CategoriesScreenTest extends TestCase
      *
      * @return list<array{0: string, 1: string, 2: string, 3: string}>
      */
-    private function actions(DOMXPath $page, string $name): array
+    private function actions(DOMXPath $page, string $name, string $categoryId): array
     {
         $actions = [];
         foreach ($page->query('.//button[@type="button"]', $this->row($page, $name)) ?: [] as $button) {
             $this->assertInstanceOf(DOMElement::class, $button);
             $actions[] = [trim($button->textContent), $button->getAttribute('aria-label'), $button->getAttribute('wire:click'), $button->getAttribute('wire:confirm')];
         }
-        // Nothing else to act with in the row.
-        $this->assertSame(count($actions), $page->query('.//button | .//a | .//input | .//select', $this->row($page, $name))->length);
+        // The name is now the sole link to the register filtered by this exact category.
+        $link = $this->one($page, './span[@class="name"]/a', $this->row($page, $name));
+        $this->assertSame([$name, route('transactions', ['categorie' => $categoryId])], [trim($link->textContent), $link->getAttribute('href')]);
+        // No other controls than the original buttons and the category link.
+        $this->assertSame(count($actions) + 1, $page->query('.//button | .//a | .//input | .//select', $this->row($page, $name))->length);
 
         return $actions;
     }
@@ -217,18 +220,18 @@ class CategoriesScreenTest extends TestCase
         $this->assertSame([
             ['Renommer', 'Renommer « Alimentation »', "startRenaming('{$food->id}')", ''],
             ['Archiver', 'Archiver « Alimentation »', "archive('{$food->id}')", 'Archiver « Alimentation » et ses sous-catégories ? Les opérations qui la portent la gardent.'],
-        ], $this->actions($read, 'Alimentation'));
+        ], $this->actions($read, 'Alimentation', $food->id));
         $this->assertSame([
             ['Renommer', 'Renommer « Courses »', "startRenaming('{$groceries->id}')", ''],
             ['Archiver', 'Archiver « Courses »', "archive('{$groceries->id}')", 'Archiver « Courses » ? Les opérations qui la portent la gardent.'],
-        ], $this->actions($read, 'Courses'));
+        ], $this->actions($read, 'Courses', $groceries->id));
 
         // Archived: out of the page until asked for. Then a badge says it, beside the one of its sharing, and the one action brings it back.
         $page->call('archive', $own->id)->assertHasNoErrors()->assertSee('Montrer aussi les 1 catégorie(s) archivée(s)');
         $this->assertSame([0, 1], [$this->rows($this->read($page), 'Projet perso'), $this->rows($this->read($page), 'Alimentation')]);
         $read = $this->read($page->set('showArchived', true));
         $this->assertSame(['Privée', 'Archivée'], $this->badges($read, 'Projet perso'));
-        $this->assertSame([['Remettre en service', 'Remettre en service « Projet perso »', "bringBack('{$own->id}')", '']], $this->actions($read, 'Projet perso'));
+        $this->assertSame([['Remettre en service', 'Remettre en service « Projet perso »', "bringBack('{$own->id}')", '']], $this->actions($read, 'Projet perso', $own->id));
         $this->assertSame(['Commune'], $this->badges($read, 'Alimentation'));
 
         // Brought back by that action: in service again, nothing archived is left to show.

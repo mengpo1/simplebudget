@@ -363,7 +363,7 @@
                                         <label for="category-of-{{ $line->id }}" @class(['from-720', 'cat', 'none' => $line->category === null]) title="{{ $line->category ? 'Catégorie '.$line->category_source->label().' : la changer' : 'Choisir une catégorie' }}">{{ $line->category?->path() ?? 'À catégoriser' }}</label>
                                         <input id="category-of-{{ $line->id }}" type="search" class="cat-search" wire:model.live.debounce.250ms="categorySearch.{{ $line->id }}" wire:keydown.enter="pick('{{ $line->id }}')"
                                             placeholder="Chercher une catégorie" autocomplete="off" maxlength="80" aria-label="Catégorie de l'opération du {{ $named }} : {{ $line->category?->path() ?? 'À catégoriser' }}. Chercher pour la changer, Entrée pour valider la première trouvée">
-                                        @if ($line->category && $line->category_source->value !== 'manual') <span class="hint wide-only">auto</span> @endif
+                                        @if ($line->category && ! $line->category_source->isManual()) <span class="hint wide-only">auto</span> @endif
                                     </span>
                                     <label for="category-of-{{ $line->id }}" @class(['under-720', 'todo' => $line->category === null])>{{ $line->category?->name ?? 'À catégoriser' }}</label>
                                 @endif
@@ -423,7 +423,7 @@
             <div class="tools">
                 <button type="button" class="secondary" popovertarget="exporter"><x-icon name="download" />Exporter</button>
                 <button type="button" class="secondary" wire:click="recategorise" title="Applique de nouveau le dictionnaire et vos choix aux opérations que personne n'a classées à la main">Classer automatiquement</button>
-                <p class="hint">Classer une opération classe aussi celles de même libellé et de même sens non classées à la main. Un choix fait à la main n'est jamais remplacé.</p>
+                <p class="hint">Par défaut, seules les opérations choisies sont classées. Activez l’apprentissage pour appliquer aussi le choix aux opérations similaires non classées à la main.</p>
             </div>
 
             {{-- Plain forms, sent by the browser itself: the file is a direct download, never a Livewire answer. The filters
@@ -468,6 +468,7 @@
                     </optgroup>
                 @endforeach
             </select>
+            <label class="inline"><input type="checkbox" wire:model.live="learnSelected"> Appliquer aussi aux opérations similaires et apprendre ce choix</label>
             <button type="button" wire:click="categoriseSelected">Catégoriser</button>
             <button type="button" class="secondary" popovertarget="selection-plus">Autres actions</button>
             <button type="button" class="icon-btn" wire:click="cancelSelection" aria-label="Annuler la sélection"><x-icon name="x" /></button>

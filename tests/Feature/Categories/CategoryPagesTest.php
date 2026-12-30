@@ -76,7 +76,7 @@ class CategoryPagesTest extends TestCase
      */
     private function register(User $user, array $query = []): Testable
     {
-        return Livewire::actingAs($user)->withQueryParams($query)->test(Transactions::class);
+        return Livewire::actingAs($user)->withQueryParams($query)->test(Transactions::class)->set('learnSimilar', true)->set('learnSelected', true);
     }
 
     /**
@@ -136,7 +136,8 @@ class CategoryPagesTest extends TestCase
         $elsewhere = $this->common('food', $this->carol->household);
 
         // Bob, of the same household: the common categories, not the private one of Alice; he may change the common ones.
-        $bob = Livewire::actingAs($this->bob)->test(Categories::class)->assertSee('Alimentation')->assertDontSee('Projet secret');
+        $bob = Livewire::actingAs($this->bob)->test(Categories::class)->assertSee('Alimentation')->assertDontSee('Projet secret')->assertDontSeeHtml($secret->id);
+        Livewire::actingAs($this->alice)->test(Categories::class)->assertSeeHtml('href="'.route('transactions', ['categorie' => $secret->id]).'"');
         foreach (['startRenaming', 'archive', 'bringBack'] as $action) {
             foreach ([$secret->id, $elsewhere->id, (string) Str::uuid(), 'x'] as $identifier) {
                 Livewire::actingAs($this->bob)->test(Categories::class)->call($action, $identifier)->assertNotFound();
@@ -174,21 +175,21 @@ class CategoryPagesTest extends TestCase
         $this->assertSame(1, substr_count($page->html(), '>Alimentation › Courses</label>'));
         // One line corrected in place. The other line of that label would follow: nothing is written before the
         // page has said so, then the choice is made as said, and the page links to the two lines it changed.
-        $page->call('startCategorising', $first->id)->assertSee('Sorties et culture')
-            ->call('categorise', $first->id, $books->id)->assertHasErrors('register')
+        $page->call('startCategorising', $first->id)->set('learnSimilar', true)->assertSee('Sorties et culture')
+            ->set('learnSimilar', true)->call('categorise', $first->id, $books->id)->assertHasErrors('register')
             ->assertSee('1 opération(s) seront classée(s) en « Loisirs et vacances › Sorties et culture ». 1 autre(s) opération(s) de même libellé prendront cette catégorie. Validez de nouveau pour l’enregistrer.');
         $this->assertSame([[null, null, null], [null, null, null]], [$this->stored($first), $this->stored($second)]);
-        $page->call('categorise', $first->id, $books->id)->assertHasNoErrors()
+        $page->set('learnSimilar', true)->call('categorise', $first->id, $books->id)->assertHasNoErrors()
             ->assertSee('Opération classée en « Loisirs et vacances › Sorties et culture ». 1 autre(s) opération(s) de même libellé ont pris cette catégorie.')
             ->assertSee('Voir les 2 opération(s) modifiée(s)');
         $this->assertSame(['Sorties et culture', 'manual', null], $this->stored($first));
         $this->assertSame(['Sorties et culture', 'learned', null], $this->stored($second));
         // The choice given back to the rules: no manual choice is left for that label, and the line that had learnt
         // it loses it — said first, as any choice that changes another line.
-        $page->call('categorise', $first->id, '')->assertHasErrors('register')
+        $page->set('learnSimilar', true)->call('categorise', $first->id, '')->assertHasErrors('register')
             ->assertSee('1 opération(s) seront rendue(s) aux règles automatiques. 1 autre(s) opération(s) de même libellé seront classées autrement ou redeviendront non catégorisées. Validez de nouveau pour l’enregistrer.');
         $this->assertSame(['Sorties et culture', 'manual', null], $this->stored($first));
-        $page->call('categorise', $first->id, '')->assertHasNoErrors()
+        $page->set('learnSimilar', true)->call('categorise', $first->id, '')->assertHasNoErrors()
             ->assertSee('Catégorie rendue aux règles automatiques. 1 autre(s) opération(s) de même libellé ont été classées autrement ou sont redevenues non catégorisées.');
         $this->assertSame([[null, null, null], [null, null, null]], [$this->stored($first), $this->stored($second)]);
 
@@ -216,11 +217,11 @@ class CategoryPagesTest extends TestCase
 
         // Nothing ticked: refused. Then three lines at once.
         $page = $this->register($this->alice)->set('bulkCategory', $gifts->id)->call('categoriseSelected')->assertHasErrors('register');
-        $page->set('selected', $lines->pluck('id')->all())->call('categoriseSelected')->assertHasNoErrors()->assertSet('selected', []);
+        $page->set('selected', $lines->pluck('id')->all())->set('learnSelected', true)->call('categoriseSelected')->assertHasNoErrors()->assertSet('selected', []);
         $lines->each(fn (Transaction $line) => $this->assertSame(['Cadeaux', 'manual', null], $this->stored($line)));
 
         // A private category for a private line and a joint line: the joint line cannot take it and is left alone.
-        $page->set('selected', [$lines[0]->id, $onJoint->id])->set('bulkCategory', $secret->id)->call('categoriseSelected')->assertHasNoErrors()->assertSee('1 laissée(s)');
+        $page->set('selected', [$lines[0]->id, $onJoint->id])->set('learnSelected', true)->set('bulkCategory', $secret->id)->call('categoriseSelected')->assertHasNoErrors()->assertSee('1 laissée(s)');
         $this->assertSame(['Projet secret', 'manual', null], $this->stored($lines[0]));
         $this->assertSame([null, null, null], $this->stored($onJoint));
         // Ticking the whole page, then nothing.
@@ -230,7 +231,7 @@ class CategoryPagesTest extends TestCase
         $page->call('markFixed', $lines[1]->id, true)->assertHasNoErrors()->assertSee('charge fixe');
         $this->assertTrue($this->stored($lines[1])[2]);
         $page->call('markFixed', $income->id, true)->assertHasErrors('register');
-        $page->set('selected', [$lines[2]->id, $income->id])->call('markSelectedFixed', true)->assertHasNoErrors()->assertSee('1 laissée(s)');
+        $page->set('selected', [$lines[2]->id, $income->id])->set('learnSelected', true)->call('markSelectedFixed', true)->assertHasNoErrors()->assertSee('1 laissée(s)');
         $this->assertSame([true, null], [$this->stored($lines[2])[2], $this->stored($income)[2]]);
         $this->assertSame(2, $this->register($this->alice, ['fixe' => '1'])->viewData('lines')->total());
         $page->call('markFixed', $lines[1]->id, false)->assertHasNoErrors();
@@ -253,23 +254,23 @@ class CategoryPagesTest extends TestCase
 
         // Bob: the line of Alice's private account does not exist for him, nor her private category.
         $this->register($this->bob)->assertDontSee('Commerce A')->assertDontSee('Projet secret')->assertSee('Commerce B');
-        $this->register($this->bob)->call('categorise', $private->id, $gifts->id)->assertNotFound();
+        $this->register($this->bob)->set('learnSimilar', true)->call('categorise', $private->id, $gifts->id)->assertNotFound();
         $this->register($this->bob)->call('markFixed', $private->id, true)->assertNotFound();
-        $this->register($this->bob)->call('categorise', $onJoint->id, $secret->id)->assertNotFound();
-        $this->register($this->bob)->call('categorise', $onJoint->id, $elsewhere->id)->assertNotFound();
-        $this->register($this->bob)->set('selected', [$private->id, $onJoint->id])->set('bulkCategory', $gifts->id)->call('categoriseSelected')->assertHasNoErrors();
+        $this->register($this->bob)->set('learnSimilar', true)->call('categorise', $onJoint->id, $secret->id)->assertNotFound();
+        $this->register($this->bob)->set('learnSimilar', true)->call('categorise', $onJoint->id, $elsewhere->id)->assertNotFound();
+        $this->register($this->bob)->set('selected', [$private->id, $onJoint->id])->set('learnSelected', true)->set('bulkCategory', $gifts->id)->call('categoriseSelected')->assertHasNoErrors();
         $this->assertSame(['Projet secret', 'manual', null], $this->stored($private), 'Ticking a line one does not see changes nothing of it.');
         $this->assertSame(['Cadeaux', 'manual', null], $this->stored($onJoint));
         $this->assertSame(0, $this->register($this->bob, ['categorie' => $secret->id])->viewData('lines')->total());
         // Alice herself cannot put her private category on the joint account.
-        $this->register($this->alice)->call('categorise', $onJoint->id, $secret->id)->assertHasErrors('register');
+        $this->register($this->alice)->set('learnSimilar', true)->call('categorise', $onJoint->id, $secret->id)->assertHasErrors('register');
         $this->assertSame(['Cadeaux', 'manual', null], $this->stored($onJoint));
 
         // Carol, of another household, reaches neither the lines nor the categories.
-        $this->register($this->carol)->assertDontSee('Commerce B')->call('categorise', $onJoint->id, $elsewhere->id)->assertNotFound();
+        $this->register($this->carol)->assertDontSee('Commerce B')->set('learnSimilar', true)->call('categorise', $onJoint->id, $elsewhere->id)->assertNotFound();
         // An administrator has no more access than anybody.
         $admin = User::factory()->admin()->create();
-        $this->register($admin)->assertDontSee('Commerce')->call('categorise', $onJoint->id, '')->assertNotFound();
+        $this->register($admin)->assertDontSee('Commerce')->set('learnSimilar', true)->call('categorise', $onJoint->id, '')->assertNotFound();
     }
 
     public function test_the_category_filter_lists_what_a_category_counts(): void
@@ -300,9 +301,9 @@ class CategoryPagesTest extends TestCase
         $line = $this->line($this->courant, 'Commerce A');
 
         // A tick that is no identifier, a form that lost its fields: no error page, no change.
-        $this->register($this->alice)->set('selected', [['x']])->call('tickPage')->assertOk()->assertSet('selected', [$line->id]);
-        $this->register($this->alice)->set('selected', [['x'], $line->id])->call('tickPage')->assertOk()->assertSet('selected', []);
-        $this->register($this->alice)->set('selected', [['x'], 7])->set('bulkCategory', $this->common('shopping.gifts')->id)->call('categoriseSelected')->assertHasErrors('register');
+        $this->register($this->alice)->set('selected', [['x']])->set('learnSelected', true)->call('tickPage')->assertOk()->assertSet('selected', [$line->id]);
+        $this->register($this->alice)->set('selected', [['x'], $line->id])->set('learnSelected', true)->call('tickPage')->assertOk()->assertSet('selected', []);
+        $this->register($this->alice)->set('selected', [['x'], 7])->set('learnSelected', true)->set('bulkCategory', $this->common('shopping.gifts')->id)->call('categoriseSelected')->assertHasErrors('register');
         $this->assertSame([null, null, null], $this->stored($line));
         $before = DB::table('categories')->count();
         Livewire::actingAs($this->alice)->test(Categories::class)->set('entry', [])->assertOk()->call('add')->assertHasErrors('entry.name');
@@ -324,7 +325,7 @@ class CategoryPagesTest extends TestCase
         // Alice still finds her sub-category, under its category shown as archived, and can still use it.
         Livewire::actingAs($this->alice)->test(Categories::class)->assertSee('Jardin secret')->assertSee('Loisirs et vacances')->assertDontSee('Sorties et culture');
         $line = $this->line($this->courant, 'Commerce A');
-        $this->register($this->alice)->call('categorise', $line->id, $this->named('Jardin secret')->id)->assertHasNoErrors();
+        $this->register($this->alice)->set('learnSimilar', true)->call('categorise', $line->id, $this->named('Jardin secret')->id)->assertHasNoErrors();
         $this->assertSame(['Jardin secret', 'manual', null], $this->stored($line));
     }
 }

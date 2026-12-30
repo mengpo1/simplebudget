@@ -12,6 +12,7 @@
     $kinds = $line->amount_cents > 0 ? ['income' => 'Revenus', 'expense' => 'Dépenses'] : ['expense' => 'Dépenses', 'income' => 'Revenus'];
 @endphp
 <div class="chooser" role="group" aria-label="Catégories pour l'opération {{ $line->label }}">
+    <label class="inline"><input type="checkbox" wire:model.live="learnSimilar"> Appliquer aussi aux opérations similaires et apprendre ce choix</label>
     @if ($put !== null)
         <div class="put">
             <button type="button" wire:click="categorise('{{ $line->id }}', '{{ $put === 'rules' ? 'rules' : $put->id }}')" aria-describedby="line-told{{ $lineCounted !== '' ? ' line-counted' : '' }}">{{ $put === 'rules' ? 'Rendre le choix aux règles' : 'Classer en « '.$put->path().' »' }}</button>
@@ -71,7 +72,7 @@
     @endif
 
     <div class="actions">
-        @if ($line->category_source?->value === 'manual' && $put !== 'rules')
+        @if ($line->category_source?->isManual() === true && $put !== 'rules')
             <button type="button" class="link" wire:click="categorise('{{ $line->id }}', 'rules')">Rendre le choix aux règles automatiques</button>
         @endif
         <button type="button" class="link" wire:click="stopCategorising">Fermer</button>

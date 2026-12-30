@@ -21,25 +21,23 @@ final class OfxReader
         if (trim($content) === '') {
             throw new UnreadableStatement('Le fichier est vide.');
         }
-        try {
-            $text = CsvReader::utf8($content, mb_check_encoding($content, 'UTF-8') ? 'UTF-8' : 'Windows-1252');
-        } catch (UnreadableStatement) {
-            $text = '';
-        }
-        // Comments are dropped; a CDATA section becomes ordinary escaped text, decoded with the rest.
-        $text = preg_replace('/<!--.*?-->/s', '', (string) stristr($text, '<OFX>'));
-        $text = preg_replace_callback('/<!\[CDATA\[(.*?)\]\]>/s', fn (array $section): string => htmlspecialchars($section[1], ENT_NOQUOTES, 'UTF-8'), (string) $text);
-        if ($text === null || $text === '') {
-            throw new UnreadableStatement('Ce fichier n’est pas un relevé OFX lisible.');
-        }
+        $text = self::normalised($content);
 
         // One currency only (DF-014): a statement in another one is refused rather than read as euros.
         if (preg_match('/<CURDEF>\s*([A-Za-z]{3})/i', $text, $currency) === 1 && strtoupper($currency[1]) !== 'EUR') {
             throw new UnreadableStatement('Ce relevé n’est pas en euros : seul l’euro est pris en charge.');
         }
+        self::assertStatementTags($text);
         $statements = preg_match_all('/<(?:CC)?STMTRS>/i', $text);
         if ($statements > 1) {
             throw new UnreadableStatement('Ce fichier contient plusieurs comptes : exportez un compte à la fois.');
+        }
+        if ($statements === 1 && preg_match('/<(CCSTMTRS|STMTRS)>/i', $text, $opening, PREG_OFFSET_CAPTURE) === 1) {
+            $start = $opening[0][1];
+            $close = stripos($text, '</'.$opening[1][0].'>', $start);
+            if ($close !== false && preg_match_all('/<STMTTRN>/i', substr($text, $start, $close - $start)) !== preg_match_all('/<STMTTRN>/i', $text)) {
+                throw new UnreadableStatement('Des opérations se trouvent hors du relevé de compte.');
+            }
         }
         $operations = array_slice(preg_split('/<STMTTRN>/i', $text) ?: [], 1);
         if ($operations === [] && $statements === 0) {
@@ -86,6 +84,97 @@ final class OfxReader
         return $balanceCents === null || $balanceOn === null
             ? new Statement($lines)
             : new Statement($lines, $balanceCents, $balanceOn);
+    }
+
+    /**
+     * A multi-account file must have complete, disjoint statement blocks. Rewrap each block
+     * as its own OFX document, without moving any operation or balance between accounts.
+     * An incomplete or ambiguous file is refused rather than silently dropping a line.
+     *
+     * @return list<array{content: string, label: string, count: int}>
+     */
+    public static function sections(string $content): array
+    {
+        $text = self::normalised($content);
+        self::assertStatementTags($text);
+        $opened = preg_match_all('/<(?:CC)?STMTRS>/i', $text);
+        if ($opened === false || $opened < 2) {
+            return [];
+        }
+        if ($opened > 20) {
+            throw new UnreadableStatement('Le fichier contient plus de 20 relevés de comptes.');
+        }
+        $closed = preg_match_all('/<\/(?:CC)?STMTRS>/i', $text);
+        preg_match_all('/<(\/?)(CCSTMTRS|STMTRS)>/i', $text, $boundaries, PREG_SET_ORDER | PREG_OFFSET_CAPTURE);
+        $blocks = [];
+        foreach (array_chunk($boundaries, 2) as $pair) {
+            if (count($pair) !== 2 || $pair[0][1][0] !== '' || $pair[1][1][0] !== '/' || strcasecmp($pair[0][2][0], $pair[1][2][0]) !== 0) {
+                throw new UnreadableStatement('Les relevés de comptes sont imbriqués ou incomplets.');
+            }
+            [$start, $end] = [$pair[0][0][1], $pair[1][0][1] + strlen($pair[1][0][0])];
+            $block = substr($text, $start, $end - $start);
+            $blocks[] = [$block, $pair[0][2][0], $block];
+        }
+        if ($closed !== $opened || count($blocks) !== $opened) {
+            throw new UnreadableStatement('Les relevés de comptes ne sont pas séparables avec certitude (20 comptes au plus).');
+        }
+        $total = preg_match_all('/<STMTTRN>/i', $text);
+        if ($total === false || $total > CsvReader::MAX_LINES) {
+            throw new UnreadableStatement(sprintf('Le fichier contient plus de %d opérations : exportez une période plus courte.', CsvReader::MAX_LINES));
+        }
+
+        $sections = [];
+        $count = 0;
+        foreach ($blocks as $block) {
+            $single = "<OFX>\n{$block[0]}\n</OFX>";
+            $statement = self::read($single);
+            $number = count($statement->lines);
+            $count += $number;
+            // Only account metadata before the transaction list; never take an account ID from a memo.
+            $tags = self::tags(self::before('/<BANKTRANLIST>|<STMTTRN>/i', $block[2]));
+            $identifier = $tags['ACCTID'] ?? '';
+            $masked = mb_strlen($identifier) > 4 ? '•••• '.mb_substr($identifier, -4) : 'identifiant masqué ou absent';
+            $type = match (strtoupper($tags['ACCTTYPE'] ?? '')) {
+                'CHECKING' => 'Compte courant',
+                'SAVINGS' => 'Épargne',
+                'MONEYMRKT' => 'Compte monétaire',
+                'CREDITLINE' => 'Crédit',
+                default => strtoupper($block[1]) === 'CCSTMTRS' ? 'Carte' : 'Compte',
+            };
+            $sections[] = ['content' => $single, 'label' => $type.' · '.$masked, 'count' => $number];
+        }
+        if ($count !== $total) {
+            throw new UnreadableStatement('Des opérations se trouvent hors des relevés de comptes : import refusé.');
+        }
+
+        return $sections;
+    }
+
+    private static function assertStatementTags(string $text): void
+    {
+        preg_match_all('/<\/?(?:[A-Za-z]*STMTRS|STMTTRN)(?=[\s>\/])[^>]*>/i', $text, $tags);
+        foreach ($tags[0] as $tag) {
+            if (preg_match('/^<\/?(?:(?:CC)?STMTRS|STMTTRN)>$/i', $tag) !== 1) {
+                throw new UnreadableStatement('Type ou syntaxe de relevé OFX non pris en charge.');
+            }
+        }
+    }
+
+    private static function normalised(string $content): string
+    {
+        try {
+            $text = CsvReader::utf8($content, mb_check_encoding($content, 'UTF-8') ? 'UTF-8' : 'Windows-1252');
+        } catch (UnreadableStatement) {
+            $text = '';
+        }
+        // Comments are dropped; a CDATA section becomes ordinary escaped text, decoded with the rest.
+        $text = preg_replace('/<!--.*?-->/s', '', (string) stristr($text, '<OFX>'));
+        $text = preg_replace_callback('/<!\[CDATA\[(.*?)\]\]>/s', fn (array $section): string => htmlspecialchars($section[1], ENT_NOQUOTES, 'UTF-8'), (string) $text);
+        if ($text === null || $text === '') {
+            throw new UnreadableStatement('Ce fichier n’est pas un relevé OFX lisible.');
+        }
+
+        return $text;
     }
 
     /**
