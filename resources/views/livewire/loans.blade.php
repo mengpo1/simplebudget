@@ -2,6 +2,7 @@
 @use('App\Livewire\Loans')
 
 <div>
+    <x-offline />
     <div class="with-info">
         <h1>Crédits</h1>
         <x-info label="Crédits">

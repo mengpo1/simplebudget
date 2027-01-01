@@ -4,6 +4,7 @@
 @use('App\Imports\CsvProfile')
 
 <div>
+    <x-offline />
     <h1>Import de « {{ $import->filename }} »</h1>
     <p class="hint">
         Compte « {{ $import->account->name }} » · fichier {{ strtoupper($import->format) }} reçu le {{ $import->created_at->format('d/m/Y à H:i') }}

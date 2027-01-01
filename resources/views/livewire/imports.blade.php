@@ -1,4 +1,5 @@
 <div>
+    <x-offline />
     <h1>Importer</h1>
 
     <x-result :message="$notice" />

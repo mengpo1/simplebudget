@@ -6,6 +6,7 @@
      the categories, the accounts and what is followed. Each definition sits behind a « ? » that opens by HTML alone;
      the mentions R-20 asks for stay visible under each figure. --}}
 <div>
+    <x-offline />
     @if ($visible->isNotEmpty())
         <div class="dash-head">
             @if ($months !== null && $months['previous'] !== null)

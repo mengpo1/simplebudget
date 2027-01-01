@@ -1,4 +1,5 @@
 <div>
+    <x-offline />
     <div class="with-info">
         <h1>Catégories</h1>
         <x-info label="Catégories">Une opération porte une catégorie au plus. Une catégorie <strong>commune</strong> sert à tout le foyer, et seule sur les comptes joints ; une <strong>privée</strong>, à vous seul, sur vos comptes privés. Une catégorie s'archive ; elle ne se supprime pas.</x-info>

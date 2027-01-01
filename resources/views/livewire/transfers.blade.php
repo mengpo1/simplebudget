@@ -1,6 +1,7 @@
 @use('App\Finance\Money')
 
 <div>
+    <x-offline />
     <div class="with-info">
         <h1>Virements</h1>
         <x-info label="Virements">Ni un revenu ni une dépense : un virement relie la sortie d'un compte à l'entrée sur un autre.</x-info>

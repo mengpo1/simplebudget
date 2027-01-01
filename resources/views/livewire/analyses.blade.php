@@ -2,6 +2,7 @@
 @use('App\Finance\Money')
 
 <div>
+    <x-offline />
     <h1>Analyses</h1>
 
     @if ($visible->isEmpty())

@@ -1,6 +1,7 @@
 @use('App\Finance\Money')
 
 <div>
+    <x-offline />
     <h1>Gestion des comptes</h1>
 
     <x-result :message="$notice" />

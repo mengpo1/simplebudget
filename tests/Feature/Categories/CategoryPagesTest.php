@@ -171,7 +171,7 @@ class CategoryPagesTest extends TestCase
         // the name of the field in which a category is searched — a column from 720 px, a word of the row below.
         $page = $this->register($this->alice)->assertSee('Alimentation › Courses')->assertSeeHtml('<span class="hint wide-only">auto</span>');
         $this->assertSame(4, substr_count($page->html(), '>À catégoriser</label>'));
-        $this->assertSame(1, substr_count($page->html(), '>Alimentation › Courses</label>'));
+        $this->assertSame(1, substr_count($page->html(), '<span class="parent">Alimentation</span><span class="sep">&nbsp;› </span><span class="leaf">Courses</span></label>'));
         // One line corrected in place. The other line of that label would follow: nothing is written before the
         // page has said so, then the choice is made as said, and the page links to the two lines it changed.
         $page->call('startCategorising', $first->id)->assertSee('Sorties et culture')

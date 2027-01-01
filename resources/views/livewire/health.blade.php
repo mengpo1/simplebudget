@@ -5,6 +5,7 @@
      then the period and its five figures, then the expenses, the most recent first. A long list shows its first rows and
      the rest on demand: nothing is left out of a figure, and the expense that is open is always shown. --}}
 <div>
+    <x-offline />
     <h1>Santé et remboursements</h1>
 
     <x-result :message="$notice" :error="$errors->first('health')" :href="$noticeHref" :more="$noticeMore" />

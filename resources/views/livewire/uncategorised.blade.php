@@ -10,6 +10,7 @@
     $count = fn (int $lines): string => number_format($lines, 0, ',', "\u{202F}").' '.($lines > 1 ? 'opérations' : 'opération');
 @endphp
 <div>
+    <x-offline />
     <div class="page-head">
         <h1>Opérations</h1>
         <p class="sub">{{ $count($total + $unnamed) }} sans catégorie · {{ $groups->total() }} {{ $groups->total() > 1 ? 'groupes' : 'groupe' }} par libellé</p>

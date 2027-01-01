@@ -1,4 +1,5 @@
 <div>
+    <x-offline />
     <h1>Utilisateurs et foyers</h1>
     <p class="hint">
         L'administration gère les accès, sans ouvrir les comptes ni les opérations des utilisateurs. Mot de passe réinitialisé, double

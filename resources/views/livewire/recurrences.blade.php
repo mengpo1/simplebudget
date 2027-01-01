@@ -2,6 +2,7 @@
 @use('App\Livewire\Recurrences')
 
 <div>
+    <x-offline />
     <div class="with-info">
         <h1>Charges et abonnements</h1>
         <x-info label="Charges et abonnements">

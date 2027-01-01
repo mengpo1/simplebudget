@@ -2,6 +2,7 @@
 @use('App\Finance\Money')
 
 <div>
+    <x-offline />
     <div class="with-info">
         <h1>Alertes</h1>
         <x-info label="Alertes">
