@@ -9,6 +9,7 @@
 @endphp
 
 <div>
+    <x-offline />
     <div class="with-info">
         <h1>Foyer</h1>
         @if ($household !== null)

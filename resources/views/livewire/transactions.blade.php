@@ -7,6 +7,7 @@
     $found = number_format($lines->total(), 0, ',', "\u{202F}").' '.($lines->total() > 1 ? 'opérations' : 'opération');
 @endphp
 <div>
+    <x-offline />
     <div class="page-head">
         <h1>Opérations</h1>
         {{-- « Importer » is in the menu at every width (REC-008). Below 1 024 px the « + » of the bottom bar is the way
@@ -128,7 +129,11 @@
         @include('livewire.partials.transaction-split')
     @endif
 
-    <section class="card register-card" aria-label="Liste des opérations">
+    {{-- What changes the list, and nothing else: while one of these is under way the list says it is not up to date. --}}
+    @php
+        $reading = 'search, account, type, category, from, to, min, max, fixed, exceptional, future, sharing, sort, direction, sortBy, showMonth, clearFilter, clearFilters, gotoPage, nextPage, previousPage';
+    @endphp
+    <section class="card register-card" aria-label="Liste des opérations" wire:loading.class.delay="reading" wire:target="{{ $reading }}">
         <div class="toolbar">
             <div class="search">
                 <label class="sr" for="filter-search">Rechercher une opération par son libellé ou son montant</label>
@@ -156,6 +161,7 @@
                 @endif
             @endif
             <p class="found" role="status">{{ $found }}</p>
+            <p class="found wait" role="status"><span wire:loading.delay wire:target="{{ $reading }}">Recherche…</span></p>
         </div>
 
         {{-- The filters: a panel that the browser opens and closes by itself. What is chosen there applies at once. --}}
@@ -360,7 +366,7 @@
                                     {{-- The category is what changes it: a click on it goes to the field in which a category is searched,
                                          in its place (DESIGN.md §4.2). From 720 px it is a column; below, a word of the second line. --}}
                                     <span @class(['pick', 'open' => $chooser !== null && $chooser['line']->id === $line->id && ! $open])>
-                                        <label for="category-of-{{ $line->id }}" @class(['from-720', 'cat', 'none' => $line->category === null]) title="{{ $line->category ? 'Catégorie '.$line->category_source->label().' : la changer' : 'Choisir une catégorie' }}">{{ $line->category?->path() ?? 'À catégoriser' }}</label>
+                                        <label for="category-of-{{ $line->id }}" @class(['from-720', 'cat', 'none' => $line->category === null]) title="{{ $line->category ? $line->category->path().' — catégorie '.$line->category_source->label().' : la changer' : 'Choisir une catégorie' }}">{!! $line->category?->parent ? '<span class="parent">'.e($line->category->parent->name).'</span><span class="sep">&nbsp;› </span><span class="leaf">'.e($line->category->name).'</span>' : e($line->category?->path() ?? 'À catégoriser') !!}</label>
                                         <input id="category-of-{{ $line->id }}" type="search" class="cat-search" wire:model.live.debounce.250ms="categorySearch.{{ $line->id }}" wire:keydown.enter="pick('{{ $line->id }}')"
                                             placeholder="Chercher une catégorie" autocomplete="off" maxlength="80" aria-label="Catégorie de l'opération du {{ $named }} : {{ $line->category?->path() ?? 'À catégoriser' }}. Chercher pour la changer, Entrée pour valider la première trouvée">
                                         @if ($line->category && $line->category_source->value !== 'manual') <span class="hint wide-only">auto</span> @endif
@@ -368,7 +374,7 @@
                                     <label for="category-of-{{ $line->id }}" @class(['under-720', 'todo' => $line->category === null])>{{ $line->category?->name ?? 'À catégoriser' }}</label>
                                 @endif
                             </td>
-                            <td class="account">{{ $line->account->name }}</td>
+                            <td class="account" title="{{ $line->account->name }}"><span>{{ $line->account->name }}</span></td>
                             <td @class(['amount', 'in' => $line->amount_cents > 0])>{{ Money::format($line->amount_cents) }}</td>
                             <td class="more">
                                 @if ($line->trashed())

@@ -1355,4 +1355,26 @@ class RegisterViewsTest extends TestCase
         $this->register($this->alice, ['q' => 'remboursé'])->assertSeeHtml('<p class="found" role="status">1 opération</p>');
         $this->assertNotNull($plain->id);
     }
+
+    public function test_the_register_says_when_it_is_not_up_to_date(): void
+    {
+        $user = User::factory()->create();
+        $html = Livewire::actingAs($user)->test(Transactions::class)->html();
+
+        // Offline, and while a search or a filter is under way: said by words, and only for what changes the list.
+        $this->assertSame(1, substr_count($html, '<div wire:offline>'));
+        $this->assertStringContainsString('Hors connexion.', $html);
+        $this->assertMatchesRegularExpression('/wire:loading\.class\.delay="reading" wire:target="search, [^"]*showMonth[^"]*"/', $html);
+        $this->assertStringContainsString('>Recherche…</span>', $html);
+        $this->assertDoesNotMatchRegularExpression('/wire:target="[^"]*selected/', $html);
+    }
+
+    public function test_every_page_that_reads_or_acts_says_it_is_offline(): void
+    {
+        $user = User::factory()->create();
+
+        foreach (['/', '/analyses', '/transactions/a-categoriser', '/comptes', '/sante', '/imports', '/virements', '/categories', '/charges', '/alertes', '/credits', '/patrimoine', '/foyer'] as $address) {
+            $this->assertSame(1, substr_count((string) $this->actingAs($user)->get($address)->getContent(), '<div wire:offline>'), $address);
+        }
+    }
 }

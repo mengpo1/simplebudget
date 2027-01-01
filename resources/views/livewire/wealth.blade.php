@@ -29,6 +29,7 @@
 @endphp
 
 <div>
+    <x-offline />
     <div class="with-info">
         <h1>Patrimoine</h1>
         <x-info label="Patrimoine">
